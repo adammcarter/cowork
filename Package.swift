@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 // Twelve libraries, one executable, one test-support target.
@@ -52,6 +52,16 @@ import PackageDescription
 //
 // See docs/architecture.md for the argument behind each.
 
+// **Every target is built with warnings as errors**, which is why `strict` below is
+// attached to all sixteen rather than to the ones somebody remembered. A warning
+// nobody must act on is a warning everybody scrolls past, and the next real one hides
+// in that noise — this build already carried one, a `[RawPipe]` captured into a
+// concurrent closure, sitting unread among the routine output. The tools version is
+// 6.2 for `treatAllWarnings`, which is where SwiftPM first offers it; the alternative
+// was `unsafeFlags`, and a flag that bars this package from ever being a dependency
+// is too high a price for a setting SwiftPM names properly.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
 let package = Package(
     name: "cowork",
     platforms: [.macOS(.v14)],
@@ -72,7 +82,8 @@ let package = Package(
         // better name. A symbol enters only when its meaning is stable across at
         // least two module boundaries and no owning module can expose something
         // narrower.
-        .target(name: "Contracts", path: "Sources/Vocabulary/Contracts"),
+        .target(name: "Contracts", path: "Sources/Vocabulary/Contracts",
+                swiftSettings: strict),
 
         // ── System ──────────────────────────────────────────────────────────────
         // Every Darwin process, descriptor, process-group, signal, liveness and
@@ -87,29 +98,34 @@ let package = Package(
         // termination was really the SIGKILL.
         //
         // It imports no cowork target, deliberately.
-        .target(name: "Platform", path: "Sources/System/Platform"),
+        .target(name: "Platform", path: "Sources/System/Platform",
+                swiftSettings: strict),
 
         // ── Trust ───────────────────────────────────────────────────────────────
         // Untrusted parsing, kept side-effect-free and unable to reach authority.
         .target(name: "Configuration", dependencies: ["Contracts"],
-                path: "Sources/Trust/Configuration"),
+                path: "Sources/Trust/Configuration",
+                swiftSettings: strict),
 
         // Authority materialisation: credentials, child environment, workspace
         // handles, standing files, teardown permits. It may consume a validated
         // request; it must never parse configuration or decide lifecycle.
         .target(name: "Grants", dependencies: ["Contracts"],
-                path: "Sources/Trust/Grants"),
+                path: "Sources/Trust/Grants",
+                swiftSettings: strict),
 
         // ── Transports ──────────────────────────────────────────────────────────
         // Speaks a CLI agent's protocol. Legitimately holds process authority.
         .target(name: "CLITransport",
                 dependencies: ["Contracts", "Grants", "Platform"],
-                path: "Sources/Transports/CLITransport"),
+                path: "Sources/Transports/CLITransport",
+                swiftSettings: strict),
 
         // Speaks an HTTP endpoint's dialect. Must compile without Platform.
         .target(name: "EndpointTransport",
                 dependencies: ["Contracts", "Grants"],
-                path: "Sources/Transports/EndpointTransport"),
+                path: "Sources/Transports/EndpointTransport",
+                swiftSettings: strict),
 
         // ── Persistence ─────────────────────────────────────────────────────────
         // One crash-consistency protocol with one owner: the record, the reducer,
@@ -120,13 +136,15 @@ let package = Package(
         // of one transaction, which is precisely the failure this rewrite exists to
         // remove: state decided in one place, published in another.
         .target(name: "LifecycleStore", dependencies: ["Contracts"],
-                path: "Sources/Persistence/LifecycleStore"),
+                path: "Sources/Persistence/LifecycleStore",
+                swiftSettings: strict),
 
         // Bounded per-dispatch worker output. Separate from lifecycle because a
         // guardian must be able to write evidence while remaining unable to name
         // lifecycle mutation. Different writers, authority, volume and retention.
         .target(name: "EvidenceStore", dependencies: ["Contracts"],
-                path: "Sources/Persistence/EvidenceStore"),
+                path: "Sources/Persistence/EvidenceStore",
+                swiftSettings: strict),
 
         // ── Runtime ─────────────────────────────────────────────────────────────
         // One dispatch, one process. It holds only station-issued, dispatch-bound
@@ -144,7 +162,8 @@ let package = Package(
         .target(name: "Guardian",
                 dependencies: ["Contracts", "Grants", "Platform",
                                "CLITransport", "EndpointTransport", "EvidenceStore"],
-                path: "Sources/Runtime/Guardian"),
+                path: "Sources/Runtime/Guardian",
+                swiftSettings: strict),
 
         // The resident service and composition root: the only lifecycle authority.
         // High fan-out is acceptable here and nowhere else — composing is its job.
@@ -158,14 +177,16 @@ let package = Package(
         .target(name: "Station",
                 dependencies: ["Contracts", "Configuration", "Grants",
                                "LifecycleStore", "EvidenceStore", "Guardian"],
-                path: "Sources/Runtime/Station"),
+                path: "Sources/Runtime/Station",
+                swiftSettings: strict),
 
         // ── Protocol edges ──────────────────────────────────────────────────────
         // Inbound: authenticated loopback MCP into the station.
         .target(name: "MCPServer",
                 dependencies: ["Contracts", "Station",
                                .product(name: "MCP", package: "swift-sdk")],
-                path: "Sources/Protocol/MCPServer"),
+                path: "Sources/Protocol/MCPServer",
+                swiftSettings: strict),
 
         // Outbound: reach the station, bridge stdio, check compatibility, front the
         // reader commands, carry __declare. Owns no state. Must not import Station —
@@ -173,7 +194,8 @@ let package = Package(
         .target(name: "Client",
                 dependencies: ["Contracts",
                                .product(name: "MCP", package: "swift-sdk")],
-                path: "Sources/Protocol/Client"),
+                path: "Sources/Protocol/Client",
+                swiftSettings: strict),
 
         // ── Executable ──────────────────────────────────────────────────────────
         // Routing only. A source check rejects business logic here, because this is
@@ -181,7 +203,8 @@ let package = Package(
         // could otherwise bypass every seam in the package.
         .executableTarget(name: "cowork",
                           dependencies: ["MCPServer", "Station", "Client", "Guardian"],
-                          path: "Sources/cowork"),
+                          path: "Sources/cowork",
+                          swiftSettings: strict),
 
         // ── Test support ────────────────────────────────────────────────────────
         // Never linked into production. Black-box acceptance against the built
@@ -191,15 +214,18 @@ let package = Package(
         // production API to serve it. Per-module white-box tests belong in real test
         // targets using @testable, not here. It sits outside the layer directories
         // because it is not a layer.
-        .target(name: "Verification", path: "Sources/Verification"),
+        .target(name: "Verification", path: "Sources/Verification",
+                swiftSettings: strict),
 
-        .testTarget(name: "BoundaryTests", dependencies: ["Verification"]),
+        .testTarget(name: "BoundaryTests", dependencies: ["Verification"],
+                    swiftSettings: strict),
 
         // White-box tests for the one module whose defects are all invisible from
         // outside a child process. They compile their own C fixture and read the
         // descriptor table, signal mask, argv and environment a child was actually
         // born with — which is the only vantage point from which the three drift
         // defects above are observable at all.
-        .testTarget(name: "PlatformTests", dependencies: ["Platform"]),
+        .testTarget(name: "PlatformTests", dependencies: ["Platform"],
+                    swiftSettings: strict),
     ]
 )

@@ -570,6 +570,12 @@ struct SpawnTests {
             var failures: [String] = []
         }
         let spawned = Spawned()
+        // The four threads below are handed the report channels' numbers rather than
+        // the `RawPipe`s that own them. A `RawPipe` closes each end exactly once and
+        // tracks that in unguarded state, so it is not `Sendable` and should not be
+        // shared with anything concurrent; the spawn wants a descriptor number, which
+        // is an immutable `CInt`, and nothing in this closure closes anything.
+        let reportEnds = reports.map(\.writeEnd)
         DispatchQueue.concurrentPerform(iterations: count) { index in
             do {
                 let child = try ChildProcess.spawn(
@@ -578,7 +584,7 @@ struct SpawnTests {
                     environment: [:],
                     descriptors: InheritedDescriptors(
                         standardInput: .closed, standardOutput: .closed, standardError: .closed,
-                        additional: [3: reports[index].writeEnd, 4: markers[index].descriptor]))
+                        additional: [3: reportEnds[index], 4: markers[index].descriptor]))
                 spawned.lock.lock()
                 spawned.identifiers[index] = child.processIdentifier
                 spawned.lock.unlock()
