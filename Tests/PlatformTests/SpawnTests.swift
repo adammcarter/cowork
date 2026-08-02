@@ -25,6 +25,20 @@ import Platform
 ///     unheard, the SIGKILL performed every termination, and cowork reported a
 ///     graceful shutdown it had never once performed.
 ///
+/// Two more were found by adversarial verification of the primitive that replaced
+/// them, and each is the same guarantee failing by a route the tests above do not
+/// pass through:
+///
+///   - Ledger A10's second door. An empty mask is not enough. `exec` carries an
+///     *ignored* disposition through untouched, and a Swift server must ignore
+///     SIGTERM before it can handle it — so cowork's own graceful-shutdown code was
+///     handing every worker the same deafness by a different mechanism. Measured on
+///     this primitive: mask empty as promised, SIGTERM `SIG_IGN`, the polite signal
+///     ignored, the SIGKILL performing the termination.
+///   - The promise that only held one way. `additional` was applied after the stream
+///     parameters, so `additional[2]` silently overrode `standardError: .closed` and
+///     the child held a stderr its declaration said it did not have.
+///
 /// Serving `dispatch.start.the_child_inherits_exactly_the_handles_it_was_given`.
 ///
 /// **On the shape of the API these tests pin.** The descriptor set is exact and the
@@ -198,6 +212,81 @@ struct SpawnTests {
                 "stdout was declared and must still work; closing one stream closes one stream")
     }
 
+    // MARK: Two statements about one number
+
+    // The type's promise only held in one direction, and a promise that holds in one
+    // direction is not the promise it was written to make.
+    //
+    // `InheritedDescriptors` names the three standard streams separately and gives
+    // none of them a default so that a caller who wants no stderr has to write the
+    // word `closed`. But `declared` folds `additional` in *after* the streams, so
+    // `additional[2]` quietly wins over `standardError: .closed`. Measured: the child
+    // holds descriptor 2 and writes to it successfully, under a declaration whose
+    // call site says in as many words that it should not have one.
+    //
+    // **The behaviour pinned here is refusal, not precedence**, and the reason is the
+    // reason the three parameters exist at all. Silent precedence — in either
+    // direction — reintroduces the trap the type was built to make unrepresentable: a
+    // declaration that reads one way at the call site and behaves another. Letting
+    // `additional` win is the measured defect. Letting `.closed` win only moves it:
+    // a caller assembling `additional` programmatically would lose a stream it
+    // explicitly routed and get the whitelist trap's own symptom back, a worker
+    // silently missing a stream. Precedence is the right tool when one statement is a
+    // default and the other an override, and here there is no default by
+    // construction; there are two contradictory statements and no ground for
+    // preferring either. So the declaration is refused before any process exists, and
+    // the caller is told which number they described twice.
+    //
+    // The rule is the simple one — `additional` may not name 0, 1 or 2 — rather than
+    // "may not *contradict*". A second, agreeing channel for the same number is a
+    // disagreement one edit away, and the caller loses nothing: the stream parameter
+    // already says everything that entry could say.
+
+    @Test("a declaration that names a standard stream in `additional` is refused, not silently resolved",
+          arguments: [CInt(0), 1, 2])
+    func aSecondStatementAboutAStandardStreamIsRefused(number: CInt) throws {
+        let fixture = try ChildFixture.path()
+        let report = try RawPipe(), collider = try RawPipe()
+        defer { for pipe in [report, collider] { pipe.closeBothEnds() } }
+
+        var started: ChildProcess?
+        var refusal: Error?
+        // Caught rather than `#expect(throws:)` because the interesting branch is the
+        // one where nothing is thrown: that branch leaves a live child, and a test
+        // that cannot name it cannot kill it either.
+        defer { if let started { killAndReap(started.processIdentifier) } }
+        do {
+            started = try ChildProcess.spawn(
+                executable: fixture,
+                arguments: ["3", "hold"],
+                environment: [:],
+                descriptors: InheritedDescriptors(
+                    standardInput: .closed, standardOutput: .closed, standardError: .closed,
+                    additional: [3: report.writeEnd, number: collider.writeEnd]))
+        } catch {
+            refusal = error
+        }
+
+        #expect(refusal != nil,
+                """
+                the spawn accepted a declaration that says two different things about \
+                descriptor \(number): the stream parameter says closed and `additional` hands \
+                over a handle. One of those was discarded and nothing told the caller which.
+                """)
+
+        // Only reached while the defect is present, and only to show that the
+        // discarded statement is the one written at the call site.
+        if started != nil, let observed = try? readReport(from: report.readEnd) {
+            #expect(!observed.openDescriptors.contains(number),
+                    """
+                    the child holds \(observed.openDescriptors.sorted()) under a declaration \
+                    that says descriptor \(number) is closed. `additional` overrode the word \
+                    the caller had to write, which is the whitelist trap wearing the costume \
+                    of the type that was supposed to prevent it.
+                    """)
+        }
+    }
+
     // MARK: The inherited mask
 
     @Test("the child's signal mask is empty whatever the spawning thread had blocked")
@@ -262,6 +351,157 @@ struct SpawnTests {
                 sent, it stops it being heard — which is why every termination the old build \
                 called graceful was performed by the SIGKILL nobody saw.
                 """)
+    }
+
+    // MARK: The inherited disposition
+
+    // Ledger A10 has a second door, and closing the first one did not close it.
+    //
+    // A mask is not the only way to make a child deaf. `exec` resets a signal's
+    // handler to `SIG_DFL`, but it carries `SIG_IGN` through unchanged — so a parent
+    // that *ignores* a signal hands that deafness to every child it spawns, and the
+    // child cannot detect it, let alone undo a choice it never made.
+    //
+    // This is not a contrived parent. A Swift server that wants to shut down
+    // gracefully has no other way to begin:
+    //
+    //     signal(SIGTERM, SIG_IGN)
+    //     let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+    //
+    // because the default action would kill it before the source ever fired. Cowork's
+    // own correct shutdown code is therefore the parent every worker is born from,
+    // and it hands each of them a deafness that makes the grace window elapse unheard
+    // exactly as the inherited mask did. Measured on this primitive from that parent:
+    // the worker's mask empty as promised, the worker's SIGTERM disposition `SIG_IGN`,
+    // `kill(pid, SIGTERM)` ignored, and the SIGKILL performing the termination.
+    //
+    // Kept apart from the mask tests above on purpose. The same broken guarantee
+    // reached by a different route needs its own name in the report, or the day the
+    // mask regresses and the disposition does not, one red line has to stand for two
+    // different repairs.
+
+    @Test("the child is born ignoring nothing, whatever the parent had to ignore to hear it itself")
+    func theChildIsBornIgnoringNothingWhateverTheParentIgnores() throws {
+        let fixture = try ChildFixture.path()
+        let report = try RawPipe()
+        defer { report.closeBothEnds() }
+
+        let identifier = try withSignalIgnoredByThisProcess(SIGTERM) {
+            try ChildProcess.spawn(
+                executable: fixture,
+                arguments: ["3", "exit"],
+                environment: [:],
+                descriptors: InheritedDescriptors(
+                    standardInput: .closed, standardOutput: .closed, standardError: .closed,
+                    additional: [3: report.writeEnd])).processIdentifier
+        }
+        defer { killAndReap(identifier) }
+
+        let observed = try readReport(from: report.readEnd)
+        #expect(!observed.ignoredSignals.contains(SIGTERM),
+                """
+                the child was born with SIGTERM set to SIG_IGN because the parent had it set \
+                to SIG_IGN. Ledger A10 by its second door: the mask is empty and the worker is \
+                deaf anyway, so every grace window still elapses unheard and the SIGKILL still \
+                performs the termination.
+                """)
+        #expect(observed.ignoredSignals.isEmpty,
+                """
+                the child was born ignoring \(observed.ignoredSignals.sorted()). A worker \
+                inherits its parent's dispositions the way it used to inherit its parent's \
+                descriptors: whatever the supervisor happened to be holding at the moment it \
+                spawned. Only what was declared should cross.
+                """)
+        #expect(observed.blockedSignals.isEmpty,
+                """
+                the child's mask is not empty either, so nothing above isolates the \
+                disposition — a blocked SIGTERM is unheard for the other reason entirely.
+                """)
+        #expect(try waitForEnding(of: identifier) == .exited(0))
+    }
+
+    @Test("a child born to a parent that ignores the polite signal still dies of it")
+    func aChildBornToAParentThatIgnoresTheSignalStillDiesOfIt() throws {
+        let fixture = try ChildFixture.path()
+        let report = try RawPipe()
+        defer { report.closeBothEnds() }
+
+        let identifier = try withSignalIgnoredByThisProcess(SIGTERM) {
+            try ChildProcess.spawn(
+                executable: fixture,
+                arguments: ["3", "hold"],
+                environment: [:],
+                descriptors: InheritedDescriptors(
+                    standardInput: .closed, standardOutput: .closed, standardError: .closed,
+                    additional: [3: report.writeEnd])).processIdentifier
+        }
+        defer { killAndReap(identifier) }
+
+        // Reading the report first means the child has reached its wait, so what
+        // follows measures the signal rather than a race with exec.
+        _ = try readReport(from: report.readEnd)
+
+        #expect(kill(identifier, SIGTERM) == 0, "could not signal the child")
+        let ending = endingIfItEnds(of: identifier, within: 3)
+        #expect(ending == .killed(by: SIGTERM),
+                """
+                three seconds after the polite signal the child had \
+                \(ending.map { "ended as \($0)" } ?? "not ended at all"). This is the whole of \
+                what a grace window is for, and the SIGKILL in this test's cleanup is what \
+                would have performed the termination cowork reported as graceful.
+                """)
+    }
+
+    @Test("a child born to a parent that ignores SIGPIPE still dies of a broken pipe")
+    func aChildBornToAParentThatIgnoresSIGPIPEStillDiesOfABrokenPipe() throws {
+        let fixture = try ChildFixture.path()
+        let report = try RawPipe()
+        defer { report.closeBothEnds() }
+
+        // The same defect reached through ledger A4's standard defence rather than
+        // A10's. A parent that writes to pipes must ignore SIGPIPE or a vanished
+        // reader kills it; doing so silently changes what a *write* means in every
+        // worker it spawns, and a worker that writes past a departed reader keeps
+        // going where it should have stopped.
+        let stream = try RawPipe()
+        // Only the write end is ever closed by this test. Closing the read end here
+        // and again in a blanket cleanup would close a number this process may have
+        // handed to somebody else in the meantime.
+        defer { closeIfOpen(stream.writeEnd) }
+        close(stream.readEnd)
+
+        let identifier = try withSignalIgnoredByThisProcess(SIGPIPE) {
+            try ChildProcess.spawn(
+                executable: fixture,
+                arguments: ["3", "stdio"],
+                environment: [:],
+                descriptors: InheritedDescriptors(
+                    standardInput: .closed,
+                    standardOutput: .inherit(stream.writeEnd),
+                    standardError: .inherit(stream.writeEnd),
+                    additional: [3: report.writeEnd])).processIdentifier
+        }
+        defer { killAndReap(identifier) }
+
+        let ending = endingIfItEnds(of: identifier, within: 3)
+        #expect(ending == .killed(by: SIGPIPE),
+                """
+                the child wrote to a stream with no reader left and \
+                \(ending.map { "ended as \($0)" } ?? "was still running three seconds later"). \
+                A worker that inherited its supervisor's ignored SIGPIPE sees EPIPE where the \
+                system would have stopped it, which is a different program than the one that \
+                was spawned.
+                """)
+
+        // Only reached when the child survived the write, and only to say what it saw.
+        if ending != .killed(by: SIGPIPE), let observed = try? readReport(from: report.readEnd),
+           let wrote = observed.probes["stdout"] {
+            Issue.record("""
+                the surviving child's write to the reader-less stream returned \(wrote) \
+                (\(EPIPE) is EPIPE), and it reported SIGPIPE ignored: \
+                \(observed.ignoredSignals.contains(SIGPIPE)).
+                """)
+        }
     }
 
     // MARK: Descriptors belonging to somebody else

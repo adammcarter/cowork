@@ -1,8 +1,9 @@
 import Darwin
 import Foundation
 
-/// The instrument. A child that reports the three things a spawn cannot be trusted
-/// to have got right, and holds still while the parent looks.
+/// The instrument. A child that reports the things a spawn cannot be trusted to have
+/// got right — the descriptor table, the signal mask, the signal *dispositions*, and
+/// whether its streams actually work — and holds still while the parent looks.
 ///
 /// It is written in C and compiled at test time rather than being a script, and that
 /// is not a preference. The previous build's spawn suite nearly shipped worthless
@@ -79,6 +80,22 @@ enum ChildFixture {
         sigemptyset(&blocked);
         sigprocmask(SIG_BLOCK, NULL, &blocked);
 
+        /* Dispositions, read alongside the mask because a mask is only half of
+           whether a child can hear anything. `exec` resets a handler to SIG_DFL but
+           carries SIG_IGN through untouched, so a parent that ignored a signal — as
+           any server must before it can handle SIGTERM on a dispatch source — hands
+           every child a deafness the child never asked for and cannot detect. */
+        static int ignored[NSIG];
+        int ignoredCount = 0;
+        for (int signo = 1; signo < NSIG; signo++) {
+            struct sigaction disposition;
+            if (sigaction(signo, NULL, &disposition) != 0) { continue; }
+            if (disposition.sa_handler == SIG_IGN) {
+                ignored[ignoredCount] = signo;
+                ignoredCount += 1;
+            }
+        }
+
         long stdinResult = 0, stdoutResult = 0, stderrResult = 0;
         int stdinError = 0, stdoutError = 0, stderrError = 0;
         int probed = (strcmp(mode, "stdio") == 0);
@@ -125,6 +142,8 @@ enum ChildFixture {
         for (int signo = 1; signo < NSIG; signo++) {
             if (sigismember(&blocked, signo) == 1) { emit("sig %d\n", signo); }
         }
+        emit("igns %d\n", ignoredCount);
+        for (int i = 0; i < ignoredCount; i++) { emit("ign %d\n", ignored[i]); }
         if (probed) {
             emit("probe stdin %ld %d\n", stdinResult, stdinError);
             emit("probe stdout %ld %d\n", stdoutResult, stdoutError);
@@ -237,6 +256,10 @@ struct ChildReport: Sendable {
     let environment: Set<String>
     let descriptors: [CInt: DescriptorIdentity]
     let blockedSignals: Set<CInt>
+    /// The signals whose disposition is `SIG_IGN` in the child. Blocked and ignored
+    /// are two different deafnesses and a spawn can close one door while leaving the
+    /// other open, so the report names them separately.
+    let ignoredSignals: Set<CInt>
     let probes: [String: Probe]
 
     var openDescriptors: Set<CInt> { Set(descriptors.keys) }
@@ -261,6 +284,7 @@ struct ChildReport: Sendable {
         var environment: Set<String> = []
         var descriptors: [CInt: DescriptorIdentity] = [:]
         var blocked: Set<CInt> = []
+        var ignored: Set<CInt> = []
         var probes: [String: Probe] = [:]
         var expected: [String: Int] = [:]
         var seen: [String: Int] = [:]
@@ -273,7 +297,7 @@ struct ChildReport: Sendable {
                 pid = pid_t(fields[1])
             case "scanned":
                 scanned = CInt(fields[1])
-            case "args", "envs", "fds", "sigs":
+            case "args", "envs", "fds", "sigs", "igns":
                 expected[fields[0]] = Int(fields[1])
             case "arg":
                 seen["args", default: 0] += 1
@@ -297,6 +321,12 @@ struct ChildReport: Sendable {
                     throw FixtureError.malformedReport("unreadable signal line '\(line)'")
                 }
                 blocked.insert(number)
+            case "ign":
+                seen["igns", default: 0] += 1
+                guard let number = CInt(fields[1]) else {
+                    throw FixtureError.malformedReport("unreadable disposition line '\(line)'")
+                }
+                ignored.insert(number)
             case "probe":
                 let parts = line.split(separator: " ").map(String.init)
                 guard parts.count == 4, let result = Int(parts[2]), let code = CInt(parts[3]) else {
@@ -311,7 +341,7 @@ struct ChildReport: Sendable {
             }
         }
 
-        for section in ["args", "envs", "fds", "sigs"] {
+        for section in ["args", "envs", "fds", "sigs", "igns"] {
             guard let announced = expected[section] else {
                 throw FixtureError.malformedReport("the report never announced its '\(section)' count")
             }
@@ -326,7 +356,7 @@ struct ChildReport: Sendable {
         }
         return ChildReport(processIdentifier: pid, scannedLimit: scanned, arguments: arguments,
                            environment: environment, descriptors: descriptors,
-                           blockedSignals: blocked, probes: probes)
+                           blockedSignals: blocked, ignoredSignals: ignored, probes: probes)
     }
 }
 
@@ -477,6 +507,34 @@ func waitForEnding(of pid: pid_t, within seconds: Double = 5) throws -> ChildEnd
     }
 }
 
+/// How the child ended if it ended inside `seconds`, and `nil` if it was still
+/// running when the window closed.
+///
+/// This is a supervisor's grace window, phrased the way a supervisor experiences it.
+/// `waitForEnding` throws on a timeout, which is right when a child is expected to
+/// go, but a test whose whole subject is *whether the polite signal is heard* must be
+/// able to say "it was not" as a failed expectation carrying both endings. An error
+/// thrown out of the middle of a test says only that something did not finish, and
+/// the reader is left to work out which of the two doors onto ledger A10 was open.
+///
+/// A `waitpid` failure reads as `nil` as well. The only way one can happen here is
+/// that somebody else reaped this child, and a test that cannot see its own child's
+/// ending should fail rather than invent one.
+func endingIfItEnds(of pid: pid_t, within seconds: Double) -> ChildEnding? {
+    let deadline = Date().addingTimeInterval(seconds)
+    while true {
+        var status: CInt = 0
+        let result = waitpid(pid, &status, WNOHANG)
+        if result == pid {
+            if (status & 0x7f) == 0 { return .exited((status >> 8) & 0xff) }
+            return .killed(by: status & 0x7f)
+        }
+        if result < 0 { return nil }
+        guard Date() < deadline else { return nil }
+        usleep(2000)
+    }
+}
+
 /// Kill and reap, whatever state the child is in. Used from `defer` so a failing
 /// assertion cannot leave a process behind.
 func killAndReap(_ pid: pid_t) {
@@ -497,9 +555,25 @@ private final class ThreadOutcome<Value>: @unchecked Sendable {
     var value: Result<Value, Error>?
 }
 
+/// One at a time, please.
+///
+/// A signal mask is per-thread but a *disposition* is per-process, and both helpers
+/// below arrange a signal state that any child spawned anywhere in this process will
+/// inherit. Two suites doing that at once produce a child born under a signal state
+/// neither test asked for — a red that means nothing, or worse, a green that does
+/// not. Every experiment that touches this process's signal state takes this lock,
+/// so the state a spawn inherits belongs to exactly one test at a time.
+///
+/// Recursive because one test legitimately arranges both at once: blocked and ignored
+/// are different deafnesses, and showing that the report tells them apart means
+/// arranging a signal that is blocked but not ignored beside one that is both.
+private let signalExperiment = NSRecursiveLock()
+
 func withEveryMaskableSignalBlockedOnThisThread<Value: Sendable>(
     _ body: @escaping @Sendable () throws -> Value
 ) throws -> Value {
+    signalExperiment.lock()
+    defer { signalExperiment.unlock() }
     let outcome = ThreadOutcome<Value>()
     let finished = DispatchSemaphore(value: 0)
 
@@ -532,4 +606,54 @@ func withEveryMaskableSignalBlockedOnThisThread<Value: Sendable>(
         throw FixtureError.timedOut("the spawning thread produced no outcome at all")
     }
     return try value.get()
+}
+
+/// Runs `body` while this process genuinely sets `number` to `SIG_IGN`, proves the
+/// ignore took effect first, and puts the previous disposition back afterwards.
+///
+/// This is not a contrived arrangement, it is the only arrangement. A Swift server
+/// that wants to shut down gracefully must ignore SIGTERM before it can observe it,
+/// because `DispatchSource.makeSignalSource` watches a signal whose default action
+/// would already have killed the process:
+///
+///     signal(SIGTERM, SIG_IGN)
+///     let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+///
+/// so cowork's own correct shutdown code is the parent every worker is spawned from.
+/// The same is true of ledger A4's standard defence, `signal(SIGPIPE, SIG_IGN)`.
+///
+/// Set here rather than read from whatever the runtime happens to have arranged: an
+/// ambient ignore would make the test measure the runtime's mood, and the day that
+/// mood changed the test would stop measuring anything while staying green — exactly
+/// the failure the mask helper above exists to avoid.
+func withSignalIgnoredByThisProcess<Value>(_ number: CInt, _ body: () throws -> Value) throws -> Value {
+    signalExperiment.lock()
+    defer { signalExperiment.unlock() }
+
+    var wanted = sigaction()
+    wanted.__sigaction_u.__sa_handler = SIG_IGN
+    sigemptyset(&wanted.sa_mask)
+    wanted.sa_flags = 0
+    var previous = sigaction()
+    guard sigaction(number, &wanted, &previous) == 0 else {
+        throw FixtureError.systemCallFailed("sigaction(2) setting signal \(number) to SIG_IGN", errno: errno)
+    }
+    defer { sigaction(number, &previous, nil) }
+
+    var effective = sigaction()
+    guard sigaction(number, nil, &effective) == 0 else {
+        throw FixtureError.systemCallFailed("sigaction(2) reading back signal \(number)", errno: errno)
+    }
+    guard isIgnore(effective.__sigaction_u.__sa_handler) else {
+        throw FixtureError.systemCallFailed(
+            "sigaction did not take: signal \(number) is not ignored in this process, so this "
+            + "test would prove nothing about a disposition crossing exec", errno: 0)
+    }
+    return try body()
+}
+
+/// `SIG_IGN` is a sentinel pointer, and Swift will not compare two C function
+/// pointers for us. Its bit pattern is the whole of its meaning.
+private func isIgnore(_ handler: (@convention(c) (CInt) -> Void)?) -> Bool {
+    unsafeBitCast(handler, to: UInt.self) == unsafeBitCast(SIG_IGN, to: UInt.self)
 }
