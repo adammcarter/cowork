@@ -1,0 +1,515 @@
+schema_version: 1
+# WORK THAT OUTLIVES THE THING THAT STARTED IT.
+#
+# All rows are `planned`. The provenance convention every row follows is
+# documented at the bottom of use-cases.yml.
+#
+# These behaviours mostly did not exist in the build being replaced, because
+# cowork was N unaware servers started by whoever opened a terminal. A dispatch
+# died with the process that asked for it, two projects could not see each
+# other, and there was no restart to survive. Rows marked
+# `novelty: new-to-rewrite` are the ones with no prior art at all — no old
+# acceptance row and no ledger entry, because the failure could not happen yet.
+feature:
+  id: dispatch.station
+  name: A dispatch and the service that owns it
+  summary: >-
+    Work now belongs to a resident service rather than to a terminal window. It
+    survives the client that started it, is reachable by any later client, runs
+    beside other projects' work, and is settled rather than abandoned when the
+    service itself restarts. The limits of that promise are recorded here too.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.station.work_survives_the_terminal_that_started_it
+    title: Quitting the window that started the work no longer kills it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-029, station]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch-survives-client-disconnect}
+          - {kind: adr, ref: "ADR 029 clause 9"}
+          - {kind: adr, ref: "ADR 018 clause 9 — a client disconnecting cancels nothing"}
+    actor: A user who started long work and wants their terminal back
+    intent: Close the window without losing what is running.
+    preconditions:
+      - A station is running and a top-level dispatch is live and mid-task.
+    trigger: The host process that started it is killed.
+    scenarios:
+      - id: dispatch.station.work_survives_the_terminal_that_started_it.main
+        kind: steps
+        steps:
+          - Start a long-running dispatch from a host.
+          - Kill the host, and anything standing in for it, while the dispatch is mid-task.
+          - Watch the dispatch through to its own ending.
+    observable_outcomes:
+      - The work runs to its own ending and no cancellation is recorded. The station accepted it, so the station owns it.
+      - This reverses the old build's rule, where the orchestrator's death cancelled the work — so a build that still cancels here is wrong in the opposite direction from before.
+      - Losing the client is not losing the station; only the latter ends live work.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.a_later_client_reattaches_to_work_it_did_not_start
+    title: A freshly started client finds running work by identifier and can read and manage it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-029, station]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch-survives-client-disconnect}
+          - {kind: adr, ref: "ADR 029 clauses 8 and 9 — client identity is a capability, not a transport artefact"}
+    actor: A user reopening their assistant after closing it
+    intent: Pick up work that is already running, from a process that never saw it start.
+    preconditions:
+      - A station is running with a live dispatch whose original client is gone.
+    trigger: A new client connects and presents its credential.
+    scenarios:
+      - id: dispatch.station.a_later_client_reattaches_to_work_it_did_not_start.main
+        kind: steps
+        steps:
+          - Kill the original client while its dispatch runs.
+          - Start a new client and find the dispatch by identifier.
+          - Read its accumulated output, wait on it, and then cancel it.
+    observable_outcomes:
+      - The new client reads the dispatch's state and everything it has produced so far, including output emitted before this client existed.
+      - It can cancel the dispatch, so reattachment is real management and not read-only observation.
+      - Ownership did not depend on the connection or on any protocol session identifier, both of which the original client took with it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.two_projects_dispatch_concurrently_without_seeing_each_other
+    title: Two projects dispatch at the same time, and neither sees the other's work or configuration
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, judgement, new-to-rewrite, adr-029, station, concurrency]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        novelty: new-to-rewrite
+        sources:
+          - {kind: adr, ref: "ADR 029 clause 7 — the station serves explicit project contexts and never infers a project from its own working directory"}
+        note: >-
+          No existing row covers this and no ledger entry does, because the old build could
+          not reach it: each terminal had its own unaware server, so two projects were two
+          processes with nothing to confuse. The concurrency and isolation obligations here
+          are new with the resident service, and the specifics are the author's judgement
+          from ADR 029 clause 7 rather than anything previously observed.
+    actor: A user working on two projects at once
+    intent: Have work in one repository stay in that repository.
+    preconditions:
+      - A station is running and two distinct project contexts are admitted.
+    trigger: Both projects dispatch concurrently.
+    scenarios:
+      - id: dispatch.station.two_projects_dispatch_concurrently_without_seeing_each_other.main
+        kind: steps
+        steps:
+          - Dispatch from project A and project B at the same time, each with its own workspace.
+          - List from each context.
+          - Have each try to read and cancel the other's dispatch by identifier.
+          - Confirm each worker's backend set and configuration came from its own project.
+    observable_outcomes:
+      - Both dispatches run concurrently to their own endings, in their own workspaces, with no interference.
+      - A default listing in each context shows only that context's tree.
+      - Each dispatch resolves its backends from its own project's configuration snapshot; a request never drifts between contexts.
+      - Cross-context reach by identifier follows the same rule as any other same-user access, which is coordination and not isolation — see the row recording that non-behaviour.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.a_dispatch_running_while_cowork_restarts_is_settled_not_abandoned
+    title: A dispatch that was live when cowork restarted is settled from what was observed, not abandoned
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, new-to-rewrite, adr-029, station, recovery]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        novelty: new-to-rewrite
+        sources:
+          - {kind: adr, ref: "ADR 029 clauses 6 and 11"}
+          - {kind: adr, ref: "ADR 022 clause 13 — a relaunched station settles what a dead guardian could not"}
+          - {kind: existing-row, ref: station-restarts-after-crash}
+        note: >-
+          The crash-restart row exists in the old build, but it only checks that a station
+          comes back under a new epoch. What happens to a dispatch that was mid-flight
+          across that boundary has never been covered, because a dispatch could not
+          previously outlive the process that owned it.
+    actor: A user whose station crashed while work was in flight
+    intent: Come back to a truthful answer about work that was running, rather than a record frozen mid-sentence.
+    preconditions:
+      - A station is running with at least one live dispatch whose guardian has journalled observations.
+    trigger: The station dies and is restarted.
+    scenarios:
+      - id: dispatch.station.a_dispatch_running_while_cowork_restarts_is_settled_not_abandoned.main
+        kind: steps
+        steps:
+          - Kill the station uncleanly with a dispatch mid-task, without letting it release its lock.
+          - Let the replacement come up and reconcile.
+          - Read the dispatch, its provenance and its containment settlement, and check for survivors.
+          - Repeat with the observation acknowledged and unacknowledged, and with the guardian dead as well.
+    observable_outcomes:
+      - The replacement serves without user intervention, under a new epoch, and the stale lock does not block it.
+      - The dispatch reaches a real terminal state committed from the guardian's journal, attributed to station loss. It is not left reading as running and not invented.
+      - Replay is idempotent by observation identity, so restarting twice does not double-publish or contradict.
+      - No worker from that dispatch survives, and the containment result says whether that was verified or merely attempted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.live_work_does_not_survive_a_restart_and_says_so
+    title: Live work deliberately does not survive a restart, and cowork says so rather than implying it might
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-029, station, deliberate-non-behaviour]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 029 clause 11 — collecting work tomorrow requires the station to have stayed up; persisting live transport sessions across a restart is a separate and much larger feature"}
+    actor: A user who assumed work resumes after a restart
+    intent: Not plan around a guarantee that does not exist.
+    preconditions:
+      - A station is running with a live dispatch.
+    trigger: The station is restarted and the user looks for the work.
+    scenarios:
+      - id: dispatch.station.live_work_does_not_survive_a_restart_and_says_so.main
+        kind: steps
+        steps:
+          - Restart the station with a dispatch live.
+          - Look for the dispatch and read what it says.
+    observable_outcomes:
+      - The dispatch is ended, not resumed, and the reason is stated as station loss rather than presented as something the work did.
+      - Nothing suggests the work will pick up again. This is a deliberate non-goal, recorded so that an absent behaviour and a rejected one are distinguishable later.
+      - Its record and everything it produced before the restart remain readable, so the run is not wasted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.a_worker_created_dispatch_ends_when_its_parent_ends
+    title: Work an agent started still ends when that agent ends
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-029, station, lineage]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: worker-created-dispatch-dies-with-parent}
+          - {kind: ledger, ref: "D1 — ownership is tiered and carried by the capability, never by the lineage field"}
+          - {kind: adr, ref: "ADR 029 clause 10"}
+    actor: A worker delegating sub-work of its own
+    intent: Not leave its children running after it is gone.
+    preconditions:
+      - A station is running and a worker holds a station-issued parent capability.
+    trigger: The parent worker ends while its child dispatch is live.
+    scenarios:
+      - id: dispatch.station.a_worker_created_dispatch_ends_when_its_parent_ends.main
+        kind: steps
+        steps:
+          - Have a worker create a child dispatch using its station-issued capability.
+          - End the parent while the child is mid-task.
+          - Read the child's terminal state and search for surviving processes.
+    observable_outcomes:
+      - The child is cancelled and reaches a real terminal state, not an abandoned one, and no process of its survives.
+      - The ownership edge came from the capability the station issued, which is why it cannot be forged.
+      - A top-level dispatch is bounded by the station and a worker-created one by its parent; the two lifetimes are deliberately different.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.forged_attribution_authorises_nothing
+    title: Attribution is forgeable by design, and forging it changes nothing about what happens
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, scar, security, station, lineage]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "D2 — attribution is forgeable by design and is never an authority"}
+          - {kind: ledger, ref: "D1 — no kill, refusal or grant decision reads the lineage fields"}
+          - {kind: adr, ref: "ADR 015"}
+    actor: A caller supplying invented attribution
+    intent: Confirm that reporting metadata cannot be turned into control.
+    preconditions:
+      - A station is running with dispatches under two different roots.
+    trigger: A caller supplies a fabricated parent or root value.
+    scenarios:
+      - id: dispatch.station.forged_attribution_authorises_nothing.main
+        kind: steps
+        steps:
+          - Dispatch with a fabricated parent naming somebody else's dispatch, and again with a fabricated root.
+          - End the named parent and see whether the forged child is affected.
+          - Check whether any kill, refusal or grant decision consulted the value.
+    observable_outcomes:
+      - The forged values appear in reporting and change nothing else. Ending the named parent cancels nothing that was not genuinely its child.
+      - No containment, refusal or grant decision reads them. Lifetime comes from the station-issued capability alone.
+      - This is a designed property, not an oversight — the fields exist to make listings readable, and they are documented as unauthoritative.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.an_upgrade_drains_before_it_replaces_itself
+    title: An upgrade finishes or explicitly cancels what is running before replacing itself
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-029, station]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: upgrade-drains-then-reopens}
+          - {kind: adr, ref: "ADR 029 clause 14"}
+    actor: A user upgrading cowork while work is in flight
+    intent: Not lose or orphan live dispatches to a version bump.
+    preconditions:
+      - A station is running with at least one live dispatch and a newer build is staged.
+    trigger: The upgrade begins.
+    scenarios:
+      - id: dispatch.station.an_upgrade_drains_before_it_replaces_itself.main
+        kind: steps
+        steps:
+          - Start a live dispatch and begin the upgrade.
+          - Attempt a new dispatch during the drain.
+          - Wait for the replacement to open and read the state of the dispatch that was live.
+          - Connect with an older client and read the refusal.
+    observable_outcomes:
+      - New work is refused during the drain rather than silently queued or lost.
+      - The dispatch that was live either drained to its own ending or was explicitly cancelled, and never reads as running afterwards.
+      - The replacement reopens only after the new build and any store migration verify; a record written in the old shape is adopted rather than abandoned.
+      - An older client meeting a newer station refuses with a restart-required state rather than killing it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.a_second_cowork_never_becomes_a_second_writer
+    title: A second cowork started by hand never becomes a second writer
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, adr-029, station]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 029 clauses 1 and 3"}
+          - {kind: adr, ref: "ADR 030 clause 10 — one writer, one serialised append path, and no file lock because the capability cannot be obtained outside the station"}
+    actor: A user who started cowork manually out of habit
+    intent: Not corrupt their own state by running two of them.
+    preconditions:
+      - A station is already running.
+    trigger: A second station is started by hand.
+    scenarios:
+      - id: dispatch.station.a_second_cowork_never_becomes_a_second_writer.main
+        kind: steps
+        steps:
+          - Start a second station while one is running.
+          - Observe what it does.
+          - Dispatch through both entry points and check where the records and history went.
+    observable_outcomes:
+      - The second either refuses or connects to the existing one; it never becomes a second writer.
+      - All records and history come from one writer, so no lock is needed to make that true.
+      - The user is told which station is serving them rather than being left to guess.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.any_authorised_local_client_may_manage_any_dispatch
+    title: Any authorised local client that knows an identifier may manage that dispatch, deliberately
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, scar, security, station, deliberate-non-behaviour]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "I36 — the deliberate absence of a caller/session authorization boundary must be recorded and regression-checked"}
+          - {kind: adr, ref: "ADR 002 — the local single-user threat model"}
+          - {kind: adr, ref: "ADR 017 clause 8 — same-user coordination, not isolation from a hostile same-UID process"}
+    actor: A second client belonging to the same user
+    intent: Understand the actual boundary rather than assuming one that is not there.
+    preconditions:
+      - A station is running and two client contexts are admitted, each with dispatches.
+    trigger: One context uses an identifier belonging to the other.
+    scenarios:
+      - id: dispatch.station.any_authorised_local_client_may_manage_any_dispatch.main
+        kind: steps
+        steps:
+          - Exercise every identifier-taking operation from an unrelated context.
+          - Record what is permitted and what is refused.
+    observable_outcomes:
+      - The chosen behaviour is the same for every identifier-taking operation, and it is exercised rather than assumed.
+      - Listing still defaults to the caller's own tree, so the default is scoped even though the boundary is not enforcement.
+      - This is coordination and accident prevention, not isolation from a hostile process running as the same user. Recording it as a decision keeps a later reader from mistaking it for a gap nobody noticed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.station.how_many_dispatches_may_run_at_once_is_a_stated_bound
+    title: How many dispatches may run at once is a stated bound with deterministic behaviour at the edge
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, station, concurrency, open-question]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "I53 — concurrency slots need a defined source and value for their bound"}
+      cowork.dev/open-question:
+        question: >-
+          Is there a limit on concurrent dispatches, where does its value come from
+          (configuration, backend, or derived), and at the limit does cowork refuse, queue,
+          or admit anyway? The resident service makes this sharper than it was: one service
+          now holds every project's work, so an unbounded fan-out is one user's whole
+          machine rather than one terminal's.
+        settled-by: >-
+          A product decision on the bound's source and its behaviour at the edge. Do not
+          implement from this row's text.
+    actor: A user running many dispatches at once
+    intent: Know what happens at the limit before finding out the hard way.
+    preconditions:
+      - A station is running.
+    trigger: More dispatches are started than the bound allows.
+    scenarios:
+      - id: dispatch.station.how_many_dispatches_may_run_at_once_is_a_stated_bound.main
+        kind: steps
+        steps:
+          - Start dispatches past the configured or derived bound.
+          - Observe admission, refusal or queueing at the exact documented count.
+          - Repeat to confirm the behaviour is deterministic.
+    observable_outcomes:
+      - Whatever the behaviour is, it happens at the documented count and it happens the same way every time.
+      - A refusal at the limit names the limit, so a caller can distinguish it from a backend problem.
+      - The bound's source and its behaviour at the edge are an open question — see the open-question extension on this row.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

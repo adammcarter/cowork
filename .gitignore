@@ -4,3 +4,8 @@
 .claude/
 .cowork-receipts/
 *.xcodeproj
+
+# use-cases: transient showcase run output (not durable evidence).
+showcase-runs/
+# use-cases: transient local verification results (the verify -> prove handoff).
+.use-cases/verification-results.jsonl

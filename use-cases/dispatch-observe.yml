@@ -1,0 +1,397 @@
+schema_version: 1
+# OBSERVING A DISPATCH — reading what is happening without changing it.
+#
+# All rows are `planned`. The provenance convention every row follows is
+# documented at the bottom of use-cases.yml.
+#
+# Everything here is read-only and must stay answerable after the worker and its
+# guardian have gone. A reader that needs a live process is a reader that stops
+# working exactly when someone needs it.
+feature:
+  id: dispatch.observe
+  name: Observing a dispatch
+  summary: >-
+    Status, output, waiting, progress and listing. The recurring rule is that
+    observation never changes lifecycle, never invents a verdict from partial
+    text, and never becomes unavailable because the thing it describes has
+    finished.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.observe.status_reports_the_state_and_output_returns_what_the_worker_said
+    title: Status reports the lifecycle state and output returns the worker's own result
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.status_and_output_report_declared_result}
+          - {kind: adr, ref: "ADR 016 clauses 2 and 6"}
+    actor: An orchestrating agent collecting a result
+    intent: Collect what the worker actually said, not a summary cowork invented.
+    preconditions:
+      - A station is running and a dispatch has completed.
+    trigger: The agent calls `status`, then `output`.
+    scenarios:
+      - id: dispatch.observe.status_reports_the_state_and_output_returns_what_the_worker_said.main
+        kind: steps
+        steps:
+          - Dispatch a task whose answer contains a unique call sign.
+          - Read the status and then the output.
+          - Confirm the call sign belongs to this dispatch and not another.
+    observable_outcomes:
+      - Status reports the lifecycle state plus outcome evidence, workspace, control, output, containment and persistence facts.
+      - Output is the worker's own declared result, carrying this dispatch's call sign — any non-empty transcript is not an acceptable substitute.
+      - Private continuation handles are never returned to a caller.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.waiting_is_bounded_and_still_running_is_a_real_answer
+    title: Waiting returns at the caller's own bound, and "still running" is an answer rather than a failure
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.wait_is_hard_capped_and_returns_still_running}
+          - {kind: adr, ref: "ADR 016 clause 2"}
+    actor: An orchestrating agent that wants to block briefly
+    intent: Bound how long it waits without losing the dispatch.
+    preconditions:
+      - A station is running and a dispatch will outlive the requested wait.
+    trigger: The agent waits with a short bound.
+    scenarios:
+      - id: dispatch.observe.waiting_is_bounded_and_still_running_is_a_real_answer.main
+        kind: steps
+        steps:
+          - Wait on a long dispatch with a short bound.
+          - Wait again after it finishes.
+    observable_outcomes:
+      - The wait returns at its bound, never blocking indefinitely.
+      - The running state comes back as a real answer, so a caller can tell in-flight work from a result.
+      - The dispatch is unaffected by having been waited on.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.progress_is_visibility_over_the_store_never_a_replacement_for_it
+    title: A caller that asks for progress gets live updates and exactly the same durable result
+    lifecycle: planned
+    value_tier: core
+    journey_role: alternate
+    usage_frequency: occasional
+    tags: [traced, decided, observe, progress]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.wait_streams_progress_when_asked}
+          - {kind: ledger, ref: "I18 — progress and non-progress waits must agree when a record vanishes"}
+    actor: A user watching a long task and wondering whether it is alive
+    intent: See that in-flight work is alive without giving up the durable wait it already relies on.
+    preconditions:
+      - A station is running and a dispatch is producing output.
+    trigger: The agent waits and asks for progress.
+    scenarios:
+      - id: dispatch.observe.progress_is_visibility_over_the_store_never_a_replacement_for_it.main
+        kind: steps
+        steps:
+          - Wait with progress requested and record every update.
+          - Wait on the same dispatch without progress requested.
+          - Delete the record at the deadline of both waits.
+    observable_outcomes:
+      - Progress updates arrive while the worker is still running, each carrying the caller's token and the live lifecycle state, and at least one heartbeat is seen.
+      - The terminal result is exactly what a caller without progress would get. Progress is visibility over the durable store, never a substitute for it.
+      - Both waits agree when the record vanishes; neither invents a different answer because it happened to be streaming.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.output_is_paged_and_is_never_a_verdict
+    title: Output is a bounded page of retained material, and reading it never decides anything
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-020, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 6"}
+          - {kind: adr, ref: "ADR 020"}
+          - {kind: ledger, ref: "H64 — raw live output lives in a separate file from the curated transcript"}
+    actor: An orchestrating agent reading a long transcript
+    intent: Read a large result without loading it all, and without the act of reading changing anything.
+    preconditions:
+      - A station is running and a dispatch has produced more output than one page.
+    trigger: The agent pages through the output.
+    scenarios:
+      - id: dispatch.observe.output_is_paged_and_is_never_a_verdict.main
+        kind: steps
+        steps:
+          - Page through a long transcript using the returned cursor.
+          - Read output from a silent worker mid-run.
+          - Re-read the status after each call.
+    observable_outcomes:
+      - Each call returns a bounded page plus the cursor, terminal, current-end, redaction and completeness facts needed to know what is missing.
+      - A silent or non-streaming worker may have no entries yet, and that is reported as such rather than as an empty result.
+      - Reading output never changes the lifecycle and never treats partial text as a verdict.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.listing_shows_the_callers_own_tree_and_refuses_an_unknown_scope
+    title: Listing defaults to the caller's own descendant tree and refuses a scope it cannot honour
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-015, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.list_scopes_to_lineage_and_refuses_unknown_scope}
+          - {kind: ledger, ref: "H61 — default listing filters on root, not parent"}
+          - {kind: ledger, ref: "H63 — ids carry no chronology, so order puts live work first"}
+    actor: An orchestrating agent taking stock
+    intent: See its own work, and only its own, unless it asks otherwise.
+    preconditions:
+      - A station is running with dispatches from two different client contexts, including nested worker-created ones.
+    trigger: The agent lists dispatches.
+    scenarios:
+      - id: dispatch.observe.listing_shows_the_callers_own_tree_and_refuses_an_unknown_scope.main
+        kind: steps
+        steps:
+          - List with no scope and compare against the two trees present.
+          - List with the explicit station-wide scope.
+          - List with a scope value that does not exist.
+    observable_outcomes:
+      - The default shows the caller's whole descendant tree, including dispatches its own workers created, and excludes another context's tree.
+      - The station-wide scope shows everything, and says that is what it did.
+      - An unknown scope is refused rather than quietly becoming a different one — a caller is never shown someone else's work, nor silently denied their own.
+      - Order is live work first with a deterministic tiebreaker, because identifiers carry no chronology.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.readers_still_answer_after_the_guardian_has_gone
+    title: Status, listing, output and waiting all answer for a dispatch whose guardian has exited
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-017, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 017 clause 10 — read-only operations do not touch a guardian"}
+    actor: A user coming back to finished work
+    intent: Read a result long after the process that produced it is gone.
+    preconditions:
+      - A station is running and a dispatch has terminated and its guardian has exited.
+    trigger: The user reads the dispatch.
+    scenarios:
+      - id: dispatch.observe.readers_still_answer_after_the_guardian_has_gone.main
+        kind: steps
+        steps:
+          - Let a dispatch finish and confirm its guardian is gone.
+          - Read status, output, list and a wait against it.
+    observable_outcomes:
+      - All four answer from station state and durable records; none needs a live process.
+      - No reader receives a raw path, a decoder or a repair interface — the absent, empty, wrong-typed and unreadable distinctions are resolved once, by the station.
+      - The answers are identical whether or not a guardian happens to still be alive.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.a_dispatch_that_has_said_nothing_has_unknown_quiet_time_not_zero
+    title: A dispatch that has never emitted anything reports unknown quiet time, not zero
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, observe, cannot-tell]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "H8 — a dispatch that has emitted nothing has unknown quiet time, not zero"}
+          - {kind: ledger, ref: "H7 — the board reports observed silence and never diagnoses a worker as stuck"}
+    actor: A user watching a worker that has not spoken
+    intent: Tell "it has been quiet for no time at all" apart from "nothing was ever observed".
+    preconditions:
+      - A station is running and a live dispatch has produced no output.
+    trigger: The user reads its activity.
+    scenarios:
+      - id: dispatch.observe.a_dispatch_that_has_said_nothing_has_unknown_quiet_time_not_zero.main
+        kind: steps
+        steps:
+          - Start a worker that produces nothing for a while and read its quiet time.
+          - Let another worker speak once, then go quiet, and read both.
+    observable_outcomes:
+      - The never-speaking dispatch reports no quiet duration rather than a zero that would read as recent activity.
+      - The one that spoke reports quiet time measured from its last observed byte.
+      - Neither is described as stuck or unproductive. Cowork sees bytes, not progress, and does not diagnose what it cannot observe.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.history_explains_the_current_state_and_never_replaces_it
+    title: The record is the truth and history explains it; a disagreement is shown, not resolved away
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-030, observe, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 030 clauses 6 and 9"}
+          - {kind: ledger, ref: "GB4 — timeline events keep append order because whole-second timestamps tie"}
+    actor: A user reading back what happened
+    intent: Understand a dispatch's history without being misled by it.
+    preconditions:
+      - A station is running and a dispatch's history and record disagree.
+    trigger: The user reads the timeline.
+    scenarios:
+      - id: dispatch.observe.history_explains_the_current_state_and_never_replaces_it.main
+        kind: steps
+        steps:
+          - Produce a dispatch whose last event does not match its record.
+          - Read the timeline and the status.
+          - Produce two events with identical timestamps and read their order.
+    observable_outcomes:
+      - The record is presented as current truth and the history is marked stale, incomplete or inconsistent — an event cannot create, alter or prove a state.
+      - The absence of an event never means the state change did not happen.
+      - Tied timestamps keep append order rather than being sorted into a plausible but invented sequence, and physical order across dispatches is publication order, never presented as causal order.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.truncated_output_keeps_its_tail
+    title: Output too large to keep whole loses its beginning, never its final error
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-020, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "GB1 — keeping the head preserves an echoed prompt and discards the final error"}
+          - {kind: adr, ref: "ADR 020"}
+    actor: A user diagnosing a worker that produced far too much
+    intent: Still be able to see why it ended.
+    preconditions:
+      - A station is running and a worker exceeds the retention limit before failing.
+    trigger: The user reads the retained output.
+    scenarios:
+      - id: dispatch.observe.truncated_output_keeps_its_tail.main
+        kind: steps
+        steps:
+          - Run a worker that emits an over-limit transcript and then a final diagnostic.
+          - Read the retained output on every delivery path the backend offers.
+    observable_outcomes:
+      - The last diagnostic survives and the earliest excess is what was dropped.
+      - The loss is marked, so a reader can tell truncated material from material that was never produced.
+      - The same rule holds on every path; a path that keeps the head instead is a defect, not a variation.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

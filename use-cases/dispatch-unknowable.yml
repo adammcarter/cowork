@@ -1,0 +1,544 @@
+schema_version: 1
+# WHEN COWORK CANNOT TELL WHAT HAPPENED.
+#
+# All rows are `planned`. The provenance convention every row follows is
+# documented at the bottom of use-cases.yml.
+#
+# The distinction that runs through the whole product: "looked and found
+# nothing" and "could not look" are different facts, and only the first is a
+# guarantee. Every row here is one place where the two could be conflated, and
+# where conflating them would produce a confident answer that is wrong.
+#
+# The hardest failure mode this file guards against is not a crash. It is cowork
+# asserting something untrue in a shape that reads as proven.
+feature:
+  id: dispatch.unknowable
+  name: What a user is told when cowork cannot tell
+  summary: >-
+    An unreadable record is not a missing one. An unreadable history is not an
+    empty one. Silence is not death. A discovery mechanism that failed is not a
+    clean scan. In each case the honest answer is narrower than the convenient
+    one, and cowork gives the honest one.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.unknowable.clean_means_looked_and_found_nothing
+    title: Clean means cowork looked and found nothing; unchecked means it did not look
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, containment, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "D9 — clean and unchecked are never conflated; a dispatch whose sweep could not run reports unchecked"}
+          - {kind: adr, ref: "ADR 022 clauses 10 and 11"}
+    actor: A user deciding whether it is safe to walk away
+    intent: Know the difference between a guarantee and an absence of information.
+    preconditions:
+      - A station is running with dispatches ending under different conditions.
+    trigger: Containment is settled.
+    scenarios:
+      - id: dispatch.unknowable.clean_means_looked_and_found_nothing.main
+        kind: steps
+        steps:
+          - End a dispatch whose sweep runs fully and finds nothing.
+          - End one whose sweep cannot run at all.
+          - End one where an identified process is still alive afterwards.
+          - Read all three settlements.
+    observable_outcomes:
+      - The first reports clean, and clean means only that the declared mechanisms ran and found no verified survivor.
+      - The second reports unchecked. A dispatch whose containment was never verified says so rather than looking clean.
+      - The third reports a fault. Fault and unchecked are never collapsed into clean.
+      - Clean is deliberately narrow and does not prove no helper exists. A process with a scrubbed environment that escaped before any observation may remain invisible, and the word is chosen to leave room for that.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_failed_discovery_mechanism_is_never_a_clean_scan
+    title: A discovery mechanism that failed produces a named failure, never an empty result
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, containment, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "D10 — each of the three mechanisms, failed in turn, produces a named discovery failure"}
+          - {kind: ledger, ref: "A1 — macOS redacts the environment block for platform binaries, so an environment mark cannot see them"}
+          - {kind: ledger, ref: "I33 — missing ledger data must not silently disable ledger and process-group discovery"}
+          - {kind: ledger, ref: "I32 — a read failure on the shutdown channel must remain observable and recoverable"}
+    actor: A user relying on a containment result
+    intent: Not mistake a broken search for a successful one.
+    preconditions:
+      - A station is running and each discovery mechanism can be made to fail independently.
+    trigger: A mechanism fails during the sweep.
+    scenarios:
+      - id: dispatch.unknowable.a_failed_discovery_mechanism_is_never_a_clean_scan.main
+        kind: steps
+        steps:
+          - Fail the environment mark, the recorded identity ledger and the process-group scan, each in turn.
+          - Include a process whose environment the operating system will not disclose.
+          - Read each result.
+    observable_outcomes:
+      - Each failure produces its own named discovery failure. An empty result from a mechanism that could not run is never reported as nothing found.
+      - A process whose environment is unreadable is not counted as absent; that is a failure to observe, and it is reported as one.
+      - Missing data for one mechanism does not silently disable it and the others; the gap is named.
+      - A read failure on the shutdown channel is recovered from or recorded as a durable discovery fault, never allowed to retire containment quietly.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.an_unreadable_record_is_not_a_missing_one
+    title: A record cowork cannot decode is reported as unreadable, not as a dispatch it never heard of
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "B6 — an unreadable record is not a missing one; the orphan report must not deny knowing a dispatch whose id it prints"}
+          - {kind: ledger, ref: "I37 — record schema compatibility and unreadable-version responses must be part of the recorded contract"}
+    actor: A user whose store was damaged, or written by a newer build
+    intent: Be told that something is there and cannot be read, rather than that nothing is there.
+    preconditions:
+      - A station is running and one record is undecodable or carries a newer schema version.
+    trigger: The record is read.
+    scenarios:
+      - id: dispatch.unknowable.an_unreadable_record_is_not_a_missing_one.main
+        kind: steps
+        steps:
+          - Corrupt one record and read it directly, and via listing.
+          - Write a record with a newer schema version and read that too.
+          - Check whether that dispatch's possible survivors are still sweepable.
+    observable_outcomes:
+      - Both are reported as unreadable, naming the identifier. Cowork never denies knowing a dispatch whose identifier it just printed.
+      - An unreadable record's survivors remain sweepable — being unable to read the record is not a reason to stop containing what it named.
+      - A newer-version record produces the documented compatibility diagnostic rather than a decode crash or a silent skip.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.an_unreadable_history_is_not_an_empty_one
+    title: History that cannot be read is visibly degraded, never presented as a machine that did nothing
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-030, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "C6 — an unreadable event stream is not an empty one"}
+          - {kind: adr, ref: "ADR 030 clause 13"}
+    actor: A user reading back what the machine has been doing
+    intent: Not conclude that nothing happened because cowork could not read the record of it.
+    preconditions:
+      - A station is running and part of the history cannot be opened, read or decoded.
+    trigger: The user reads the history.
+    scenarios:
+      - id: dispatch.unknowable.an_unreadable_history_is_not_an_empty_one.main
+        kind: steps
+        steps:
+          - Make a segment of history unreadable and read the live view.
+          - Read the retrospective view.
+          - Compare with a genuinely fresh machine that has dispatched nothing.
+    observable_outcomes:
+      - The live view stays visibly degraded until the fault clears, rather than showing an empty board.
+      - The retrospective view names the affected range and does not claim nothing happened there.
+      - A fresh machine that has genuinely dispatched nothing is distinguishable from a machine whose history cannot be read.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_torn_ending_never_reads_as_still_running
+    title: An ending whose record was torn mid-write never leaves the dispatch reading as live
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-030, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "C7 — a malformed line, once reported, must stay visible; a dispatch whose ending could not be parsed must not read as LIVE forever"}
+          - {kind: ledger, ref: "GC1, GC2, GC3 — an unterminated trailing line is deferred, a malformed line is reported once, a follower resets after truncation"}
+          - {kind: adr, ref: "ADR 030 clauses 11 and 14"}
+    actor: A user watching a board after a crash
+    intent: Not stare at work that finished hours ago, believing it is still going.
+    preconditions:
+      - A station crashed mid-append and the final history entry is torn.
+    trigger: The replacement station starts and the user reads the history.
+    scenarios:
+      - id: dispatch.unknowable.a_torn_ending_never_reads_as_still_running.main
+        kind: steps
+        steps:
+          - Crash the station mid-append and restart it.
+          - Read the affected dispatch's state and the history around the tear.
+          - Refresh repeatedly.
+    observable_outcomes:
+      - A missing or malformed terminal entry never renders a terminal record as live; the record decides the state.
+      - The tear becomes a durable gap with a stable identity, reported once rather than on every refresh, while the view keeps saying the history is incomplete.
+      - An unterminated trailing entry is deferred while it may still be an append in progress, and becomes a gap only once it cannot complete.
+      - The repair happens at startup, before the history reopens for writing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.mid_launch_has_no_owner_yet_which_is_not_an_owner_that_is_gone
+    title: A dispatch caught mid-launch is unidentified, not abandoned
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "B5 — a dispatch mid-launch has no owner YET; that is not the same as an owner that is gone"}
+          - {kind: ledger, ref: "H62 — a directory caught before its record is published is not an unreadable dispatch"}
+    actor: A user reading a board during a busy moment
+    intent: Not see healthy work in the middle of starting reported as abandoned.
+    preconditions:
+      - A station is running and a dispatch is between its own two persistence steps.
+    trigger: Reconciliation or a listing runs at exactly that moment.
+    scenarios:
+      - id: dispatch.unknowable.mid_launch_has_no_owner_yet_which_is_not_an_owner_that_is_gone.main
+        kind: steps
+        steps:
+          - Hold a dispatch between its persistence steps.
+          - Reconcile, and list.
+          - Also catch a directory created before its record is published.
+    observable_outcomes:
+      - The mid-launch dispatch reconciles as unidentified, never as one whose owner has gone.
+      - A directory with no published record yet appears in neither the dispatch list nor the unreadable list; no durable record exists, so no process is named.
+      - Neither case triggers a sweep against work that is starting normally.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.remote_computation_is_never_claimed_to_have_stopped
+    title: Cowork stops its own work and never claims a remote provider stopped computing
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-022, endpoint, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 022 clause 14 — HTTP workers have a different boundary"}
+          - {kind: adr, ref: "ADR 002 — remote cancellation verification is not a v1 goal"}
+    actor: A user cancelling work running against a hosted model
+    intent: Know exactly what was and was not stopped, especially where money is involved.
+    preconditions:
+      - A station is running and an endpoint dispatch has a request in flight.
+    trigger: The dispatch is cancelled.
+    scenarios:
+      - id: dispatch.unknowable.remote_computation_is_never_claimed_to_have_stopped.main
+        kind: steps
+        steps:
+          - Cancel an endpoint dispatch mid-request.
+          - Read the terminal state, the containment settlement and the diagnostics.
+    observable_outcomes:
+      - Cowork reports that it stopped its own local relay, further local tool calls and further requests.
+      - It does not claim the provider stopped computing, because it cannot observe that. Remote cancellation is best effort and is described as best effort.
+      - The limitation is stated in the result, not buried in documentation, because it is the part that costs money.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.silence_from_a_worker_is_not_death
+    title: A quiet worker is quiet, and only a reaped process is dead
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "H69 — silence never marks a worker exited; only reaping establishes death, and a false exit permanently poisons liveness"}
+          - {kind: ledger, ref: "GB2 — silence, output end and read failure are three observations, not one"}
+          - {kind: ledger, ref: "GA8 — a killed but unreaped child is a zombie and must not count as a live owner"}
+    actor: An orchestrating agent watching a slow worker
+    intent: Not have a thinking worker declared dead, nor a dead one declared alive.
+    preconditions:
+      - A station is running and a worker is slow, has closed its output, or cannot be read from.
+    trigger: The observation is made.
+    scenarios:
+      - id: dispatch.unknowable.silence_from_a_worker_is_not_death.main
+        kind: steps
+        steps:
+          - Observe a slow worker that has produced nothing recently.
+          - Observe one whose output has ended while the process lives.
+          - Observe one whose output cannot be read at all.
+          - Observe a killed but unreaped process.
+    observable_outcomes:
+      - Silence, output ending and a read failure each get their own observation and their own diagnostic; none of them reports the worker as exited.
+      - Only reaping establishes death. A false exit skips reaping and permanently poisons the dispatch's liveness answers.
+      - A killed but unreaped process reports dead, not alive, even though its identity still matches.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_lost_response_is_ambiguous_and_cowork_says_so
+    title: A caller that lost the response to a dispatch is told the retry is ambiguous, not that it is safe
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 9 — dispatch, send and follow_up are not exactly-once across a lost response; v1 has no caller idempotency token"}
+    actor: An orchestrating agent whose connection dropped at the wrong moment
+    intent: Not silently start the same work twice.
+    preconditions:
+      - A station is running and a dispatch was accepted but its response never reached the caller.
+    trigger: The caller considers retrying.
+    scenarios:
+      - id: dispatch.unknowable.a_lost_response_is_ambiguous_and_cowork_says_so.main
+        kind: steps
+        steps:
+          - Accept a dispatch and drop the response before it reaches the caller.
+          - Have the caller list its own lineage.
+          - Have the caller retry blindly and observe the result.
+    observable_outcomes:
+      - The accepted dispatch is discoverable by listing the caller's own lineage, which is the recovery route.
+      - A blind retry starts a second dispatch. Nothing deduplicates it, and cowork does not pretend otherwise.
+      - The limitation is stated in the contract rather than implied away by a guarantee that does not exist.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_missing_answer_field_is_a_misconfiguration_not_an_empty_answer
+    title: An answer cowork could not find is a misconfiguration, and the verdict says so
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "C1 — an absent or wrong-typed answer field is a misconfigured row, not an empty answer, and the VERDICT must say so"}
+          - {kind: ledger, ref: "H57 — a field-extracting wire scans past preamble to find its answer object"}
+    actor: A user who mistyped a field name in a backend descriptor
+    intent: Be told the configuration is wrong rather than that the worker said nothing.
+    preconditions:
+      - A station is running and a backend descriptor names an answer field that does not match the worker's output.
+    trigger: The worker answers normally.
+    scenarios:
+      - id: dispatch.unknowable.a_missing_answer_field_is_a_misconfiguration_not_an_empty_answer.main
+        kind: steps
+        steps:
+          - Dispatch through a descriptor whose answer field is misspelt.
+          - Dispatch through one whose answer field is present but the wrong type.
+          - Dispatch through a correct one whose worker emits chatter before its answer.
+    observable_outcomes:
+      - The first two produce a non-success verdict naming the configuration problem, not a success with an empty result.
+      - The diagnostic distinguishes "the field is not there" from "the worker produced nothing", because they need different fixes.
+      - The third succeeds; scanning past preamble is expected, since real agent binaries emit chatter before valid output.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_publication_fault_is_visible_and_rewrites_nothing
+    title: Failing to publish an event is surfaced and never rewrites, rolls back or reinterprets the state
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-030, cannot-tell, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 030 clauses 7, 8 and 12"}
+          - {kind: ledger, ref: "I1 — terminal-event write failures on cancel and reconciliation must be surfaced rather than discarded"}
+    actor: An operator whose disk filled while work was ending
+    intent: Not have a logging problem become a lifecycle problem.
+    preconditions:
+      - A station is running and the history append will fail.
+    trigger: A committed state change needs to be published.
+    scenarios:
+      - id: dispatch.unknowable.a_publication_fault_is_visible_and_rewrites_nothing.main
+        kind: steps
+        steps:
+          - Fail the append during a cancellation, and again during reconciliation.
+          - Read the record, the caller's result and the operator-facing report.
+          - Produce an event whose required content cannot fit the size bound.
+    observable_outcomes:
+      - The committed state is unchanged; publication failure never rolls back, rewrites or reinterprets it, and never terminates a worker.
+      - The record carries a pending or named fault, and callers and readers both surface it rather than discarding it.
+      - An event whose required identity and kind cannot fit within the size bound stays unpublished and the record carries that fault, rather than being truncated into a different meaning.
+      - A crash between append and acknowledgement may leave a duplicate; readers suppress it by identity, and delivery is described as at-least-once rather than exactly-once.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.unknowable.a_worker_killed_before_its_result_has_a_named_outcome
+    title: A worker killed before it could report its result has one documented outcome
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, cannot-tell, open-question]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "I44 — a killed declared-result worker with no result frame needs a recorded outcome"}
+      cowork.dev/open-question:
+        question: >-
+          A worker on a protocol whose result arrives in a final frame is killed before that
+          frame. Cowork knows the process died and knows it never received a result. Is that
+          a failure, a cancellation, or a distinct "result never arrived" diagnostic beneath
+          whichever ending caused the kill?
+        settled-by: >-
+          A product decision. The failure mode is real and measured; only the reported
+          vocabulary is undecided. Do not implement from this row's text.
+    actor: An orchestrating agent whose dispatch was stopped mid-answer
+    intent: Understand that there is no result, rather than reading an absent one as an empty one.
+    preconditions:
+      - A station is running and the backend delivers its result in a final protocol frame.
+    trigger: The worker is killed before that frame is sent.
+    scenarios:
+      - id: dispatch.unknowable.a_worker_killed_before_its_result_has_a_named_outcome.main
+        kind: steps
+        steps:
+          - Kill a worker after partial output but before its result frame.
+          - Read the terminal state, the diagnostics and the output.
+    observable_outcomes:
+      - The absence of a result is stated explicitly and is never presented as an empty result the worker produced.
+      - Partial output already observed is retained, because it is the only evidence of what the worker was doing.
+      - The exact state and diagnostic vocabulary is an open question — see the open-question extension on this row.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

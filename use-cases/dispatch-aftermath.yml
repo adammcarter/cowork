@@ -1,0 +1,496 @@
+schema_version: 1
+# AFTER A DISPATCH — what survives it, and what must not.
+#
+# All rows are `planned`. The provenance convention every row follows is
+# documented at the bottom of use-cases.yml.
+#
+# Three rows here exist because of defects measured on 2026-08-01/02, all in
+# dispatch, all previously untested. They are tagged `defect`.
+feature:
+  id: dispatch.aftermath
+  name: What a dispatch leaves behind
+  summary: >-
+    No process cowork started outlives it, and what is left on disk is exactly
+    what somebody would want to read later. The shutdown mechanism gets its own
+    rows because it failed in two distinct ways within one day, and both
+    failures were invisible from every angle cowork reported on.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.aftermath.an_ordinary_ending_leaves_nothing_running
+    title: An ordinary, clean ending leaks exactly as little as a crash, and says so on the record
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, containment, aftermath, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: containment.a_clean_quit_leaves_nothing_behind}
+          - {kind: adr, ref: "ADR 022 clause 10"}
+    actor: A user closing their assistant normally
+    intent: Not have the ordinary ending be the one nobody checked.
+    preconditions:
+      - A station is running with a live dispatch and a marked worker.
+    trigger: The dispatch ends normally, or the station is shut down cleanly while it still has work to terminate.
+    scenarios:
+      - id: dispatch.aftermath.an_ordinary_ending_leaves_nothing_running.main
+        kind: steps
+        steps:
+          - Observe the live worker, then let the dispatch end normally.
+          - Separately, shut the station down cleanly while a worker is still running.
+          - Search for survivors and read the containment settlement in both cases.
+    observable_outcomes:
+      - No process cowork started survives either ending.
+      - The record says containment was clean rather than leaving the field absent. Absent means unchecked, and unchecked is a real answer.
+      - Both halves are load-bearing together. A build that killed everything but reported unchecked fails this row, and so does one that reported clean without looking.
+      - The orphan problem reads like a crash-only problem and is not; the ordinary path gets its own row rather than being assumed to follow from the violent one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.no_worker_survives_cowork_being_killed_outright
+    title: No worker outlives cowork, even when cowork is killed outright with two dispatches live
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, containment, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: containment.no_orphan_survives_orchestrator_sigkill}
+          - {kind: ledger, ref: "A3 — spawn two dispatches, kill the orchestrator, assert BOTH see EOF"}
+          - {kind: ledger, ref: "A7 — the sweeper is in the group it kills: sweep first, die last, publish before either"}
+          - {kind: adr, ref: "ADR 022 clauses 3 and 4"}
+    actor: A user whose machine or cowork died without warning
+    intent: Never leave an agent editing a workspace with nobody left to collect it.
+    preconditions:
+      - A station is running with at least two live dispatches against real CLI backends.
+    trigger: The station is killed outright, without any chance to clean up.
+    scenarios:
+      - id: dispatch.aftermath.no_worker_survives_cowork_being_killed_outright.main
+        kind: steps
+        steps:
+          - Start two dispatches and record each worker's process identity, process group and exec-time mark.
+          - Kill the station outright.
+          - Assert both guardians observe the loss, then search for survivors by mark, by recorded identity and by process group.
+    observable_outcomes:
+      - Every guardian observes the loss and every worker its discovery mechanisms can find dies with it. Detection is kernel-enforced and needs no cooperation from the dying process.
+      - Two live dispatches are the minimum meaningful configuration; the single-dispatch case is the one in which a wrongly held handle cannot be observed.
+      - Each guardian sweeps before killing its own group and publishes its observation before either, because the sweeper is inside the group it is about to kill.
+      - A running agent with nobody left to collect its result is a liability, not a feature — it burns budget and can still mutate a workspace.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_guardian_never_holds_another_dispatchs_shutdown_pipe
+    title: One dispatch's shutdown signal is never held open by another dispatch's guardian
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, defect, scar, containment, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Measured 2026-08-01/02: one dispatch's child inherited another dispatch's shutdown pipe, so when cowork released the first, its keeper never learned and outlived it"}
+          - {kind: ledger, ref: "A3 — a worker holds another dispatch's pipe ends for its whole life without CLOEXEC_DEFAULT"}
+          - {kind: adr, ref: "ADR 022 clause 4"}
+    actor: A user running two dispatches at once
+    intent: Have the first dispatch's cleanup work even though a second one started after it.
+    preconditions:
+      - A station is running and dispatch A is live.
+    trigger: Dispatch B starts while A is still live, and A is then released.
+    scenarios:
+      - id: dispatch.aftermath.a_guardian_never_holds_another_dispatchs_shutdown_pipe.main
+        kind: steps
+        steps:
+          - Start dispatch A, then dispatch B.
+          - Freeze B's guardian so it cannot exit and thereby drop a handle by accident.
+          - Release A and assert A's guardian observes the shutdown and exits.
+    observable_outcomes:
+      - A's guardian learns of the release and exits, and A's worker is contained, while B is untouched and still running.
+      - B's guardian never held any handle belonging to A. Ordering the dispatches the other way makes no difference.
+      - B is frozen for the check deliberately. Released unfrozen, a guardian wrongly holding a sibling's handle drops it by dying, and the check passes on the broken build.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_stranger_process_cannot_hold_the_shutdown_open
+    title: A process cowork never spawned cannot hold a dispatch's shutdown open
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, defect, scar, containment, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Measured 2026-08-01/02: any process cowork did not itself spawn could hold the shutdown pipe open forever, so shutdown never completed"}
+          - {kind: ledger, ref: "A9 — an exact descriptor set on cowork's OWN spawns cannot hold the no-orphans guarantee; the writer must be close-on-exec where it is created"}
+    actor: A user whose editor, test runner or dependency spawned something
+    intent: Have cowork's shutdown depend only on cowork, not on every process on the machine.
+    preconditions:
+      - A station is running with a live dispatch.
+    trigger: An unrelated process is created by code cowork does not own, while the dispatch is live.
+    scenarios:
+      - id: dispatch.aftermath.a_stranger_process_cannot_hold_the_shutdown_open.main
+        kind: steps
+        steps:
+          - Hold a live dispatch.
+          - Spawn a long-lived unrelated process through a path cowork does not control, so it inherits whatever the process table offers.
+          - Release the station and assert the guardian still exits.
+    observable_outcomes:
+      - The guardian observes the shutdown and exits, with the stranger process still alive and holding whatever it inherited.
+      - Cowork does not own every spawn in its own address space; the guarantee must not depend on that. The handle is made non-inheritable where it is created, not where it is passed.
+      - Shutdown completes in bounded time rather than waiting on a process nobody can enumerate.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_descendant_that_escaped_its_group_is_still_found
+    title: A helper that escaped the worker's process group is still found and signalled
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, containment, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "A5 — an agent's helper can leave its process group and survive a group kill; a real Claude Code helper did this"}
+          - {kind: ledger, ref: "A6 — a process adopted by launchd means whatever started it is dead: an observation, not an inference"}
+          - {kind: ledger, ref: "A2 — a pid is safe as a group id only because a group with members is never freed"}
+          - {kind: adr, ref: "ADR 022 clauses 7 and 8"}
+    actor: A user whose agent spawned a background helper
+    intent: Not be left with an invisible process editing their repository.
+    preconditions:
+      - A station is running and a worker spawns a helper that leaves its process group and session.
+    trigger: The dispatch ends.
+    scenarios:
+      - id: dispatch.aftermath.a_descendant_that_escaped_its_group_is_still_found.main
+        kind: steps
+        steps:
+          - Have a worker spawn a helper that detaches from the group and session and closes its handles.
+          - End the dispatch.
+          - Search by exec-time mark, by recorded identity and by process group.
+    observable_outcomes:
+      - The escapee is found and signalled. Group membership is necessary but not sufficient, so three mechanisms run and each covers what the others miss.
+      - A recorded identity is re-verified before it is signalled, so a reused process id is never the thing that gets killed.
+      - A process adopted by the system because its parent died is reported as uncollected — that is read as an observation, not as an inference about intent.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_failed_dispatch_keeps_its_workspace_and_its_record
+    title: A failed dispatch keeps the state it left behind
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, aftermath, evidence]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: containment.failed_dispatch_keeps_its_workspace}
+          - {kind: adr, ref: "ADR 027"}
+    actor: A user diagnosing work that went wrong
+    intent: Inspect the state a failure left behind.
+    preconditions:
+      - A station is running and a dispatch fails partway through changing files.
+    trigger: The dispatch fails.
+    scenarios:
+      - id: dispatch.aftermath.a_failed_dispatch_keeps_its_workspace_and_its_record.main
+        kind: steps
+        steps:
+          - Run a dispatch that modifies its workspace and then fails.
+          - Look for the workspace, its artifacts and the dispatch record.
+    observable_outcomes:
+      - The workspace and its artifacts survive the failure, and so does the record.
+      - Unconditional cleanup would destroy the evidence a failure exists to provide.
+      - The retained material is reachable from the identifier alone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.teardown_requires_a_positive_permit
+    title: A provisioned workspace is removed only against a permit, and a missing permit means keep it
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, aftermath, safety]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "architecture.md seam I — teardown requires a positive permit; a missing permit means retain"}
+          - {kind: adr, ref: "ADR 027"}
+    actor: A user whose work lives in a provisioned directory
+    intent: Never lose work to an automatic cleanup that ran on incomplete information.
+    preconditions:
+      - A station is running and a dispatch provisioned its own workspace.
+    trigger: The dispatch ends and teardown is considered.
+    scenarios:
+      - id: dispatch.aftermath.teardown_requires_a_positive_permit.main
+        kind: steps
+        steps:
+          - End a dispatch cleanly with everything settled, and check the directory.
+          - End one with containment unclean, one with output unsettled, and one whose filesystem identity no longer matches, and check each.
+    observable_outcomes:
+      - Removal happens only against a permit issued after a terminal state, teardown-set membership, settled output, clean containment, matching filesystem identity and no recovery ambiguity.
+      - Every case that fails one of those conditions retains the directory. A missing permit means retain, never "probably fine".
+      - Retention is reported, so a user can tell a directory that was kept deliberately from one that was forgotten.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_refused_dispatch_leaves_no_half_provisioned_workspace
+    title: A dispatch refused after provisioning leaves neither the directory nor its registration
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-027, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "H72 — a refused dispatch removes the worktree directory AND git's worktree registration, because provisioning happens before several refusal conditions are known"}
+    actor: A user whose dispatch was refused
+    intent: Not accumulate half-created directories and stale registrations from failed attempts.
+    preconditions:
+      - A station is running and provisioning happens before the remaining refusal conditions are known.
+    trigger: The dispatch is refused after its workspace was provisioned.
+    scenarios:
+      - id: dispatch.aftermath.a_refused_dispatch_leaves_no_half_provisioned_workspace.main
+        kind: steps
+        steps:
+          - Trigger each refusal condition that can fire after provisioning.
+          - Check for the directory and for any registration the version-control system holds for it.
+    observable_outcomes:
+      - Every refusal leaves neither the directory nor its registration.
+      - Removing the directory alone is not enough; a dangling registration breaks the next attempt at the same name.
+      - The refusal itself still names its real cause rather than a cleanup error.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_workers_throwaway_configuration_never_outlives_it
+    title: A worker's throwaway configuration directory is private while it runs and gone after every exit
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, security, aftermath]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: cli.generic.isolation_dir_never_outlives_the_worker}
+          - {kind: ledger, ref: "H38 — creating it late defeats it; cleaning only on success leaks credentials"}
+          - {kind: ledger, ref: "H39 — a seeded isolation directory is owner-only, because copied configuration may contain credentials"}
+          - {kind: ledger, ref: "H17 — requested isolation is best-effort, but the unisolated run must be disclosed"}
+    actor: A user whose agent configuration contains credentials
+    intent: Not leave a copy of their keys on disk after a dispatch.
+    preconditions:
+      - A station is running and the backend seeds a per-dispatch configuration directory.
+    trigger: The dispatch ends by any route.
+    scenarios:
+      - id: dispatch.aftermath.a_workers_throwaway_configuration_never_outlives_it.main
+        kind: steps
+        steps:
+          - Confirm the worker sees its own directory while running, and check its permissions.
+          - End dispatches by success, failure, timeout and cancellation, and look for the directory each time.
+          - Make creation fail and read what the dispatch reports.
+    observable_outcomes:
+      - The directory exists before the worker starts and is owner-only, because copied configuration may contain credentials.
+      - It is gone after every exit path, not only the successful one.
+      - Where it could not be created the work still runs, and the run is disclosed as unisolated rather than silently downgraded.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.what_a_finished_dispatch_leaves_on_disk_is_named_and_bounded
+    title: What a finished dispatch leaves on disk is a stated set, bounded and reportable
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-021, aftermath, evidence]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 021 — persist dispatch state on the filesystem"}
+          - {kind: adr, ref: "ADR 020 — capture and retain worker output without silent loss"}
+          - {kind: adr, ref: "ADR 030 clauses 4 and 15 — the log carries nothing bulk or authority-bearing; retention is bounded and reportable"}
+    actor: A user auditing what cowork has accumulated
+    intent: Know exactly what is kept, where the boundary is, and what has already been discarded.
+    preconditions:
+      - A station is running and several dispatches have finished over time.
+    trigger: The user inspects what remains.
+    scenarios:
+      - id: dispatch.aftermath.what_a_finished_dispatch_leaves_on_disk_is_named_and_bounded.main
+        kind: steps
+        steps:
+          - Finish a dispatch and enumerate everything it left.
+          - Let history rotate past its retention bound and read the earliest retained point.
+          - Look for task text, credentials, continuation handles and child environments in anything shared across dispatches.
+    observable_outcomes:
+      - A finished dispatch leaves its authoritative record, its retained per-dispatch output and evidence, and one small history entry — and nothing else.
+      - The shared history carries no task text, worker output, credential values, continuation handles or raw paths; an opaque identifier is the only handle it holds.
+      - Retention deletes only complete closed segments and never touches an authoritative record or a dispatch's own evidence.
+      - The reader reports the earliest retained point rather than implying the history is complete.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.aftermath.a_dispatch_with_no_worker_has_a_truthful_containment_verdict
+    title: A dispatch that never spawned a worker still gets a truthful containment verdict
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, containment, aftermath, open-question]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "I42 — containment must define the truthful verdict for dispatches that spawn no worker"}
+      cowork.dev/open-question:
+        question: >-
+          What is the containment verdict for a dispatch with no worker process — an
+          endpoint-only run, or one refused before spawn? Clean is arguably a lie because
+          nothing was searched for; unchecked is arguably a lie because there was nothing
+          to check.
+        settled-by: >-
+          A product decision naming the verdict, or a fourth value meaning "nothing was
+          spawned, so containment does not apply". Do not implement from this row's text.
+    actor: An orchestrating agent reading a settlement it will route on
+    intent: Not be given a containment answer that means something different from what it says.
+    preconditions:
+      - A station is running and a dispatch either targets an HTTP endpoint only or is refused before spawn.
+    trigger: The dispatch ends.
+    scenarios:
+      - id: dispatch.aftermath.a_dispatch_with_no_worker_has_a_truthful_containment_verdict.main
+        kind: steps
+        steps:
+          - Complete an endpoint-only dispatch and read its containment settlement.
+          - Refuse a dispatch before spawn and read that one too.
+    observable_outcomes:
+      - Both report the same, documented verdict for the no-worker case, and it is the same one every time.
+      - Whatever the verdict is, it does not read as a successful search that never happened.
+      - The exact value is an open question — see the open-question extension on this row.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

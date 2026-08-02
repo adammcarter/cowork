@@ -1,0 +1,541 @@
+schema_version: 1
+# RUNNING A DISPATCH — steering work that is already in flight.
+#
+# All rows are `planned`. The provenance convention every row follows is
+# documented at the bottom of use-cases.yml.
+#
+# Every side effect in this file passes through one ordering point in the
+# station. That is the whole reason `send`, `finish`, `cancel`, a timeout and a
+# worker's own completion cannot produce two endings — see ADR 017 and ADR 018.
+feature:
+  id: dispatch.run
+  name: Running and steering a dispatch
+  summary: >-
+    Work is in flight and the caller wants to change it: send a message, park
+    between turns, cancel, or continue a finished dispatch with what it learned.
+    These rows also cover what happens when cowork's own machinery — the
+    guardian holding the worker — stops answering.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.run.a_message_reaches_a_live_worker
+    title: A message reaches a running worker and gets its own answered turn
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, run, interactive]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.send_messages_a_live_worker}
+          - {kind: ledger, ref: "H49 — a running interactive worker stays messageable mid-turn"}
+          - {kind: ledger, ref: "H55 — a message sent before the dispatch parks is buffered"}
+    actor: An orchestrating agent that has changed its mind mid-task
+    intent: Give a running worker a pivot or one extra detail without discarding its context.
+    preconditions:
+      - A station is running and an interactive dispatch is live against a messaging-capable backend.
+    trigger: The agent calls `send` with a message.
+    scenarios:
+      - id: dispatch.run.a_message_reaches_a_live_worker.main
+        kind: steps
+        steps:
+          - Start an interactive dispatch and send a message while the worker is mid-turn.
+          - Send another the instant the identifier is returned, before the dispatch has parked.
+          - Read the worker's answers.
+    observable_outcomes:
+      - The message reaches the same live worker, so the pivot does not cost a stop-and-restart that discards context.
+      - A message sent before the dispatch parks is buffered and delivered, not lost to the startup race.
+      - The worker produces its own declared result for that turn, distinguishable from the first.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_turn_ending_is_not_a_dispatch_ending
+    title: An interactive worker finishes a turn, parks alive, and the dispatch has not ended
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, run, interactive, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.interactive_parks_in_awaiting_input}
+          - {kind: adr, ref: "ADR 018 clause 2"}
+          - {kind: ledger, ref: "H53 — a failed turn is not a failed dispatch"}
+          - {kind: ledger, ref: "H54 — a live worker whose wire cannot carry another turn ends without claiming the worker exited"}
+    actor: An orchestrating agent holding a warm worker
+    intent: Tell "the worker is waiting for me" apart from "the worker has gone".
+    preconditions:
+      - A station is running and an interactive dispatch has completed one turn.
+    trigger: The turn ends.
+    scenarios:
+      - id: dispatch.run.a_turn_ending_is_not_a_dispatch_ending.main
+        kind: steps
+        steps:
+          - Complete one interactive turn and read the state.
+          - Send a second message and read the state again.
+          - Repeat with a first turn that fails, and with a wire that can no longer carry a turn.
+    observable_outcomes:
+      - The dispatch parks in a live waiting state that is neither terminal nor a variant of success, and the worker process is still alive.
+      - Sending returns it to running; the dispatch ends only on `finish`, worker exit, an idle bound, or the wire becoming unable to carry another turn.
+      - A failed turn keeps the context available for a corrective message rather than ending the dispatch.
+      - A wire that can no longer carry an attributable turn ends the dispatch honestly, without claiming the worker exited and without advertising that it is waiting.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.finish_releases_a_parked_worker_and_keeps_its_verdict
+    title: Finishing a parked dispatch releases the worker and commits the last completed turn
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, run, interactive]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.finish_ends_an_interactive_dispatch}
+          - {kind: adr, ref: "ADR 016 clause 5 — finish and cancel are different"}
+          - {kind: ledger, ref: "H50 — finish is idempotent on a terminal dispatch and send is not"}
+          - {kind: ledger, ref: "I23 — finish must verify the worker is gone, not only the supervisor"}
+    actor: A user who has what they wanted and wants to stop paying for the warm worker
+    intent: Release a held process deliberately, keeping the result it already produced.
+    preconditions:
+      - A station is running and a dispatch is parked between turns.
+    trigger: The agent calls `finish`.
+    scenarios:
+      - id: dispatch.run.finish_releases_a_parked_worker_and_keeps_its_verdict.main
+        kind: steps
+        steps:
+          - Finish a parked dispatch and read its terminal state and output.
+          - Check for surviving worker and guardian processes.
+          - Finish it again.
+    observable_outcomes:
+      - The dispatch reaches a terminal state carrying the last completed turn's verdict — finishing is not cancelling, and does not discard a good result.
+      - Both the worker and its guardian are gone. An interactive dispatch holds a live process by design, and this is what bounds the cost.
+      - Finishing an already-terminal dispatch returns its state and creates no second ending.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.cancel_claims_the_ending_before_it_kills_anything
+    title: Cancelling claims the ending first, so the kill it performs cannot be published as the worker's own failure
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-018, run, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "A8 — killing the worker wakes the other publisher, which publishes the mangled exit as the backend's own ending"}
+          - {kind: ledger, ref: "GA9 — cancellation spends one shared grace budget"}
+          - {kind: existing-row, ref: contract.tools.cancel_stops_a_running_dispatch}
+          - {kind: adr, ref: "ADR 018 clause 7"}
+          - {kind: adr, ref: "ADR 022 clause 9"}
+    actor: An orchestrating agent stopping work it no longer wants
+    intent: Stop the work, know it really stopped, and be told the truth about why it ended.
+    preconditions:
+      - A station is running and a dispatch is running with a live worker.
+    trigger: The agent calls `cancel`.
+    scenarios:
+      - id: dispatch.run.cancel_claims_the_ending_before_it_kills_anything.main
+        kind: steps
+        steps:
+          - Cancel a running dispatch and read its terminal state and diagnostics.
+          - Time the call against a worker that ignores the polite signal.
+          - Cancel a dispatch whose worker genuinely finished a moment earlier.
+    observable_outcomes:
+      - The dispatch reports cancellation, and never the signal-mangled exit that cowork's own kill produced.
+      - A terminal event reaches history; the ending is never skipped.
+      - Cancellation returns within one shared grace budget plus scheduling slack, not two.
+      - A worker that genuinely finished first keeps its real ending — claiming first does not mean claiming wrongly.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_message_to_a_dispatch_that_has_ended_is_refused_and_queues_nothing
+    title: Sending to a dispatch that has already ended is refused immediately and queues nothing
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, scar, run, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "H47 — a rejected interaction leaves no queued message"}
+          - {kind: ledger, ref: "H48 — needs_input and blocked are terminal for send"}
+          - {kind: adr, ref: "ADR 018 clause 13 — illegal transitions are refused and recorded"}
+    actor: An orchestrating agent that lost track of a dispatch's state
+    intent: Get an honest error now rather than an unexpected delayed action later.
+    preconditions:
+      - A station is running and a dispatch has reached each of the terminal states in turn.
+    trigger: The agent sends a message to it.
+    scenarios:
+      - id: dispatch.run.a_message_to_a_dispatch_that_has_ended_is_refused_and_queues_nothing.main
+        kind: steps
+        steps:
+          - Send to a dispatch in each terminal state, including the two a worker declares.
+          - Inspect the queue after each refusal.
+          - Send to a backend that does not support messaging at all.
+    observable_outcomes:
+      - Every send is refused by name, and the refusal says what to do instead where an alternative exists.
+      - Nothing is queued. An immediate honest error must not become a delayed surprise if something later revives.
+      - A worker that declared it needs input has already gone; answering it is a follow-up, not a write to a dead process.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_repeated_control_operation_takes_effect_once
+    title: An internally retried control operation performs its effect once
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-017, run]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 017 clause 5 — framed operations carry an operation identity"}
+    actor: cowork's own control path, retrying
+    intent: Not turn one instruction into two.
+    preconditions:
+      - A station is running and a dispatch has a live guardian.
+    trigger: The same operation identity is delivered twice.
+    scenarios:
+      - id: dispatch.run.a_repeated_control_operation_takes_effect_once.main
+        kind: steps
+        steps:
+          - Deliver one control operation twice under the same identity.
+          - Deliver a malformed frame and a frame naming a different dispatch.
+          - Inspect the worker and what came back.
+    observable_outcomes:
+      - The effect happens once and the second delivery returns the first result.
+      - A frame naming the wrong dispatch, a malformed frame, or an operation illegal for the current state is refused before the worker is touched.
+      - This is internal deduplication only. It creates no caller-visible exactly-once guarantee, which stays an open limitation recorded elsewhere in this matrix.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.an_unreachable_guardian_is_never_reported_as_success
+    title: A control operation cowork could not deliver reports that, rather than acknowledging it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-017, run, truthfulness, cannot-tell]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 017 clause 6 — silence is not acknowledgement"}
+    actor: An orchestrating agent cancelling work
+    intent: Know whether the thing it asked for actually happened.
+    preconditions:
+      - A station is running and a dispatch's guardian has died or stopped reading its channel.
+    trigger: A control operation is issued for that dispatch.
+    scenarios:
+      - id: dispatch.run.an_unreachable_guardian_is_never_reported_as_success.main
+        kind: steps
+        steps:
+          - Kill a guardian without letting it report anything.
+          - Issue a control operation against its dispatch.
+          - Read the result and the dispatch's settled state.
+    observable_outcomes:
+      - The operation reports that it could not be delivered. Silence is never converted into acknowledgement — the same rule cowork applies to workers, applied to its own components.
+      - Where the guardian is gone, the dispatch is settled from what that guardian durably journalled, not from an assumption about what it was doing.
+      - The caller can tell "cowork stopped it" from "cowork could not reach it" from the answer alone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_wedged_guardian_has_a_bounded_honest_path
+    title: A guardian that is alive but not answering is terminated, contained, and reported for what it was
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-017, run, containment, cannot-tell]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 017 clause 7"}
+          - {kind: adr, ref: "ADR 022 clause 14 — remote computation cannot be proven stopped"}
+    actor: A user whose dispatch will not die
+    intent: Get out of a wedged state without being told a comforting fiction.
+    preconditions:
+      - A station is running and a guardian is alive but not servicing its channel.
+    trigger: A cancellation is requested for that dispatch.
+    scenarios:
+      - id: dispatch.run.a_wedged_guardian_has_a_bounded_honest_path.main
+        kind: steps
+        steps:
+          - Wedge a guardian and request cancellation.
+          - Wait out the bounded path.
+          - Read the terminal state, the containment result and the diagnostics.
+    observable_outcomes:
+      - The request is durably recorded, the guardian's identity is re-verified, it is terminated, and the station contains the dispatch itself.
+      - The terminal and containment facts describe what cowork actually did and actually verified.
+      - For an endpoint dispatch, cowork never claims the remote provider stopped computing — it only claims it stopped its own local work.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.completion_cancellation_and_a_deadline_produce_exactly_one_ending
+    title: A completion, a cancellation and a deadline arriving together still produce exactly one ending
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-018, run, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clauses 4, 5 and 6"}
+          - {kind: ledger, ref: "H87 — one concurrent terminal publisher acquires the ending; publication failures are not retried"}
+          - {kind: ledger, ref: "I45 — terminal publication is at-most-once across processes"}
+    actor: An orchestrating agent whose timing was unlucky
+    intent: Never see a dispatch that ended twice, or ended two different ways.
+    preconditions:
+      - A station is running and one dispatch is about to complete.
+    trigger: Worker completion, an explicit cancellation and a deadline all fire within the same instant.
+    scenarios:
+      - id: dispatch.run.completion_cancellation_and_a_deadline_produce_exactly_one_ending.main
+        kind: steps
+        steps:
+          - Race worker completion against cancel, and against each deadline, repeatedly.
+          - Race a terminal publication against startup reconciliation.
+          - Read the record and the history for each run.
+    observable_outcomes:
+      - Exactly one terminal state persists, and it is immutable once committed.
+      - A reaped or protocol-complete worker outranks a timer that noticed the deadline a moment later.
+      - Exactly one terminal event exists in history for the dispatch; a replayed observation for an already-terminal dispatch is discarded rather than applied.
+      - A storage failure during the claim is reported as a persistence fault and is never represented as a committed ending.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_follow_up_carries_the_predecessors_context
+    title: A follow-up continues a finished dispatch with what it learned, inheriting backend and workspace
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, run, follow-up]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.follow_up_carries_context}
+          - {kind: ledger, ref: "H31 — a follow-up replaces only the task"}
+          - {kind: ledger, ref: "H32 — the follow-up's parent is the dispatch it continues; its root stays the original"}
+          - {kind: adr, ref: "ADR 018 clause 3"}
+    actor: An orchestrating agent continuing a line of work
+    intent: Continue a finished dispatch without losing what it learned.
+    preconditions:
+      - A station is running and a terminal dispatch holds a real continuation handle.
+    trigger: The agent calls `follow_up` with a new task.
+    scenarios:
+      - id: dispatch.run.a_follow_up_carries_the_predecessors_context.main
+        kind: steps
+        steps:
+          - Follow up a finished dispatch with a task that can only be answered using the first one's context.
+          - Read the new dispatch's backend, workspace and attribution.
+          - Check the predecessor.
+    observable_outcomes:
+      - A new identifier is returned; backend and workspace are inherited rather than re-supplied, and only the task changes.
+      - The new worker demonstrably recalls the predecessor's context, so continuity is real and not asserted.
+      - The follow-up records the predecessor as its parent and keeps the original root — continuation adds a branch, it does not re-root the tree.
+      - The predecessor is unchanged; a follow-up is a new dispatch, not a lifecycle transition.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_follow_up_with_no_continuation_is_refused_not_faked
+    title: A dispatch with no way to continue refuses the follow-up rather than starting fresh and calling it continuity
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, run, follow-up, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: contract.tools.follow_up_refused_when_no_continuation}
+          - {kind: ledger, ref: "H34 — never followed up as a fresh dispatch"}
+          - {kind: ledger, ref: "H35 — needs_input is continuable and blocked is not"}
+          - {kind: ledger, ref: "H37 — cancellation does not invalidate a continuation handle"}
+          - {kind: adr, ref: "ADR 018 clause 3"}
+    actor: An orchestrating agent trying to continue the wrong thing
+    intent: Learn that context cannot be carried, instead of silently losing it.
+    preconditions:
+      - A station is running with terminal dispatches in several shapes.
+    trigger: A follow-up is requested where continuation is impossible.
+    scenarios:
+      - id: dispatch.run.a_follow_up_with_no_continuation_is_refused_not_faked.main
+        kind: steps
+        steps:
+          - Follow up a dispatch with no continuation handle.
+          - Follow up a dispatch whose backend no longer matches the handle's compatibility fingerprint.
+          - Follow up a blocked dispatch, and a dispatch that was cancelled but holds a handle.
+    observable_outcomes:
+      - Each impossible case is refused with a diagnostic naming the reason.
+      - Cowork never starts a fresh dispatch and calls it a follow-up; that would forget everything while reporting continuity.
+      - A blocked dispatch is refused with guidance about the grant it needs, because an answer belongs in the asking context and a missing grant does not.
+      - A cancelled dispatch that still holds a handle stays eligible — useful context may exist from before the stop.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.run.a_running_dispatch_is_steered_not_followed_up
+    title: Following up a dispatch that is still running is refused and names the tool that would work
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, scar, run, follow-up]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: ledger, ref: "H33 — a live dispatch is steered with send, not follow_up"}
+    actor: An orchestrating agent reaching for the wrong tool
+    intent: Be redirected to the operation that does what it meant.
+    preconditions:
+      - A station is running and a dispatch is running.
+    trigger: A follow-up is requested against it.
+    scenarios:
+      - id: dispatch.run.a_running_dispatch_is_steered_not_followed_up.main
+        kind: steps
+        steps:
+          - Follow up a running dispatch.
+          - Read the refusal.
+    observable_outcomes:
+      - The call is refused because a running dispatch's context has not reached a resumable boundary.
+      - The refusal names the operation that would work instead.
+      - The running dispatch is untouched.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
