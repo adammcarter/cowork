@@ -1,0 +1,675 @@
+schema_version: 1
+# STARTING A DISPATCH — the dispatch tool's contract at dispatch time.
+#
+# These rows mirror the named tests in Tests/coworkTests/DispatchToolTests.swift:
+# everything that must hold between the `dispatch` call arriving and the worker
+# existing. Lifecycle, endings, limits, output and the other nine tools belong
+# to their own features. Every row is `planned` until a performed journey
+# against the built executable verifies it.
+#
+# Provenance convention: see use-cases.yml. `existing-row` sources refer to the
+# pre-reset matrix preserved at commit 084142f^ in this repository's history.
+feature:
+  id: dispatch.start
+  name: Starting a dispatch
+  summary: >-
+    A caller names a task and a backend and gets an identifier back, or an
+    honest refusal before any side effect. Covers the identifier and the
+    acknowledgement, refusals, the workspace grant, task-as-data, what the
+    child is born with, standing instructions, provisioned worktrees, the two
+    transports, the configuration snapshot, station ownership, and lineage.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.start.identifier_returns_while_the_work_runs_elsewhere
+    title: A dispatch returns an opaque cowork-minted identifier immediately and the work runs in its own process
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, start, milestone-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.identifier_returns_while_the_work_runs_elsewhere}
+          - {kind: adr, ref: "ADR 016 clauses 2 and 3"}
+    actor: An orchestrating agent
+    intent: Fire off work and keep going, rather than blocking on a result.
+    preconditions:
+      - cowork is running and a backend is configured and visible.
+    trigger: The agent calls `dispatch` with a task and a backend.
+    scenarios:
+      - id: dispatch.start.identifier_returns_while_the_work_runs_elsewhere.main
+        kind: steps
+        steps:
+          - Dispatch work that demonstrably outlives the call, read the identifier, and confirm the work completes with no further calls.
+          - Dispatch twice sequentially and many times concurrently.
+    observable_outcomes:
+      - An opaque identifier comes back promptly; callers never supply one and can infer nothing from it.
+      - The dispatch is still in flight when the call returns — the work is genuinely elsewhere, never run inline.
+      - No two dispatches ever share an identifier, sequentially or under concurrency.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.the_record_is_durable_before_any_process_exists
+    title: The durable record exists before the identifier is returned and before anything is spawned
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-021, start, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: dispatch.start.the_record_is_durable_before_any_process_exists}
+          - {kind: ledger, ref: "D8 — a record is durable before the process it names exists"}
+          - {kind: ledger, ref: "I4 — record must be durably synced before its id is observable"}
+          - {kind: adr, ref: "ADR 016 clause 10"}
+          - {kind: adr, ref: "ADR 021"}
+    actor: A user whose machine can lose power at any instant
+    intent: Never hold an identifier that names nothing, and never lose a dispatch that was acknowledged.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch is accepted, or persistence fails at the moment of acceptance.
+    scenarios:
+      - id: dispatch.start.the_record_is_durable_before_any_process_exists.main
+        kind: steps
+        steps:
+          - Dispatch and confirm the durable record exists by the time the identifier is readable.
+          - Make persistence fail and dispatch again.
+          - Leave a durable record whose process never came to exist, restart, and read the settled state.
+    observable_outcomes:
+      - The durable record exists before the identifier is returned and before anything is spawned.
+      - A persistence fault is returned as a fault, never as an acknowledgement.
+      - A record whose process never came to exist is settled honestly at reconciliation, never lost and never reported as running.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.an_unsupported_dispatch_is_refused_before_any_side_effect
+    title: An unsupported dispatch is refused by name before any side effect, and leaves nothing behind
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, adr-012, adr-014, adr-025, adr-027, start, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.an_unknown_backend_is_refused_with_the_real_options}
+          - {kind: existing-row, ref: dispatch.start.interactive_is_refused_when_the_backend_cannot_carry_it}
+          - {kind: adr, ref: "ADR 016 clause 4 — unsupported operations are refused before side effects"}
+          - {kind: adr, ref: "ADR 012 clause 3 — profile selection narrows visibility"}
+          - {kind: adr, ref: "ADR 014 clause 1 — omission of workspace is invalid"}
+          - {kind: adr, ref: "ADR 025 clause 2 — verbatim delivery or refusal by name"}
+          - {kind: adr, ref: "ADR 027 — an occupied location is a refusal, and a refusal provisions nothing"}
+          - {kind: defect, ref: "NUL in argv silently decides which program runs (pre-reset commit da8a908)"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an empty task is refused with an `empty task` failure (ruled 2026-08-02)"}
+    actor: An orchestrating agent holding a wrong name, a wrong argument, or hostile input
+    intent: Get an honest, named refusal now rather than a side effect or a surprise later.
+    preconditions:
+      - cowork is running with at least one configured, visible backend.
+    trigger: >-
+      A dispatch supplies an empty task; names a backend that is not
+      configured; names one masked by the project's profile selection; asks
+      interactive of a backend that cannot message; omits the workspace
+      argument rather than passing null; supplies standing instructions the
+      backend's mechanism cannot carry; targets a worktree location already
+      occupied; or carries a NUL byte in the task or the backend name.
+    scenarios:
+      - id: dispatch.start.an_unsupported_dispatch_is_refused_before_any_side_effect.main
+        kind: steps
+        steps:
+          - Issue each refusable dispatch in turn and read its refusal.
+          - Inspect for records, directories, and processes after each.
+    observable_outcomes:
+      - Every refusal names its cause, and where a real alternative exists it is listed (an unknown backend refusal lists the backends that do exist; an empty task is refused as an `empty task` failure).
+      - No identifier is minted and nothing is left behind — no record, no directory, no process.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
+    title: A workspace grant is where the worker actually starts, and an unusable or swapped grant fails before task disclosure
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-014, start, authority]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory}
+          - {kind: adr, ref: "ADR 014 clauses 2 and 10"}
+    actor: An orchestrating agent confining work to one directory
+    intent: Know the worker really started where the grant says, and that a bad grant never leaked the task.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch supplies a workspace path.
+    scenarios:
+      - id: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory.main
+        kind: steps
+        steps:
+          - Dispatch with a usable workspace and observe where the worker starts.
+          - Dispatch with a missing, non-directory, and inaccessible workspace.
+          - Swap the directory for another filesystem object between resolution and launch.
+          - Read what the dispatch reports about its grant in every case.
+    observable_outcomes:
+      - The canonicalised grant is the worker's working directory.
+      - An unusable grant ends the dispatch before the worker or any endpoint request receives task content.
+      - A workspace swapped between resolution and launch is caught by filesystem identity, not trusted by path.
+      - The dispatch reports the canonical path, so the grant is observable rather than assumed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.an_absent_workspace_is_recorded_as_unconfined
+    title: A null workspace is recorded as unconfined, never silently defaulted
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-014, start, authority]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.an_absent_workspace_is_recorded_as_unconfined}
+          - {kind: adr, ref: "ADR 014 clause 1 — unconfined authority is never an accidental default"}
+    actor: An orchestrating agent deliberately dispatching unconfined work
+    intent: Make unconfined execution an explicit, recorded choice.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: "A dispatch passes `workspace: null` explicitly."
+    scenarios:
+      - id: dispatch.start.an_absent_workspace_is_recorded_as_unconfined.main
+        kind: steps
+        steps:
+          - Dispatch with an explicit null workspace and read the recorded grant.
+    observable_outcomes:
+      - The dispatch starts and its record says unconfined — no default directory is silently substituted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_hostile_task_is_one_argument_and_never_a_command
+    title: Task text is data — it cannot become an extra argument, a flag, or a command
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, decided, adr-007, start, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.a_hostile_task_is_one_argument_and_never_a_command}
+          - {kind: adr, ref: "ADR 007 clause 3 — invocation is data, not a shell programme"}
+    actor: An orchestrating agent relaying text it did not author
+    intent: Pass any text as the task without it changing what runs.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: The task contains shell metacharacters, flag-shaped prefixes, quotes, or separator bytes.
+    scenarios:
+      - id: dispatch.start.a_hostile_task_is_one_argument_and_never_a_command.main
+        kind: steps
+        steps:
+          - Dispatch tasks shaped like flags, shell expressions, and quoted injections.
+          - Observe exactly what the worker received.
+    observable_outcomes:
+      - The worker receives the task byte-for-byte as data; nothing about the invocation changed.
+      - No shell ever interprets the task and no argument boundary moves.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_partly_delivered_task_never_reports_success
+    title: A worker that received half the task is never judged as one that received all of it
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, start, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: dispatch.start.a_partly_delivered_task_never_reports_success}
+    actor: cowork's own delivery path, interrupted
+    intent: Never let a truncated brief masquerade as the brief.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: Task delivery to the worker is interrupted partway.
+    scenarios:
+      - id: dispatch.start.a_partly_delivered_task_never_reports_success.main
+        kind: steps
+        steps:
+          - Interrupt delivery after part of the task has been written.
+          - Read the dispatch's outcome and diagnostics.
+    observable_outcomes:
+      - The dispatch reports the delivery failure; it never reports a success built on a partial task.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_large_task_to_a_dead_reader_kills_nothing
+    title: A task too large for a worker that is not reading fails that dispatch and nothing else
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, start, resilience]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: existing-row, ref: dispatch.start.a_large_task_to_a_dead_reader_kills_nothing}
+    actor: An orchestrating agent sending a very large brief
+    intent: Have one bad dispatch fail alone, without taking cowork or its siblings down.
+    preconditions:
+      - cowork is running with a configured backend and other dispatches in flight.
+    trigger: A task larger than the pipe is dispatched to a worker that never reads it.
+    scenarios:
+      - id: dispatch.start.a_large_task_to_a_dead_reader_kills_nothing.main
+        kind: steps
+        steps:
+          - Dispatch an oversized task to a non-reading worker while healthy dispatches run.
+          - Read every dispatch's outcome and check cowork itself.
+    observable_outcomes:
+      - The affected dispatch fails with an honest delivery diagnostic.
+      - cowork and every other dispatch are untouched — no signal, hang, or crash propagates.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.the_child_inherits_exactly_the_handles_it_was_given
+    title: A spawned child is born holding exactly the declared handles, a clean signal mask, and an explicitly constructed environment
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-022, start, hygiene]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: dispatch.start.the_child_inherits_exactly_the_handles_it_was_given}
+          - {kind: adr, ref: "ADR 006 — environments are constructed and inspectable"}
+          - {kind: adr, ref: "ADR 022"}
+    actor: A user whose other tools leak descriptors and mask signals
+    intent: Have every worker born clean, whatever state cowork's own parent was in.
+    preconditions:
+      - cowork is running with a configured backend, itself launched with leaked descriptors and a dirtied signal mask.
+    trigger: A dispatch spawns a worker.
+    scenarios:
+      - id: dispatch.start.the_child_inherits_exactly_the_handles_it_was_given.main
+        kind: steps
+        steps:
+          - Spawn a worker that reports its open descriptors, signal mask, and environment.
+    observable_outcomes:
+      - The child holds exactly the declared handles and nothing else that was lying around.
+      - The child's signal mask is clean, not inherited.
+      - The environment is exactly what was constructed for this dispatch, never cowork's own inherited wholesale.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed
+    title: A missing credential fails the dispatch before the task or any secret is disclosed
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-006, start, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 9 — absence fails before launch or request disclosure"}
+    actor: An orchestrating agent whose backend's credential reference is broken
+    intent: Learn the credential is missing without the task leaking anywhere.
+    preconditions:
+      - cowork is running with a backend whose credential reference resolves to nothing.
+    trigger: A dispatch names that backend.
+    scenarios:
+      - id: dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed.main
+        kind: steps
+        steps:
+          - Dispatch against the broken backend and read the failure.
+          - Confirm no process launched and no request carried the task.
+    observable_outcomes:
+      - The dispatch fails naming credential absence, before any launch or request discloses the task.
+      - Credential absence is distinct from a provider's authentication rejection.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.standing_instructions_reach_the_worker_verbatim
+    title: Standing instructions reach the worker verbatim, or the dispatch was already refused by name
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-025, start]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 025 clause 2 — delivery is verbatim or the dispatch is refused"}
+    actor: An orchestrating agent with a house rubric every worker must carry
+    intent: Know the worker holds exactly the supplied prose, not a paraphrase.
+    preconditions:
+      - cowork is running with a backend whose mechanism carries standing prose.
+    trigger: A dispatch supplies standing instructions.
+    scenarios:
+      - id: dispatch.start.standing_instructions_reach_the_worker_verbatim.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose containing formatting that would not survive re-encoding.
+          - Observe exactly what the worker received.
+    observable_outcomes:
+      - The worker receives the prose byte-for-byte — never truncated, reformatted, summarised, or re-encoded.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch
+    title: A requested worktree is provisioned fresh before the worker starts and is never shared or reused
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, start]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 2 — one dispatch's alone, never adopted or reset"}
+    actor: An orchestrating agent asking cowork to create the working directory
+    intent: Get a clean directory that exists before the worker does and belongs to nobody else.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch requests a provisioned worktree.
+    scenarios:
+      - id: dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch.main
+        kind: steps
+        steps:
+          - Dispatch with provisioning and observe the directory exists before the worker starts.
+          - Dispatch again at a location an earlier dispatch used.
+    observable_outcomes:
+      - The directory is freshly created before the worker starts.
+      - No two dispatches ever receive the same provisioned directory, and an abandoned one is never adopted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.an_endpoint_dispatch_is_a_relay_not_a_local_agent
+    title: A dispatch against a provider-model endpoint starts a relay, with no local agent process
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-003, adr-008, adr-009, start, transport]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 003 — workers are modelled by transport and protocol"}
+          - {kind: adr, ref: "ADR 009 — endpoint protocols are relayed faithfully"}
+    actor: An orchestrating agent dispatching to a hosted or local endpoint model
+    intent: Use `provider/model` backends through the same tool with the same contract.
+    preconditions:
+      - cowork is running with a configured endpoint provider.
+    trigger: A dispatch names a `provider/model` backend.
+    scenarios:
+      - id: dispatch.start.an_endpoint_dispatch_is_a_relay_not_a_local_agent.main
+        kind: steps
+        steps:
+          - Dispatch against an endpoint backend and read the identifier.
+          - Inspect for local agent processes.
+    observable_outcomes:
+      - The dispatch starts and behaves under the same contract — identifier, durability, refusals.
+      - No local agent process exists for it; the work is a relay to the endpoint.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.a_dispatch_is_served_from_the_immutable_snapshot
+    title: A dispatch is served from the configuration snapshot it was advertised from, not the file as it is now
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-005, start]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 — configuration is a strict immutable snapshot"}
+    actor: A user editing configuration while work is being dispatched
+    intent: Never have an advertised backend change meaning between advertisement and invocation.
+    preconditions:
+      - cowork is running and has advertised its backends.
+    trigger: The configuration file changes, then a dispatch names an advertised backend.
+    scenarios:
+      - id: dispatch.start.a_dispatch_is_served_from_the_immutable_snapshot.main
+        kind: steps
+        steps:
+          - Advertise, edit the file underneath, dispatch, and observe which configuration served it.
+    observable_outcomes:
+      - The dispatch runs under the snapshot that advertised the backend; the edited file changes nothing already advertised.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.an_accepted_dispatch_outlives_its_caller
+    title: An accepted dispatch belongs to the station and outlives the caller that started it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-029, start, station]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 029 — one resident station per user owns every dispatch"}
+    actor: An orchestrating agent whose own session ends first
+    intent: Trust that accepted work continues when the client that asked for it is gone.
+    preconditions:
+      - cowork's station is running and a dispatch has been accepted.
+    trigger: The client that called `dispatch` exits.
+    scenarios:
+      - id: dispatch.start.an_accepted_dispatch_outlives_its_caller.main
+        kind: steps
+        steps:
+          - Dispatch, exit the calling client, and observe the work complete.
+          - Reach the dispatch by identifier from a new client.
+    observable_outcomes:
+      - The work runs to completion though its caller is gone.
+      - The identifier still reaches the dispatch from a fresh client.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.lineage_is_derived_and_cannot_be_forged
+    title: A dispatch records the orchestrator that started it, a nested child keeps the original root, and forged attribution changes nothing
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-015, start, lineage]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 015 — ownership and lineage are derived; attribution is cooperative metadata"}
+    actor: Several orchestrators, one of which is itself a worker
+    intent: See work organised by who really started it, immune to claimed parentage.
+    preconditions:
+      - cowork is running and one dispatch's worker itself dispatches.
+    trigger: Dispatches arrive from unrelated clients and from a nested worker, one carrying forged attribution.
+    scenarios:
+      - id: dispatch.start.lineage_is_derived_and_cannot_be_forged.main
+        kind: steps
+        steps:
+          - Dispatch from two unrelated clients and from inside a worker; read each recorded lineage.
+          - Dispatch with a forged parent value and compare what cowork records and enforces.
+    observable_outcomes:
+      - Unrelated clients never share a root; a nested child keeps the original root.
+      - Forged attribution alters nothing cowork records, kills, refuses, or grants.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+

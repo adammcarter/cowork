@@ -26,7 +26,7 @@ enum ClientError: Error { case binaryNotFound, badReply(String) }
 
 /// Runs the built `cowork`, sends `messages`, and returns each reply's `result`
 /// keyed by request id.
-func ask(_ messages: [Message]) throws -> [Int: [String: Any]] {
+func ask(_ messages: [Message], arguments: [String] = []) throws -> [Int: [String: Any]] {
     let binary = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()   // coworkTests
         .deletingLastPathComponent()   // Tests
@@ -38,6 +38,7 @@ func ask(_ messages: [Message]) throws -> [Int: [String: Any]] {
 
     let cowork = Process()
     cowork.executableURL = binary
+    cowork.arguments = arguments
     let stdin = Pipe(), stdout = Pipe()
     cowork.standardInput = stdin
     cowork.standardOutput = stdout

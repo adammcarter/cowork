@@ -1,0 +1,42 @@
+schema_version: 1
+workspace_id: cowork
+component_id: cowork
+data_root: .
+use_cases_dir: use-cases
+evidence_dir: evidence
+demo_capsules_dir: demo-capsules
+showcase_runs_dir: showcase-runs
+default_workflow_mode: continuous
+# Every row in this workspace starts PLANNED. Rows are the specification the
+# dispatcher is built against, written before the behaviour exists. A row is
+# bound and verified only when a real journey against the built executable
+# proves it — a green unit test does not prove a child process was spawned.
+#
+# `use-cases/verifiers/run.sh` exits non-zero for every slug until a real
+# journey replaces it, so no row can pass merely by existing.
+verifiers:
+  default: journey
+  journey:
+    kind: script
+    evidence_kind: live_demo
+    command: ["bash", "use-cases/verifiers/run.sh", "{slug}"]
+
+# ---------------------------------------------------------------------------
+# PROVENANCE — the convention every row in use-cases/ follows.
+#
+# Each row carries `extensions: cowork.dev/provenance`:
+#
+#   origin:   traced    — the row cites at least one real source.
+#             invented  — it cites none. It is the author's guess and says so.
+#   strength: scar      — a regression-ledger entry or a measured defect.
+#             decided   — an accepted ADR clause, or an acceptance row carried
+#                         across from the build being replaced.
+#             judgement — the specifics are the author's call beyond what any
+#                         source settles.
+#   sources:  a list of {kind, ref}. kind is one of existing-row, ledger, adr,
+#             defect. `ref` names the exact old row id, ledger id, ADR clause
+#             or measured defect.
+#
+# Sources named `existing-row` refer to the pre-reset matrix preserved at git
+# commit 084142f^ in this repository's history.
+# ---------------------------------------------------------------------------
