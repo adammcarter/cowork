@@ -42,6 +42,13 @@ import PackageDescription
 //   Guardian lacks LifecycleStore       a guardian must be unable to name lifecycle
 //                                       mutation at all. It observes; the station
 //                                       decides.
+//   Station lacks both transports       it asks the guardian to probe and returns
+//                                       typed facts. An earlier draft let Station
+//                                       import them "for capability probes only" —
+//                                       prose SwiftPM cannot enforce. Any execution
+//                                       API the guardian can name, the station could
+//                                       name too, and a probe that starts a process
+//                                       would then run outside containment entirely.
 //
 // See docs/architecture.md for the argument behind each.
 
@@ -122,9 +129,18 @@ let package = Package(
                 path: "Sources/Persistence/EvidenceStore"),
 
         // ── Runtime ─────────────────────────────────────────────────────────────
-        // One dispatch, one process. Owns execution, clocks, containment and
-        // observation; owns no authority. Maps Platform's facts into domain
-        // observations.
+        // One dispatch, one process. It holds only station-issued, dispatch-bound
+        // execution capability: its own worker's process group, scoped grant
+        // handles, and append-only evidence and journal rights. It cannot derive
+        // broader grants, mutate lifecycle, query another dispatch, issue teardown
+        // permits, or act after revocation.
+        //
+        // An earlier draft said "owns no authority", which was simply false — a
+        // guardian that spawns, signals and writes evidence plainly holds some. The
+        // real distinction is per-dispatch execution authority versus lifecycle and
+        // cross-dispatch authority, and only the second belongs to the station.
+        // Left vague, two people build different capability models and both claim
+        // to have followed this.
         .target(name: "Guardian",
                 dependencies: ["Contracts", "Grants", "Platform",
                                "CLITransport", "EndpointTransport", "EvidenceStore"],
@@ -132,13 +148,16 @@ let package = Package(
 
         // The resident service and composition root: the only lifecycle authority.
         // High fan-out is acceptable here and nowhere else — composing is its job.
+        // It cannot import either transport: it asks the guardian to probe and
+        // receives typed facts back. Plan assembly and query semantics stayed here;
+        // direct transport invocation is what it had to shed.
+        //
         // It also absorbed dispatch-plan assembly and authoritative query semantics,
         // which were separate targets in the rejected design and had no independent
         // authority to justify themselves.
         .target(name: "Station",
                 dependencies: ["Contracts", "Configuration", "Grants",
-                               "LifecycleStore", "EvidenceStore", "Guardian",
-                               "CLITransport", "EndpointTransport"],
+                               "LifecycleStore", "EvidenceStore", "Guardian"],
                 path: "Sources/Runtime/Station"),
 
         // ── Protocol edges ──────────────────────────────────────────────────────

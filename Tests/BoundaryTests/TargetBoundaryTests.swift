@@ -43,7 +43,7 @@ struct TargetBoundaryTests {
     /// Called out separately from the general edge check because these four absences
     /// are the ones a hurried change is most likely to erase, and because a failure
     /// here should say *which* guarantee just died rather than only naming an edge.
-    @Test("the four load-bearing absences hold", arguments: [
+    @Test("the load-bearing absences hold", arguments: [
         ("Platform", "Contracts",
          "Platform answers in platform facts. Domain knowledge here is how a POSIX module starts deciding outcomes."),
         ("EndpointTransport", "Platform",
@@ -51,7 +51,11 @@ struct TargetBoundaryTests {
         ("Client", "Station",
          "the bridge owns no state and its death cancels nothing; this missing edge is what makes that true."),
         ("Guardian", "LifecycleStore",
-         "a guardian able to name lifecycle mutation makes 'owns no authority' a convention rather than a fact."),
+         "a guardian able to name lifecycle mutation would hold cross-dispatch authority, which is the station's alone."),
+        ("Station", "CLITransport",
+         "SwiftPM cannot grant the station probes-only access to a module the guardian executes through; a probe that starts a process would run outside containment."),
+        ("Station", "EndpointTransport",
+         "same reason as CLITransport: any API the guardian can name here, the station could name too."),
     ])
     func loadBearingAbsencesHold(target: String, forbidden: String, because: String) throws {
         let declared = try TargetBoundaries.declared(in: packageRoot)

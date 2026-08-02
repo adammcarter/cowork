@@ -24,7 +24,9 @@ public enum TargetBoundaries {
     ///   its death cancels nothing; the missing edge is what makes that true rather
     ///   than merely documented.
     /// - `Guardian` cannot reach `LifecycleStore`. A guardian able to
-    ///   name lifecycle mutation would make "owns no authority" a convention.
+    ///   name lifecycle mutation would hold cross-dispatch authority, which is the
+    ///   station's alone. Its own per-dispatch execution capability is real and
+    ///   legitimate; that is the distinction.
     public static let permitted: [String: Set<String>] = [
         "Contracts": [],
         "Platform": [],
@@ -38,9 +40,7 @@ public enum TargetBoundaries {
                            "CLITransport", "EndpointTransport",
                            "EvidenceStore"],
         "Station": ["Contracts", "Configuration", "Grants",
-                          "LifecycleStore", "EvidenceStore",
-                          "Guardian",
-                          "CLITransport", "EndpointTransport"],
+                    "LifecycleStore", "EvidenceStore", "Guardian"],
         "MCPServer": ["Contracts", "Station", "MCP"],
         "Client": ["Contracts", "MCP"],
         "cowork": ["MCPServer", "Station", "Client", "Guardian"],
