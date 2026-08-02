@@ -44,7 +44,7 @@ struct TargetBoundaryTests {
     /// are the ones a hurried change is most likely to erase, and because a failure
     /// here should say *which* guarantee just died rather than only naming an edge.
     @Test("the four load-bearing absences hold", arguments: [
-        ("Platform", "Model",
+        ("Platform", "Contracts",
          "Platform answers in platform facts. Domain knowledge here is how a POSIX module starts deciding outcomes."),
         ("EndpointTransport", "Platform",
          "a remote model must not be one refactor away from spawning on this host."),

@@ -1,4 +1,4 @@
-// CoworkMCP
+// MCPServer
 //
 // Adapt authenticated loopback MCP requests and context identity to the station.
 //

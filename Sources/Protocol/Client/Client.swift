@@ -1,8 +1,8 @@
-// CoworkClient
+// Client
 //
 // Reach the station, bridge stdio MCP, check compatibility, front the reader commands.
 //
-// Outbound. Owns no state and its death cancels nothing. Must not import CoworkStation
+// Outbound. Owns no state and its death cancels nothing. Must not import Station
 // — that absence is the boundary, and it is what makes the bridge genuinely stateless
 // rather than merely documented as such. Also carries __declare, which is one
 // capability-authenticated client operation and not a module of its own.

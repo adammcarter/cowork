@@ -1,4 +1,4 @@
-// CoworkVerification
+// Verification
 //
 // Black-box acceptance against the built executable, and immutable fixtures.
 //

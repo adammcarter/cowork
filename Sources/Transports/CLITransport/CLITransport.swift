@@ -1,4 +1,4 @@
-// CoworkCLITransport
+// CLITransport
 //
 // Interpret a CLI descriptor, own its capability probe, and speak its protocol.
 //

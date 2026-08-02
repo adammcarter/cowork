@@ -21,8 +21,8 @@ import PackageDescription
 // module: naming it `Process` would collide with `Foundation.Process`, and a module
 // that shadows the type it exists to replace is a trap. `MCPServer` is the inbound
 // adapter: `MCP` is the SDK's own module name. Everything else is unprefixed —
-// module names are already namespaced by the package, so `CoworkStation.Station`
-// only ever stuttered.
+// module names are already namespaced by the package, so the old `CoworkStation`
+// only ever stuttered at its own call sites.
 //
 // **Directories group targets by the abstraction they share**, and the grouping is
 // an argument rather than filing. `Trust/` holds Configuration and Grants because
@@ -65,7 +65,7 @@ let package = Package(
         // better name. A symbol enters only when its meaning is stable across at
         // least two module boundaries and no owning module can expose something
         // narrower.
-        .target(name: "Model", path: "Sources/Vocabulary/Model"),
+        .target(name: "Contracts", path: "Sources/Vocabulary/Contracts"),
 
         // ── System ──────────────────────────────────────────────────────────────
         // Every Darwin process, descriptor, process-group, signal, liveness and
@@ -84,24 +84,24 @@ let package = Package(
 
         // ── Trust ───────────────────────────────────────────────────────────────
         // Untrusted parsing, kept side-effect-free and unable to reach authority.
-        .target(name: "Configuration", dependencies: ["Model"],
+        .target(name: "Configuration", dependencies: ["Contracts"],
                 path: "Sources/Trust/Configuration"),
 
         // Authority materialisation: credentials, child environment, workspace
         // handles, standing files, teardown permits. It may consume a validated
         // request; it must never parse configuration or decide lifecycle.
-        .target(name: "Grants", dependencies: ["Model"],
+        .target(name: "Grants", dependencies: ["Contracts"],
                 path: "Sources/Trust/Grants"),
 
         // ── Transports ──────────────────────────────────────────────────────────
         // Speaks a CLI agent's protocol. Legitimately holds process authority.
         .target(name: "CLITransport",
-                dependencies: ["Model", "Grants", "Platform"],
+                dependencies: ["Contracts", "Grants", "Platform"],
                 path: "Sources/Transports/CLITransport"),
 
         // Speaks an HTTP endpoint's dialect. Must compile without Platform.
         .target(name: "EndpointTransport",
-                dependencies: ["Model", "Grants"],
+                dependencies: ["Contracts", "Grants"],
                 path: "Sources/Transports/EndpointTransport"),
 
         // ── Persistence ─────────────────────────────────────────────────────────
@@ -112,13 +112,13 @@ let package = Package(
         // compiler permit a state commit without its event — legal half-operations
         // of one transaction, which is precisely the failure this rewrite exists to
         // remove: state decided in one place, published in another.
-        .target(name: "LifecycleStore", dependencies: ["Model"],
+        .target(name: "LifecycleStore", dependencies: ["Contracts"],
                 path: "Sources/Persistence/LifecycleStore"),
 
         // Bounded per-dispatch worker output. Separate from lifecycle because a
         // guardian must be able to write evidence while remaining unable to name
         // lifecycle mutation. Different writers, authority, volume and retention.
-        .target(name: "EvidenceStore", dependencies: ["Model"],
+        .target(name: "EvidenceStore", dependencies: ["Contracts"],
                 path: "Sources/Persistence/EvidenceStore"),
 
         // ── Runtime ─────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ let package = Package(
         // observation; owns no authority. Maps Platform's facts into domain
         // observations.
         .target(name: "Guardian",
-                dependencies: ["Model", "Grants", "Platform",
+                dependencies: ["Contracts", "Grants", "Platform",
                                "CLITransport", "EndpointTransport", "EvidenceStore"],
                 path: "Sources/Runtime/Guardian"),
 
@@ -136,7 +136,7 @@ let package = Package(
         // which were separate targets in the rejected design and had no independent
         // authority to justify themselves.
         .target(name: "Station",
-                dependencies: ["Model", "Configuration", "Grants",
+                dependencies: ["Contracts", "Configuration", "Grants",
                                "LifecycleStore", "EvidenceStore", "Guardian",
                                "CLITransport", "EndpointTransport"],
                 path: "Sources/Runtime/Station"),
@@ -144,7 +144,7 @@ let package = Package(
         // ── Protocol edges ──────────────────────────────────────────────────────
         // Inbound: authenticated loopback MCP into the station.
         .target(name: "MCPServer",
-                dependencies: ["Model", "Station",
+                dependencies: ["Contracts", "Station",
                                .product(name: "MCP", package: "swift-sdk")],
                 path: "Sources/Protocol/MCPServer"),
 
@@ -152,7 +152,7 @@ let package = Package(
         // reader commands, carry __declare. Owns no state. Must not import Station —
         // that absence is the boundary.
         .target(name: "Client",
-                dependencies: ["Model",
+                dependencies: ["Contracts",
                                .product(name: "MCP", package: "swift-sdk")],
                 path: "Sources/Protocol/Client"),
 

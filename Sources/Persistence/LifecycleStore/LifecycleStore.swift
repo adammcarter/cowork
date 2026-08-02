@@ -1,4 +1,4 @@
-// CoworkLifecycleStore
+// LifecycleStore
 //
 // One crash-consistency protocol with one owner.
 //

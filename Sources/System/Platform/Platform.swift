@@ -1,4 +1,4 @@
-// CoworkProcess
+// Platform
 //
 // Every Darwin process, descriptor, process-group, signal, liveness and containment operation.
 //
@@ -9,7 +9,7 @@
 // open forever; and no signal mask anywhere, so every worker was born unable to hear
 // SIGTERM and every 'graceful' termination was really the SIGKILL.
 //
-// It imports no cowork target. It answers in platform facts; CoworkGuardian maps
+// It imports no cowork target. It answers in platform facts; Guardian maps
 // those into domain observations. Giving this module domain knowledge is how it
 // starts deciding outcomes.
 //

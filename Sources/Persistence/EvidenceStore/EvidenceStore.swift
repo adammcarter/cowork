@@ -1,4 +1,4 @@
-// CoworkEvidenceStore
+// EvidenceStore
 //
 // Bounded per-dispatch worker and protocol evidence.
 //

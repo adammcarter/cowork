@@ -1,4 +1,4 @@
-// CoworkGuardian
+// Guardian
 //
 // Run one dispatch process. Own execution; own no authority.
 //

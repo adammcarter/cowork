@@ -1,9 +1,9 @@
-// CoworkConfiguration
+// Configuration
 //
 // Global config, project config and roles parsed into one strict immutable snapshot.
 //
 // Untrusted input, kept side-effect-free and unable to reach authority. The split from
-// CoworkGrants is a trust boundary: a parser must not be able to acquire credential
+// Grants is a trust boundary: a parser must not be able to acquire credential
 // bytes or filesystem teardown authority, and authority code must not interpret raw
 // project configuration.
 //

@@ -1,4 +1,4 @@
-// CoworkModel
+// Contracts
 //
 // The narrow cross-target vocabulary. Depends on nothing; several things depend on it.
 //

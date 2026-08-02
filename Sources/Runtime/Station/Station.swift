@@ -1,4 +1,4 @@
-// CoworkStation
+// Station
 //
 // The resident service and composition root: the only lifecycle authority.
 //

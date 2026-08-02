@@ -1,8 +1,8 @@
-// CoworkEndpointTransport
+// EndpointTransport
 //
 // Discover endpoint models, run the dialect and tool loop, own its capability probe.
 //
-// Must compile without CoworkProcess. A remote model must not be one refactor away
+// Must compile without Platform. A remote model must not be one refactor away
 // from spawning anything on the host — that absence is the boundary.
 //
 // This file exists so the target compiles while it is still empty. Types arrive

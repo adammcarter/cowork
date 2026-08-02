@@ -1,4 +1,4 @@
-// CoworkGrants
+// Grants
 //
 // Materialise the authority approved for one dispatch, and nothing else.
 //
