@@ -1,5 +1,25 @@
-// The twelve libraries are not here yet, and that is deliberate: which targets
-// exist on day one is milestone one, and it is awaiting sign-off. An empty
-// package that builds is the honest starting point — a skeleton of guessed types
-// would be a design decision smuggled in as scaffolding.
-print("cowork")
+import MCP
+
+let server = Server(
+    name: "cowork",
+    version: "0.0.1",
+    capabilities: .init(tools: .init())
+)
+
+await server.withMethodHandler(ListTools.self) { _ in
+    ListTools.Result(tools: [
+        Tool(name: "hello",
+             description: "Says hello.",
+             inputSchema: .object(["type": .string("object"), "properties": .object([:])]))
+    ])
+}
+
+await server.withMethodHandler(CallTool.self) { request in
+    guard request.name == "hello" else {
+        return CallTool.Result(content: [.text(text: "no such tool: \(request.name)", annotations: nil, _meta: nil)], isError: true)
+    }
+    return CallTool.Result(content: [.text(text: "hello", annotations: nil, _meta: nil)])
+}
+
+try await server.start(transport: StdioTransport())
+await server.waitUntilCompleted()
