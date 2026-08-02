@@ -360,14 +360,26 @@ struct ChildReport: Sendable {
     }
 }
 
-/// A pipe made with `pipe(2)` and nothing else.
+/// A pipe made with `pipe(2)` and nothing else, which owns the two numbers it holds.
 ///
 /// Deliberately not `Foundation.Pipe`, and deliberately not `O_CLOEXEC`. Both would
 /// give descriptors that decline to travel on their own, and a leak test whose
 /// descriptors cannot leak passes against every implementation ever written.
-struct RawPipe {
+///
+/// It closes each end at most once, and that is not tidiness. Several tests here
+/// close one end early — to give a child EOF, or to leave a reader with nobody
+/// writing — and then close everything again in cleanup. Closing a number twice is
+/// harmless only while nothing else in the process has claimed it in between, and
+/// `StagingWindowTests` keeps a spawn loop running that claims freed numbers within
+/// microseconds. Measured while this was still a value type with a
+/// close-if-it-looks-open cleanup: the calibration suite's report pipe closed
+/// underneath it by an unrelated test's cleanup, surfacing as `EBADF` from `read(2)`
+/// in a test that had touched neither end. A descriptor number is a name the kernel
+/// re-issues, so only its owner may close it, and only once.
+final class RawPipe {
     let readEnd: CInt
     let writeEnd: CInt
+    private var stillOpen: Set<CInt>
 
     init() throws {
         var ends: [CInt] = [-1, -1]
@@ -376,16 +388,46 @@ struct RawPipe {
         }
         readEnd = ends[0]
         writeEnd = ends[1]
+        stillOpen = [ends[0], ends[1]]
     }
 
+    func closeReadEnd() { closeOnce(readEnd) }
+
+    func closeWriteEnd() { closeOnce(writeEnd) }
+
     func closeBothEnds() {
-        closeIfOpen(readEnd)
-        closeIfOpen(writeEnd)
+        closeOnce(readEnd)
+        closeOnce(writeEnd)
+    }
+
+    private func closeOnce(_ descriptor: CInt) {
+        guard stillOpen.remove(descriptor) != nil else { return }
+        close(descriptor)
     }
 }
 
-func closeIfOpen(_ descriptor: CInt) {
-    if fcntl(descriptor, F_GETFD) != -1 { close(descriptor) }
+// `closeIfOpen` used to live here, and it is deliberately gone. "Close this number if
+// something is open on it" is not a question an owner ever needs to ask, and it is the
+// wrong answer for everybody else: the number a caller no longer owns is exactly the
+// number the kernel has re-issued to somebody who does. `RawPipe` above closes each
+// end once, which is the only version of the idea that is safe.
+
+/// Marks a descriptor close-on-exec, and refuses to continue unless the flag took.
+///
+/// Read back rather than assumed. The whole subject of the staging-window test is
+/// whether a flag the parent set survives being handled by `spawn`, and a test that
+/// silently failed to set it in the first place would observe an absence it had
+/// arranged itself — the same shape of blindness as a parser that shrugs.
+func markCloseOnExec(_ descriptor: CInt) throws {
+    guard fcntl(descriptor, F_SETFD, FD_CLOEXEC) == 0 else {
+        throw FixtureError.systemCallFailed("fcntl(F_SETFD, FD_CLOEXEC) on \(descriptor)", errno: errno)
+    }
+    let flags = fcntl(descriptor, F_GETFD)
+    guard flags >= 0, (flags & FD_CLOEXEC) != 0 else {
+        throw FixtureError.systemCallFailed(
+            "descriptor \(descriptor) reads back \(flags) and is not close-on-exec after being "
+            + "marked, so nothing downstream is a measurement of close-on-exec", errno: errno)
+    }
 }
 
 /// The identity of whatever a descriptor refers to, as the child would see it.

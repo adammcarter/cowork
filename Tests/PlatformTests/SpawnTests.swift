@@ -149,11 +149,11 @@ struct SpawnTests {
 
         let payload = "the task text"
         _ = payload.withCString { write(input.writeEnd, $0, strlen($0)) }
-        close(input.writeEnd)
+        input.closeWriteEnd()
 
         let observed = try readReport(from: report.readEnd)
-        close(output.writeEnd)
-        close(errors.writeEnd)
+        output.closeWriteEnd()
+        errors.closeWriteEnd()
 
         // Asked of the child rather than inferred from the parent's pipes, because
         // "no output arrived" and "the write failed with EBADF" look identical from
@@ -193,7 +193,7 @@ struct SpawnTests {
                 standardError: .closed,
                 additional: [3: report.writeEnd]))
         defer { killAndReap(child.processIdentifier) }
-        close(input.writeEnd)
+        input.closeWriteEnd()
 
         let observed = try readReport(from: report.readEnd)
         #expect(!observed.openDescriptors.contains(2),
@@ -464,11 +464,12 @@ struct SpawnTests {
         // worker it spawns, and a worker that writes past a departed reader keeps
         // going where it should have stopped.
         let stream = try RawPipe()
-        // Only the write end is ever closed by this test. Closing the read end here
-        // and again in a blanket cleanup would close a number this process may have
-        // handed to somebody else in the meantime.
-        defer { closeIfOpen(stream.writeEnd) }
-        close(stream.readEnd)
+        // The read end goes now and the write end goes at the end, and each goes
+        // exactly once: closing a number a second time closes whatever this process
+        // has handed to somebody else in the meantime. The pipe is the owner that
+        // makes that impossible rather than merely unwritten.
+        defer { stream.closeBothEnds() }
+        stream.closeReadEnd()
 
         let identifier = try withSignalIgnoredByThisProcess(SIGPIPE) {
             try ChildProcess.spawn(
@@ -619,6 +620,11 @@ struct SpawnTests {
         // leak needs a sibling to leak into.
         let shutdown = try RawPipe()
         let keeperReport = try RawPipe()
+        // Both ends of both pipes are closed by name below, at the moment the story
+        // being told needs them gone. The blanket cleanup is here only for the paths
+        // where an expectation ends the test first, and it can be, because each end
+        // closes at most once however many times it is asked.
+        defer { shutdown.closeBothEnds(); keeperReport.closeBothEnds() }
         let keeper = try ChildProcess.spawn(
             executable: fixture,
             arguments: ["3", "holdeof", "4"],
@@ -627,8 +633,8 @@ struct SpawnTests {
                 standardInput: .closed, standardOutput: .closed, standardError: .closed,
                 additional: [3: keeperReport.writeEnd, 4: shutdown.readEnd]))
         defer { killAndReap(keeper.processIdentifier) }
-        close(keeperReport.writeEnd)
-        close(shutdown.readEnd)   // cowork keeps only the write end from here on
+        keeperReport.closeWriteEnd()
+        shutdown.closeReadEnd()   // cowork keeps only the write end from here on
 
         let keeperFacts = try readReport(from: keeperReport.readEnd)
         #expect(keeperFacts.openDescriptors == [3, 4], "the keeper was not born with its own two handles")
@@ -649,7 +655,7 @@ struct SpawnTests {
                 "the second dispatch's child holds \(siblingFacts.openDescriptors.sorted())")
 
         // Cowork releases dispatch A.
-        close(shutdown.writeEnd)
+        shutdown.closeWriteEnd()
 
         #expect(isAlive(sibling.processIdentifier),
                 """
@@ -667,13 +673,13 @@ struct SpawnTests {
                 Somebody else is holding the write end of its shutdown pipe, and the only \
                 other process born since it was made is the sibling dispatch.
                 """)
-            close(keeperReport.readEnd)
+            keeperReport.closeReadEnd()
             return
         }
         #expect(ending == .exited(0), "the keeper ended as \(ending) rather than on a clean EOF")
         #expect(isAlive(sibling.processIdentifier),
                 "the sibling must still be alive: it is the process whose handles were in question")
-        close(keeperReport.readEnd)
+        keeperReport.closeReadEnd()
     }
 
     // MARK: What else the child is born with
