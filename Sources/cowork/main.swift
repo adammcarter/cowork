@@ -1,4 +1,8 @@
+import CoworkKit
 import MCP
+
+// The thin layer. Everything here is translation: MCP request in,
+// CoworkKit call, MCP result out. Meaning lives in CoworkKit.
 
 let server = Server(
     name: "cowork",
@@ -18,7 +22,7 @@ await server.withMethodHandler(CallTool.self) { request in
     guard request.name == "hello" else {
         return CallTool.Result(content: [.text(text: "no such tool: \(request.name)", annotations: nil, _meta: nil)], isError: true)
     }
-    return CallTool.Result(content: [.text(text: "hello", annotations: nil, _meta: nil)])
+    return CallTool.Result(content: [.text(text: hello(), annotations: nil, _meta: nil)])
 }
 
 try await server.start(transport: StdioTransport())

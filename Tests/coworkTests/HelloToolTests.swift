@@ -2,10 +2,8 @@ import Foundation
 import Testing
 
 /// Drives the built `cowork` binary as a real MCP client would: JSON-RPC over stdio.
-@Suite("cowork answers as an MCP server")
-struct HelloToolTests {
-    @Test("it lists the hello tool")
-    func listsHello() throws {
+@Suite struct `cowork answers as an MCP server` {
+    @Test func `it lists the hello tool`() throws {
         let replies = try ask([
             .initialize,
             .request(id: 2, method: "tools/list"),
@@ -14,8 +12,7 @@ struct HelloToolTests {
         #expect(tools.map { $0["name"] as? String } == ["hello"])
     }
 
-    @Test("calling hello answers hello")
-    func callingHello() throws {
+    @Test func `calling hello answers hello`() throws {
         let replies = try ask([
             .initialize,
             .notification(method: "notifications/initialized"),
@@ -26,8 +23,7 @@ struct HelloToolTests {
         #expect(content.first?["text"] as? String == "hello")
     }
 
-    @Test("an unknown tool is refused, not answered")
-    func unknownToolIsRefused() throws {
+    @Test func `an unknown tool is refused, not answered`() throws {
         let replies = try ask([
             .initialize,
             .notification(method: "notifications/initialized"),

@@ -12,8 +12,12 @@ let package = Package(
                  .upToNextMinor(from: "0.12.1")),
     ],
     targets: [
+        // What the tools mean. Speaks plain Swift; cannot import MCP.
+        .target(name: "CoworkKit"),
+        // The thin MCP layer: schemas in, results out, nothing else.
         .executableTarget(name: "cowork",
-                          dependencies: [.product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "coworkTests", dependencies: ["cowork"]),
+                          dependencies: ["CoworkKit",
+                                         .product(name: "MCP", package: "swift-sdk")]),
+        .testTarget(name: "coworkTests", dependencies: ["cowork", "CoworkKit"]),
     ]
 )
