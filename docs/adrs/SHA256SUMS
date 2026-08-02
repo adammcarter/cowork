@@ -15,7 +15,7 @@ d80e9c15f41313b39b9d2f2253ddf3b38e05900718577185ca1fc77639e32af6  adrs/012-selec
 673f6a832cfe0646c0bd836b5136c8510cc3c7f56b76561fe4ff076e2845af76  adrs/013-surface-roles-as-named-task-template-tools.md
 c5273c8064e2268e557485aae74d86f8acd8e167c47764f3ae6cf44a4ad276df  adrs/014-treat-workspace-as-an-explicit-authority-grant.md
 61967e35bd60413e7aabcc9ac718ac0505b8d051018234fb6de1b1402aed2755  adrs/015-derive-dispatch-ownership-and-lineage.md
-b9616a281e6fd016232ec4906a44ef5e5d02dbc60456c61b99055b6f46d0e1eb  adrs/016-fix-the-orchestrator-facing-mcp-tool-contract.md
+bc9f27d2dc3f68274cc154d8849c16f794ddfdabf4fa23905d13ac737ef88ba2  adrs/016-fix-the-orchestrator-facing-mcp-tool-contract.md
 88f817bcbe6c0fd8b7e22222446ec77e49ae1e2026cdf9c6d87d54e212ce23ba  adrs/017-route-live-management-through-the-station.md
 3958a11cc5750799f3094c5f8d8444f6770fedfa4e0ff575218dcde9da877c78  adrs/018-define-the-dispatch-lifecycle-and-ending-races.md
 01c5e0293987a911a4e145689e560ebd2621883a190f596f965b79d66f943ccb  adrs/019-bound-execution-with-separate-measured-limits.md

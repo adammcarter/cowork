@@ -33,7 +33,7 @@ The public MCP surface is the contract callers depend on. It must expose the v1 
 
 3. **Dispatch IDs are opaque and collision-checked.** Cowork mints a full-strength random identifier, reserves a dispatch directory with exclusive creation, and retries on collision before writing the durable record or starting work. Callers never supply IDs and infer no ordering or meaning from them.
 
-4. **Unsupported operations are refused before side effects.** `interactive=true` requires messaging support; `send` requires a live interactive state; `follow_up` requires a terminal predecessor other than `blocked`, a valid continuation handle, a visible backend, and the matching compatibility fingerprint defined by [ADR 003](003-model-workers-by-transport-and-protocol.md); and role tools require valid slots. Cowork never silently degrades an operation.
+4. **Unsupported operations are refused before side effects.** An empty `task` is refused with an `empty task` failure; `interactive=true` requires messaging support; `send` requires a live interactive state; `follow_up` requires a terminal predecessor other than `blocked`, a valid continuation handle, a visible backend, and the matching compatibility fingerprint defined by [ADR 003](003-model-workers-by-transport-and-protocol.md); and role tools require valid slots. Cowork never silently degrades an operation.
 
 5. **`finish` and `cancel` are different.** `finish` is valid only for an interactive dispatch waiting between turns and preserves the last completed turn's verdict. `cancel` may stop running work and produces `cancelled` if it wins the terminal race.
 
