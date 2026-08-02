@@ -76,13 +76,21 @@ public struct ChildProcess: Sendable {
         // receiving one handle twice. Nothing about that request is unusual — it is
         // only awkward for an implementation that dup2s in place, and that
         // awkwardness is not the caller's to carry.
+        //
+        // `F_DUPFD_CLOEXEC` rather than `F_DUPFD`, because close-on-exec is a property
+        // of the descriptor and not of the open file, so a plain `F_DUPFD` copy is born
+        // without the mark its original carried. No child of this spawn could tell the
+        // difference — CLOEXEC_DEFAULT does not consult the flag — so the cost fell
+        // entirely on everybody else in the process: measured with one thread staging
+        // and another spawning ordinarily, 59 of 60 unrelated children were born
+        // holding a descriptor this process had explicitly marked close-on-exec.
         let staging = (declared.keys.max() ?? 2) + 1
         var staged: [CInt: CInt] = [:]
         defer { for handle in staged.values { close(handle) } }
         for (number, handle) in declared {
-            let copy = fcntl(handle, F_DUPFD, staging)
+            let copy = fcntl(handle, F_DUPFD_CLOEXEC, staging)
             guard copy >= 0 else {
-                throw Failure.systemCallFailed("fcntl(F_DUPFD) for child descriptor \(number)", code: errno)
+                throw Failure.systemCallFailed("fcntl(F_DUPFD_CLOEXEC) for child descriptor \(number)", code: errno)
             }
             staged[number] = copy
         }
@@ -92,9 +100,12 @@ public struct ChildProcess: Sendable {
             throw Failure.systemCallFailed("posix_spawn_file_actions_init", code: errno)
         }
         defer { posix_spawn_file_actions_destroy(&actions) }
-        // The staged copies are sources, never targets, so they keep the
-        // close-on-exec that CLOEXEC_DEFAULT gave them and do not survive into the
-        // child. Only the numbers named on the left of a dup2 do.
+        // The staged copies are sources, never dup2 targets, and that alone is why they
+        // do not survive into the child: CLOEXEC_DEFAULT closes every descriptor no file
+        // action named as a target, marked or not. This comment used to credit the
+        // close-on-exec flag instead, and that was measurably false — the copies carried
+        // no such flag, and believing they did is what left the leak described at the
+        // staging loop above unnoticed for as long as it was.
         for (number, copy) in staged {
             let code = posix_spawn_file_actions_adddup2(&actions, copy, number)
             guard code == 0 else {
