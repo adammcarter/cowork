@@ -21,11 +21,18 @@ public struct ChildProcess: Sendable {
 
     public enum Failure: Error, CustomStringConvertible {
         case systemCallFailed(String, code: CInt)
+        case standardStreamDeclaredTwice(CInt)
 
         public var description: String {
             switch self {
             case .systemCallFailed(let call, let code):
                 "\(call) failed: \(String(cString: strerror(code))) (\(code))"
+            case .standardStreamDeclaredTwice(let number):
+                """
+                descriptor \(number) is described twice: once by its stream parameter and \
+                once in `additional`. Name it in one place — the stream parameter can say \
+                everything the `additional` entry could.
+                """
             }
         }
     }
@@ -41,6 +48,25 @@ public struct ChildProcess: Sendable {
                              arguments: [String],
                              environment: [String: String],
                              descriptors: InheritedDescriptors) throws -> ChildProcess {
+        // `additional` may not name 0, 1 or 2, and the declaration is refused here —
+        // before a process exists — rather than resolved. Measured before this guard:
+        // `declared` folds `additional` in after the streams, so `additional[2]` beat
+        // `standardError: .closed` and the child was born holding a stderr its call
+        // site said in as many words it did not have.
+        //
+        // Refusal rather than precedence, because the three stream parameters have no
+        // defaults by construction. Precedence is the right tool when one statement is
+        // a default and the other an override; here there is no default, so a
+        // collision is two contradictory statements with no ground for preferring
+        // either, and silently resolving it in either direction rebuilds the trap this
+        // type exists to prevent — a declaration that reads one way at the call site
+        // and behaves another. And the rule is "may not name" rather than "may not
+        // contradict" because an agreeing duplicate is one edit away from a
+        // disagreeing one, while the caller loses nothing by writing it once.
+        for number in CInt(0)...2 where descriptors.additional[number] != nil {
+            throw Failure.standardStreamDeclaredTwice(number)
+        }
+
         let declared = descriptors.declared
 
         // Every declared handle is first duplicated above the highest number the
@@ -92,8 +118,28 @@ public struct ChildProcess: Sendable {
         guard code == 0 else {
             throw Failure.systemCallFailed("posix_spawnattr_setsigmask", code: code)
         }
+        // Every disposition put back to its default, because an empty mask is only
+        // half of whether a child can hear anything. `exec` resets a handler to
+        // SIG_DFL on its own but carries SIG_IGN through untouched, and a Swift server
+        // has no way to handle SIGTERM without first ignoring it — the default action
+        // would kill it before the dispatch source ever fired. So cowork's own correct
+        // shutdown code is the parent every worker is born from, and it was handing
+        // each of them the same deafness the mask above exists to prevent. Measured
+        // from that parent: mask empty as promised, the worker's SIGTERM still
+        // SIG_IGN, `kill(pid, SIGTERM)` ignored, the SIGKILL performing the
+        // termination. Ledger A10 by its second door, and ledger A4's standard defence
+        // — `signal(SIGPIPE, SIG_IGN)` in the parent — is a third way in, one that
+        // silently changes what a write means in every worker.
+        var defaults = sigset_t()
+        sigfillset(&defaults)
+        code = posix_spawnattr_setsigdefault(&attributes, &defaults)
+        guard code == 0 else {
+            throw Failure.systemCallFailed("posix_spawnattr_setsigdefault", code: code)
+        }
         code = posix_spawnattr_setflags(&attributes,
-                                        Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK))
+                                        Int16(POSIX_SPAWN_CLOEXEC_DEFAULT
+                                              | POSIX_SPAWN_SETSIGMASK
+                                              | POSIX_SPAWN_SETSIGDEF))
         guard code == 0 else {
             throw Failure.systemCallFailed("posix_spawnattr_setflags", code: code)
         }
