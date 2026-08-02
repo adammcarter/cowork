@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import CoworkVerification
+import Verification
 
 /// The architecture, checked against the package rather than trusted.
 ///
@@ -44,13 +44,13 @@ struct TargetBoundaryTests {
     /// are the ones a hurried change is most likely to erase, and because a failure
     /// here should say *which* guarantee just died rather than only naming an edge.
     @Test("the four load-bearing absences hold", arguments: [
-        ("CoworkProcess", "CoworkModel",
-         "CoworkProcess answers in platform facts. Domain knowledge here is how a POSIX module starts deciding outcomes."),
-        ("CoworkEndpointTransport", "CoworkProcess",
+        ("Platform", "Model",
+         "Platform answers in platform facts. Domain knowledge here is how a POSIX module starts deciding outcomes."),
+        ("EndpointTransport", "Platform",
          "a remote model must not be one refactor away from spawning on this host."),
-        ("CoworkClient", "CoworkStation",
+        ("Client", "Station",
          "the bridge owns no state and its death cancels nothing; this missing edge is what makes that true."),
-        ("CoworkGuardian", "CoworkLifecycleStore",
+        ("Guardian", "LifecycleStore",
          "a guardian able to name lifecycle mutation makes 'owns no authority' a convention rather than a fact."),
     ])
     func loadBearingAbsencesHold(target: String, forbidden: String, because: String) throws {

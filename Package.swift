@@ -17,19 +17,31 @@ import PackageDescription
 // drift-prone concept exactly one owner. "It has a distinct reason to change" is not
 // enough — files and types have distinct reasons to change.
 //
+// **Two names keep a qualifier because Swift forces it.** `Platform` is the process
+// module: naming it `Process` would collide with `Foundation.Process`, and a module
+// that shadows the type it exists to replace is a trap. `MCPServer` is the inbound
+// adapter: `MCP` is the SDK's own module name. Everything else is unprefixed —
+// module names are already namespaced by the package, so `CoworkStation.Station`
+// only ever stuttered.
+//
+// **Directories group targets by the abstraction they share**, and the grouping is
+// an argument rather than filing. `Trust/` holds Configuration and Grants because
+// the split between them is a trust boundary, not a layering preference: a parser
+// must not acquire credential bytes, and authority code must not read raw config.
+//
 // The edges below are the whole point, and each absence is deliberate:
 //
-//   CoworkProcess imports nothing          it answers in platform facts, not domain
-//                                          outcomes. The guardian does that mapping.
-//   CoworkEndpointTransport lacks Process  a remote model must not be one refactor
-//                                          away from spawning anything. One transport
-//                                          target could not express that.
-//   CoworkClient lacks Station             the bridge holds no authority and its
-//                                          death cancels nothing; it must not be able
-//                                          to reach in and pretend otherwise.
-//   CoworkGuardian lacks LifecycleStore    a guardian must be unable to name lifecycle
-//                                          mutation at all. It observes; the station
-//                                          decides.
+//   Platform imports nothing            it answers in platform facts, not domain
+//                                       outcomes. The guardian does that mapping.
+//   EndpointTransport lacks Platform    a remote model must not be one refactor away
+//                                       from spawning anything. One transport target
+//                                       could not express that.
+//   Client lacks Station                the bridge holds no authority and its death
+//                                       cancels nothing; it must not be able to reach
+//                                       in and pretend otherwise.
+//   Guardian lacks LifecycleStore       a guardian must be unable to name lifecycle
+//                                       mutation at all. It observes; the station
+//                                       decides.
 //
 // See docs/architecture.md for the argument behind each.
 
@@ -46,104 +58,122 @@ let package = Package(
                  .upToNextMinor(from: "0.12.1")),
     ],
     targets: [
-        // The narrow cross-target vocabulary. Depends on nothing, and stays narrow on
-        // purpose: the old build grew four different Outcome types for one idea, and a
-        // model module that accepts everything becomes Common under a better name. A
-        // symbol enters only when its meaning is stable across at least two module
-        // boundaries and no owning module can expose something narrower.
-        .target(name: "CoworkModel"),
+        // ── Vocabulary ──────────────────────────────────────────────────────────
+        // The narrow cross-target contract vocabulary. Depends on nothing, and stays
+        // narrow on purpose: the old build grew four different Outcome types for one
+        // idea, and a model module that accepts everything becomes Common under a
+        // better name. A symbol enters only when its meaning is stable across at
+        // least two module boundaries and no owning module can expose something
+        // narrower.
+        .target(name: "Model", path: "Sources/Vocabulary/Model"),
 
+        // ── System ──────────────────────────────────────────────────────────────
         // Every Darwin process, descriptor, process-group, signal, liveness and
         // containment operation, with exactly one owner.
         //
-        // This is the most strongly evidenced boundary in the package. The old build
-        // had three separate posix_spawn sites that had drifted apart, and all three
-        // of its worst defects lived in that drift: a child inheriting a sibling's
-        // death pipe and orphaning its keeper; a death-pipe writer without FD_CLOEXEC
-        // that any foreign spawn could hold open forever; and no signal mask anywhere,
-        // so every worker was born unable to hear SIGTERM and every "graceful"
+        // The most strongly evidenced boundary in the package. The old build had
+        // three separate posix_spawn sites that had drifted apart, and all three of
+        // its worst defects lived in that drift: a child inheriting a sibling's death
+        // pipe and orphaning its keeper; a death-pipe writer without FD_CLOEXEC that
+        // any foreign spawn could hold open forever; and no signal mask anywhere, so
+        // every worker was born unable to hear SIGTERM and every "graceful"
         // termination was really the SIGKILL.
         //
         // It imports no cowork target, deliberately.
-        .target(name: "CoworkProcess"),
+        .target(name: "Platform", path: "Sources/System/Platform"),
 
+        // ── Trust ───────────────────────────────────────────────────────────────
         // Untrusted parsing, kept side-effect-free and unable to reach authority.
-        .target(name: "CoworkConfiguration", dependencies: ["CoworkModel"]),
+        .target(name: "Configuration", dependencies: ["Model"],
+                path: "Sources/Trust/Configuration"),
 
         // Authority materialisation: credentials, child environment, workspace
         // handles, standing files, teardown permits. It may consume a validated
-        // request; it must never parse configuration or decide lifecycle. The split
-        // from Configuration is a trust boundary, not a preference.
-        .target(name: "CoworkGrants", dependencies: ["CoworkModel"]),
+        // request; it must never parse configuration or decide lifecycle.
+        .target(name: "Grants", dependencies: ["Model"],
+                path: "Sources/Trust/Grants"),
 
+        // ── Transports ──────────────────────────────────────────────────────────
         // Speaks a CLI agent's protocol. Legitimately holds process authority.
-        .target(name: "CoworkCLITransport",
-                dependencies: ["CoworkModel", "CoworkGrants", "CoworkProcess"]),
+        .target(name: "CLITransport",
+                dependencies: ["Model", "Grants", "Platform"],
+                path: "Sources/Transports/CLITransport"),
 
-        // Speaks an HTTP endpoint's dialect. Must compile without CoworkProcess.
-        .target(name: "CoworkEndpointTransport",
-                dependencies: ["CoworkModel", "CoworkGrants"]),
+        // Speaks an HTTP endpoint's dialect. Must compile without Platform.
+        .target(name: "EndpointTransport",
+                dependencies: ["Model", "Grants"],
+                path: "Sources/Transports/EndpointTransport"),
 
+        // ── Persistence ─────────────────────────────────────────────────────────
         // One crash-consistency protocol with one owner: the record, the reducer,
         // terminal-claim rules, generations, and the history that publishes them.
         //
         // These were two targets in the rejected design. Splitting them let the
-        // compiler permit a state commit without its event — legal half-operations of
-        // one transaction, which is precisely the failure this rewrite exists to
+        // compiler permit a state commit without its event — legal half-operations
+        // of one transaction, which is precisely the failure this rewrite exists to
         // remove: state decided in one place, published in another.
-        .target(name: "CoworkLifecycleStore", dependencies: ["CoworkModel"]),
+        .target(name: "LifecycleStore", dependencies: ["Model"],
+                path: "Sources/Persistence/LifecycleStore"),
 
         // Bounded per-dispatch worker output. Separate from lifecycle because a
         // guardian must be able to write evidence while remaining unable to name
         // lifecycle mutation. Different writers, authority, volume and retention.
-        .target(name: "CoworkEvidenceStore", dependencies: ["CoworkModel"]),
+        .target(name: "EvidenceStore", dependencies: ["Model"],
+                path: "Sources/Persistence/EvidenceStore"),
 
+        // ── Runtime ─────────────────────────────────────────────────────────────
         // One dispatch, one process. Owns execution, clocks, containment and
-        // observation; owns no authority. Maps CoworkProcess's platform facts into
-        // domain observations.
-        .target(name: "CoworkGuardian",
-                dependencies: ["CoworkModel", "CoworkGrants", "CoworkProcess",
-                               "CoworkCLITransport", "CoworkEndpointTransport",
-                               "CoworkEvidenceStore"]),
+        // observation; owns no authority. Maps Platform's facts into domain
+        // observations.
+        .target(name: "Guardian",
+                dependencies: ["Model", "Grants", "Platform",
+                               "CLITransport", "EndpointTransport", "EvidenceStore"],
+                path: "Sources/Runtime/Guardian"),
 
         // The resident service and composition root: the only lifecycle authority.
-        // High fan-out is acceptable here and nowhere else — composing is its job. It
-        // also absorbed dispatch-plan assembly and authoritative query semantics,
+        // High fan-out is acceptable here and nowhere else — composing is its job.
+        // It also absorbed dispatch-plan assembly and authoritative query semantics,
         // which were separate targets in the rejected design and had no independent
         // authority to justify themselves.
-        .target(name: "CoworkStation",
-                dependencies: ["CoworkModel", "CoworkConfiguration", "CoworkGrants",
-                               "CoworkLifecycleStore", "CoworkEvidenceStore",
-                               "CoworkGuardian",
-                               "CoworkCLITransport", "CoworkEndpointTransport"]),
+        .target(name: "Station",
+                dependencies: ["Model", "Configuration", "Grants",
+                               "LifecycleStore", "EvidenceStore", "Guardian",
+                               "CLITransport", "EndpointTransport"],
+                path: "Sources/Runtime/Station"),
 
+        // ── Protocol edges ──────────────────────────────────────────────────────
         // Inbound: authenticated loopback MCP into the station.
-        .target(name: "CoworkMCP",
-                dependencies: ["CoworkModel", "CoworkStation",
-                               .product(name: "MCP", package: "swift-sdk")]),
+        .target(name: "MCPServer",
+                dependencies: ["Model", "Station",
+                               .product(name: "MCP", package: "swift-sdk")],
+                path: "Sources/Protocol/MCPServer"),
 
         // Outbound: reach the station, bridge stdio, check compatibility, front the
-        // reader commands, carry __declare. Owns no state. Must not import
-        // CoworkStation — that absence is the boundary.
-        .target(name: "CoworkClient",
-                dependencies: ["CoworkModel",
-                               .product(name: "MCP", package: "swift-sdk")]),
+        // reader commands, carry __declare. Owns no state. Must not import Station —
+        // that absence is the boundary.
+        .target(name: "Client",
+                dependencies: ["Model",
+                               .product(name: "MCP", package: "swift-sdk")],
+                path: "Sources/Protocol/Client"),
 
+        // ── Executable ──────────────────────────────────────────────────────────
         // Routing only. A source check rejects business logic here, because this is
         // the one target importing both authority and non-authority modules, and it
         // could otherwise bypass every seam in the package.
         .executableTarget(name: "cowork",
-                          dependencies: ["CoworkMCP", "CoworkStation",
-                                         "CoworkClient", "CoworkGuardian"]),
+                          dependencies: ["MCPServer", "Station", "Client", "Guardian"],
+                          path: "Sources/cowork"),
 
-        // Test support, never linked into production. Black-box acceptance against the
-        // built executable, plus immutable fixtures — deliberately NOT a container
-        // with reach into every module. Package-level access is package-wide, so a
+        // ── Test support ────────────────────────────────────────────────────────
+        // Never linked into production. Black-box acceptance against the built
+        // executable, plus immutable fixtures — deliberately NOT a container with
+        // reach into every module. Package-level access is package-wide, so a
         // test-support target that needs internals tempts someone to widen a
         // production API to serve it. Per-module white-box tests belong in real test
-        // targets using @testable, not here.
-        .target(name: "CoworkVerification"),
+        // targets using @testable, not here. It sits outside the layer directories
+        // because it is not a layer.
+        .target(name: "Verification", path: "Sources/Verification"),
 
-        .testTarget(name: "BoundaryTests", dependencies: ["CoworkVerification"]),
+        .testTarget(name: "BoundaryTests", dependencies: ["Verification"]),
     ]
 )

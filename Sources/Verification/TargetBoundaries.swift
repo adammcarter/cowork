@@ -15,49 +15,49 @@ public enum TargetBoundaries {
     /// `target: may import`. Anything absent from a target's set is a violation, not
     /// an oversight. The absences carry as much weight as the entries:
     ///
-    /// - `CoworkProcess` imports nothing. It answers in platform facts; the guardian
+    /// - `Platform` imports nothing. It answers in platform facts; the guardian
     ///   maps those to domain observations. Domain knowledge here is how a POSIX
     ///   module starts deciding outcomes.
-    /// - `CoworkEndpointTransport` cannot reach `CoworkProcess`. A remote model must
+    /// - `EndpointTransport` cannot reach `Platform`. A remote model must
     ///   not be one refactor away from spawning on the host.
-    /// - `CoworkClient` cannot reach `CoworkStation`. The bridge owns no state and
+    /// - `Client` cannot reach `Station`. The bridge owns no state and
     ///   its death cancels nothing; the missing edge is what makes that true rather
     ///   than merely documented.
-    /// - `CoworkGuardian` cannot reach `CoworkLifecycleStore`. A guardian able to
+    /// - `Guardian` cannot reach `LifecycleStore`. A guardian able to
     ///   name lifecycle mutation would make "owns no authority" a convention.
     public static let permitted: [String: Set<String>] = [
-        "CoworkModel": [],
-        "CoworkProcess": [],
-        "CoworkConfiguration": ["CoworkModel"],
-        "CoworkGrants": ["CoworkModel"],
-        "CoworkCLITransport": ["CoworkModel", "CoworkGrants", "CoworkProcess"],
-        "CoworkEndpointTransport": ["CoworkModel", "CoworkGrants"],
-        "CoworkLifecycleStore": ["CoworkModel"],
-        "CoworkEvidenceStore": ["CoworkModel"],
-        "CoworkGuardian": ["CoworkModel", "CoworkGrants", "CoworkProcess",
-                           "CoworkCLITransport", "CoworkEndpointTransport",
-                           "CoworkEvidenceStore"],
-        "CoworkStation": ["CoworkModel", "CoworkConfiguration", "CoworkGrants",
-                          "CoworkLifecycleStore", "CoworkEvidenceStore",
-                          "CoworkGuardian",
-                          "CoworkCLITransport", "CoworkEndpointTransport"],
-        "CoworkMCP": ["CoworkModel", "CoworkStation", "MCP"],
-        "CoworkClient": ["CoworkModel", "MCP"],
-        "cowork": ["CoworkMCP", "CoworkStation", "CoworkClient", "CoworkGuardian"],
-        "CoworkVerification": [],
+        "Model": [],
+        "Platform": [],
+        "Configuration": ["Model"],
+        "Grants": ["Model"],
+        "CLITransport": ["Model", "Grants", "Platform"],
+        "EndpointTransport": ["Model", "Grants"],
+        "LifecycleStore": ["Model"],
+        "EvidenceStore": ["Model"],
+        "Guardian": ["Model", "Grants", "Platform",
+                           "CLITransport", "EndpointTransport",
+                           "EvidenceStore"],
+        "Station": ["Model", "Configuration", "Grants",
+                          "LifecycleStore", "EvidenceStore",
+                          "Guardian",
+                          "CLITransport", "EndpointTransport"],
+        "MCPServer": ["Model", "Station", "MCP"],
+        "Client": ["Model", "MCP"],
+        "cowork": ["MCPServer", "Station", "Client", "Guardian"],
+        "Verification": [],
     ]
 
     /// Only these two may import the MCP SDK. An earlier draft of the architecture
     /// both required and forbade the client's SDK dependency; the requirement won —
     /// the stdio bridge speaks MCP — and the prohibition turned out to have been
     /// written for a target that no longer exists.
-    public static let mayImportMCPSDK: Set<String> = ["CoworkMCP", "CoworkClient"]
+    public static let mayImportMCPSDK: Set<String> = ["MCPServer", "Client"]
 
     /// Nothing shipped may depend on the test-support target. Checked as a graph
     /// property rather than trusted, because the contamination runs both ways: the
     /// dangerous direction is not production importing it, but a production API
     /// being widened to `package` to serve it.
-    public static let testSupportOnly: Set<String> = ["CoworkVerification"]
+    public static let testSupportOnly: Set<String> = ["Verification"]
 
     /// What the package actually declares, read from SwiftPM rather than from source,
     /// so a dependency added in `Package.swift` cannot hide behind an import nobody
