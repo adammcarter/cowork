@@ -213,6 +213,89 @@ struct InstrumentCalibrationTests {
                 """)
     }
 
+    /// `EmbeddedNULTests` reads two absences: no process running its witness image is in
+    /// this process's child table, and no report arrived on the channel it declared.
+    /// Absence is the reading this suite exists to distrust, and these two are worse
+    /// than most — a census that always came back empty, or a channel nothing could ever
+    /// be heard on, would be green against precisely the build those tests were written
+    /// to catch, one that spawns a child and then throws.
+    ///
+    /// So: hold two children alive at once, one running the witness image and one
+    /// running the ordinary fixture, and require the census to see the first, refuse the
+    /// second, and forget the first once it has been reaped. The pair is what makes the
+    /// filter a filter. Without the ordinary child, "the census sees the witness" is also
+    /// satisfied by a census that lists every child this process has — and *that* census
+    /// would be red on every NUL test forever, because sibling suites spawn children
+    /// continuously and would each be mistaken for a leak.
+    ///
+    /// The report is read on `EmbeddedNULTests.reportBudget`, starting the instant after
+    /// the spawn returned, because that is the only arrangement in which the budget is
+    /// proved rather than hoped for. A budget too short to hear a child that really ran
+    /// is a red here instead of a silent green there.
+    @Test("the child census sees a witness process, tells it from an ordinary one, and forgets it when it is reaped")
+    func theChildCensusSeesAProcessThisSuiteMade() throws {
+        let fixture = try ChildFixture.path()
+        let witness = try ChildFixture.attributableCopy()
+
+        let witnessChannel = try RawPipe()
+        defer { witnessChannel.closeBothEnds() }
+        let witnessIdentifier = try spawnUncontained(
+            executable: witness.path,
+            arguments: ["\(witnessChannel.writeEnd)", "hold"],
+            fileActions: [:])
+        // Reaped by name below so the census can be asked what it does with a child that
+        // has gone. The flag is here because reaping one pid twice is how a test starts
+        // waiting on whatever the kernel re-issued that number to.
+        var witnessReaped = false
+        defer { if !witnessReaped { killAndReap(witnessIdentifier) } }
+
+        let heard = try? readReport(from: witnessChannel.readEnd,
+                                    within: EmbeddedNULTests.reportBudget)
+        #expect(heard?.processIdentifier == witnessIdentifier,
+                """
+                a child that really was spawned did not write a report within \
+                \(EmbeddedNULTests.reportBudget)s of the spawn returning. Then the NUL tests' \
+                second detector hears nothing whatever the primitive does, and 'no child ran' \
+                is a claim about the budget rather than about the spawn.
+                """)
+
+        let ordinaryChannel = try RawPipe()
+        defer { ordinaryChannel.closeBothEnds() }
+        let ordinaryIdentifier = try spawnUncontained(
+            executable: fixture, arguments: ["\(ordinaryChannel.writeEnd)", "hold"], fileActions: [:])
+        defer { killAndReap(ordinaryIdentifier) }
+        _ = try readReport(from: ordinaryChannel.readEnd)
+
+        let named = try childProcesses(runningImageNamed: witness.name)
+        #expect(named.contains(witnessIdentifier),
+                """
+                the census did not see a process this test spawned and is still holding alive. \
+                Then every 'no process was made' result in EmbeddedNULTests is an absence of \
+                observation, and a spawn that ignores the refusal entirely passes them all.
+                """)
+        #expect(!named.contains(ordinaryIdentifier),
+                """
+                the census attributed the ordinary fixture's child to the witness image. It is \
+                then not a filter at all, and the NUL tests would read every child a sibling \
+                suite spawns as a process their own call leaked.
+                """)
+        #expect(try childProcesses().contains(ordinaryIdentifier),
+                """
+                the unfiltered census cannot see a live child of this process either, so the \
+                absence above is an absence of observation rather than of attribution and it \
+                proves nothing about the filter.
+                """)
+
+        killAndReap(witnessIdentifier)
+        witnessReaped = true
+        #expect(!(try childProcesses(runningImageNamed: witness.name).contains(witnessIdentifier)),
+                """
+                the census still reports a process that has been killed and reaped. A census \
+                that cannot say 'gone' can only ever say 'leaked', and the NUL tests would be \
+                red against a correct build.
+                """)
+    }
+
     @Test("a report that cannot be fully read is an error, never an empty observation")
     func aTruncatedReportThrowsRatherThanReadingAsEmpty() throws {
         #expect(throws: FixtureError.self) {

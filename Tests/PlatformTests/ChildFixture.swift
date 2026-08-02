@@ -181,6 +181,17 @@ enum ChildFixture {
     /// taking the process down with it.
     static let executable: Result<String, FixtureError> = build()
 
+    /// The instrument, and the file name a process running it reports.
+    struct AttributableInstrument: Sendable {
+        let path: String
+
+        /// Compared by file name rather than by whole path. `proc_pidpath` answers with
+        /// the resolved path, and the staging directory lives under a `/var` that is
+        /// really `/private/var`, so the two strings differ for a process that is
+        /// unmistakably ours. The name carries a UUID, so it is no less unique.
+        var name: String { URL(fileURLWithPath: path).lastPathComponent }
+    }
+
     private static func build() -> Result<String, FixtureError> {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cowork-spawn-fixture-\(UUID().uuidString)")
@@ -192,6 +203,7 @@ enum ChildFixture {
         } catch {
             return .failure(.buildFailed("could not stage the fixture source: \(error)"))
         }
+        rememberToRemove(directory.path)
 
         let compiler = Process()
         compiler.executableURL = URL(fileURLWithPath: "/usr/bin/cc")
@@ -212,8 +224,68 @@ enum ChildFixture {
         return .success(binaryPath.path)
     }
 
+    /// The same instrument again, under a name nothing else in this process runs.
+    ///
+    /// `EmbeddedNULTests` reads an absence out of this process's child table — the
+    /// refused spawn made no process — and that table is shared with sibling suites
+    /// spawning the ordinary fixture hundreds of times a second. A name of one's own is
+    /// what turns "a child appeared" into "*this call* made one".
+    ///
+    /// Minted per caller rather than shared, and that is the second version of this: a
+    /// single copy shared across the target was measured colliding with itself, because
+    /// suites run in parallel and the calibration test holds a child of that image alive
+    /// for as long as it takes to look at it. Every case that reads the table by name
+    /// therefore owns the name it reads.
+    ///
+    /// A copy rather than a symlink or a hard link, because `proc_pidpath` answers with
+    /// the path the process was executed from, and a link would let the ordinary
+    /// fixture's children answer to this name too.
+    static func attributableCopy() throws -> AttributableInstrument {
+        // Beside the original, so the same cleanup covers both.
+        let original = try path()
+        let copy = URL(fileURLWithPath: original)
+            .deletingLastPathComponent()
+            .appendingPathComponent("cowork-attributable-\(UUID().uuidString)")
+        do {
+            try FileManager.default.copyItem(atPath: original, toPath: copy.path)
+        } catch {
+            throw FixtureError.buildFailed("could not copy the fixture under its own name: \(error)")
+        }
+        return AttributableInstrument(path: copy.path)
+    }
+
+    /// Arranges for the staged directory to be removed when the test process exits.
+    ///
+    /// It cannot go any earlier: the compiled instrument is what every suite in this
+    /// target runs, for the whole run. Three separate verifications of this package
+    /// found `cowork-spawn-fixture-*` directories piled up in the temporary directory,
+    /// one of them older than the session that found it, because this fixture staged a
+    /// fresh one per run and removed none of them.
+    ///
+    /// Its own directory only, and deliberately not a sweep of the siblings it finds
+    /// beside it. One of those may belong to a test process running right now — two
+    /// checkouts, or an editor and a terminal — and deleting the binary out from under
+    /// it would turn somebody else's run red for a reason they could not possibly find.
+    /// Leftovers from a crashed run are a smaller problem than that.
+    private static func rememberToRemove(_ directory: String) {
+        stagedFixtureDirectory = directory
+        _ = atexit {
+            if let staged = stagedFixtureDirectory {
+                try? FileManager.default.removeItem(atPath: staged)
+            }
+        }
+    }
+
     static func path() throws -> String { try executable.get() }
 }
+
+/// Where the fixture was staged, put somewhere the handler above can reach it.
+///
+/// A C function pointer captures nothing, so this cannot be a local. It is written
+/// once, inside the lazy initialiser of `ChildFixture.executable`, before the handler
+/// that reads it is registered, and read once, after every test has finished — so the
+/// absence of a lock here is a fact about when it is touched rather than an oversight.
+private nonisolated(unsafe) var stagedFixtureDirectory: String?
 
 enum FixtureError: Error, CustomStringConvertible {
     case buildFailed(String)
@@ -574,6 +646,59 @@ func endingIfItEnds(of pid: pid_t, within seconds: Double) -> ChildEnding? {
         if result < 0 { return nil }
         guard Date() < deadline else { return nil }
         usleep(2000)
+    }
+}
+
+/// Every process this one is the parent of, including any that has already exited and
+/// has not yet been reaped.
+///
+/// The obvious way to ask "did that call make a process?" is `waitpid(-1, WNOHANG)`
+/// and a check for `ECHILD`, and it is the wrong way here for two reasons. This whole
+/// target runs in one process alongside suites that spawn hundreds of children a
+/// second, so a wildcard wait steals somebody else's exit status — the hazard
+/// `waitForEnding` already refuses — and its answer is "somebody in this process has an
+/// unreaped child", which is true all run long and says nothing about the one call
+/// under test. Asking the kernel for the table takes nothing from anybody, sees zombies
+/// as well as the living, and can be narrowed to a single image.
+func childProcesses() throws -> [pid_t] {
+    // A first call with no buffer answers with an upper bound over the whole process
+    // table, which is ample, but the loop is what makes truncation impossible rather
+    // than unlikely: a buffer exactly full comes back full with no indication that
+    // anything was dropped, and a census that silently drops the one process it was
+    // looking for is the blindness this fixture exists to refuse.
+    var capacity = max(Int(proc_listchildpids(getpid(), nil, 0)), 64)
+    for _ in 0..<8 {
+        var identifiers = [pid_t](repeating: 0, count: capacity)
+        let counted = Int(identifiers.withUnsafeMutableBufferPointer {
+            proc_listchildpids(getpid(), $0.baseAddress, CInt($0.count * MemoryLayout<pid_t>.size))
+        })
+        if counted <= 0 { return [] }
+        if counted < capacity { return identifiers.prefix(counted).filter { $0 > 0 } }
+        capacity *= 2
+    }
+    throw FixtureError.systemCallFailed(
+        "proc_listchildpids kept filling a buffer of \(capacity) entries, so the child table "
+        + "cannot be read without truncating it", errno: errno)
+}
+
+/// The children above, narrowed to the ones running an image with this file name.
+///
+/// Attribution is the entire point. An unfiltered census answers "is anything running
+/// under us", which sibling suites make true continuously; this answers "is anything
+/// running the image only one test ever names", which is a question about one spawn.
+///
+/// A child that has already exited cannot be attributed — `proc_pidpath` on a zombie
+/// returns nothing — and so is not counted here. That is sound for what this is used
+/// for and only for that: every would-be child in `EmbeddedNULTests` is spawned in
+/// `hold` mode and never exits on its own, and the report channel those tests read is
+/// the second, independent detector for anything that did manage to run and go.
+func childProcesses(runningImageNamed name: String) throws -> [pid_t] {
+    try childProcesses().filter { identifier in
+        var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = proc_pidpath(identifier, &path, UInt32(path.count))
+        guard length > 0 else { return false }
+        let resolved = String(decoding: path.prefix(Int(length)), as: UTF8.self)
+        return URL(fileURLWithPath: resolved).lastPathComponent == name
     }
 }
 
