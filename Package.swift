@@ -18,6 +18,6 @@ let package = Package(
         .executableTarget(name: "cowork",
                           dependencies: ["CoworkKit",
                                          .product(name: "MCP", package: "swift-sdk")]),
-        .testTarget(name: "coworkTests", dependencies: ["cowork", "CoworkKit"]),
+        .testTarget(name: "CoworkKitTests", dependencies: ["CoworkKit"]),
     ]
 )
