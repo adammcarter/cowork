@@ -194,5 +194,12 @@ let package = Package(
         .target(name: "Verification", path: "Sources/Verification"),
 
         .testTarget(name: "BoundaryTests", dependencies: ["Verification"]),
+
+        // White-box tests for the one module whose defects are all invisible from
+        // outside a child process. They compile their own C fixture and read the
+        // descriptor table, signal mask, argv and environment a child was actually
+        // born with — which is the only vantage point from which the three drift
+        // defects above are observable at all.
+        .testTarget(name: "PlatformTests", dependencies: ["Platform"]),
     ]
 )

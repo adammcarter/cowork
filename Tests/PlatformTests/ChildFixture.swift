@@ -1,0 +1,535 @@
+import Darwin
+import Foundation
+
+/// The instrument. A child that reports the three things a spawn cannot be trusted
+/// to have got right, and holds still while the parent looks.
+///
+/// It is written in C and compiled at test time rather than being a script, and that
+/// is not a preference. The previous build's spawn suite nearly shipped worthless
+/// because its Python fixture printed `Signals.SIGTERM` where the parser wanted `15`:
+/// every parse failed, every observed signal set came out empty, and "the child's
+/// mask is empty" went green against a build where no child could hear SIGTERM. A
+/// fixture that prints `%d` cannot make that mistake, and a parser that throws on a
+/// line it does not recognise cannot hide it a second time.
+///
+/// It also refuses to die early. The same suite had a stand-in process that exited
+/// before the parent could look, so a descriptor it should never have held was
+/// released by its holder dying rather than by the spawn being correct. Every mode
+/// here that a test needs alive stays alive until the parent kills it.
+enum ChildFixture {
+    /// Reports first, then does what the mode asks:
+    ///
+    /// - `exit`    — report and leave.
+    /// - `hold`    — report and stay alive until signalled. Nothing it holds is
+    ///               released by it dying, because it does not die on its own.
+    /// - `holdeof` — report, then block reading the descriptor named in argv[3]
+    ///               until EOF. This is a keeper waiting for its dispatch to be
+    ///               released: if anybody else holds a write end, EOF never comes.
+    /// - `stdio`   — report, and additionally record what read(0), write(1) and
+    ///               write(2) actually returned, so a stream lost to EBADF is a fact
+    ///               in the report rather than output nobody notices is missing.
+    ///
+    /// The descriptor table is scanned before anything else in `main` runs, so the
+    /// report describes the table the child was *born* with.
+    private static let source = #"""
+    #include <errno.h>
+    #include <fcntl.h>
+    #include <signal.h>
+    #include <stdarg.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <string.h>
+    #include <sys/stat.h>
+    #include <unistd.h>
+
+    extern char **environ;
+
+    #define SCAN_LIMIT 4096
+    #define REPORT_CAPACITY (1 << 20)
+
+    static char report[REPORT_CAPACITY];
+    static size_t used = 0;
+
+    static void emit(const char *format, ...) {
+        va_list arguments;
+        va_start(arguments, format);
+        int written = vsnprintf(report + used, REPORT_CAPACITY - used, format, arguments);
+        va_end(arguments);
+        if (written > 0) { used += (size_t)written; }
+    }
+
+    int main(int argc, char **argv) {
+        if (argc < 3) { return 64; }
+        int reportFD = (int)strtol(argv[1], NULL, 10);
+        const char *mode = argv[2];
+
+        /* Before anything can open a descriptor of its own. */
+        static int fds[SCAN_LIMIT];
+        static struct stat info[SCAN_LIMIT];
+        static int stated[SCAN_LIMIT];
+        int count = 0;
+        for (int fd = 0; fd < SCAN_LIMIT; fd++) {
+            if (fcntl(fd, F_GETFD) == -1) { continue; }
+            stated[count] = (fstat(fd, &info[count]) == 0);
+            fds[count] = fd;
+            count += 1;
+        }
+
+        sigset_t blocked;
+        sigemptyset(&blocked);
+        sigprocmask(SIG_BLOCK, NULL, &blocked);
+
+        long stdinResult = 0, stdoutResult = 0, stderrResult = 0;
+        int stdinError = 0, stdoutError = 0, stderrError = 0;
+        int probed = (strcmp(mode, "stdio") == 0);
+        static char payload[65536];
+        size_t payloadLength = 0;
+        if (probed) {
+            ssize_t chunk = 0;
+            while ((chunk = read(0, payload + payloadLength,
+                                 sizeof(payload) - payloadLength)) > 0) {
+                payloadLength += (size_t)chunk;
+            }
+            if (chunk < 0) { stdinResult = -1; stdinError = errno; }
+            else { stdinResult = (long)payloadLength; }
+
+            static char line[65600];
+            int n = snprintf(line, sizeof(line), "out:%.*s\n", (int)payloadLength, payload);
+            stdoutResult = (long)write(1, line, (size_t)n);
+            if (stdoutResult < 0) { stdoutError = errno; }
+            n = snprintf(line, sizeof(line), "err:%.*s\n", (int)payloadLength, payload);
+            stderrResult = (long)write(2, line, (size_t)n);
+            if (stderrResult < 0) { stderrError = errno; }
+        }
+
+        emit("begin 1\n");
+        emit("pid %d\n", (int)getpid());
+        emit("scanned %d\n", SCAN_LIMIT);
+        emit("args %d\n", argc);
+        for (int i = 0; i < argc; i++) { emit("arg %d %s\n", i, argv[i]); }
+        int environmentCount = 0;
+        for (char **entry = environ; *entry != NULL; entry++) { environmentCount += 1; }
+        emit("envs %d\n", environmentCount);
+        for (char **entry = environ; *entry != NULL; entry++) { emit("env %s\n", *entry); }
+        emit("fds %d\n", count);
+        for (int i = 0; i < count; i++) {
+            emit("fd %d %llu %llu\n", fds[i],
+                 stated[i] ? (unsigned long long)info[i].st_dev : 0ULL,
+                 stated[i] ? (unsigned long long)info[i].st_ino : 0ULL);
+        }
+        int blockedCount = 0;
+        for (int signo = 1; signo < NSIG; signo++) {
+            if (sigismember(&blocked, signo) == 1) { blockedCount += 1; }
+        }
+        emit("sigs %d\n", blockedCount);
+        for (int signo = 1; signo < NSIG; signo++) {
+            if (sigismember(&blocked, signo) == 1) { emit("sig %d\n", signo); }
+        }
+        if (probed) {
+            emit("probe stdin %ld %d\n", stdinResult, stdinError);
+            emit("probe stdout %ld %d\n", stdoutResult, stdoutError);
+            emit("probe stderr %ld %d\n", stderrResult, stderrError);
+        }
+        emit("end\n");
+
+        size_t offset = 0;
+        while (offset < used) {
+            ssize_t written = write(reportFD, report + offset, used - offset);
+            if (written <= 0) {
+                if (errno == EINTR) { continue; }
+                return 70;
+            }
+            offset += (size_t)written;
+        }
+
+        if (strcmp(mode, "hold") == 0) { for (;;) { pause(); } }
+        if (strcmp(mode, "holdeof") == 0) {
+            if (argc < 4) { return 64; }
+            int watched = (int)strtol(argv[3], NULL, 10);
+            char scratch[256];
+            for (;;) {
+                ssize_t got = read(watched, scratch, sizeof(scratch));
+                if (got == 0) { return 0; }
+                if (got < 0 && errno != EINTR) { return 71; }
+            }
+        }
+        return 0;
+    }
+    """#
+
+    /// Compiled once per test run. A build failure is carried as a value rather than
+    /// trapping, so a test that cannot get its instrument fails saying so instead of
+    /// taking the process down with it.
+    static let executable: Result<String, FixtureError> = build()
+
+    private static func build() -> Result<String, FixtureError> {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("cowork-spawn-fixture-\(UUID().uuidString)")
+        let sourcePath = directory.appendingPathComponent("child.c")
+        let binaryPath = directory.appendingPathComponent("child")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try source.write(to: sourcePath, atomically: true, encoding: .utf8)
+        } catch {
+            return .failure(.buildFailed("could not stage the fixture source: \(error)"))
+        }
+
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/cc")
+        compiler.arguments = ["-O0", "-Wall", "-Werror", "-o", binaryPath.path, sourcePath.path]
+        let diagnostics = Pipe()
+        compiler.standardError = diagnostics
+        compiler.standardOutput = diagnostics
+        do {
+            try compiler.run()
+        } catch {
+            return .failure(.buildFailed("could not run /usr/bin/cc: \(error)"))
+        }
+        let text = String(decoding: diagnostics.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        compiler.waitUntilExit()
+        guard compiler.terminationStatus == 0 else {
+            return .failure(.buildFailed("cc exited \(compiler.terminationStatus):\n\(text)"))
+        }
+        return .success(binaryPath.path)
+    }
+
+    static func path() throws -> String { try executable.get() }
+}
+
+enum FixtureError: Error, CustomStringConvertible {
+    case buildFailed(String)
+    case malformedReport(String)
+    case timedOut(String)
+    case systemCallFailed(String, errno: Int32)
+
+    var description: String {
+        switch self {
+        case .buildFailed(let why): "the fixture could not be built: \(why)"
+        case .malformedReport(let why): "the child's report could not be read: \(why)"
+        case .timedOut(let why): "timed out: \(why)"
+        case .systemCallFailed(let call, let code):
+            "\(call) failed: \(String(cString: strerror(code))) (\(code))"
+        }
+    }
+}
+
+/// What the child said about itself.
+///
+/// Parsed strictly. Every line must be one this knows, every counted section must
+/// contain exactly the number of entries it announced, and the terminating `end`
+/// must be present. A partial read or a format drift therefore throws, where the
+/// previous build's parser quietly produced an empty set — which every assertion of
+/// the form "the child holds nothing extra" is delighted to accept.
+struct ChildReport: Sendable {
+    struct DescriptorIdentity: Sendable, Hashable {
+        let device: UInt64
+        let inode: UInt64
+    }
+
+    struct Probe: Sendable, Hashable {
+        let result: Int
+        let errorNumber: Int32
+    }
+
+    let processIdentifier: pid_t
+    let scannedLimit: CInt
+    let arguments: [String]
+    let environment: Set<String>
+    let descriptors: [CInt: DescriptorIdentity]
+    let blockedSignals: Set<CInt>
+    let probes: [String: Probe]
+
+    var openDescriptors: Set<CInt> { Set(descriptors.keys) }
+
+    var identities: Set<DescriptorIdentity> { Set(descriptors.values) }
+
+    static func parse(_ text: String) throws -> ChildReport {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while lines.last == "" { lines.removeLast() }
+        guard lines.first == "begin 1" else {
+            throw FixtureError.malformedReport(
+                "expected a 'begin 1' header, found \(lines.first.map { "'\($0)'" } ?? "nothing")")
+        }
+        guard lines.last == "end" else {
+            throw FixtureError.malformedReport(
+                "the report is truncated — no 'end' line. Read \(lines.count) lines.")
+        }
+
+        var pid: pid_t?
+        var scanned: CInt?
+        var arguments: [String] = []
+        var environment: Set<String> = []
+        var descriptors: [CInt: DescriptorIdentity] = [:]
+        var blocked: Set<CInt> = []
+        var probes: [String: Probe] = [:]
+        var expected: [String: Int] = [:]
+        var seen: [String: Int] = [:]
+
+        for line in lines.dropFirst().dropLast() {
+            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+                .map(String.init)
+            switch fields.first {
+            case "pid":
+                pid = pid_t(fields[1])
+            case "scanned":
+                scanned = CInt(fields[1])
+            case "args", "envs", "fds", "sigs":
+                expected[fields[0]] = Int(fields[1])
+            case "arg":
+                seen["args", default: 0] += 1
+                arguments.append(fields.count > 2 ? fields[2] : "")
+            case "env":
+                seen["envs", default: 0] += 1
+                environment.insert(fields.dropFirst().joined(separator: " "))
+            case "fd":
+                seen["fds", default: 0] += 1
+                let parts = line.split(separator: " ").map(String.init)
+                guard parts.count == 4,
+                      let number = CInt(parts[1]),
+                      let device = UInt64(parts[2]),
+                      let inode = UInt64(parts[3]) else {
+                    throw FixtureError.malformedReport("unreadable descriptor line '\(line)'")
+                }
+                descriptors[number] = DescriptorIdentity(device: device, inode: inode)
+            case "sig":
+                seen["sigs", default: 0] += 1
+                guard let number = CInt(fields[1]) else {
+                    throw FixtureError.malformedReport("unreadable signal line '\(line)'")
+                }
+                blocked.insert(number)
+            case "probe":
+                let parts = line.split(separator: " ").map(String.init)
+                guard parts.count == 4, let result = Int(parts[2]), let code = CInt(parts[3]) else {
+                    throw FixtureError.malformedReport("unreadable probe line '\(line)'")
+                }
+                probes[parts[1]] = Probe(result: result, errorNumber: code)
+            default:
+                throw FixtureError.malformedReport(
+                    "unknown line '\(line)'. Refusing to skip it: a parser that shrugs at a "
+                    + "line it does not understand reports an empty observation, and an empty "
+                    + "observation passes every test that asks whether the child held anything extra.")
+            }
+        }
+
+        for section in ["args", "envs", "fds", "sigs"] {
+            guard let announced = expected[section] else {
+                throw FixtureError.malformedReport("the report never announced its '\(section)' count")
+            }
+            let counted = seen[section] ?? 0
+            guard announced == counted else {
+                throw FixtureError.malformedReport(
+                    "the child announced \(announced) '\(section)' entries and wrote \(counted)")
+            }
+        }
+        guard let pid, let scanned else {
+            throw FixtureError.malformedReport("the report carries no pid or no scan limit")
+        }
+        return ChildReport(processIdentifier: pid, scannedLimit: scanned, arguments: arguments,
+                           environment: environment, descriptors: descriptors,
+                           blockedSignals: blocked, probes: probes)
+    }
+}
+
+/// A pipe made with `pipe(2)` and nothing else.
+///
+/// Deliberately not `Foundation.Pipe`, and deliberately not `O_CLOEXEC`. Both would
+/// give descriptors that decline to travel on their own, and a leak test whose
+/// descriptors cannot leak passes against every implementation ever written.
+struct RawPipe {
+    let readEnd: CInt
+    let writeEnd: CInt
+
+    init() throws {
+        var ends: [CInt] = [-1, -1]
+        guard pipe(&ends) == 0 else {
+            throw FixtureError.systemCallFailed("pipe(2)", errno: errno)
+        }
+        readEnd = ends[0]
+        writeEnd = ends[1]
+    }
+
+    func closeBothEnds() {
+        closeIfOpen(readEnd)
+        closeIfOpen(writeEnd)
+    }
+}
+
+func closeIfOpen(_ descriptor: CInt) {
+    if fcntl(descriptor, F_GETFD) != -1 { close(descriptor) }
+}
+
+/// The identity of whatever a descriptor refers to, as the child would see it.
+///
+/// The number a descriptor happens to have proves nothing on its own: a leaked
+/// handle can land on a different number in the child and a number-only check will
+/// call that clean. Comparing device and inode is what makes "this is the same open
+/// file" a question the test can actually answer.
+func identity(of descriptor: CInt) throws -> ChildReport.DescriptorIdentity {
+    var status = stat()
+    guard fstat(descriptor, &status) == 0 else {
+        throw FixtureError.systemCallFailed("fstat(2)", errno: errno)
+    }
+    return ChildReport.DescriptorIdentity(device: UInt64(status.st_dev), inode: UInt64(status.st_ino))
+}
+
+/// Reads a report from `descriptor` until the child's `end` line arrives.
+///
+/// Stops on the marker rather than on EOF, because the modes that matter most are
+/// the ones where the child is still alive and still holding its end of this pipe.
+/// Waiting for EOF there would wait forever, and a test that hangs teaches nobody
+/// anything.
+func readReport(from descriptor: CInt, within seconds: Double = 5) throws -> ChildReport {
+    var collected = Data()
+    let deadline = Date().addingTimeInterval(seconds)
+    while true {
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else {
+            throw FixtureError.timedOut(
+                "the child never finished its report. Read \(collected.count) bytes: "
+                + "'\(String(decoding: collected, as: UTF8.self))'")
+        }
+        var waiting = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&waiting, 1, CInt(remaining * 1000))
+        if ready < 0 {
+            if errno == EINTR { continue }
+            throw FixtureError.systemCallFailed("poll(2)", errno: errno)
+        }
+        if ready == 0 { continue }
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        let got = read(descriptor, &buffer, buffer.count)
+        if got < 0 {
+            if errno == EINTR { continue }
+            throw FixtureError.systemCallFailed("read(2)", errno: errno)
+        }
+        if got == 0 {
+            throw FixtureError.malformedReport(
+                "the pipe reached EOF before the report ended. Read \(collected.count) bytes: "
+                + "'\(String(decoding: collected, as: UTF8.self))'")
+        }
+        collected.append(contentsOf: buffer[0..<got])
+        let text = String(decoding: collected, as: UTF8.self)
+        if text.hasSuffix("\nend\n") { return try ChildReport.parse(text) }
+    }
+}
+
+/// Drains a descriptor to EOF. Only safe once the writing child is gone.
+func readToEndOfFile(_ descriptor: CInt, within seconds: Double = 5) throws -> String {
+    var collected = Data()
+    let deadline = Date().addingTimeInterval(seconds)
+    while true {
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else {
+            throw FixtureError.timedOut("no EOF after \(seconds)s on descriptor \(descriptor)")
+        }
+        var waiting = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&waiting, 1, CInt(remaining * 1000))
+        if ready <= 0 { if ready == 0 { continue }; if errno == EINTR { continue }
+            throw FixtureError.systemCallFailed("poll(2)", errno: errno) }
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        let got = read(descriptor, &buffer, buffer.count)
+        if got < 0 { if errno == EINTR { continue }
+            throw FixtureError.systemCallFailed("read(2)", errno: errno) }
+        if got == 0 { return String(decoding: collected, as: UTF8.self) }
+        collected.append(contentsOf: buffer[0..<got])
+    }
+}
+
+/// How a child ended, in the only terms the parent can observe.
+enum ChildEnding: Equatable, CustomStringConvertible {
+    case exited(CInt)
+    case killed(by: CInt)
+
+    var description: String {
+        switch self {
+        case .exited(let code): "exit \(code)"
+        case .killed(let signal): "killed by signal \(signal)"
+        }
+    }
+}
+
+/// True while the process exists and has not yet been reaped by us.
+func isAlive(_ pid: pid_t) -> Bool {
+    kill(pid, 0) == 0 || errno == EPERM
+}
+
+/// Reaps one specific child.
+///
+/// Never `waitpid(-1, …)`: the whole suite runs in one process alongside targets
+/// that spawn children of their own, and a wildcard wait steals somebody else's
+/// exit status.
+@discardableResult
+func waitForEnding(of pid: pid_t, within seconds: Double = 5) throws -> ChildEnding {
+    let deadline = Date().addingTimeInterval(seconds)
+    while true {
+        var status: CInt = 0
+        let result = waitpid(pid, &status, WNOHANG)
+        if result == pid {
+            if (status & 0x7f) == 0 { return .exited((status >> 8) & 0xff) }
+            return .killed(by: status & 0x7f)
+        }
+        if result < 0 {
+            throw FixtureError.systemCallFailed("waitpid(2) for \(pid)", errno: errno)
+        }
+        guard Date() < deadline else {
+            throw FixtureError.timedOut("child \(pid) was still running after \(seconds)s")
+        }
+        usleep(2000)
+    }
+}
+
+/// Kill and reap, whatever state the child is in. Used from `defer` so a failing
+/// assertion cannot leave a process behind.
+func killAndReap(_ pid: pid_t) {
+    kill(pid, SIGKILL)
+    var status: CInt = 0
+    _ = waitpid(pid, &status, 0)
+}
+
+/// Runs `body` on a thread that has every maskable signal blocked, and proves the
+/// blocking took effect before letting `body` run.
+///
+/// Ledger A10 is about the mask a child inherits from *the spawning thread*, and the
+/// original defect was found because libdispatch's pool happens to block SIGTERM.
+/// A test that relied on that would stop testing anything the day a runtime changed
+/// its mind, and would do so silently — it would still be green. Blocking here, and
+/// refusing to continue unless the block is real, is what keeps the test honest.
+private final class ThreadOutcome<Value>: @unchecked Sendable {
+    var value: Result<Value, Error>?
+}
+
+func withEveryMaskableSignalBlockedOnThisThread<Value: Sendable>(
+    _ body: @escaping @Sendable () throws -> Value
+) throws -> Value {
+    let outcome = ThreadOutcome<Value>()
+    let finished = DispatchSemaphore(value: 0)
+
+    let thread = Thread {
+        defer { finished.signal() }
+        outcome.value = Result {
+            var everything = sigset_t()
+            sigfillset(&everything)
+            var previous = sigset_t()
+            guard pthread_sigmask(SIG_SETMASK, &everything, &previous) == 0 else {
+                throw FixtureError.systemCallFailed("pthread_sigmask(2)", errno: errno)
+            }
+            defer { pthread_sigmask(SIG_SETMASK, &previous, nil) }
+
+            var effective = sigset_t()
+            pthread_sigmask(SIG_BLOCK, nil, &effective)
+            guard sigismember(&effective, SIGTERM) == 1, sigismember(&effective, SIGINT) == 1 else {
+                throw FixtureError.systemCallFailed(
+                    "pthread_sigmask did not take: SIGTERM is not blocked on the spawning thread, "
+                    + "so this test would prove nothing about an inherited mask", errno: 0)
+            }
+            return try body()
+        }
+    }
+    thread.stackSize = 1 << 20
+    thread.start()
+    finished.wait()
+
+    guard let value = outcome.value else {
+        throw FixtureError.timedOut("the spawning thread produced no outcome at all")
+    }
+    return try value.get()
+}
