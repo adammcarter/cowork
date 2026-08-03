@@ -67,6 +67,11 @@ public struct Configuration: Equatable, Sendable {
         /// or what is loaded before its own code (ADR 006 clause 6).
         case protectedEnvironmentKey(table: String, key: String)
         case noTaskToken(table: String)
+        /// A ceiling that bounds nothing. Refused where it was written rather
+        /// than clamped to something workable: a user who wrote zero or a
+        /// negative meant something, and cowork guessing which would leave them
+        /// running under a limit nobody chose (ADR 019 clause 9).
+        case unusableBound(table: String, seconds: Int)
     }
 
     public let backends: [String: Descriptor]
@@ -123,7 +128,7 @@ public struct Configuration: Equatable, Sendable {
     /// Keys this build reads and acts on.
     private static let cliKeys: Set<String> = [
         "executable", "args", "task_delivery", "workspace_args", "standing_file",
-        "output", "verdict",
+        "output", "verdict", "timeout_seconds",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -131,8 +136,7 @@ public struct Configuration: Equatable, Sendable {
     /// "not implemented yet" and "you misspelled this" is the whole of clause 3.
     private static let cliKeysNotYetBuilt: Set<String> = [
         "continuation_field", "resume_args", "declare_args", "prepend_exe_dir_to_path",
-        "output_field", "stop_reason_field", "standing_args", "timeout_seconds",
-        "idle_seconds",
+        "output_field", "stop_reason_field", "standing_args", "idle_seconds",
     ]
 
     /// Deliveries the format has and `Invocation` cannot yet carry.
@@ -372,10 +376,23 @@ public struct Configuration: Equatable, Sendable {
             verdict = read
         }
 
+        // The row's own ceiling, or the standing one. Read as an integer of
+        // seconds because that is what the format has said since the legacy,
+        // and a duration is what the spawn actually needs.
+        var bound = ExecutionBound.default
+        if let declared = table["timeout_seconds"] {
+            guard let seconds = declared.integer else {
+                throw .wrongType(table: source, key: "timeout_seconds", wanted: "a whole number of seconds")
+            }
+            guard seconds > 0 else { throw .unusableBound(table: source, seconds: seconds) }
+            bound = ExecutionBound(total: .seconds(seconds))
+        }
+
         return (Descriptor(executable: expandingTilde(path), arguments: argv,
                            taskDelivery: delivery, environment: environment,
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
-                           isolation: isolation, output: output, verdict: verdict),
+                           isolation: isolation, output: output, verdict: verdict,
+                           bound: bound),
                 unimplemented)
     }
 

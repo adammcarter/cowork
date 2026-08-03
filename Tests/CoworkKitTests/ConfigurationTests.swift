@@ -16,6 +16,54 @@ struct ConfigurationTests {
         try Configuration.read(try CoworkTOML.read(text))
     }
 
+    // MARK: The ceiling a row asks for — ADR 019
+
+    @Test func `a row's own ceiling reaches the backend`() throws {
+        // Without this the ceiling exists but nobody can choose it: every
+        // dispatch gets the standing default, which is set for the worst case
+        // and is therefore far too long for most work (ADR 019 clause 9 —
+        // explicit limits outrank defaults).
+        let file = try read("""
+        [cli.brisk]
+        executable = "/bin/sh"
+        args = ["-c", "work"]
+        task_delivery = "stdin_raw"
+        timeout_seconds = 90
+        """)
+
+        #expect(file.backends["brisk"]?.bound == ExecutionBound(total: .seconds(90)))
+        #expect(!file.unimplemented.contains(.key(table: "cli.brisk", named: "timeout_seconds")),
+                "a key this build now acts on must stop being reported as unbuilt")
+    }
+
+    @Test func `a row that names no ceiling still has one`() throws {
+        let file = try read("""
+        [cli.quiet]
+        executable = "/bin/sh"
+        args = ["-c", "work"]
+        task_delivery = "stdin_raw"
+        """)
+
+        #expect(file.backends["quiet"]?.bound == .default,
+                "every dispatch is bounded — unbounded was never one of the options")
+    }
+
+    @Test(arguments: [0, -1])
+    func `a ceiling that bounds nothing is refused where it was written`(seconds: Int) throws {
+        // ADR 019 clause 9. Zero and negative are refused at load, not quietly
+        // clamped: a user who wrote one meant something, and cowork guessing
+        // which would be a limit nobody chose.
+        #expect(throws: (any Error).self) {
+            try read("""
+            [cli.wrong]
+            executable = "/bin/sh"
+            args = ["-c", "work"]
+            task_delivery = "stdin_raw"
+            timeout_seconds = \(seconds)
+            """)
+        }
+    }
+
     // MARK: The real file — the specification
 
     @Test func `reads the real example configuration end to end`() throws {

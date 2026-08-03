@@ -74,6 +74,11 @@ public struct Descriptor: Equatable, Sendable {
     public let isolation: Isolation?
     public let output: Output
     public let verdict: VerdictRule
+    /// How long a dispatch to this backend may run. Per-row rather than global
+    /// because backends differ by an order of magnitude — a local model answers
+    /// in seconds where a coding agent works for many minutes, and one number
+    /// for both is either useless or dangerous (ADR 019 clause 4).
+    public let bound: ExecutionBound
 
     public init(
         executable: String,
@@ -84,7 +89,8 @@ public struct Descriptor: Equatable, Sendable {
         standingFile: String? = nil,
         isolation: Isolation? = nil,
         output: Output = .raw,
-        verdict: VerdictRule = .exitCode
+        verdict: VerdictRule = .exitCode,
+        bound: ExecutionBound = .default
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -95,5 +101,6 @@ public struct Descriptor: Equatable, Sendable {
         self.isolation = isolation
         self.output = output
         self.verdict = verdict
+        self.bound = bound
     }
 }
