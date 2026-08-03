@@ -123,20 +123,22 @@ strict subset, so widening later adds fields rather than reshaping anything
 built on top. Inventing a smaller private shape now would be a temporary shape
 the next five scopes copy.
 
-**The tests load that file, not hand-written stubs.** If the parser can read
-the real config and build the right invocation for `[cli.opencode]`, the format
-has been carried over faithfully however few lines sit behind it.
+**Tonight is only the keys this slice needs** — the four above, enough to build
+opencode's invocation. Reading the whole file faithfully, every row and every
+key, is the extended milestone after S9, not tonight's work. Borrowing the real
+names now costs nothing and is what keeps that milestone additive.
 
 Names: `{task}` is replaced as a whole element · a task shaped like a flag or a
 shell expression still occupies exactly one element · a descriptor declaring
 stdin delivery writes it there instead · a descriptor declaring neither is
 refused at load · env entries reach the child · an entry overrides the base
-rather than duplicating it · the real `examples/config.toml` loads, and every
-row in it round-trips · a key this slice does not implement yet is refused or
+rather than duplicating it · `[cli.opencode]` from the real file builds the
+invocation opencode actually needs · a key this slice does not implement is
 ignored deliberately, never misread.
 
 Out of scope, named and left red: `workspace_args`, `standing_file`, `isolate`,
-`output`, `verdict` as a configurable, providers, profiles, roles.
+`output`, `verdict` as a configurable, providers, profiles, roles — and any
+claim that the whole file is understood.
 
 ### S2. Spawner returns what the run produced
 
@@ -232,21 +234,28 @@ thing that proves any of the above.
 
 ---
 
-## After the slice — the config milestone
+## Extended milestone, after S9 — the whole config file
 
-The configuration **file** is settled and carried over as-is. The code behind
-it is written from scratch through this loop like everything else, one scope at
-a time, with `examples/config.toml` as the fixture throughout.
+**Not tonight.** Tonight reads four keys. This milestone is where the format is
+taken on properly.
 
-Once S9 is ticked, the natural order for widening it:
+The configuration **file** is settled: `examples/config.toml` is the legacy
+file verbatim, and it is the specification. The code behind it is written from
+scratch through this loop like everything else, one scope at a time, with the
+real file as the fixture throughout — if the parser can read your live config
+and produce the right invocations, the format has been carried over faithfully
+however few lines sit behind it.
+
+Order once S9 is ticked:
 
 1. The rest of the CLI descriptor — `workspace_args`, `standing_file`,
    `isolate`, `output`, `verdict`.
 2. Providers and endpoints — `[provider.*]`, live model discovery (ADR 008).
 3. Profiles and project selection (ADR 012), then roles (ADR 013).
+4. The whole file round-trips: every row, every key, nothing silently ignored.
 
-Each keeps the same rule: the real file is the specification, the tests load
-it, and no scope invents a key the format does not already have.
+Same rule throughout: the real file is the specification, the tests load it,
+and no scope invents a key the format does not already have.
 
 ---
 
