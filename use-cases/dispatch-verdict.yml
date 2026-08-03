@@ -1,0 +1,138 @@
+schema_version: 1
+# THE VERDICT — what cowork says a worker's ending meant.
+#
+# The rows mirror VerdictTests. This is the product: everything else carries
+# bytes, this decides what they amounted to. Every row is `planned` until a
+# performed journey against the built executable verifies it.
+feature:
+  id: dispatch.verdict
+  name: Judging how a worker ended
+  summary: >-
+    A finished worker has an ending. Cowork turns it into a state and says how
+    much that judgement is worth — because a success read from an exit status
+    alone is a weaker claim than a worker declaring it finished, and a caller
+    is entitled to know which they were given.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.verdict.an_exit_status_becomes_a_state
+    title: Zero succeeds and anything else fails, with the status the caller can check
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-001, verdict]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 3 — an exit-code-only CLI row may map zero to succeeded and non-zero to failed"}
+          - {kind: adr, ref: "ADR 001 clause 8 — measurements are not diagnoses"}
+    actor: An orchestrating agent that needs to know whether the work happened
+    intent: Get a verdict it can act on, and the evidence behind it.
+    preconditions:
+      - A backend is configured whose verdict rule is the exit status.
+    trigger: A worker finishes.
+    scenarios:
+      - id: dispatch.verdict.an_exit_status_becomes_a_state.main
+        kind: steps
+        steps:
+          - Run a worker that exits zero, and read the verdict.
+          - Run workers exiting 1, 2, 42, 126, 127 and 255.
+    observable_outcomes:
+      - A worker exiting zero is reported as succeeded.
+      - Any non-zero exit is reported as failed, whatever the number.
+      - A failure carries the status it saw, so the caller reads the measurement rather than an interpretation of it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.verdict.a_verdict_says_how_much_it_is_worth
+    title: A verdict read from an exit status says so, and never passes as the worker's own account
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-001, verdict, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 3 — the record states this is an exit-code verdict, not proof the task was completed"}
+          - {kind: adr, ref: "ADR 001 clause 5 — succeeded never means the work is correct"}
+          - {kind: adr, ref: "ADR 000 clause 3 — cowork reports evidence, not task quality"}
+    actor: An orchestrating agent deciding how much to trust a success
+    intent: Tell "the process ended cleanly" apart from "the worker said it finished the job".
+    preconditions:
+      - A backend is configured whose only evidence is the exit status.
+    trigger: A verdict is produced.
+    scenarios:
+      - id: dispatch.verdict.a_verdict_says_how_much_it_is_worth.main
+        kind: steps
+        steps:
+          - Read the verdict's declared strength for both a success and a failure.
+    observable_outcomes:
+      - The verdict is marked as exit-code-only, so nothing about it implies the worker declared anything.
+      - A success is never dressed up as the worker's own account of its work.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.verdict.a_killed_worker_never_reads_as_success
+    title: A worker that was killed is reported as killed, even when its status reads zero
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-001, verdict, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 2 — a generic transport signal does not outrank what was actually observed"}
+    actor: A user whose worker was killed rather than finishing
+    intent: Never be told a killed worker succeeded.
+    preconditions:
+      - A backend is configured and its worker is killed by a signal.
+    trigger: The verdict is produced.
+    scenarios:
+      - id: dispatch.verdict.a_killed_worker_never_reads_as_success.main
+        kind: steps
+        steps:
+          - Kill a worker with a signal and read the verdict.
+          - Repeat where the reported status happens to be zero.
+    observable_outcomes:
+      - The dispatch is failed, and the diagnostic says it was killed rather than that it exited badly.
+      - A killed worker whose status reads zero is still failed — the number alone would be a lie the caller cannot check.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
