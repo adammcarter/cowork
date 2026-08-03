@@ -93,7 +93,7 @@ after the commit — before starting the next scope.
 | S1 | ☑ | The invocation a descriptor builds from a task | — |
 | S2 | ☑ | The spawner returns what the run produced | S1 |
 | S3 | ☑ | Verdict turns an exit status into a state | — |
-| S4 | ☐ | The record gains a lifecycle and settles once | — |
+| S4 | ☑ | The record gains a lifecycle and settles once | — |
 | S5 | ☐ | Dispatch runs the work and settles the record | S1–S4 |
 | S6 | ☐ | A real filesystem record store | S4 |
 | S7 | ☐ | `status` reads a settled record back | S6 |
