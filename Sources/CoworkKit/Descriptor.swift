@@ -1,11 +1,7 @@
 /// How one backend is invoked, in the config file's own vocabulary (ADR 007
 /// clause 2). The key names are the ones `examples/config.toml` already uses,
-/// so widening the format later adds fields rather than reshaping what is
-/// built on top of this.
-///
-/// This is the subset the dispatch journey needs. `workspace_args`,
-/// `standing_file`, `isolate`, `output` and `verdict` are real keys in the
-/// file and are deliberately absent here.
+/// so widening the format adds fields rather than reshaping what is built on
+/// top of this.
 public struct Descriptor: Equatable, Sendable {
 
     /// Where the prompt is carried to the process. Named for the file's
@@ -17,20 +13,87 @@ public struct Descriptor: Equatable, Sendable {
         case stdinRaw = "stdin_raw"
     }
 
+    /// How the answer is read out of what the worker printed. A closed set:
+    /// configuration selects a reviewed extractor and can never author one
+    /// (ADR 007 clause 2).
+    public enum Output: String, Equatable, Sendable {
+        case raw
+        case jsonField = "json_field"
+        case streamJSONResult = "stream_json_result"
+
+        public init?(configValue: String) {
+            self.init(rawValue: configValue)
+        }
+    }
+
+    /// Which reviewed rule decides whether the work succeeded.
+    ///
+    /// Closed on purpose, and this is the load-bearing one: ADR 007 clause 5
+    /// and ADR 001 clause 4 both say configuration may pick a tested rule and
+    /// may never write a new success predicate. Configuration that can define
+    /// failure as success is configuration that can lie.
+    public enum VerdictRule: String, Equatable, Sendable {
+        case exitCode = "exit_code"
+        case declaredResult = "declared_result"
+        case stopReason = "stop_reason"
+
+        public init?(configValue: String) {
+            self.init(rawValue: configValue)
+        }
+    }
+
+    /// A per-dispatch configuration directory the worker is pointed at.
+    ///
+    /// Two opposite intents share one shape, which is why the seed is optional
+    /// rather than defaulted. Seeded, it hands a worker a known-good config —
+    /// or a credential the user deliberately placed there. Unseeded, it hands
+    /// it an empty directory precisely so it CANNOT reach the user's real
+    /// settings. Telling those apart matters.
+    public struct Isolation: Equatable, Sendable {
+        public let variable: String
+        public let seed: String?
+
+        public init(variable: String, seed: String? = nil) {
+            self.variable = variable
+            self.seed = seed
+        }
+    }
+
     public let executable: String
     public let arguments: [String]
     public let taskDelivery: TaskDelivery
     public let environment: [String: String]
+    /// Added only when the dispatch has a workspace. A backend spawned in its
+    /// workspace already needs none; one that insists on being told declares
+    /// these.
+    public let workspaceArguments: [String]
+    /// Where standing prose is written for this dispatch, if the backend
+    /// carries it by file. A path travels, never the prose: argv is readable
+    /// by every process running as this user (ADR 025 clause 5).
+    public let standingFile: String?
+    public let isolation: Isolation?
+    public let output: Output
+    public let verdict: VerdictRule
 
     public init(
         executable: String,
         arguments: [String],
         taskDelivery: TaskDelivery,
-        environment: [String: String] = [:]
+        environment: [String: String] = [:],
+        workspaceArguments: [String] = [],
+        standingFile: String? = nil,
+        isolation: Isolation? = nil,
+        output: Output = .raw,
+        verdict: VerdictRule = .exitCode
     ) {
         self.executable = executable
         self.arguments = arguments
         self.taskDelivery = taskDelivery
         self.environment = environment
+        self.workspaceArguments = workspaceArguments
+        self.standingFile = standingFile
+        self.isolation = isolation
+        self.output = output
+        self.verdict = verdict
     }
 }

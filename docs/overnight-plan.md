@@ -99,12 +99,19 @@ after the commit — before starting the next scope.
 | S7 | ☑ | `status` reads a settled record back | S6 |
 | S8 | ☐ | The MCP layer exposes `dispatch` and `status` | S5, S7 |
 | S9 | ☐ | The real opencode journey, recorded | S8 |
-| S10 | ☐ | The rest of the CLI descriptor | S9 |
+| S10 | ☐ | The rest of the CLI descriptor | ~~S9~~ — taken early, see below |
 | S11 | ☐ | Providers parse and resolve, credentials by reference | S10 |
 | S12 | ☐ | Profiles narrow the visible backend set | S11 |
 | S13 | ☐ | The whole file round-trips, nothing silently ignored | S12 |
 
 S3 and S4 depend on nothing and can be taken whenever the one in front stalls.
+
+**S10–S13 were sequenced after S9, not blocked by it.** S5 is gated on a
+decision only the user can make, so the whole slice below it stalls. Rather
+than idle, the config milestone was started early: it shares no code with the
+merge S5 is waiting for, and the sequencing reason — "after the slice is
+proven" — cannot be satisfied while the slice cannot proceed. Recorded here so
+the reordering is visible rather than silent.
 **S8 is the first point a person can watch the product work.** If the night
 reaches it, the night succeeded.
 
