@@ -42,6 +42,20 @@ public struct Dispatcher: Sendable {
         case refused(Refusal)
         case fault(Fault)
 
+        /// One stable word a client can branch on.
+        ///
+        /// The transport has only "this is an error", so without this the
+        /// difference between "your request was wrong" and "cowork broke"
+        /// survives only in English prose nobody can reliably parse. It is
+        /// here rather than in the MCP layer because it is the same
+        /// distinction the ADRs draw, not a presentation choice.
+        public var kind: String {
+            switch self {
+            case .refused: "refused"
+            case .fault: "fault"
+            }
+        }
+
         public var message: String {
             switch self {
             case .refused(.emptyTask):

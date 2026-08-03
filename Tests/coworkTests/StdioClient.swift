@@ -1,0 +1,203 @@
+import Foundation
+
+/// One JSON-RPC message to send.
+enum Message {
+    case request(id: Int, method: String, params: [String: Any] = [:])
+    case notification(method: String)
+
+    /// The handshake every session opens with.
+    static var initialize: Message { .request(
+        id: 1, method: "initialize",
+        params: ["protocolVersion": "2025-06-18",
+                 "capabilities": [:],
+                 "clientInfo": ["name": "tests", "version": "1"]]) }
+
+    /// The notification a client sends once the handshake is answered. Without
+    /// it the server is within its rights to answer nothing else.
+    static var initialized: Message { .notification(method: "notifications/initialized") }
+
+    static func call(id: Int, _ tool: String, _ arguments: [String: Any]) -> Message {
+        .request(id: id, method: "tools/call",
+                 params: ["name": tool, "arguments": arguments])
+    }
+
+    var line: [String: Any] {
+        switch self {
+        case let .request(id, method, params):
+            ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+        case let .notification(method):
+            ["jsonrpc": "2.0", "method": method]
+        }
+    }
+}
+
+enum ClientError: Error, CustomStringConvertible {
+    case binaryNotFound(searched: [String])
+    case badReply(String)
+
+    var description: String {
+        switch self {
+        case let .binaryNotFound(searched):
+            "the built cowork binary is not where the tests look: \(searched)"
+        case let .badReply(line):
+            "a reply that is not a JSON-RPC object: \(line)"
+        }
+    }
+}
+
+/// Where the built executable is, whether Xcode or SwiftPM built it.
+private func coworkBinary() throws -> URL {
+    let packageRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()   // coworkTests
+        .deletingLastPathComponent()   // Tests
+        .deletingLastPathComponent()   // the package root
+
+    // Xcode puts products beside the test bundle; SwiftPM puts them in .build.
+    let candidates = [
+        Bundle(for: BundleAnchor.self).bundleURL.deletingLastPathComponent()
+            .appendingPathComponent("cowork"),
+        packageRoot.appendingPathComponent(".build/debug/cowork"),
+    ]
+    guard let binary = candidates.first(where: {
+        FileManager.default.isExecutableFile(atPath: $0.path)
+    }) else {
+        throw ClientError.binaryNotFound(searched: candidates.map(\.path))
+    }
+    return binary
+}
+
+/// Only here so `Bundle(for:)` has a class to locate the test bundle by.
+private final class BundleAnchor: NSObject {}
+
+/// What the reader thread has picked up so far.
+private final class Received: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var ended = false
+
+    func append(_ chunk: Data) { lock.withLock { buffer.append(chunk) } }
+    func finish() { lock.withLock { ended = true } }
+
+    /// Everything since the last call, and whether the pipe has closed.
+    func take() -> (Data, Bool) {
+        lock.withLock {
+            defer { buffer = Data() }
+            return (buffer, ended)
+        }
+    }
+}
+
+/// What one run of the server came to.
+struct Outcome {
+    /// Each reply keyed by request id — the `result` object, or the `error`
+    /// object when there is one.
+    let replies: [Int: [String: Any]]
+    /// How the process ended. `nil` when it was still running and had to be
+    /// terminated, which is the normal case for a server that behaved.
+    let exitStatus: Int32?
+}
+
+/// Runs the built `cowork` and returns only its replies — the common case.
+func ask(
+    _ messages: [Message],
+    environment: [String: String] = [:]
+) throws -> [Int: [String: Any]] {
+    try run(messages, environment: environment).replies
+}
+
+/// Runs the built `cowork`, sends `messages`, and reports what came back and
+/// how it ended.
+func run(
+    _ messages: [Message],
+    environment: [String: String] = [:]
+) throws -> Outcome {
+    let cowork = Process()
+    cowork.executableURL = try coworkBinary()
+    cowork.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+
+    let stdin = Pipe(), stdout = Pipe()
+    cowork.standardInput = stdin
+    cowork.standardOutput = stdout
+    cowork.standardError = FileHandle.nullDevice
+    try cowork.run()
+
+    for message in messages {
+        var line = try JSONSerialization.data(withJSONObject: message.line)
+        line.append(0x0A)
+        stdin.fileHandleForWriting.write(line)
+    }
+
+    // Read until every request has an answer, rather than closing stdin and
+    // reading to EOF: cowork shuts down when its input closes, and messages
+    // still in flight go unanswered. Waiting for the replies we asked for is
+    // also what makes a missing one a hang the deadline catches, rather than a
+    // silently empty result.
+    var replies: [Int: [String: Any]] = [:]
+    var pending = Set(messages.compactMap { message -> Int? in
+        if case let .request(id, _, _) = message { return id } else { return nil }
+    })
+
+    // Read on another thread. `availableData` blocks until bytes arrive or the
+    // pipe closes, so a deadline checked around it cannot fire while it waits —
+    // a server that stays alive and says nothing would hang the suite forever
+    // instead of failing. The deadline belongs where it can actually expire.
+    let received = Received()
+    let reader = Thread {
+        while true {
+            let chunk = stdout.fileHandleForReading.availableData
+            if chunk.isEmpty { received.finish(); return }
+            received.append(chunk)
+        }
+    }
+    reader.start()
+
+    var buffer = Data()
+    let deadline = Date().addingTimeInterval(30)
+    while !pending.isEmpty, Date() < deadline {
+        let (chunk, ended) = received.take()
+        if chunk.isEmpty {
+            if ended { break }
+            usleep(2000)
+            continue
+        }
+        buffer.append(chunk)
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<newline]
+            buffer.removeSubrange(buffer.startIndex...newline)
+            guard !line.isEmpty else { continue }
+            guard let reply = try JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let id = reply["id"] as? Int
+            else { throw ClientError.badReply(String(decoding: line, as: UTF8.self)) }
+            replies[id] = reply["result"] as? [String: Any] ?? reply["error"] as? [String: Any]
+            pending.remove(id)
+        }
+    }
+
+    // A server that exited on its own keeps the status that says why. One still
+    // running was behaving, and is stopped rather than reported.
+    let exitedAlone = !cowork.isRunning
+    if !exitedAlone { cowork.terminate() }
+    cowork.waitUntilExit()
+    return Outcome(replies: replies, exitStatus: exitedAlone ? cowork.terminationStatus : nil)
+}
+
+// MARK: Reading a tool result
+
+extension [String: Any] {
+    /// The text a tool answered with, however many content blocks it used.
+    var text: String {
+        guard let content = self["content"] as? [[String: Any]] else { return "" }
+        return content.compactMap { $0["text"] as? String }.joined(separator: "\n")
+    }
+
+    var isError: Bool { self["isError"] as? Bool ?? false }
+
+    var toolNames: [String] {
+        guard let tools = self["tools"] as? [[String: Any]] else { return [] }
+        return tools.compactMap { $0["name"] as? String }
+    }
+
+    func tool(_ name: String) -> [String: Any]? {
+        (self["tools"] as? [[String: Any]])?.first { $0["name"] as? String == name }
+    }
+}

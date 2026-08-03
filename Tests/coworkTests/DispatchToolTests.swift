@@ -1,0 +1,258 @@
+import Foundation
+import Testing
+
+/// The MCP surface, driven over real stdio against the built binary.
+///
+/// Nothing here imports CoworkKit or reaches inside the executable. The subject
+/// is the wire: what a client actually sees when it asks. Everything about what
+/// a dispatch MEANS is tested in CoworkKitTests, where it needs no transport.
+@Suite
+struct DispatchToolTests {
+
+    /// A configuration and a records directory of this test's own, so nothing
+    /// here can read — or write to — the user's real ones.
+    private func sandbox(_ backends: String) throws -> [String: String] {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cowork-tool-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let configuration = directory.appendingPathComponent("config.toml")
+        try backends.write(to: configuration, atomically: true, encoding: .utf8)
+        return ["COWORK_CONFIG": configuration.path,
+                "COWORK_RECORDS": directory.appendingPathComponent("dispatches").path]
+    }
+
+    /// One backend that succeeds and one that does not, both without needing
+    /// any agent installed.
+    private var twoBackends: String {
+        """
+        [cli.yes]
+        executable = "/bin/sh"
+        args = ["-c", "exit 0", "{task}"]
+        task_delivery = "argv"
+
+        [cli.no]
+        executable = "/bin/sh"
+        args = ["-c", "exit 3", "{task}"]
+        task_delivery = "argv"
+        """
+    }
+
+    // MARK: What a client is told exists
+
+    @Test func `both tools appear with declared schemas`() throws {
+        let replies = try ask([.initialize, .initialized,
+                               .request(id: 2, method: "tools/list")],
+                              environment: try sandbox(twoBackends))
+
+        let tools = try #require(replies[2])
+        #expect(tools.toolNames.sorted() == ["dispatch", "status"])
+
+        let dispatch = try #require(tools.tool("dispatch"))
+        let schema = try #require(dispatch["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["task", "backend", "workspace"],
+                "ADR 016 clause 2: a workspace is REQUIRED, and unconfined must be asked for")
+        #expect(schema["additionalProperties"] as? Bool == false,
+                "a key nobody declared is a key nobody reads")
+
+        let properties = try #require(schema["properties"] as? [String: Any])
+        #expect(properties.keys.sorted() == ["backend", "task", "workspace"])
+        #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")
+        #expect((properties["backend"] as? [String: Any])?["type"] as? String == "string")
+        #expect((properties["workspace"] as? [String: Any])?["type"] as? [String]
+            == ["string", "null"], "a path, or null — and nothing else")
+        #expect(dispatch["description"] != nil, "a tool nobody can read is a tool nobody calls")
+
+        let status = try #require(tools.tool("status"))
+        let statusSchema = try #require(status["inputSchema"] as? [String: Any])
+        #expect(statusSchema["required"] as? [String] == ["id"])
+        #expect(statusSchema["additionalProperties"] as? Bool == false)
+        #expect(((statusSchema["properties"] as? [String: Any])?["id"]
+            as? [String: Any])?["type"] as? String == "string")
+    }
+
+    @Test(arguments: ["number", "object", "array", "boolean", "absent"])
+    func `a workspace that is neither a path nor null is refused, never read as unconfined`(
+        shape: String
+    ) throws {
+        var arguments: [String: Any] = ["task": "work", "backend": "yes"]
+        switch shape {
+        case "number": arguments["workspace"] = 42
+        case "object": arguments["workspace"] = ["path": "/tmp"]
+        case "array": arguments["workspace"] = ["/tmp"]
+        case "boolean": arguments["workspace"] = true
+        default: break   // absent: the key is simply not there
+        }
+        // The widest grant there is must not be what you get by accident. A
+        // value cowork cannot read is a request it cannot honour, and guessing
+        // `unconfined` would hand a worker the whole machine.
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch", arguments)],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.hasPrefix("refused: "))
+        #expect(refused.text.contains("workspace"))
+    }
+
+    @Test func `a refusal and a fault are told apart by more than their prose`() throws {
+        // MCP has one word for "this did not work", so the distinction the ADRs
+        // draw survives only if something machine-readable carries it.
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "absent",
+                                                         "workspace": NSNull()])],
+                              environment: try sandbox(twoBackends))
+
+        #expect(try #require(replies[2]).text.hasPrefix("refused: "),
+                "a caller can branch on this without reading English")
+    }
+
+    // MARK: Calling them
+
+    @Test func `a dispatch returns an identifier and status reads it back`() throws {
+        let environment = try sandbox(twoBackends)
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "yes", "workspace": NSNull()])],
+                              environment: environment)
+
+        let dispatched = try #require(replies[2])
+        #expect(!dispatched.isError)
+        let id = dispatched.text
+        #expect(id.hasPrefix("d_"))
+
+        // A second process, reading the records the first one wrote — which is
+        // the whole point of writing them down.
+        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                           environment: environment)
+        let status = try #require(read[2])
+        #expect(!status.isError)
+        #expect(status.text.contains("state: succeeded"))
+        #expect(status.text.contains("backend: yes"))
+    }
+
+    @Test func `a failing job comes back failed, not as an error`() throws {
+        // The distinction that matters most on this surface: cowork did its job
+        // perfectly, the worker did not do its own. Reporting `isError` would
+        // tell an orchestrating agent that cowork is broken.
+        let environment = try sandbox(twoBackends)
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "no", "workspace": NSNull()])],
+                              environment: environment)
+
+        let dispatched = try #require(replies[2])
+        #expect(!dispatched.isError, "the dispatch succeeded; the work failed")
+
+        let read = try ask([.initialize, .initialized,
+                            .call(id: 2, "status", ["id": dispatched.text])],
+                           environment: environment)
+        let status = try #require(read[2])
+        #expect(status.text.contains("state: failed"))
+        #expect(status.text.contains("exit=3"), "the measurement, not a diagnosis")
+    }
+
+    @Test func `status says what nobody has checked rather than leaving it out`() throws {
+        // ADR 001 clause 7. An absent line reads as nothing to report, and
+        // "nobody looked" is not nothing.
+        let environment = try sandbox(twoBackends)
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "yes", "workspace": NSNull()])],
+                              environment: environment)
+        let read = try ask([.initialize, .initialized,
+                            .call(id: 2, "status", ["id": try #require(replies[2]).text])],
+                           environment: environment)
+
+        let status = try #require(read[2]).text
+        #expect(status.contains("containment: unchecked"))
+        #expect(status.contains("output: pending"))
+    }
+
+    // MARK: Being told no
+
+    @Test func `a refusal comes back carrying the message CoworkKit wrote`() throws {
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "absent", "workspace": NSNull()])],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("no such backend: absent"))
+        #expect(refused.text.contains("yes"), "and it names the real options")
+    }
+
+    @Test func `an empty task is refused before anything runs`() throws {
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "", "backend": "yes", "workspace": NSNull()])],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("empty task"))
+    }
+
+    @Test func `an unknown dispatch is refused by name`() throws {
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "status", ["id": "d_never-existed"])],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("no such dispatch: d_never-existed"))
+    }
+
+    @Test func `an unknown tool is refused by name`() throws {
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "cancel", ["id": "d_1"])],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("cancel"),
+                "a caller sees which tool they asked for, not a bare unknown-method")
+    }
+
+    @Test(arguments: [["backend": "yes"], ["task": "work"], [:]])
+    func `a call missing a required argument is refused rather than guessed at`(
+        arguments: [String: String]
+    ) throws {
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch", arguments)],
+                              environment: try sandbox(twoBackends))
+
+        #expect(try #require(replies[2]).isError)
+    }
+
+    // MARK: Refusing to serve at all
+
+    @Test func `a configuration it cannot read stops the server rather than narrowing it`() throws {
+        // ADR 005 clause 2: a global configuration error prevents
+        // initialisation. Serving a smaller set of backends and saying nothing
+        // is how a project silently loses the agent it meant to use.
+        //
+        // Both paths are sandboxed even though the configuration is the
+        // subject: an unsandboxed records path would have this test creating
+        // directories in the user's real ~/.cowork on its way to failing.
+        var environment = try sandbox(twoBackends)
+        environment["COWORK_CONFIG"] = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cowork-absent-\(UUID().uuidString).toml").path
+
+        let outcome = try run([.initialize, .initialized,
+                               .request(id: 2, method: "tools/list")],
+                              environment: environment)
+
+        #expect(outcome.replies[2] == nil, "nothing answers")
+        #expect(outcome.exitStatus == 78,
+                "and the reason is that it exited EX_CONFIG, not that it hung or died quietly")
+    }
+
+    @Test func `a records directory it cannot create stops the server too`() throws {
+        // A dispatch cowork could never write down is one it must not accept.
+        // Finding that out on the first call would mean having already run it.
+        var environment = try sandbox(twoBackends)
+        environment["COWORK_RECORDS"] = "/dev/null/dispatches"
+
+        let outcome = try run([.initialize, .initialized,
+                               .request(id: 2, method: "tools/list")],
+                              environment: environment)
+
+        #expect(outcome.replies[2] == nil)
+        #expect(outcome.exitStatus == 73, "EX_CANTCREAT")
+    }
+}

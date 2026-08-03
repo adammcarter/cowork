@@ -32,6 +32,33 @@ public struct DispatchStatus: Equatable, Sendable {
     }
 }
 
+public extension DispatchStatus {
+    /// What a caller is told, as lines of `key: value`.
+    ///
+    /// Here rather than in the transport because it is a set of decisions —
+    /// which facts appear, in what order, and how absence is spelt — and a
+    /// decision made inside the MCP layer is one no test below the transport
+    /// can reach.
+    var rendered: String {
+        var lines = ["id: \(id.value)",
+                     "backend: \(backend)",
+                     "state: \(state.rawValue)",
+                     // Said, not omitted: an absent line reads as a workspace
+                     // nobody recorded, and unconfined is a grant somebody made.
+                     "workspace: \(workspace?.path ?? "unconfined")"]
+        if let verdict {
+            lines.append("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
+            // One diagnostic per line: they are separate observations, and
+            // joining them loses where one ends and the next begins.
+            lines += verdict.diagnostics.map { "diagnostic: \($0)" }
+        }
+        // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
+        lines.append("containment: \(containment.rawValue)")
+        lines.append("output: \(outputSettlement.rawValue)")
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// Reading a dispatch back. Read-only by construction: it holds a store and
 /// asks it questions, and has no way to change anything (ADR 016 clause 7).
 public struct Status: Sendable {
@@ -45,6 +72,15 @@ public struct Status: Sendable {
 
     public init(records: DispatchRecords) {
         self.records = records
+    }
+
+    /// Reading back an identifier a caller was given.
+    ///
+    /// Takes the string rather than a `DispatchID`, because minting one stays
+    /// cowork's alone (ADR 016 clause 3) — a caller hands back what it was
+    /// told, and a value naming nothing is refused rather than trusted.
+    public func of(_ value: String) throws -> DispatchStatus {
+        try of(DispatchID(value: value))
     }
 
     public func of(_ id: DispatchID) throws -> DispatchStatus {
