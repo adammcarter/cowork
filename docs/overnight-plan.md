@@ -94,7 +94,7 @@ after the commit — before starting the next scope.
 | S2 | ☑ | The spawner returns what the run produced | S1 |
 | S3 | ☑ | Verdict turns an exit status into a state | — |
 | S4 | ☑ | The record gains a lifecycle and settles once | — |
-| S5 | ☐ | Dispatch runs the work and settles the record | ~~#3~~ answered 2026-08-03 |
+| S5 | ☑ | Dispatch runs the work and settles the record | ~~#3~~ answered 2026-08-03 |
 | S6 | ☑ | A real filesystem record store | S4 |
 | S7 | ☑ | `status` reads a settled record back | S6 |
 | S8 | ☐ | The MCP layer exposes `dispatch` and `status` | S5, S7 ☑ — ~~#6~~ answered |
