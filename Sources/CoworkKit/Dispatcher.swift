@@ -31,6 +31,12 @@ public struct Dispatcher: Sendable {
         public enum Fault: Equatable, Sendable {
             case persistence(String)
             case spawn(String)
+            /// The worker could not be started AND its ending could not be
+            /// written down. Both, because they are independent facts and the
+            /// second is the more serious of the two: a caller told only about
+            /// the spawn would not know that `status` is about to go on
+            /// claiming a worker that never existed is still running.
+            case spawnAndCouldNotRecord(spawn: String, persistence: String)
         }
 
         case refused(Refusal)
@@ -63,6 +69,12 @@ public struct Dispatcher: Sendable {
                 "the dispatch could not be recorded: \(detail)"
             case let .fault(.spawn(detail)):
                 "the worker could not be started: \(detail)"
+            case let .fault(.spawnAndCouldNotRecord(spawn, persistence)):
+                """
+                the worker could not be started: \(spawn). The dispatch could \
+                also not be marked as ended: \(persistence) — so its record \
+                still says running, and nothing is coming back to finish it.
+                """
             }
         }
     }
@@ -141,10 +153,39 @@ public struct Dispatcher: Sendable {
             throw .fault(.persistence("\(error)"))
         }
 
+        // The work itself. This call blocks until the worker is finished — the
+        // deviation recorded as decisions-to-audit #1, and the reason there is
+        // no window here in which a caller holds an identifier for a record
+        // that still says running.
+        let run: CompletedRun
         do {
-            try spawner.run(Invocation.building(task, with: backend, in: granted), in: granted)
+            run = try spawner.run(Invocation.building(task, with: backend, in: granted),
+                                  in: granted)
         } catch {
+            // A worker that never started still ended. Settling it failed is
+            // what stops a record sitting at running forever, waiting for
+            // something that will never come back to finish it.
+            do {
+                try records.settle(id, as: Verdict(state: .failed,
+                                                   diagnostics: ["cli.did-not-start", "\(error)"],
+                                                   strength: .exitCodeOnly))
+            } catch let persistence {
+                // Both failed. Neither is allowed to hide the other: the spawn
+                // is what the caller asked about, and the unrecorded ending is
+                // what will mislead them afterwards.
+                throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)",
+                                                     persistence: "\(persistence)"))
+            }
             throw .fault(.spawn("\(error)"))
+        }
+
+        // A worker that failed is not cowork failing: the dispatch did its job
+        // exactly, and the verdict is what it came to. Only being unable to
+        // WRITE that down is a fault.
+        do {
+            try records.settle(id, as: Verdict.of(run))
+        } catch {
+            throw .fault(.persistence("\(error)"))
         }
 
         return id

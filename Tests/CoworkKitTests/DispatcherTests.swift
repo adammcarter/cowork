@@ -70,11 +70,16 @@ struct DispatcherTests {
         let id = try dispatcher.dispatch(task: "work", backend: "helper",
                                          workspace: .granted(path: "~/granted"))
 
-        #expect(records.records == [DispatchRecord(
+        // What was put down BEFORE the work began, not what the store holds
+        // now — by the time this call returns the record has already settled.
+        // The durable claim is that the dispatch was written as running first,
+        // so a crash mid-run leaves evidence rather than nothing.
+        #expect(records.writes == [DispatchRecord(
             id: id, backend: "helper", task: "work",
             workspace: ResolvedWorkspace(path: "/canonical/granted",
                                          identity: FileIdentity(device: 1, inode: 2)))],
-            "the record names the identifier that was returned")
+            "the record names the identifier that was returned, and is born running")
+        #expect(records.writes.first?.state == .running)
     }
 
     @Test func `reports a persistence fault instead of acknowledging`() {
@@ -288,7 +293,121 @@ struct DispatcherTests {
 
     @Test func `keeps a dispatch alive after its caller exits`() { unimplemented() }
 
-    @Test func `settles a record whose process never came to exist`() { unimplemented() }
+    @Test func `settles a record whose process never came to exist`() throws {
+        // A record left running forever is the worst ending there is: nothing
+        // will ever come back to finish it, and `status` would report a
+        // dispatch in flight that never existed.
+        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
+                                    spawner: SpawnerSpy(refuses: true),
+                                    workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.self) {
+            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        }
+
+        let record = try #require(records.records.first)
+        #expect(record.state == .failed, "the failure to start IS the ending")
+        #expect(record.verdict?.diagnostics.contains("cli.did-not-start") == true)
+    }
+
+    // MARK: Running the work, and saying what it came to — S5
+
+    @Test func `settles the record as succeeded when the worker exits zero`() throws {
+        let id = try dispatcher.dispatch(task: "work", backend: "helper",
+                                         workspace: .unconfined)
+
+        let record = try #require(try records.record(id))
+        #expect(record.state == .succeeded)
+        #expect(record.verdict == Verdict(state: .succeeded, strength: .exitCodeOnly))
+    }
+
+    @Test(arguments: [1, 2, 42, 127])
+    func `settles the record as failed and carries the status`(status: Int32) throws {
+        let dispatcher = Dispatcher(
+            configuration: Self.configuration, records: records,
+            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: status,
+                                                       standardOutput: Transcript(text: ""))),
+            workspaces: WorkspacesStub())
+
+        let id = try dispatcher.dispatch(task: "work", backend: "helper",
+                                         workspace: .unconfined)
+
+        let record = try #require(try records.record(id))
+        #expect(record.state == .failed)
+        #expect(record.verdict?.diagnostics == ["cli.exit", "exit=\(status)"],
+                "the measurement, in the caller's hands rather than diagnosed for them")
+    }
+
+    @Test func `a failing job is not a fault — the dispatch worked, the work did not`() throws {
+        // The distinction the whole lifecycle rests on. Cowork did its job
+        // perfectly; the worker did not do its own. Throwing here would report
+        // cowork as broken every time a task legitimately fails.
+        let dispatcher = Dispatcher(
+            configuration: Self.configuration, records: records,
+            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: 1,
+                                                       standardOutput: Transcript(text: ""))),
+            workspaces: WorkspacesStub())
+
+        let id = try dispatcher.dispatch(task: "work", backend: "helper",
+                                         workspace: .unconfined)
+
+        #expect(!id.value.isEmpty, "an identifier comes back exactly as it does on success")
+    }
+
+    @Test func `whenever an identifier comes back, its record has already ended`() throws {
+        // The blocking contract, stated as the property it actually is. It is
+        // narrower than "the record is always terminal": a store that cannot
+        // write the ending leaves it running, and ADR 018 clause 5 is explicit
+        // that a storage failure is not a committed ending. That case throws
+        // rather than returning an identifier, which is what makes this true.
+        let dispatcher = Dispatcher(
+            configuration: Self.configuration, records: records,
+            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: 3,
+                                                       standardOutput: Transcript(text: ""))),
+            workspaces: WorkspacesStub())
+
+        let id = try dispatcher.dispatch(task: "work", backend: "helper",
+                                         workspace: .unconfined)
+
+        #expect(try #require(try records.record(id)).state.isTerminal,
+                "an identifier in a caller's hand never names a dispatch still in flight")
+    }
+
+    @Test func `reports a fault when the ending cannot be written down`() throws {
+        // The run happened and cowork cannot say what it came to. That is
+        // cowork failing at its own job, not the caller's request being wrong —
+        // and no identifier comes back, because one would name a record that
+        // still says running.
+        let records = SettleRefusingRecords()
+        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
+                                    spawner: spawner, workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.fault(
+            .persistence("\(SettleRefusingRecords.Fault.cannotWrite)"))) {
+            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        }
+        #expect(records.records.first?.state == .running,
+                "the ending was not committed, so the record honestly does not claim one")
+    }
+
+    @Test func `says so when the worker could not start AND the ending could not be recorded`() {
+        // Found by review. Reporting only the spawn would leave the caller
+        // unaware that `status` is about to keep claiming a worker that never
+        // existed is still running — the more serious of the two problems,
+        // and the one they cannot discover from the message.
+        let records = SettleRefusingRecords()
+        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
+                                    spawner: SpawnerSpy(refuses: true),
+                                    workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.fault(.spawnAndCouldNotRecord(
+            spawn: "\(SpawnerSpy.Fault.cannotStart)",
+            persistence: "\(SettleRefusingRecords.Fault.cannotWrite)"))) {
+            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        }
+        #expect(records.records.first?.state == .running,
+                "and the record shows exactly the stranded state the message warns about")
+    }
 
     @Test func `derives lineage and ignores forged attribution`() { unimplemented() }
 }
