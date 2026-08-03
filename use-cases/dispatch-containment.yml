@@ -104,3 +104,49 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles
+    title: A worker gets three handles and its own process group, and does not survive the run that started it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-022, containment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 022 clauses 3, 4 and 6 — a worker's lifetime is bound to its dispatch, it inherits only declared descriptors, and the process group is the unit containment acts on"}
+          - {kind: defect, ref: "measured on the built product: SIGTERM, SIGINT and SIGKILL to cowork each left the worker running with nothing owning it"}
+          - {kind: defect, ref: "posix_spawn without CLOEXEC_DEFAULT hands the child every descriptor cowork holds, so one dispatch captures another's pipe ends"}
+    actor: A user who kills cowork, or runs two dispatches at once
+    intent: Stop the tool and have the work it started stop with it.
+    preconditions:
+      - A dispatch is running a worker that started a background helper of its own.
+    trigger: The run returns, or cowork is signalled.
+    scenarios:
+      - id: dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles.main
+        kind: steps
+        steps:
+          - Run a worker that backgrounds a long-lived helper and exits immediately.
+          - Look for survivors once the run has returned.
+          - Hold a descriptor open in cowork and ask a worker to read it by number.
+          - Ask a worker which signals it was born with blocked.
+    observable_outcomes:
+      - Nothing the run started is still going once it has returned — the group goes, not merely the child, because an agent CLI's real work is usually a grandchild.
+      - A descriptor cowork holds is not the worker's to read, so one dispatch cannot capture another's pipe ends and leave it waiting on an end that never closes.
+      - A worker is born with no signal blocked, so containment does not depend on whatever mask cowork happened to be carrying.
+      - A worker leads its own process group, so it can be stopped without stopping cowork.
+      - "Not covered, and stated rather than implied — a cowork that is SIGKILLed runs no cleanup at all. Containing that needs a guardian outside cowork holding a death pipe."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

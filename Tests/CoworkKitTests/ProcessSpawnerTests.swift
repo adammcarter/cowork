@@ -34,7 +34,77 @@ struct ProcessSpawnerTests {
 
     // MARK: What the child is born with — ADR 006, ADR 022
 
-    @Test func `spawns the child with exactly the declared handles and a clean signal mask`() { unimplemented() }
+    @Test func `spawns the child with exactly the declared handles and a clean signal mask`() throws {
+        // ADR 022 clause 4. `posix_spawn` otherwise hands a child every
+        // descriptor this process holds — so one dispatch's spawn captures
+        // whatever another had open, and holds it for the captor's whole life.
+        // The legacy measured both directions corrupting a report: a captured
+        // stdin read end means a write to a departed worker still succeeds; a
+        // captured stdout write end means that pipe never reaches EOF.
+        //
+        // Tested by holding a descriptor open here and asking the child to read
+        // it BY NUMBER — counting the child's own handles proves nothing,
+        // because a child opens handles of its own.
+        let secret = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cowork-fd-\(UUID().uuidString)")
+        try "the parent's private file".write(to: secret, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: secret) }
+
+        let held = open(secret.path, O_RDONLY)
+        #expect(held >= 0)
+        defer { close(held) }
+
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "cat <&\(held) 2>&1 || echo NOT-INHERITED; "
+                           + "python3 -c 'import signal; print(\"blocked:\", "
+                           + "sorted(signal.pthread_sigmask(signal.SIG_BLOCK, [])))'"]),
+            in: nil)
+        let child = run.standardOutput.text
+
+        #expect(child.contains("NOT-INHERITED"))
+        #expect(!child.contains("the parent's private file"),
+                "a descriptor this process holds is not the child's to read")
+        // No signal blocked: an inherited mask makes a worker unkillable by
+        // the very signal cancellation uses.
+        #expect(child.contains("blocked: []"))
+    }
+
+    @Test func `puts each worker in its own process group`() throws {
+        // The unit that containment acts on (ADR 022 clause 6). Without it a
+        // worker shares cowork's group, and killing the group kills cowork too —
+        // so there is no way to stop a worker without stopping the tool.
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "ps -o pgid= -p $$"]), in: nil)
+
+        let childGroup = Int32(run.standardOutput.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        #expect(childGroup != nil)
+        #expect(childGroup != getpgrp(), "a worker leads its own group, never cowork's")
+    }
+
+    @Test func `a worker does not outlive the run that started it`() throws {
+        // The failure this scope exists for, measured on the real product: a
+        // killed cowork left `sleep` running with nothing owning it.
+        //
+        // A grandchild that outlives its parent shell is the ordinary shape of
+        // an agent CLI, so the group is what has to go — not just the child.
+        let marker = "cowork-orphan-\(UUID().uuidString)"
+        _ = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "(sleep 30 && echo \(marker)) & exit 0"]), in: nil)
+
+        let survivors = Process()
+        survivors.executableURL = URL(fileURLWithPath: "/bin/sh")
+        survivors.arguments = ["-c", "pgrep -f '\(marker)' | wc -l"]
+        let pipe = Pipe()
+        survivors.standardOutput = pipe
+        try survivors.run()
+        survivors.waitUntilExit()
+        let count = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+
+        #expect(count.trimmingCharacters(in: .whitespacesAndNewlines) == "0",
+                "the run returned, so nothing it started may still be going")
+    }
 
     @Test func `builds the child environment explicitly, inheriting nothing wholesale`() throws {
         // The unit test above decides the allow-list; this proves it actually

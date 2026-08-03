@@ -18,33 +18,93 @@ public protocol Spawner: Sendable {
 /// The real one: a child process, the task on its stdin, and what it said read
 /// back off its pipes.
 public struct ProcessSpawner: Spawner {
+    /// Cowork could not start the worker at all. A fault: nothing ran, and the
+    /// caller's request was not wrong.
+    public enum SpawnFailure: Error, Equatable {
+        case couldNotStart(String, errno: Int32)
+    }
+
     public init() {}
 
     @discardableResult
     public func run(_ invocation: Invocation,
                     in workspace: ResolvedWorkspace?) throws -> CompletedRun {
-        let worker = Process()
-        worker.executableURL = URL(fileURLWithPath: invocation.executable)
-        worker.arguments = invocation.arguments
+        let input = Pipe(), output = Pipe(), errors = Pipe()
+        let environment = ChildEnvironment.built(declaring: invocation.environment)
 
+        // `posix_spawn` rather than `Process`, because the three things this
+        // scope is about are not expressible through `Process` at all: which
+        // descriptors the child inherits, what its signal mask is, and which
+        // process group it leads.
+        var actions = posix_spawn_file_actions_t?(nil)
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
+        posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
+        posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor, 2)
         // The grant, made real: a confined dispatch starts inside the directory
         // it was given. Unconfined is a deliberate absence, so nothing is set.
         if let workspace {
-            worker.currentDirectoryURL = URL(fileURLWithPath: workspace.path)
+            posix_spawn_file_actions_addchdir_np(&actions, workspace.path)
         }
 
-        // Constructed, never inherited (ADR 006 clause 5). Set unconditionally:
-        // leaving it nil when a row declares nothing would inherit everything,
-        // which is the case that most looks like it does not matter and is
-        // exactly the one the clause is about.
-        worker.environment = ChildEnvironment.built(declaring: invocation.environment)
+        var attributes = posix_spawnattr_t?(nil)
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
 
-        let input = Pipe(), output = Pipe(), errors = Pipe()
-        worker.standardInput = input
-        worker.standardOutput = output
-        worker.standardError = errors
+        // CLOEXEC_DEFAULT: the child gets the three handles named above and
+        // nothing else. Without it `posix_spawn` hands over every descriptor
+        // this process holds, so one dispatch captures whatever another had
+        // open and keeps it for the captor's whole life — a captured write end
+        // means a pipe that never reaches EOF, and a dispatch whose worker is
+        // long gone reads silence instead of finishing (ADR 022 clause 4).
+        //
+        // SETPGROUP with group 0: the worker LEADS its own group, so the group
+        // is a thing that can be signalled without signalling cowork.
+        //
+        // SETSIGMASK/SETSIGDEF: a worker born with a signal blocked or handled
+        // is a worker that cannot be stopped by that signal — which would make
+        // containment depend on whatever cowork's own mask happened to be.
+        var empty = sigset_t()
+        var every = sigset_t()
+        sigemptyset(&empty)
+        sigfillset(&every)
+        posix_spawnattr_setsigmask(&attributes, &empty)
+        posix_spawnattr_setsigdefault(&attributes, &every)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT
+            | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        posix_spawnattr_setpgroup(&attributes, 0)
 
-        try worker.run()
+        let argv = ([invocation.executable] + invocation.arguments)
+            .map { strdup($0) } + [nil]
+        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            argv.forEach { $0.map { free($0) } }
+            envp.forEach { $0.map { free($0) } }
+        }
+
+        var pid: pid_t = 0
+        let spawned = posix_spawn(&pid, invocation.executable, &actions, &attributes, argv, envp)
+        guard spawned == 0 else {
+            throw SpawnFailure.couldNotStart(invocation.executable, errno: spawned)
+        }
+
+        // The child owns these now. Holding the parent's copies open would
+        // mean stdin never reaches EOF for the worker and the output pipes
+        // never reach EOF for us.
+        try? input.fileHandleForReading.close()
+        try? output.fileHandleForWriting.close()
+        try? errors.fileHandleForWriting.close()
+
+        // Whatever happens from here — a normal return, a throw, a timeout
+        // later — the group the worker leads does not outlive this call. A
+        // grandchild that outlives its parent shell is the ordinary shape of an
+        // agent CLI, which is why the GROUP is what goes rather than the child.
+        //
+        // What this does NOT cover, and cannot: a cowork that is SIGKILLed
+        // never runs this. Containing that needs a process outside cowork
+        // holding a death pipe — the guardian of ADR 022 clause 3.
+        defer { killpg(pid, SIGKILL) }
 
         // Readers start BEFORE the task is written. A worker that fills its
         // output pipe before reading its own stdin would otherwise wedge both
@@ -64,7 +124,8 @@ public struct ProcessSpawner: Spawner {
         }
         try? input.fileHandleForWriting.close()
 
-        worker.waitUntilExit()
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) < 0 && errno == EINTR { continue }
 
         // The child is gone, but EOF may never arrive: its own helper can
         // outlive it in another process group holding the write end open.
@@ -86,11 +147,12 @@ public struct ProcessSpawner: Spawner {
         try? output.fileHandleForReading.close()
         try? errors.fileHandleForReading.close()
 
+        let signalled = (status & 0x7f) != 0
         return CompletedRun(
-            exitStatus: worker.terminationStatus,
+            exitStatus: signalled ? (status & 0x7f) : (status >> 8) & 0xff,
             standardOutput: Transcript.keeping(collectedOutput.data),
             standardError: Transcript.keeping(collectedErrors.data),
-            terminatedBySignal: worker.terminationReason == .uncaughtSignal)
+            terminatedBySignal: signalled)
     }
 
     /// Read a pipe into `collected` as the bytes are produced.
