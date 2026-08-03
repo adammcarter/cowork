@@ -1,0 +1,144 @@
+schema_version: 1
+# READING A DISPATCH BACK — what cowork will say about work it accepted.
+#
+# The rows mirror StatusTests. Every row is `planned` until a performed journey
+# against the built executable verifies it.
+feature:
+  id: dispatch.observe
+  name: Reading a dispatch back
+  summary: >-
+    A caller holding an identifier asks what became of the work. Cowork answers
+    with what it recorded — and marks what it has not looked at as unlooked-at,
+    because filling absent evidence with success is the one thing this product
+    exists not to do.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.observe.status_reports_what_was_recorded
+    title: Status reports the dispatch's state, its verdict, its backend and its workspace grant
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace"}
+          - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
+    actor: An orchestrating agent holding an identifier
+    intent: Find out what happened without having to have watched it happen.
+    preconditions:
+      - A dispatch has been accepted, and may or may not have ended.
+    trigger: The agent asks for its status.
+    scenarios:
+      - id: dispatch.observe.status_reports_what_was_recorded.main
+        kind: steps
+        steps:
+          - Ask about a dispatch that is still running.
+          - Ask about one that ended, and read its verdict and diagnostics.
+          - Ask about one granted a workspace and one deliberately unconfined.
+    observable_outcomes:
+      - A running dispatch reports as running.
+      - An ended dispatch reports its state together with the verdict's diagnostics — a failure that says nothing is useless.
+      - The workspace reads as the canonical grant, or as unconfined where that was the recorded choice.
+      - The backend the work was sent to is reported.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.what_cowork_has_not_looked_at_says_so
+    title: Facts cowork never established are reported as unestablished, never as success
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-001, adr-018, observe, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown: unchecked not clean, pending not complete"}
+          - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
+          - {kind: adr, ref: "ADR 018 clause 10 — containment is orthogonal to terminal state"}
+    actor: A user deciding how much to trust a reported success
+    intent: Tell what cowork observed apart from what it merely did not check.
+    preconditions:
+      - A dispatch has reached a terminal state.
+    trigger: Its status is read.
+    scenarios:
+      - id: dispatch.observe.what_cowork_has_not_looked_at_says_so.main
+        kind: steps
+        steps:
+          - Read the status of a succeeded dispatch and inspect its containment and output settlement.
+          - Inspect where its verdict came from.
+    observable_outcomes:
+      - Containment reads as unchecked, because nobody looked — `clean` would be a claim cowork cannot make.
+      - Output settlement reads as pending, because a terminal dispatch does not mean its output has drained.
+      - The verdict carries its own provenance, so a caller reads how much it is worth rather than inferring confidence from prose.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing
+    title: An identifier nobody issued is refused by name, and reading never alters a dispatch
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+    actor: An orchestrating agent that lost track of an identifier
+    intent: Get an honest error rather than a plausible empty answer.
+    preconditions:
+      - cowork is running, with and without dispatches recorded.
+    trigger: Status is asked about an unknown identifier, or asked twice about a known one.
+    scenarios:
+      - id: dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing.main
+        kind: steps
+        steps:
+          - Ask about an identifier that was never issued.
+          - Ask about a running dispatch twice, and check it afterwards.
+          - Ask about a dispatch whose record is damaged.
+    observable_outcomes:
+      - An unknown identifier is refused by name, never answered with an empty record that might mean something.
+      - Reading twice gives the same answer, and a running dispatch is still running afterwards.
+      - A record cowork cannot read is a fault, not an absent dispatch — the two are different answers and only one is true.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
