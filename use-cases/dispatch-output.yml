@@ -1,0 +1,179 @@
+schema_version: 1
+# WHAT A RUN PRODUCED — how a finished worker's ending and words reach cowork.
+#
+# The rows mirror CompletedRunTests and TranscriptTests. Every row is `planned`
+# until a performed journey against the built executable verifies it.
+feature:
+  id: dispatch.output
+  name: Capturing what a worker produced
+  summary: >-
+    A finished child process has an ending and something to say. Cowork keeps
+    both — the exit status, and each output channel within a budget that never
+    loses bytes silently — and judges neither.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.output.what_the_worker_said_survives_its_ending
+    title: A worker's output is captured whether it succeeded or failed, and its channels stay apart
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-020, output]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 2 — cowork preserves distinct evidence channels"}
+    actor: An orchestrating agent reading back what a worker did
+    intent: See what the worker actually said, especially when it went wrong.
+    preconditions:
+      - A backend is configured and a dispatch runs it to completion.
+    trigger: The worker exits.
+    scenarios:
+      - id: dispatch.output.what_the_worker_said_survives_its_ending.main
+        kind: steps
+        steps:
+          - Run a worker that prints to stdout and to stderr, and read both back.
+          - Run one that prints a diagnosis and exits non-zero.
+    observable_outcomes:
+      - What the worker printed is captured, not lost.
+      - Standard output and standard error stay separate rather than flattened into one invented transcript.
+      - A failing worker's output survives its failure — a failure that says nothing is useless.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.the_run_is_over_before_it_is_reported
+    title: A run is reported only once the worker has finished, and a killed worker is not called a success
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 — cowork reports what it observed, not what it assumed"}
+    actor: cowork itself, deciding what happened
+    intent: Report an ending that actually happened.
+    preconditions:
+      - A backend is configured.
+    trigger: A worker finishes, or is killed.
+    scenarios:
+      - id: dispatch.output.the_run_is_over_before_it_is_reported.main
+        kind: steps
+        steps:
+          - Run a worker that does observable work before exiting, and check the work is done when the run is reported.
+          - Run one that is killed by a signal.
+          - Run a command that cannot start at all.
+    observable_outcomes:
+      - The run is reported only after the worker has finished, not merely after it started.
+      - A worker killed by a signal is reported as killed, never as a clean exit.
+      - A command that cannot start fails outright rather than being reported as a run that produced nothing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.retention_keeps_the_useful_end_and_admits_the_loss
+    title: Output beyond the budget keeps its tail, never splits a character, and says how much it dropped
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-020, output]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 5 — no retention loss is silent"}
+          - {kind: adr, ref: "ADR 020 clause 9 — binary and invalid text are not corrupted"}
+          - {kind: defect, ref: "Measured on a real failure in the build being replaced: head-truncation showed the caller 2000 characters of their own echoed prompt and none of the error"}
+    actor: A user reading back a worker that said far too much
+    intent: See the part that matters — which is the end — and know if anything is missing.
+    preconditions:
+      - A backend is configured and a worker produces more output than the retention budget.
+    trigger: The run finishes.
+    scenarios:
+      - id: dispatch.output.retention_keeps_the_useful_end_and_admits_the_loss.main
+        kind: steps
+        steps:
+          - Run a worker that prints far beyond the budget and ends with its conclusion.
+          - Read the retained transcript and its completeness facts.
+          - Repeat with output whose budget boundary falls inside a multi-byte character.
+    observable_outcomes:
+      - The tail is kept — the end of a transcript is the useful end, and a worker that echoes its prompt must not fill the budget with the caller's own words.
+      - The retained transcript reports how many bytes it dropped, so loss is never silent.
+      - A budget landing mid-character drops that character rather than handing back a mangled one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_grandchild_holding_the_pipe_does_not_strand_the_run
+    title: A run ends when its worker ends, even if a grandchild still holds the pipe open
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, output, resilience]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Legacy ContainedProcess.drain: EOF may never arrive — an agent's own helper can outlive it in another process group holding the write end open, stranding the reader for the life of the supervisor"}
+    actor: A user whose agent spawns helpers that outlive it
+    intent: Get an answer when the work is done, not when the last stray helper dies.
+    preconditions:
+      - A backend is configured whose worker leaves a background process running.
+    trigger: The worker exits while its helper continues.
+    scenarios:
+      - id: dispatch.output.a_grandchild_holding_the_pipe_does_not_strand_the_run.main
+        kind: steps
+        steps:
+          - Run a worker that backgrounds a long-lived helper and then exits.
+          - Read the run's ending and output.
+    observable_outcomes:
+      - The run returns when the worker exits, rather than waiting for an end-of-file the grandchild will never allow.
+      - What the worker said before exiting is still captured.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

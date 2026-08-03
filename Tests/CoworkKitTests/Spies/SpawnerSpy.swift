@@ -9,17 +9,25 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [Spawn] = []
     private let refuses: Bool
+    /// What the spy reports every run produced. A dispatch test that cares how
+    /// a run ended sets this; one that only cares that it started ignores it.
+    private let produces: CompletedRun
 
-    init(refuses: Bool = false) {
+    init(refuses: Bool = false,
+         produces: CompletedRun = CompletedRun(exitStatus: 0,
+                                               standardOutput: Transcript(text: ""))) {
         self.refuses = refuses
+        self.produces = produces
     }
 
     var spawns: [Spawn] {
         lock.withLock { recorded }
     }
 
-    func spawn(_ spawn: Spawn) throws {
+    @discardableResult
+    func spawn(_ spawn: Spawn) throws -> CompletedRun {
         if refuses { throw Fault.cannotStart }
         lock.withLock { recorded.append(spawn) }
+        return produces
     }
 }

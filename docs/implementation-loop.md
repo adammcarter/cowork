@@ -131,6 +131,30 @@ challenge.
 
 ---
 
+## Waiting is active, never passive
+
+Whenever something else holds the work — a review in flight, a long build, any
+background task — **check on it directly**. Do not sit on a notification and
+assume it will arrive.
+
+Monitors die. Wakeups get cancelled. A worker can fail in a way that emits no
+event at all. Silence is not progress, and a wait that produces nothing for a
+long time is a fault to investigate, not patience to admire.
+
+- Ask the thing itself for its status (`cowork status`, `cowork wait`, the
+  build log), rather than waiting for something to tell you.
+- If a check says still-running, do something useful in the meantime — write
+  the acceptance rows, sweep the next scope's sources — then check again.
+- If a check says gone, failed, or impossibly quiet: say so, and either
+  re-dispatch or proceed without it. Never let a dead dependency masquerade as
+  work in progress.
+
+The test: if the thing you are waiting on died silently right now, how long
+before you would notice? If the answer is "when someone asks", the wait is
+passive — fix it.
+
+---
+
 ## TRACK — both lists, before the next scope
 
 Two lists, updated together, immediately after the commit and before any work

@@ -73,3 +73,29 @@ pure data transformation — the opposite of where ADR 006 puts it.
 **What would change the answer.** A `[cli.*].env` value in the real file that
 is a reference rather than a literal. There is none today. Credential
 references arrive with S11, on the key that actually carries them.
+
+---
+
+## 3. OPEN — `Spawn` and `Invocation` are the same idea twice
+
+**Raised:** 2026-08-03, S2. **Not decided — this is a gate, deliberately not
+walked through unilaterally.**
+
+`Spawn { command, task, workspace }` predates S1. `Invocation { executable,
+arguments, stdin, environment }` arrived with it. They describe the same thing
+at two stages of the same sentence, and only one of them can survive: the
+spawner should take what S1 builds, not a second description of it.
+
+Merging them is a reshaped type, which the loop makes a gate rather than an
+interpretation, so S2 changed only the spawner's **return** and left its input
+alone. The cost of waiting is small and visible: `Invocation` is currently
+built by nothing, and `Spawn` still carries a `task` the invocation has already
+placed.
+
+**Recommendation.** `Spawner.run(_ invocation: Invocation, in workspace:
+ResolvedWorkspace?)` — `Invocation` is the richer and more honest of the two
+(it carries the executable and the environment; `Spawn` carries neither), and
+the workspace is a grant rather than part of the invocation. `Spawn` then goes.
+
+**Where it bites if left.** S5 joins the dispatcher to the spawner and will
+have to choose then, with more code leaning on whichever is chosen.
