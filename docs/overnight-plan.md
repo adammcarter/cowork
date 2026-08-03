@@ -189,6 +189,21 @@ fault is distinguishable from a refusal · an unknown tool is refused by name.
 
 ### S9. The real journey
 
+**The runner is already wired and proven.** `.runner/` (gitignored — it holds a
+LAN address and a local key) has an opencode config pointing at the live oMLX
+server, and a one-line probe has been run end to end:
+
+```
+XDG_CONFIG_HOME=<repo>/.runner/config  ~/.opencode/bin/opencode run "<task>"
+   → provider omlx → http://192.168.1.69:8062/v1 → Ornith-1.0-9B-4bit → exit 0
+```
+
+The smallest model on purpose: this proves **cowork** works, not the model. If
+oMLX is down when S9 runs, say so plainly and fall back to a shell command that
+exits 0 and one that exits non-zero — that still proves the machinery, but it
+is not the same claim, so do not record it as the opencode journey.
+
+
 Not a unit test. Configure the real opencode exactly as `[cli.opencode]` does,
 dispatch a trivial prompt through the built binary, and watch it come back
 succeeded. Then dispatch something that exits non-zero and watch it come back

@@ -9,3 +9,6 @@
 showcase-runs/
 # use-cases: transient local verification results (the verify -> prove handoff).
 .use-cases/verification-results.jsonl
+
+# Local runner state: LAN address + shared key, machine-specific.
+.runner/
