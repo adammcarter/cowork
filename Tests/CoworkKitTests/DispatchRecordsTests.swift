@@ -21,6 +21,15 @@ import Testing
 struct DispatchRecordsTests {
     private let records = InMemoryDispatchRecords()
 
+    /// Written AND handed over — the state a dispatch is in when it can
+    /// succeed. ADR 018's graph does not connect `queued` to `succeeded`: a
+    /// dispatch nothing was handed cannot have finished cleanly.
+    private func running(_ id: DispatchID = DispatchID()) throws -> DispatchID {
+        let id = try write(id)
+        try records.start(id)
+        return id
+    }
+
     private func write(_ id: DispatchID = DispatchID()) throws -> DispatchID {
         try records.write(DispatchRecord(id: id, backend: "helper", task: "work",
                                          workspace: nil))
@@ -33,10 +42,11 @@ struct DispatchRecordsTests {
 
     // MARK: A record starts running
 
-    @Test func `a written record is running`() throws {
+    @Test func `a written record is queued`() throws {
         let id = try write()
 
-        #expect(try records.record(id)?.state == .running)
+        #expect(try records.record(id)?.state == .queued,
+                "the record exists; nothing has the task yet")
     }
 
     @Test func `a record that was never written is not there`() throws {
@@ -47,7 +57,7 @@ struct DispatchRecordsTests {
     // MARK: Settling — ADR 018 clause 5
 
     @Test func `settling makes the record terminal`() throws {
-        let id = try write()
+        let id = try running()
 
         try records.settle(id, as: succeeded)
 
@@ -66,7 +76,7 @@ struct DispatchRecordsTests {
     }
 
     @Test func `a second settle keeps the first ending`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         try? records.settle(id, as: failed)
@@ -76,7 +86,7 @@ struct DispatchRecordsTests {
     }
 
     @Test func `a second settle reports the ending that already stood`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         let refusal = #expect(throws: DispatchRecordRefusal.self) {
@@ -147,12 +157,13 @@ struct DispatchRecordsTests {
     // MARK: What settling leaves alone
 
     @Test func `settling one dispatch leaves another untouched`() throws {
-        let settling = try write()
-        let other = try write()
+        let settling = try running()
+        let other = try running()
 
         try records.settle(settling, as: succeeded)
 
-        #expect(try records.record(other)?.state == .running)
+        #expect(try records.record(other)?.state == .running,
+                "untouched means exactly as it was left, not reset")
     }
 
     @Test func `settling does not disturb what the record already knew`() throws {
@@ -161,6 +172,7 @@ struct DispatchRecordsTests {
                                       identity: FileIdentity(device: 1, inode: 2))
         try records.write(DispatchRecord(id: id, backend: "helper", task: "the task",
                                          workspace: grant))
+        try records.start(id)
 
         try records.settle(id, as: succeeded)
 
@@ -180,12 +192,12 @@ struct DispatchRecordsTests {
         }
 
         #expect(refusal == .notAnEnding(.running))
-        #expect(try records.record(id)?.state == .running,
+        #expect(try records.record(id)?.state == .queued,
                 "nothing was settled, so the dispatch is still open to a real ending")
     }
 
     @Test func `writing over an identifier already in use is refused`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         let refusal = #expect(throws: DispatchRecordRefusal.self) {

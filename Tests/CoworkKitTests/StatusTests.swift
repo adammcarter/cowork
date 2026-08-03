@@ -18,6 +18,16 @@ struct StatusTests {
         status = Status(records: records)
     }
 
+    /// Written AND handed over — see the note in DispatchRecordsTests.
+    private func running(
+        backend: String = "helper",
+        workspace: ResolvedWorkspace? = nil
+    ) throws -> DispatchID {
+        let id = try write(backend: backend, workspace: workspace)
+        try records.start(id)
+        return id
+    }
+
     private func write(
         backend: String = "helper",
         workspace: ResolvedWorkspace? = nil
@@ -36,6 +46,7 @@ struct StatusTests {
 
     @Test func `reports a running dispatch as running`() throws {
         let id = try write()
+        try records.start(id)   // a worker has the task; this is the live state
 
         let reported = try status.of(id)
 
@@ -106,7 +117,7 @@ struct StatusTests {
     // MARK: Saying what it has not looked at — ADR 001 clauses 7 and 10
 
     @Test func `reports containment as unchecked rather than clean`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         #expect(try status.of(id).containment == .unchecked,
@@ -114,7 +125,7 @@ struct StatusTests {
     }
 
     @Test func `reports output settlement as pending rather than complete`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         #expect(try status.of(id).outputSettlement == .pending,
@@ -122,7 +133,7 @@ struct StatusTests {
     }
 
     @Test func `says where its verdict came from`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         #expect(try status.of(id).verdict?.strength == .exitCodeOnly,
@@ -132,7 +143,7 @@ struct StatusTests {
     // MARK: It only reads — ADR 016 clause 7
 
     @Test func `reading twice changes nothing`() throws {
-        let id = try write()
+        let id = try running()
         try records.settle(id, as: succeeded)
 
         let first = try status.of(id)
@@ -143,6 +154,7 @@ struct StatusTests {
 
     @Test func `reading a running dispatch does not end it`() throws {
         let id = try write()
+        try records.start(id)
 
         _ = try status.of(id)
 
@@ -179,6 +191,7 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
     var settles: Int { lock.withLock { settleCount } }
 
     func write(_ record: DispatchRecord) throws { lock.withLock { writeCount += 1 } }
+    func start(_ id: DispatchID) throws {}
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws { lock.withLock { settleCount += 1 } }
 
     func record(_ id: DispatchID) throws -> DispatchRecord? {
@@ -190,6 +203,7 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
 /// A store that cannot read anything back.
 private struct FailingRecords: DispatchRecords {
     func write(_ record: DispatchRecord) throws {}
+    func start(_ id: DispatchID) throws {}
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {}
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         throw DispatchRecordFault.cannotRead("the disk is telling lies")

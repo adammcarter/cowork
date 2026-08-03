@@ -57,14 +57,14 @@ struct RetainedOutputTests {
         #expect(output.standardError.text == "loading model...")
     }
 
-    @Test func `a record still running has no output yet`() {
+    @Test func `a record that has not finished has no output yet`() {
         // Not empty output — none. A caller polling a live dispatch must be
         // able to tell "it has said nothing" from "it is not finished".
         let record = DispatchRecord(id: DispatchID(), backend: "helper",
                                     task: "work", workspace: nil)
 
         #expect(record.output == nil)
-        #expect(record.state == .running)
+        #expect(record.state == .queued, "born queued — it has not run yet, let alone spoken")
     }
 
     // MARK: Loss is never silent — clause 5

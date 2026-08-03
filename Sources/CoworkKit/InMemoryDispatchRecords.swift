@@ -41,6 +41,12 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
             guard !existing.state.isTerminal else {
                 throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
             }
+            // The graph, not merely "non-terminal to terminal". A dispatch
+            // nothing was handed cannot have succeeded (ADR 018 clause 1).
+            guard existing.state.canEnd(as: verdict.state) else {
+                throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
+                                                          to: verdict.state)
+            }
             byID[id.value] = existing.settled(as: verdict, with: output)
         }
     }
@@ -48,4 +54,12 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
     public func record(_ id: DispatchID) throws -> DispatchRecord? {
         lock.withLock { byID[id.value] }
     }
+
+    public func start(_ id: DispatchID) throws {
+        try lock.withLock {
+            guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
+            byID[id.value] = existing.started()
+        }
+    }
+
 }

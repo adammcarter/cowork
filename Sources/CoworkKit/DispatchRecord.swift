@@ -16,17 +16,33 @@ public struct DispatchRecord: Equatable, Sendable {
     /// polling a live dispatch has to be able to tell those apart.
     public private(set) var output: RetainedOutput?
 
-    /// A record is born running. There is no way to construct one that has
-    /// already ended, because an ending is something a store commits rather
-    /// than something a caller asserts — that is what makes "the first ending
-    /// wins" a rule and not a convention.
+    /// A record is born QUEUED: it exists, and nothing has the task yet
+    /// (ADR 018 clause 1). There is no way to construct one that has already
+    /// ended, because an ending is something a store commits rather than
+    /// something a caller asserts — that is what makes "the first ending wins"
+    /// a rule and not a convention.
     public init(id: DispatchID, backend: String, task: String, workspace: ResolvedWorkspace?) {
         self.id = id
         self.backend = backend
         self.task = task
         self.workspace = workspace
-        self.state = .running
+        // Queued, not running. The record exists; nothing has the task yet
+        // (ADR 018 clause 1), and claiming otherwise would make the crash
+        // window indistinguishable from a worker that was actually going.
+        self.state = .queued
         self.verdict = nil
+    }
+
+    /// This record, now that something has been handed the task.
+    ///
+    /// One-way, and only from `queued`. A running dispatch that could be
+    /// rewound would let a retry offer work a worker already has; a settled one
+    /// that could be reopened would break the rule that the first ending wins.
+    func started() -> DispatchRecord {
+        guard state == .queued else { return self }
+        var started = self
+        started.state = .running
+        return started
     }
 
     /// This record, ended. Used only by a store that has already established
@@ -76,6 +92,10 @@ public enum DispatchRecordRefusal: Error, Equatable, Sendable {
     /// nothing, and accepting it would leave the record open for a later claim
     /// while looking like it had been decided.
     case notAnEnding(DispatchState)
+    /// Asked to end a dispatch in a way its current state cannot reach — a
+    /// queued dispatch cannot have *succeeded*, because success means a worker
+    /// ran and none did (ADR 018 clause 1).
+    case illegalEnding(DispatchID, from: DispatchState, to: DispatchState)
     /// Asked to write a record under an identifier already in use. Identifiers
     /// are minted, never supplied, so this is cowork failing to keep them
     /// unique — and overwriting would erase an ending that had already won.

@@ -51,4 +51,14 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         lock.withLock { written.first { $0.id == id } }
     }
+
+    func start(_ id: DispatchID) throws {
+        try lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            written[index] = written[index].started()
+        }
+    }
+
 }

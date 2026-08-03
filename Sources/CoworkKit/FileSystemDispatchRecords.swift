@@ -55,6 +55,18 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    public func start(_ id: DispatchID) throws {
+        try lock.withLock {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            // Only from queued. A terminal record is not reopened, and a
+            // running one is already where this would put it.
+            guard existing.state == .queued else { return }
+            try install(existing.started())
+        }
+    }
+
     public func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
@@ -65,6 +77,12 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             }
             guard !existing.state.isTerminal else {
                 throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            // The graph, not merely "non-terminal to terminal". A dispatch
+            // nothing was handed cannot have succeeded (ADR 018 clause 1).
+            guard existing.state.canEnd(as: verdict.state) else {
+                throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
+                                                          to: verdict.state)
             }
             try install(existing.settled(as: verdict, with: output))
         }
@@ -202,11 +220,19 @@ private struct Stored: Codable {
                                      task: task, workspace: workspace)
 
         guard let verdictState, let verdictStrength else {
-            guard state == .running else {
+            // Enumerated, not "anything non-terminal". Naming `running` alone
+            // rejected exactly the queued record ADR 021 clause 4 exists to
+            // preserve — but the opposite mistake is worse: a state this build
+            // cannot reconstruct would come back as whatever the rebuild
+            // happens to start as, silently. A record cowork cannot rebuild
+            // faithfully is one it must refuse to rebuild at all.
+            switch state {
+            case .queued: return rebuilt
+            case .running: return rebuilt.started()
+            default:
                 throw DispatchRecordFault.cannotRead(
                     "\(id) is recorded \(state.rawValue) with no verdict")
             }
-            return rebuilt
         }
         guard state == verdictState else {
             throw DispatchRecordFault.cannotRead(

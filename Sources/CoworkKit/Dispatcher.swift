@@ -171,6 +171,20 @@ public struct Dispatcher: Sendable {
         // deviation recorded as decisions-to-audit #1, and the reason there is
         // no window here in which a caller holds an identifier for a record
         // that still says running.
+        // Queued until here. The task is about to be handed over, so the record
+        // stops saying "nothing has this yet" — a crash from this point on
+        // means a worker may already have done some of the work.
+        //
+        // A fault rather than a swallowed error, and safe to fault on: nothing
+        // has been spawned yet, so the record staying `queued` is the truth.
+        // Marking the moment and then failing to record it would leave a
+        // dispatch whose state cannot be trusted either way.
+        do {
+            try records.start(id)
+        } catch {
+            throw .fault(.persistence("\(error)"))
+        }
+
         let run: CompletedRun
         do {
             run = try spawner.run(Invocation.building(task, with: backend, in: granted),

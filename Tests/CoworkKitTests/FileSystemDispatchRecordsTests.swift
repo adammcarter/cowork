@@ -20,6 +20,16 @@ struct FileSystemDispatchRecordsTests {
         store = try FileSystemDispatchRecords(root: root)
     }
 
+    /// Written AND handed over — see the note in DispatchRecordsTests.
+    private func running(
+        _ id: DispatchID = DispatchID(),
+        into store: FileSystemDispatchRecords? = nil
+    ) throws -> DispatchID {
+        let id = try write(id, into: store)
+        try (store ?? self.store).start(id)
+        return id
+    }
+
     private func write(
         _ id: DispatchID = DispatchID(),
         into store: FileSystemDispatchRecords? = nil
@@ -42,7 +52,7 @@ struct FileSystemDispatchRecordsTests {
         // second process: it shares nothing but the filesystem.
         let reader = try FileSystemDispatchRecords(root: root)
 
-        #expect(try reader.record(id)?.state == .running)
+        #expect(try reader.record(id)?.state == .queued)
     }
 
     @Test func `an ending settled by one store is seen by another`() throws {
@@ -83,7 +93,7 @@ struct FileSystemDispatchRecordsTests {
     }
 
     @Test func `an identifier already on disk is refused, never adopted`() throws {
-        let id = try write()
+        let id = try running()
         try store.settle(id, as: succeeded)
 
         // A fresh store, so nothing in memory could be doing the refusing.
@@ -152,7 +162,7 @@ struct FileSystemDispatchRecordsTests {
     // MARK: The same ending rule, on disk — ADR 018 clause 5
 
     @Test func `a second settle keeps the first ending`() throws {
-        let id = try write()
+        let id = try running()
         try store.settle(id, as: succeeded)
 
         #expect(throws: DispatchRecordRefusal.alreadyTerminal(id, state: .succeeded)) {
@@ -167,7 +177,7 @@ struct FileSystemDispatchRecordsTests {
         // around read-modify-rename — the filesystem does not provide
         // at-most-once by itself.
         for _ in 0..<50 {
-            let id = try write()
+            let id = try running()
             let committed = SettleCounter()
 
             DispatchQueue.concurrentPerform(iterations: 8) { _ in
@@ -196,7 +206,7 @@ struct FileSystemDispatchRecordsTests {
         #expect(throws: DispatchRecordRefusal.notAnEnding(.running)) {
             try store.settle(id, as: Verdict(state: .running, strength: .exitCodeOnly))
         }
-        #expect(try store.record(id)?.state == .running)
+        #expect(try store.record(id)?.state == .queued)
     }
 
     // MARK: It is private — ADR 021 clause 2
@@ -285,7 +295,7 @@ struct FileSystemDispatchRecordsTests {
     }
 
     @Test func `a settled record is still private`() throws {
-        let id = try write()
+        let id = try running()
 
         try store.settle(id, as: succeeded)
 

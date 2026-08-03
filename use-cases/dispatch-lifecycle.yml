@@ -141,3 +141,50 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.lifecycle.the_window_before_a_worker_exists_is_its_own_state
+    title: A dispatch that has been written down but not yet handed over says so, rather than claiming to be running
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-021, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 1 — queued means the record exists and no worker has received task content"}
+          - {kind: adr, ref: "ADR 021 clause 4 — the queued record is durable before work begins"}
+          - {kind: existing-row, ref: "legacy Records.State — queued, running and awaiting_input are the three non-terminal states"}
+    actor: Whoever has to reconcile a dispatch after cowork died mid-flight
+    intent: Tell "nothing ever started" apart from "something was running", because the two call for opposite responses.
+    preconditions:
+      - A dispatch is accepted and its record is written before anything is spawned.
+    trigger: The record is read during that window, or after a crash inside it.
+    scenarios:
+      - id: dispatch.lifecycle.the_window_before_a_worker_exists_is_its_own_state.main
+        kind: steps
+        steps:
+          - Read what is written down before the worker is started.
+          - Read it again once the task has been handed over.
+          - Read a record written by one process back from another, as reconciliation would.
+          - Try to move a running dispatch, and a settled one, back to the start.
+    observable_outcomes:
+      - A dispatch that has only been written down reads as queued, never as running.
+      - It becomes running exactly when something has been handed the task, and not before.
+      - Nothing has been disclosed and nothing has run in that window, so a dispatch found there is safe to retry — which is the whole reason it is told apart.
+      - A durable store reads a queued record back; the evidence the window exists to preserve is not rejected as unreadable.
+      - "Starting is one-way: a running dispatch is never rewound, and a settled one is never reopened."
+      - A worker that never started ends failed from that window, and the record never claimed a worker existed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

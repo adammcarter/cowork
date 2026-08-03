@@ -177,3 +177,49 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.output.a_caller_can_read_back_what_the_worker_said
+    title: What a worker said survives into the record and is handed back, not discarded once it has been judged
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-020, adr-016, output]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 2 — distinct evidence channels; clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent"}
+          - {kind: adr, ref: "ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in"}
+          - {kind: defect, ref: "cowork captured a worker's output, turned it into a verdict, and threw the text away — a caller learned WHETHER a job worked and never what it produced"}
+    actor: An orchestrating agent that dispatched work and now needs the answer
+    intent: Read what the agent it hired actually produced.
+    preconditions:
+      - A dispatch has run to completion.
+    trigger: The caller asks for the dispatch's status.
+    scenarios:
+      - id: dispatch.output.a_caller_can_read_back_what_the_worker_said.main
+        kind: steps
+        steps:
+          - Dispatch to a worker that writes an answer and a warning, then ask for its status — from a second process, so the record must have survived the first.
+          - Ask about a dispatch that has not finished.
+          - Ask about one whose answer was too large to keep whole.
+    observable_outcomes:
+      - The status carries the answer itself, not merely the fact that there was one.
+      - The two channels arrive labelled and apart, because which channel said a thing is part of what it means.
+      - A dispatch that has not finished has no output rather than empty output — "it has said nothing" and "it is not finished" are different answers.
+      - How much was dropped is stated before the content, so a reader cannot take the tail for the whole answer without having been told.
+      - A truncated answer is still a successful job; cowork does not rewrite a verdict because it could not retain everything.
+      - Output settlement is reported as a fact that was established, rather than the placeholder it used to be — while containment, which nothing checks, still reads unchecked.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

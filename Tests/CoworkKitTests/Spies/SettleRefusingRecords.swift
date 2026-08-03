@@ -29,4 +29,12 @@ final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         lock.withLock { written.first { $0.id == id } }
     }
+
+    func start(_ id: DispatchID) throws {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return }
+            written[index] = written[index].started()
+        }
+    }
+
 }

@@ -9,6 +9,11 @@
 /// never applied over it (ADR 018 clause 5).
 public protocol DispatchRecords: Sendable {
     func write(_ record: DispatchRecord) throws
+    /// The task has been handed over: `queued` becomes `running`. Separate from
+    /// `write` because the two mark different moments — one that a dispatch
+    /// exists, one that a worker has it — and a crash between them is a
+    /// different situation with a different safe response.
+    func start(_ id: DispatchID) throws
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws
     func record(_ id: DispatchID) throws -> DispatchRecord?
 }

@@ -79,7 +79,8 @@ struct DispatcherTests {
             workspace: ResolvedWorkspace(path: "/canonical/granted",
                                          identity: FileIdentity(device: 1, inode: 2)))],
             "the record names the identifier that was returned, and is born running")
-        #expect(records.writes.first?.state == .running)
+        #expect(records.writes.first?.state == .queued,
+                "durable before work begins, and saying the work has not begun")
     }
 
     @Test func `reports a persistence fault instead of acknowledging`() {
