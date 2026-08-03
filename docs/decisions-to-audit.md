@@ -322,3 +322,38 @@ half-loaded configuration is a configuration the user did not write.
 
 **Not claimed meanwhile.** Nothing says cowork can dispatch to a
 stream-json-delivery backend. The row is visible only as a report.
+
+---
+
+## 10. TOML is read by a library, reversing the legacy's deliberate choice
+
+**Decided:** 2026-08-03, S9. **The user's call**, recorded because it overturns
+a documented position rather than filling a gap.
+
+**What the legacy says.** `../cowork/Sources/CoworkCore/Toml.swift` opens with
+its own reasoning: "the cheapest move in this ecosystem is to add a dependency,
+and every dependency is surface area in a tool that runs other agents against a
+user's workspace. Config is a handful of tables of strings and string arrays;
+that is worth ~80 lines to avoid a supply chain." S13 followed it and wrote a
+reader here too.
+
+**What changed.** Review found two real bugs in that reader inside one pass:
+escaped quotes inverted every scanner's idea of what was inside a string, and a
+table could silently overwrite a scalar. Both are the sort of thing a format's
+own implementers fixed years ago. The user's instruction was direct — don't roll
+our own — and it is the right call: a hand-written parser for a public format is
+a liability whose cost arrives as silent misreadings of a user's configuration.
+
+**What was decided.** `mattt/swift-toml` reads the document;
+`CoworkTOML.Value` and everything above it are unchanged, so nothing outside the
+reader noticed. The TOML tests now assert only THAT a bad document is refused,
+never which case — naming the parser's own errors would pin somebody else's
+wording.
+
+**What this costs, stated plainly.** One more dependency in a tool that runs
+other agents against a user's workspace, which is exactly what the legacy
+comment warned about. That warning was not wrong; it was outweighed.
+
+**What changes if the audit disagrees.** The reader comes back, and with it the
+obligation to keep finding bugs like the two above before a user's configuration
+does.

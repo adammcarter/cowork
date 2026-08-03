@@ -27,10 +27,17 @@ public struct Configuration: Equatable, Sendable {
         /// user with four agents configured should not lose the three that work
         /// because the fourth needs a shape this build has not grown.
         case backend(named: String, because: String)
+        /// Read faithfully into the descriptor and then acted on by nobody.
+        /// The worst of the three to leave unsaid: the row looks implemented
+        /// from every angle except the one that matters, so a user reading
+        /// their own configuration would believe cowork was isolating a worker
+        /// or handing it standing prose when it was doing neither.
+        case parsedButNotPerformed(table: String, named: String)
 
         var sortKey: String {
             switch self {
             case let .key(table, named): "\(table).\(named)"
+            case let .parsedButNotPerformed(table, named): "\(table).\(named)"
             case let .backend(named, _): "cli.\(named)"
             }
         }
@@ -42,7 +49,7 @@ public struct Configuration: Equatable, Sendable {
     /// the file that stays a mistake, as opposed to a provider being
     /// unreachable, which is a fact about right now (ADR 005 clause 4).
     public enum Invalid: Error, Equatable, Sendable {
-        case malformed(TOML.Malformed)
+        case malformed(CoworkTOML.Malformed)
         /// Cowork could not read the file at all. A fault, not a refusal: the
         /// contents are not wrong, they are unavailable — kept apart because
         /// "your config says something invalid" and "I could not open it" need
@@ -137,9 +144,9 @@ public struct Configuration: Equatable, Sendable {
     // MARK: Loading
 
     public static func read(contentsOf path: String) throws(Invalid) -> Configuration {
-        let document: [String: TOML.Value]
+        let document: [String: CoworkTOML.Value]
         do {
-            document = try TOML.read(contentsOf: path)
+            document = try CoworkTOML.read(contentsOf: path)
         } catch .unreadable(let path) {
             throw .unreadable(path: path)
         } catch {
@@ -153,7 +160,7 @@ public struct Configuration: Equatable, Sendable {
     /// would take effect as silence.
     private static let topLevelTables: Set<String> = ["cli", "provider", "profile"]
 
-    public static func read(_ document: [String: TOML.Value]) throws(Invalid) -> Configuration {
+    public static func read(_ document: [String: CoworkTOML.Value]) throws(Invalid) -> Configuration {
         // The boundary the rest of this only matters inside: without it a
         // `[providers]` or `profiels = [...]` loads perfectly and does nothing,
         // which is the exact failure the closed schema exists to prevent.
@@ -203,7 +210,7 @@ public struct Configuration: Equatable, Sendable {
     ///
     /// Absent and empty stay distinct all the way from the file (ADR 005 clause
     /// 9): no key at all is `.absent`, and `profiles = []` is `.selecting([])`.
-    public static func selection(in document: [String: TOML.Value]) throws(Invalid) -> ProfileSelection {
+    public static func selection(in document: [String: CoworkTOML.Value]) throws(Invalid) -> ProfileSelection {
         // `profiels = [...]` must not read as `.absent`, which means "every
         // backend the user has". A project's typo cannot be allowed to widen
         // what that project reaches. Project-declared providers (ADR 004
@@ -223,10 +230,16 @@ public struct Configuration: Equatable, Sendable {
 
     private static func descriptor(
         named name: String,
-        from table: [String: TOML.Value]
+        from table: [String: CoworkTOML.Value]
     ) throws(Invalid) -> (Descriptor?, [Unimplemented]) {
         let source = "cli.\(name)"
         var unimplemented: [Unimplemented] = []
+
+        // Read into the descriptor and performed by nothing. Said out loud, so
+        // a row declaring isolation is never mistaken for a worker that got it.
+        for key in ["standing_file", "isolate"] where table[key] != nil {
+            unimplemented.append(.parsedButNotPerformed(table: source, named: key))
+        }
 
         for key in table.keys where !cliKeys.contains(key) {
             // A sub-table is a row of its own, handled below or not at all.
@@ -359,7 +372,7 @@ public struct Configuration: Equatable, Sendable {
 
     private static func provider(
         named name: String,
-        from table: [String: TOML.Value]
+        from table: [String: CoworkTOML.Value]
     ) throws(Invalid) -> Provider {
         let source = "provider.\(name)"
         for key in table.keys where !providerKeys.contains(key) {
@@ -411,7 +424,7 @@ public struct Configuration: Equatable, Sendable {
 
     private static func profile(
         named name: String,
-        from table: [String: TOML.Value]
+        from table: [String: CoworkTOML.Value]
     ) throws(Invalid) -> Profile {
         let source = "profile.\(name)"
         for key in table.keys where !profileKeys.contains(key) {

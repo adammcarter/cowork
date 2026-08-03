@@ -13,7 +13,7 @@ import Testing
 struct ConfigurationTests {
 
     private func read(_ text: String) throws -> Configuration {
-        try Configuration.read(try TOML.read(text))
+        try Configuration.read(try CoworkTOML.read(text))
     }
 
     // MARK: The real file — the specification
@@ -63,7 +63,7 @@ struct ConfigurationTests {
         // as silence means "absent", which means every backend the user has.
         // A typo must never widen what a repository reaches.
         #expect(throws: Configuration.Invalid.unknownKey(table: "", key: key)) {
-            try Configuration.selection(in: try TOML.read("\(key) = []"))
+            try Configuration.selection(in: try CoworkTOML.read("\(key) = []"))
         }
     }
 
@@ -105,6 +105,7 @@ struct ConfigurationTests {
             .key(table: "cli.claude", named: "declare_args"),
             .key(table: "cli.claude", named: "resume_args"),
             .key(table: "cli.claude", named: "session"),
+            .parsedButNotPerformed(table: "cli.codex", named: "isolate"),
             .key(table: "cli.codex", named: "session"),
             .key(table: "cli.grok", named: "continuation_field"),
             .key(table: "cli.grok", named: "output_field"),
@@ -112,7 +113,34 @@ struct ConfigurationTests {
             .key(table: "cli.grok", named: "resume_args"),
             .key(table: "cli.grok", named: "session"),
             .key(table: "cli.grok", named: "stop_reason_field"),
+            .parsedButNotPerformed(table: "cli.opencode", named: "isolate"),
+            .parsedButNotPerformed(table: "cli.opencode", named: "standing_file"),
         ])
+    }
+
+    @Test func `a key read into the descriptor and performed by nobody is still reported`() throws {
+        // Found while running the real journey, and the worst of the three
+        // categories to leave unsaid: `isolate` and `standing_file` parse
+        // perfectly, reach the descriptor, and are then acted on by nothing.
+        // A user reading their own configuration would believe cowork was
+        // isolating the worker and handing it standing prose.
+        let file = try read("""
+        [cli.x]
+        executable = "/bin/x"
+        args = ["{task}"]
+        task_delivery = "argv"
+        standing_file = "{workspace}/.cowork-standing.md"
+
+          [cli.x.isolate]
+          var = "XDG_CONFIG_HOME"
+        """)
+
+        #expect(file.unimplemented.sorted() == [
+            .parsedButNotPerformed(table: "cli.x", named: "isolate"),
+            .parsedButNotPerformed(table: "cli.x", named: "standing_file"),
+        ])
+        #expect(file.backends["x"]?.isolation?.variable == "XDG_CONFIG_HOME",
+                "still parsed faithfully — what is missing is the doing, not the reading")
     }
 
     @Test func `reads the real providers, credentials still by reference`() throws {
@@ -243,10 +271,10 @@ struct ConfigurationTests {
         // ADR 005 clause 9, carried all the way from the bytes. The two cases
         // must stay two cases at every layer, because collapsing them anywhere
         // is what turns "expose nothing" into "expose everything".
-        #expect(try Configuration.selection(in: try TOML.read("")) == .absent)
-        #expect(try Configuration.selection(in: try TOML.read("profiles = []"))
+        #expect(try Configuration.selection(in: try CoworkTOML.read("")) == .absent)
+        #expect(try Configuration.selection(in: try CoworkTOML.read("profiles = []"))
             == .selecting([]))
-        #expect(try Configuration.selection(in: try TOML.read(#"profiles = ["local"]"#))
+        #expect(try Configuration.selection(in: try CoworkTOML.read(#"profiles = ["local"]"#))
             == .selecting(["local"]))
     }
 
@@ -256,7 +284,7 @@ struct ConfigurationTests {
         // for silence, every globally authorised backend would become visible.
         #expect(throws: Configuration.Invalid.wrongType(table: "", key: "profiles",
                                                             wanted: "a list of strings")) {
-            try Configuration.selection(in: try TOML.read(line))
+            try Configuration.selection(in: try CoworkTOML.read(line))
         }
     }
 }

@@ -154,7 +154,7 @@ struct InvocationTests {
 struct DescriptorTests {
 
     private func read(_ text: String) throws -> Configuration {
-        try Configuration.read(try TOML.read(text))
+        try Configuration.read(try CoworkTOML.read(text))
     }
 
     @Test func `reads the executable, arguments and delivery of a backend`() throws {

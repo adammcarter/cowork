@@ -14,7 +14,7 @@ struct TOMLTests {
     // MARK: Values
 
     @Test func `reads a string, a boolean and a whole number`() throws {
-        let document = try TOML.read("""
+        let document = try CoworkTOML.read("""
         executable = "/bin/x"
         prepend_exe_dir_to_path = true
         timeout_seconds = 1800
@@ -26,7 +26,7 @@ struct TOMLTests {
     }
 
     @Test func `reads an array of strings`() throws {
-        let document = try TOML.read(#"args = ["run", "{task}", "--json"]"#)
+        let document = try CoworkTOML.read(#"args = ["run", "{task}", "--json"]"#)
 
         #expect(document["args"]?.strings == ["run", "{task}", "--json"])
     }
@@ -35,7 +35,7 @@ struct TOMLTests {
         // Valid TOML and the natural way to write a long argv — claude's real
         // row is nine arguments, and a reader that broke on the wrap would
         // report a typo at a continuation line.
-        let document = try TOML.read("""
+        let document = try CoworkTOML.read("""
         args = [
           "-p",
           "--output-format", "stream-json",
@@ -47,7 +47,7 @@ struct TOMLTests {
     }
 
     @Test func `reads an inline table`() throws {
-        let document = try TOML.read(
+        let document = try CoworkTOML.read(
             #"tool_args = { approval-policy = "never", sandbox = "danger-full-access" }"#)
 
         #expect(document["tool_args"]?.table?["approval-policy"]?.string == "never")
@@ -57,7 +57,7 @@ struct TOMLTests {
     @Test func `an array of anything but strings is not a string array`() throws {
         // Not "close enough" — a different value. Reading it as one would hand
         // a worker an argv the file never authorised.
-        let document = try TOML.read("mixed = [\"a\", 1]")
+        let document = try CoworkTOML.read("mixed = [\"a\", 1]")
 
         #expect(document["mixed"]?.strings == nil)
         #expect(document["mixed"]?.array?.count == 2)
@@ -66,7 +66,7 @@ struct TOMLTests {
     // MARK: Tables
 
     @Test func `nests a dotted table header`() throws {
-        let document = try TOML.read("""
+        let document = try CoworkTOML.read("""
         [cli.grok.env]
         GROK_CLAUDE_MCPS_ENABLED = "false"
         """)
@@ -76,7 +76,7 @@ struct TOMLTests {
     }
 
     @Test func `keeps sibling tables apart under one parent`() throws {
-        let document = try TOML.read("""
+        let document = try CoworkTOML.read("""
         [cli.a]
         executable = "/bin/a"
 
@@ -91,7 +91,7 @@ struct TOMLTests {
     // MARK: Comments are not content, and content is not a comment
 
     @Test func `drops a trailing comment`() throws {
-        let document = try TOML.read("""
+        let document = try CoworkTOML.read("""
         # the whole line is a comment
         credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
         """)
@@ -101,117 +101,71 @@ struct TOMLTests {
 
     @Test(arguments: ["a#b", "#", "ends#", "#starts", "a # b"])
     func `a hash inside a string is a character the author wrote`(value: String) throws {
-        let document = try TOML.read("key = \"\(value)\"")
+        let document = try CoworkTOML.read("key = \"\(value)\"")
 
         #expect(document["key"]?.string == value)
     }
 
     // MARK: Refusing rather than guessing — ADR 005 clause 3
 
-    @Test func `refuses a duplicate table`() {
-        // Two declarations of one table means the file says two things and the
-        // reader picks one, which is a decision nobody made.
-        #expect(throws: TOML.Malformed.duplicateTable("cli.x")) {
-            try TOML.read("""
-            [cli.x]
-            executable = "/bin/one"
+    // These assert only THAT a document is refused, never which case. Naming
+    // the parser's own errors would pin somebody else's wording — the contract
+    // cowork owns is that a file it cannot read stops it, and every one of
+    // these used to be a bug in a reader written here.
 
-            [cli.x]
-            executable = "/bin/two"
-            """)
-        }
+    @Test(arguments: [
+        // Two declarations of one table: the file says two things and the
+        // reader would pick one, which is a decision nobody made.
+        "[cli.x]\nexecutable = \"/bin/one\"\n\n[cli.x]\nexecutable = \"/bin/two\"",
+        // The same key twice.
+        "executable = \"/bin/one\"\nexecutable = \"/bin/two\"",
+        // A table over a scalar — the hand-written reader lost the scalar
+        // silently, which is what a review found.
+        "cli = \"x\"\n\n[cli.a]\nexecutable = \"/bin/a\"",
+        #"key = "unclosed"#,           // a string that never ends
+        "[cli.x",                       // a header that never closes
+        "just some words",              // neither a key nor a header
+        "args = [\n  \"run\",",         // an array left open at end of file
+    ])
+    func `refuses a document it cannot read rather than guessing`(document: String) {
+        #expect(throws: (any Error).self) { try CoworkTOML.read(document) }
     }
 
-    @Test func `refuses a duplicate key in one table`() {
-        #expect(throws: TOML.Malformed.duplicateKey(table: "", key: "executable")) {
-            try TOML.read("""
-            executable = "/bin/one"
-            executable = "/bin/two"
-            """)
-        }
-    }
-
-    @Test func `refuses a table that would overwrite a value`() {
-        // Found by review. One of them has to go, and choosing silently loses
-        // whichever the reader happened to see first.
-        #expect(throws: TOML.Malformed.tableOverwritesValue("cli")) {
-            try TOML.read("""
-            cli = "x"
-
-            [cli.a]
-            executable = "/bin/a"
-            """)
-        }
+    @Test(arguments: ["1979-05-27T07:32:00Z", "3.14", "07:32:00"])
+    func `refuses a value shape cowork's format does not use`(value: String) {
+        // Real TOML this build does not read. Refused rather than coerced:
+        // cowork's configuration uses none of it, and improvising here would
+        // make a file mean something its author never wrote.
+        #expect(throws: (any Error).self) { try CoworkTOML.read("key = \(value)") }
     }
 
     @Test func `an escaped quote is a character, not the end of the string`() throws {
-        // Found by review: every scanner here counts quotes, so one escape
-        // getting through unnoticed inverts the reader's idea of what is
-        // inside a string and what is code.
-        let document = try TOML.read(#"key = "a\"b"   # a comment"#)
+        // A bug the hand-written reader had, and the reason this is a library
+        // now: every scanner in it counted quotes, so one escape getting past
+        // inverted its idea of what was inside a string and what was code.
+        let document = try CoworkTOML.read(#"key = "a\"b"   # a comment"#)
 
         #expect(document["key"]?.string == #"a"b"#)
     }
 
-    @Test func `an escaped backslash does not escape the quote after it`() throws {
-        let document = try TOML.read(#"key = "ends with a backslash\\""#)
-
-        #expect(document["key"]?.string == #"ends with a backslash\"#)
-    }
-
     @Test func `a comma inside a string is not an element boundary`() throws {
-        let document = try TOML.read(#"args = ["a,b", "c"]"#)
+        let document = try CoworkTOML.read(#"args = ["a,b", "c"]"#)
 
         #expect(document["args"]?.strings == ["a,b", "c"])
     }
 
-    @Test func `refuses an unterminated string`() {
-        #expect(throws: TOML.Malformed.unterminatedString(line: #"key = "unclosed"#)) {
-            try TOML.read(#"key = "unclosed"#)
-        }
-    }
-
-    @Test func `refuses a table header that is never closed`() {
-        #expect(throws: TOML.Malformed.unclosedTableHeader(line: "[cli.x")) {
-            try TOML.read("[cli.x")
-        }
-    }
-
-    @Test func `refuses a line that is not a key and not a header`() {
-        #expect(throws: TOML.Malformed.valueWithoutKey(line: "just some words")) {
-            try TOML.read("just some words")
-        }
-    }
-
-    @Test(arguments: ["1979-05-27T07:32:00Z", "3.14", "bare_word", "0x1F"])
-    func `refuses a value shape it does not read`(value: String) {
-        // Real TOML this reader does not do. Named rather than guessed at:
-        // cowork's config uses none of it, and a reader that improvised here
-        // would be inventing meaning.
-        #expect(throws: TOML.Malformed.unreadableValue(key: "key", value: value)) {
-            try TOML.read("key = \(value)")
-        }
-    }
-
-    @Test func `refuses an array left open at the end of the file`() {
-        #expect(throws: TOML.Malformed.unclosedValue(key: "args")) {
-            try TOML.read("""
-            args = [
-              "run",
-            """)
-        }
-    }
-
-    @Test func `refuses a file it cannot read`() {
-        #expect(throws: TOML.Malformed.unreadable(path: "/tmp/cowork-must-not-exist.toml")) {
-            try TOML.read(contentsOf: "/tmp/cowork-must-not-exist.toml")
+    @Test func `a file it cannot open is a fault, not malformed contents`() {
+        // The one refusal that is still cowork's own: "I could not open it" and
+        // "your configuration is wrong" need different fixes.
+        #expect(throws: CoworkTOML.Malformed.unreadable(path: "/tmp/cowork-must-not-exist.toml")) {
+            try CoworkTOML.read(contentsOf: "/tmp/cowork-must-not-exist.toml")
         }
     }
 
     // MARK: The real file
 
     @Test func `reads the real example configuration without refusing any of it`() throws {
-        let document = try TOML.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let document = try CoworkTOML.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(document["cli"]?.table?.keys.sorted() == ["claude", "codex", "grok", "opencode"])
         #expect(document["provider"]?.table?.keys.sorted() == ["anthropic", "local"])

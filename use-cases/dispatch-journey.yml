@@ -1,0 +1,109 @@
+schema_version: 1
+# THE JOURNEY — the one sentence the whole plan was written around.
+#
+# An MCP client calls `dispatch`, a real opencode job runs, and the call comes
+# back saying it succeeded — or, when the job fails, saying that instead.
+#
+# Unlike every other file here, these rows are not about a decision. They are
+# about the product working, driven through the built binary with a real agent
+# and a real model behind it. Nothing else proves the rest.
+feature:
+  id: dispatch.journey
+  name: A real job, dispatched and reported
+  summary: >-
+    Cowork ships no built-in agents, so the proof is a row in a user's own file
+    driving an agent cowork has never heard of: opencode, in front of a local
+    model, reached over MCP and answered for by `status`.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.journey.a_real_agent_runs_and_the_call_says_it_worked
+    title: An MCP client dispatches a real opencode job and is told it succeeded
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-007, journey]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — dispatch returns an identifier; status answers for the outcome"}
+          - {kind: adr, ref: "ADR 007 — a row is the whole truth about its agent"}
+          - {kind: existing-row, ref: "scripts/journey.py — the performed run"}
+    actor: An orchestrating agent with opencode installed and a local model server
+    intent: Hand work to an agent it did not write and find out what became of it.
+    preconditions:
+      - A configuration declares opencode as a CLI backend, in the user's own file.
+      - A local model server is serving the model that backend is pointed at.
+    trigger: The client calls `dispatch` over stdio.
+    scenarios:
+      - id: dispatch.journey.a_real_agent_runs_and_the_call_says_it_worked.main
+        kind: steps
+        steps:
+          - Call `dispatch` with a task, the backend's name, and a null workspace.
+          - Read the identifier that comes back.
+          - Call `status` with it — from a second process, so the record must have survived the first.
+    observable_outcomes:
+      - The call is not an error, and hands back an opaque identifier.
+      - A real opencode process runs the task against the configured model.
+      - "`status` reports the dispatch succeeded, names the backend it went to, and says its verdict came from the exit status alone."
+      - The record is on disk, written by one process and read by another.
+      - What has NOT been checked is still said out loud — containment unchecked, output pending.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.journey.a_job_that_fails_says_so_without_cowork_claiming_to_be_broken
+    title: A worker that fails is reported as a failed job, not as cowork failing
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-001, adr-016, journey]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 — measurements, never diagnoses; a verdict carries the strength of its evidence"}
+          - {kind: adr, ref: "ADR 016 clause 4 — a refusal and a fault are different from an accepted dispatch that failed"}
+          - {kind: existing-row, ref: "scripts/journey.py — the performed run"}
+    actor: An orchestrating agent whose task did not work
+    intent: Tell "my task failed" apart from "the tool is broken", without reading prose.
+    preconditions:
+      - A backend is configured whose worker exits non-zero.
+    trigger: A dispatch to it completes.
+    scenarios:
+      - id: dispatch.journey.a_job_that_fails_says_so_without_cowork_claiming_to_be_broken.main
+        kind: steps
+        steps:
+          - Dispatch to a backend whose worker exits non-zero.
+          - Read the identifier back, then ask `status` for it.
+    observable_outcomes:
+      - The dispatch call is NOT an error — cowork did its job exactly; the worker did not do its own.
+      - An identifier comes back just as it does on success.
+      - "`status` reports the dispatch failed and carries the measurement that says so, as separate observations rather than a sentence."
+      - The verdict names its own strength, so nobody mistakes an exit status for the worker having declared anything.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
