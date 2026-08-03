@@ -1,0 +1,187 @@
+schema_version: 1
+# ENDPOINT PROVIDERS AND CREDENTIALS — a host, a shape, and a pointer to a secret.
+#
+# The rows mirror ProviderTests. Every row is `planned` until a performed
+# journey against the built executable verifies it; the unit tests pin the
+# decision, the journey proves the product.
+feature:
+  id: dispatch.providers
+  name: Endpoint providers and the credentials they point at
+  summary: >-
+    A provider row names a host and a request shape, and points at a credential
+    rather than carrying one. The pointer is the point: a config file is copied,
+    diffed, pasted into issues and committed, so a secret that has been in one
+    is already spent. The value is fetched at the moment it is needed and never
+    enters the provider, its errors, or its identity.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.providers.configuration_points_at_a_secret_and_never_holds_one
+    title: A credential is a reference, and a literal secret in configuration is refused rather than used
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, providers, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 1 — configuration stores references; only reviewed reference forms are accepted"}
+    actor: A user configuring a hosted model they pay for
+    intent: Name a credential in a file they can safely commit and share.
+    preconditions:
+      - A provider row names a credential.
+    trigger: The row's credential value is read.
+    scenarios:
+      - id: dispatch.providers.configuration_points_at_a_secret_and_never_holds_one.main
+        kind: steps
+        steps:
+          - Read a well-formed `env:NAME` reference and inspect the form and name it carries.
+          - Read values shaped like real secrets, bare words, a bearer header, an empty string, and a form with no name after it.
+          - Read reference forms that are not reviewed ones — a file path, a keychain entry, a vault path, a differently-cased form.
+    observable_outcomes:
+      - A reference is understood as a form and a name, with nothing resolved yet.
+      - A literal secret is refused outright — it can never be mistaken for a pointer to one.
+      - An unreviewed form is refused by name, so adding one stays a decision somebody makes on purpose.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one
+    title: A credential that was never set fails before anything is sent, and says so differently from one the provider refused
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, providers, diagnosability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 3 — resolved at the last responsible moment"}
+          - {kind: adr, ref: "ADR 006 clause 9 — credential absence and provider rejection are distinct observations"}
+    actor: A user whose dispatch just failed and who needs to know which thing to fix
+    intent: Learn that the variable is unset, rather than guessing at the provider.
+    preconditions:
+      - A provider names a credential the environment does not supply.
+    trigger: The provider's credential is resolved.
+    scenarios:
+      - id: dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one.main
+        kind: steps
+        steps:
+          - Resolve a provider whose named variable is absent from the environment.
+          - Resolve one whose named variable is present but empty.
+          - Resolve one that names no credential at all.
+    observable_outcomes:
+      - An absent variable is refused before any request exists to be rejected, and the refusal names the reference.
+      - An empty variable is treated as missing, not as a credential — otherwise an empty token is sent and the provider is blamed for refusing it.
+      - A provider needing no credential resolves to none rather than failing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
+    title: Resolving a credential leaves no trace of its value in the provider, its errors, or its identity
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-006, providers, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 4 — secrets enter reviewed sinks only, never diagnostics"}
+          - {kind: adr, ref: "ADR 006 clause 10 — credential values do not affect stable identity"}
+          - {kind: adr, ref: "ADR 006 clause 2 — a reference is bound to the declaration that names it"}
+    actor: A user pasting a failure into an issue
+    intent: Share what went wrong without sharing what it cost them.
+    preconditions:
+      - A provider names a credential the environment does supply.
+    trigger: The credential is resolved and the provider is then described or compared.
+    scenarios:
+      - id: dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown.main
+        kind: steps
+        steps:
+          - Resolve a provider's credential, then render the provider and search the rendering for the value.
+          - Resolve the same reference from two providers and compare the two providers.
+    observable_outcomes:
+      - The rendered provider contains the pointer and never the value, however the rendering is produced.
+      - A refusal carries the reference — a form and a variable name — and never resolved bytes, so it is safe to surface.
+      - Two providers sharing a reference each resolve independently, and resolving changes neither one's identity.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for
+    title: A provider's dialect brings its own resource path, and an unknown dialect is refused rather than guessed
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-008, adr-003, providers]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 008 — provider rows: host, dialect, resource path"}
+          - {kind: adr, ref: "ADR 003 — cowork drives the turn loop for endpoints rather than handing it to a CLI"}
+    actor: A user pointing cowork at a local model server
+    intent: Write the shortest row that works, without it quietly addressing the wrong thing.
+    preconditions:
+      - A provider row names a base URL, and may name a dialect and a path.
+    trigger: The row is turned into a provider.
+    scenarios:
+      - id: dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for.main
+        kind: steps
+        steps:
+          - Build a row naming only a base URL and read back its dialect and path.
+          - Build one declaring a path of its own, and one on the Anthropic shape declaring none.
+          - Read dialect names that are not reviewed ones, including a differently-cased one.
+    observable_outcomes:
+      - A row saying nothing gets the OpenAI-compatible shape and that shape's own chat path — what every local server speaks.
+      - A declared path wins over the shape's default.
+      - The Anthropic shape supplies no path of its own, so a row omitting one is visibly incomplete rather than silently pointed at somebody else's resource.
+      - An unknown dialect is refused by name — a row never silently receives a shape it did not ask for.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

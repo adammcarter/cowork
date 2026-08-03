@@ -1,0 +1,72 @@
+/// A model reachable over HTTP: a host, a dialect, and a pointer to a
+/// credential. There is no executable and no argv — cowork drives the turn
+/// loop itself rather than handing the work to a CLI (ADR 003, ADR 008).
+public struct Provider: Equatable, Sendable {
+
+    /// The request shape. A shape owns its authentication and its resource
+    /// path together, because those travel as one — taking them from
+    /// different rows is how a configuration ends up authenticating one way
+    /// and addressing another.
+    public enum Dialect: String, Equatable, Sendable {
+        case openAICompatible = "openai_compatible"
+        case anthropic
+
+        /// Where this shape's chat lives, when a row does not say.
+        var defaultChatPath: String? {
+            switch self {
+            case .openAICompatible: "v1/chat/completions"
+            // Deliberately none. The Anthropic shape's path is not the default
+            // for the *file*, so a row on this dialect that omits it is a row
+            // that would address the wrong resource — and should say so
+            // rather than be quietly given one.
+            case .anthropic: nil
+            }
+        }
+
+        public init?(configValue: String) {
+            self.init(rawValue: configValue)
+        }
+    }
+
+    public let baseURL: String
+    public let dialect: Dialect
+    public let chatPath: String?
+    /// A pointer, never the secret. `nil` where none is needed — a local
+    /// server with no authentication needs none, and a row naming a credential
+    /// it does not need is a secret travelling for no reason.
+    public let credential: CredentialReference?
+
+    public init(
+        baseURL: String,
+        dialect: Dialect = .openAICompatible,
+        chatPath: String? = nil,
+        credential: CredentialReference? = nil
+    ) {
+        self.baseURL = baseURL
+        self.dialect = dialect
+        // A declared path wins; otherwise the shape's own, which may be none.
+        self.chatPath = chatPath ?? dialect.defaultChatPath
+        self.credential = credential
+    }
+
+    /// The credential this provider will actually use, resolved now.
+    ///
+    /// Called at the last responsible moment rather than at load (ADR 006
+    /// clause 3), and refusing rather than proceeding when the reference names
+    /// nothing — clause 9 keeps absence and rejection apart, because "you never
+    /// set this" and "the provider said no" need different fixes.
+    public func resolvedCredential(from credentials: some Credentials) throws(Unusable) -> String? {
+        guard let credential else { return nil }
+        guard let value = credentials.value(of: credential) else {
+            throw Unusable.credentialMissing(reference: credential)
+        }
+        return value
+    }
+
+    /// Why this provider cannot be used. Never carries a resolved value:
+    /// diagnostics are one of the sinks a secret may not enter (ADR 006
+    /// clause 4).
+    public enum Unusable: Error, Equatable, Sendable {
+        case credentialMissing(reference: CredentialReference)
+    }
+}

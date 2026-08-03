@@ -127,3 +127,32 @@ existing behaviour changes, so waiting costs nothing but the trail.
 **Not claimed meanwhile.** Nothing in the code or the matrix says illegal
 transitions are recorded. If a use-case row ever claims it, this entry is the
 thing that was skipped.
+
+---
+
+## 5. An anthropic provider row with no chat path is buildable and unusable
+
+**Decided:** 2026-08-03, S11. Found by review.
+
+**What the code does.** `Dialect.anthropic` deliberately has no default chat
+path (ADR 008 gives the default to the OpenAI shape, so inheriting it would
+address the wrong resource). A row on that dialect that omits `chat_path`
+therefore ends up with `chatPath == nil` — buildable, and unable to address
+anything.
+
+**What was decided.** Nothing refuses it yet, and the placeholder refusal that
+was written for it (`Provider.Unusable.noChatPath`) has been **removed** rather
+than left declared-and-unthrown. Dead cases in a refusal enum read as covered
+ground and are worse than an honest gap.
+
+**Why.** The refusal belongs where the resource is actually addressed — the
+scope that builds a request (ADR 009's turn loop), which is excluded here. A
+provider value with no path is not wrong on its own; it is only wrong at the
+moment something tries to use it.
+
+**What changes if the audit disagrees.** The refusal moves earlier, to
+construction or to configuration load (S13), and a row missing a path fails at
+parse rather than at first use. Additive either way.
+
+**Not claimed meanwhile.** No test and no matrix row says a pathless provider
+is refused.
