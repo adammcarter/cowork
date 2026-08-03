@@ -42,7 +42,8 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
 
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
-             within bound: ExecutionBound, markedAs dispatch: DispatchID?) throws -> CompletedRun {
+             within bound: ExecutionBound, markedAs dispatch: DispatchID?,
+             offering channel: DeclarationChannel?) throws -> CompletedRun {
         if refuses { throw Fault.cannotStart }
         lock.withLock {
             recorded.append(Run(invocation: invocation, workspace: workspace,

@@ -35,6 +35,15 @@ public struct Verdict: Equatable, Sendable {
     /// which is why the verdict carries `exitCodeOnly` — nothing here observed
     /// whether this worker's failures actually do surface as a non-zero exit.
     public static func of(_ run: CompletedRun) -> Verdict {
+        of(run, declaring: nil)
+    }
+
+    /// The same rule, weighed against whatever the worker declared.
+    ///
+    /// Separate from the run because a declaration is EVIDENCE OF A DIFFERENT
+    /// KIND: the run says how the process ended, the declaration says why the
+    /// worker stopped, and only the second can tell a question from a failure.
+    public static func of(_ run: CompletedRun, declaring declared: WorkerDeclaration?) -> Verdict {
         // Before the signal rule, because a worker cowork stopped at its
         // ceiling WAS killed by a signal — cowork's own. Letting that rule win
         // would report the mechanism cowork used and hide the reason it used
@@ -50,6 +59,20 @@ public struct Verdict: Equatable, Sendable {
                            diagnostics: run.terminatedBySignal
                                ? ["deadline", "signal=\(run.exitStatus)"] : ["deadline"],
                            strength: .exitCodeOnly)
+        }
+        // After the deadline and before the exit rules. After, because a
+        // declaration is one claimant among several and never overrides a claim
+        // already committed (ADR 026 clause 8) — a worker that declared and then
+        // hung past its ceiling was still stopped by cowork, and reporting that
+        // as its own tidy question would hide that it wedged. Before, because
+        // the whole point is that the worker's own account of why it stopped
+        // beats an exit code's guess at it.
+        if let declared {
+            return Verdict(state: declared.stop == .needsInput ? .needsInput : .blocked,
+                           diagnostics: ["declared.\(declared.stop.rawValue)",
+                                         "reason=\(declared.reason)"]
+                               + (declared.question.map { ["question=\($0)"] } ?? []),
+                           strength: .declared)
         }
         if run.terminatedBySignal {
             // `signal=`, not `exit=`: for a killed worker the number IS the

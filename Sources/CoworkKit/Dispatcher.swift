@@ -185,10 +185,17 @@ public struct Dispatcher: Sendable {
             throw .fault(.persistence("\(error)"))
         }
 
+        // One door in, one dispatch wide, and gone before this call returns
+        // (ADR 026 clauses 3 and 4). A channel that outlived its run would leave
+        // a statement for a later dispatch to read as its own.
+        let channel = DeclarationChannel.made()
+        defer { channel?.remove() }
+
         let run: CompletedRun
         do {
             run = try spawner.run(Invocation.building(task, with: backend, in: granted),
-                                  in: granted, within: backend.bound, markedAs: id)
+                                  in: granted, within: backend.bound, markedAs: id,
+                                  offering: channel)
         } catch {
             // A worker that never started still ended. Settling it failed is
             // what stops a record sitting at running forever, waiting for
@@ -213,8 +220,28 @@ public struct Dispatcher: Sendable {
         // The verdict AND what the worker said. Keeping only the verdict is
         // what made this tool unusable for its own purpose: a caller learned
         // whether a job worked and never what it produced.
+        // Read once the worker has gone, so a statement written mid-run and
+        // then withdrawn cannot be caught half-written.
+        var declared: WorkerDeclaration?
+        var unreadable: String?
+        switch channel?.read() ?? .none {
+        case .declared(let statement): declared = statement
+        case .refused(let why): unreadable = why
+        case .none: break
+        }
+
         do {
-            try records.settle(id, as: Verdict.of(run),
+            var verdict = Verdict.of(run, declaring: declared)
+            // Never allowed to vanish. A declaration cowork could not attribute
+            // is a fact about this run, and reporting the ending without it
+            // would present a broken or contested channel as a quiet one
+            // (ADR 026 clause 9).
+            if let unreadable {
+                verdict = Verdict(state: verdict.state,
+                                  diagnostics: verdict.diagnostics + [unreadable],
+                                  strength: verdict.strength)
+            }
+            try records.settle(id, as: verdict,
                                with: RetainedOutput(standardOutput: run.standardOutput,
                                                     standardError: run.standardError))
         } catch {

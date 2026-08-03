@@ -55,6 +55,7 @@ public enum ChildEnvironment {
     public static func built(
         declaring declared: [String: String],
         marking dispatch: DispatchID? = nil,
+        offering channel: DeclarationChannel? = nil,
         from host: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         var environment = [String: String]()
@@ -76,6 +77,12 @@ public enum ChildEnvironment {
         // reserved and never set — half a mechanism.
         if let dispatch {
             environment[dispatchMark] = dispatch.value
+        }
+        // The one door in, and only for the dispatch it was made for. Also
+        // last: a row that could set these could point a worker at another
+        // dispatch's channel, or at a path of its choosing.
+        if let channel {
+            environment.merge(channel.environment) { _, mine in mine }
         }
         return environment
     }

@@ -13,7 +13,8 @@ public protocol Spawner: Sendable {
     /// is a grant the dispatch was given, not part of what the row declared.
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
-             within bound: ExecutionBound, markedAs dispatch: DispatchID?) throws -> CompletedRun
+             within bound: ExecutionBound, markedAs dispatch: DispatchID?,
+             offering channel: DeclarationChannel?) throws -> CompletedRun
 }
 
 /// The real one: a child process, the task on its stdin, and what it said read
@@ -45,10 +46,11 @@ public struct ProcessSpawner: Spawner {
     public func run(_ invocation: Invocation,
                     in workspace: ResolvedWorkspace?,
                     within bound: ExecutionBound,
-                    markedAs dispatch: DispatchID? = nil) throws -> CompletedRun {
+                    markedAs dispatch: DispatchID? = nil,
+                    offering channel: DeclarationChannel? = nil) throws -> CompletedRun {
         let input = Pipe(), output = Pipe(), errors = Pipe()
         let environment = ChildEnvironment.built(declaring: invocation.environment,
-                                                 marking: dispatch)
+                                                 marking: dispatch, offering: channel)
 
         // `posix_spawn` rather than `Process`, because the three things this
         // scope is about are not expressible through `Process` at all: which
@@ -387,7 +389,7 @@ public extension Spawner {
     /// bounded; this only spares each caller from restating it.
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun {
-        try run(invocation, in: workspace, within: .default, markedAs: nil)
+        try run(invocation, in: workspace, within: .default, markedAs: nil, offering: nil)
     }
 
     /// Bounded, unmarked. The mark belongs to a dispatch, and not every caller
@@ -395,6 +397,13 @@ public extension Spawner {
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
              within bound: ExecutionBound) throws -> CompletedRun {
-        try run(invocation, in: workspace, within: bound, markedAs: nil)
+        try run(invocation, in: workspace, within: bound, markedAs: nil, offering: nil)
+    }
+
+    /// Bounded and marked, with no declaration channel.
+    @discardableResult
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+             within bound: ExecutionBound, markedAs dispatch: DispatchID?) throws -> CompletedRun {
+        try run(invocation, in: workspace, within: bound, markedAs: dispatch, offering: nil)
     }
 }
