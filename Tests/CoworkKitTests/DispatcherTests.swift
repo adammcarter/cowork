@@ -11,7 +11,9 @@ import Testing
 /// ProcessSpawnerTests' subject, not this suite's.
 @Suite
 struct DispatcherTests {
-    static let configuration = Configuration(backends: ["helper": .init(command: ["/bin/cat"])])
+    /// One CLI backend that takes its task on stdin — the smallest real row.
+    static let helper = Descriptor(executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw)
+    static let configuration = Configuration(backends: ["helper": helper])
 
     let spawner = SpawnerSpy()
     let records = DispatchRecordsSpy()
@@ -34,7 +36,8 @@ struct DispatcherTests {
         let id = try dispatcher.dispatch(task: "do the thing", backend: "helper", workspace: .unconfined)
 
         #expect(!id.value.isEmpty)
-        #expect(spawner.spawns == [Spawn(command: ["/bin/cat"], task: "do the thing")])
+        #expect(spawner.spawns == [SpawnerSpy.Run(
+            invocation: Invocation.building("do the thing", with: Self.helper), workspace: nil)])
     }
 
     @Test func `never mints the same identifier twice`() throws {
@@ -114,7 +117,57 @@ struct DispatcherTests {
         #expect(spawner.spawns.isEmpty)
     }
 
-    @Test func `refuses a profile-masked backend`() { unimplemented() }
+    @Test func `refuses a profile-masked backend`() {
+        // ADR 012 clause 6: profile filtering binds dispatch, so a masked
+        // backend cannot be reached by naming it directly. ADR 011 clause 10:
+        // it is not offered as an alternative either, so the refusal lists
+        // only what this project can actually see.
+        let masked = Configuration(
+            backends: ["helper": Self.helper, "hidden": Self.helper],
+            profiles: [Profile(name: "safe", members: [.cli("helper")])],
+            selection: .selecting(["safe"]))
+        let dispatcher = Dispatcher(configuration: masked, records: records,
+                                    spawner: spawner, workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.refused(
+            .maskedBackend(named: "hidden", visible: ["helper"]))) {
+            try dispatcher.dispatch(task: "work", backend: "hidden", workspace: .unconfined)
+        }
+        #expect(spawner.spawns.isEmpty)
+    }
+
+    @Test func `refuses a backend it cannot run without pretending it is absent`() {
+        // The row is in the user's own configuration; answering "no such
+        // backend" would have cowork denying something they can see. The
+        // refusal names the reason instead.
+        let declared = Configuration(
+            backends: ["helper": Self.helper],
+            unrunnableBackends: ["claude": "task_delivery = stdin_json_stream_user"])
+        let dispatcher = Dispatcher(configuration: declared, records: records,
+                                    spawner: spawner, workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.refused(.backendNotRunnable(
+            named: "claude", because: "task_delivery = stdin_json_stream_user"))) {
+            try dispatcher.dispatch(task: "work", backend: "claude", workspace: .unconfined)
+        }
+        #expect(spawner.spawns.isEmpty)
+    }
+
+    @Test func `a masked backend is not named among the real options`() {
+        // Otherwise the refusal for a typo leaks the existence of backends this
+        // project was deliberately not given.
+        let masked = Configuration(
+            backends: ["helper": Self.helper, "hidden": Self.helper],
+            profiles: [Profile(name: "safe", members: [.cli("helper")])],
+            selection: .selecting(["safe"]))
+        let dispatcher = Dispatcher(configuration: masked, records: records,
+                                    spawner: spawner, workspaces: WorkspacesStub())
+
+        #expect(throws: Dispatcher.Failure.refused(
+            .noSuchBackend(named: "helpr", configured: ["helper"]))) {
+            try dispatcher.dispatch(task: "work", backend: "helpr", workspace: .unconfined)
+        }
+    }
 
     @Test func `refuses interactive for a backend that cannot message`() { unimplemented() }
 
@@ -208,8 +261,9 @@ struct DispatcherTests {
     func `passes the task as data, never as a command, flag, or extra argument`(task: String) throws {
         try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
 
-        #expect(spawner.spawns == [Spawn(command: ["/bin/cat"], task: task)],
-                "the command is untouched and the task arrives whole")
+        #expect(spawner.spawns == [SpawnerSpy.Run(
+            invocation: Invocation.building(task, with: Self.helper), workspace: nil)],
+            "the command is untouched and the task arrives whole")
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"),
                 "every payload names this path, so its existence means one was interpreted")
     }

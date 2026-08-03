@@ -5,8 +5,14 @@ import Foundation
 /// dispatcher decides; this performs.
 public protocol Spawner: Sendable {
     /// Runs the worker and returns once it has finished, with what it produced.
+    ///
+    /// Takes the invocation a descriptor built rather than a second
+    /// description of the same thing: the invocation already knows the
+    /// executable, the arguments, what goes on stdin and what the backend adds
+    /// to the environment. The workspace stays a separate parameter because it
+    /// is a grant the dispatch was given, not part of what the row declared.
     @discardableResult
-    func spawn(_ spawn: Spawn) throws -> CompletedRun
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun
 }
 
 /// The real one: a child process, the task on its stdin, and what it said read
@@ -15,10 +21,26 @@ public struct ProcessSpawner: Spawner {
     public init() {}
 
     @discardableResult
-    public func spawn(_ spawn: Spawn) throws -> CompletedRun {
+    public func run(_ invocation: Invocation,
+                    in workspace: ResolvedWorkspace?) throws -> CompletedRun {
         let worker = Process()
-        worker.executableURL = URL(fileURLWithPath: spawn.command[0])
-        worker.arguments = Array(spawn.command.dropFirst())
+        worker.executableURL = URL(fileURLWithPath: invocation.executable)
+        worker.arguments = invocation.arguments
+
+        // The grant, made real: a confined dispatch starts inside the directory
+        // it was given. Unconfined is a deliberate absence, so nothing is set.
+        if let workspace {
+            worker.currentDirectoryURL = URL(fileURLWithPath: workspace.path)
+        }
+
+        // The backend's own entries laid over the inherited environment, so a
+        // row naming a model gets it and a worker still has a PATH. Building
+        // the child environment from nothing is its own scope and is still a
+        // loudly failing named test.
+        if !invocation.environment.isEmpty {
+            worker.environment = ProcessInfo.processInfo.environment
+                .merging(invocation.environment) { _, declared in declared }
+        }
 
         let input = Pipe(), output = Pipe(), errors = Pipe()
         worker.standardInput = input
@@ -37,7 +59,12 @@ public struct ProcessSpawner: Spawner {
             reader.start()
         }
 
-        input.fileHandleForWriting.write(Data(spawn.task.utf8))
+        // Only a backend that asked for its task on stdin gets anything there.
+        // A row taking its task in argv has it already, and writing an empty
+        // stdin is not the same as writing nothing to a worker that reads it.
+        if let stdin = invocation.stdin {
+            input.fileHandleForWriting.write(stdin)
+        }
         try? input.fileHandleForWriting.close()
 
         worker.waitUntilExit()

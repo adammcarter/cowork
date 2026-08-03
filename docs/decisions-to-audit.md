@@ -76,7 +76,7 @@ references arrive with S11, on the key that actually carries them.
 
 ---
 
-## 3. OPEN — `Spawn` and `Invocation` are the same idea twice
+## 3. RESOLVED — `Spawn` and `Invocation` are the same idea twice
 
 **Raised:** 2026-08-03, S2. **Not decided — this is a gate, deliberately not
 walked through unilaterally.**
@@ -99,6 +99,18 @@ the workspace is a grant rather than part of the invocation. `Spawn` then goes.
 
 **Where it bites if left.** S5 joins the dispatcher to the spawner and will
 have to choose then, with more code leaning on whichever is chosen.
+
+**Answered 2026-08-03 by the user: yes.** `Spawner.run(_ invocation:
+Invocation, in workspace: ResolvedWorkspace?)` is the seam; `Spawn` is deleted.
+
+Two things the merge exposed, both now fixed: `ProcessSpawner` never set the
+child's working directory, so a confined dispatch did not actually start in the
+workspace it was granted — the spy tests could not see it. And it wrote the task
+to stdin unconditionally, which for an argv-delivery backend means a worker
+waiting on input that already had its task. Declared environment entries are now
+laid over the inherited environment too, so a row naming a model gets it.
+Building the child environment from nothing remains its own scope and its own
+loudly failing test.
 
 ---
 
@@ -159,7 +171,7 @@ is refused.
 
 ---
 
-## 6. OPEN — `Configuration.Backend` and `Descriptor` are the same idea twice
+## 6. RESOLVED — `Configuration.Backend` and `Descriptor` are the same idea twice
 
 **Raised:** 2026-08-03, S12. **Not decided — a gate, like #3.**
 
@@ -186,6 +198,25 @@ offered as an alternative (ADR 011 clause 10).
 
 **Where it bites if left.** S13 parses the whole file into *something*. If that
 something is not `Configuration`, the project ends up with two snapshots.
+
+**Answered 2026-08-03 by the user: yes.** The old `Configuration` is deleted and
+S13's loader takes its name. There is one snapshot, it reads TOML, and a backend
+is a `Descriptor`.
+
+Two refusals came with it, and both say something the dispatcher previously
+could not:
+
+- `maskedBackend(named:visible:)` — configured globally, hidden from this
+  project by its profiles (ADR 012 clause 6). Distinct from a typo, and the
+  alternatives it offers list only what this project can see, so a refusal never
+  leaks the existence of a backend somebody deliberately withheld (ADR 011
+  clause 10).
+- `backendNotRunnable(named:because:)` — in the user's own file, unrunnable by
+  this build. Previously answered "no such backend", which had cowork denying
+  something the user could see.
+
+That closes the gap left open in #9, and `refuses a profile-masked backend`
+is a real passing test rather than a named stub.
 
 ---
 

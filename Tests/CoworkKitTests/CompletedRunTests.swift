@@ -83,31 +83,31 @@ struct CompletedRunTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    private func shell(_ script: String) -> Spawn {
-        Spawn(command: ["/bin/sh", "-c", script], task: "")
+    private func shell(_ script: String) -> Invocation {
+        Invocation(executable: "/bin/sh", arguments: ["-c", script])
     }
 
     @Test func `reports the exit status of a command that succeeded`() throws {
-        let run = try ProcessSpawner().spawn(shell("exit 0"))
+        let run = try ProcessSpawner().run(shell("exit 0"), in: nil)
 
         #expect(run.exitStatus == 0)
     }
 
     @Test(arguments: [1, 2, 42, 127])
     func `reports the exit status of a command that failed`(status: Int32) throws {
-        let run = try ProcessSpawner().spawn(shell("exit \(status)"))
+        let run = try ProcessSpawner().run(shell("exit \(status)"), in: nil)
 
         #expect(run.exitStatus == status)
     }
 
     @Test func `captures what the command printed`() throws {
-        let run = try ProcessSpawner().spawn(shell("printf 'hello from the worker'"))
+        let run = try ProcessSpawner().run(shell("printf 'hello from the worker'"), in: nil)
 
         #expect(run.standardOutput.text == "hello from the worker")
     }
 
     @Test func `captures standard error apart from standard output`() throws {
-        let run = try ProcessSpawner().spawn(shell("printf 'to out'; printf 'to err' >&2"))
+        let run = try ProcessSpawner().run(shell("printf 'to out'; printf 'to err' >&2"), in: nil)
 
         #expect(run.standardOutput.text == "to out")
         #expect(run.standardError.text == "to err",
@@ -115,7 +115,7 @@ struct CompletedRunTests {
     }
 
     @Test func `captures output from a command that failed`() throws {
-        let run = try ProcessSpawner().spawn(shell("printf 'what went wrong' >&2; exit 3"))
+        let run = try ProcessSpawner().run(shell("printf 'what went wrong' >&2; exit 3"), in: nil)
 
         #expect(run.exitStatus == 3)
         #expect(run.standardError.text == "what went wrong",
@@ -125,7 +125,7 @@ struct CompletedRunTests {
     @Test func `waits for the command to finish before reporting`() throws {
         let marker = directory.appendingPathComponent("finished")
 
-        let run = try ProcessSpawner().spawn(shell("sleep 0.3; touch \(marker.path); exit 0"))
+        let run = try ProcessSpawner().run(shell("sleep 0.3; touch \(marker.path); exit 0"), in: nil)
 
         #expect(run.exitStatus == 0)
         #expect(FileManager.default.fileExists(atPath: marker.path),
@@ -140,7 +140,7 @@ struct CompletedRunTests {
         let bytes = 400_000
 
         let run = try ProcessSpawner()
-            .spawn(shell("head -c \(bytes) /dev/zero | tr '\\0' 'x'; printf 'END'"))
+            .run(shell("head -c \(bytes) /dev/zero | tr '\\0' 'x'; printf 'END'"), in: nil)
 
         #expect(run.standardOutput.text.hasSuffix("END"),
                 "the tail is what is kept, and the tail is the last thing said")
@@ -151,14 +151,14 @@ struct CompletedRunTests {
     }
 
     @Test func `says so when a worker's output was not valid text`() throws {
-        let run = try ProcessSpawner().spawn(shell("printf 'hi'; printf '\\377\\376'"))
+        let run = try ProcessSpawner().run(shell("printf 'hi'; printf '\\377\\376'"), in: nil)
 
         #expect(!run.standardOutput.isValidText,
                 "a worker emitting bytes that are not text is reported as such, not silently mangled")
     }
 
     @Test func `reports a command killed by a signal rather than calling it success`() throws {
-        let run = try ProcessSpawner().spawn(shell("kill -TERM $$"))
+        let run = try ProcessSpawner().run(shell("kill -TERM $$"), in: nil)
 
         #expect(run.terminatedBySignal)
         #expect(run.exitStatus != 0, "a killed worker did not succeed")
@@ -166,7 +166,8 @@ struct CompletedRunTests {
 
     @Test func `throws rather than reporting when the command cannot start`() {
         #expect(throws: (any Error).self) {
-            try ProcessSpawner().spawn(Spawn(command: [directory.path + "/absent"], task: ""))
+            try ProcessSpawner().run(
+                Invocation(executable: directory.path + "/absent", arguments: []), in: nil)
         }
     }
 
@@ -176,7 +177,7 @@ struct CompletedRunTests {
         // the write end. Waiting for EOF would strand the run for the
         // grandchild's whole life.
         let run = try ProcessSpawner()
-            .spawn(shell("(sleep 30) & printf 'parent done'; exit 0"))
+            .run(shell("(sleep 30) & printf 'parent done'; exit 0"), in: nil)
 
         #expect(run.exitStatus == 0)
         #expect(run.standardOutput.text.contains("parent done"))
@@ -189,7 +190,7 @@ struct CompletedRunTests {
         // bound never finishes here, and whoever waits for that thread waits
         // for a process that will not stop.
         let run = try ProcessSpawner()
-            .spawn(shell("(while :; do printf 'noise'; done) & printf 'parent done'; exit 0"))
+            .run(shell("(while :; do printf 'noise'; done) & printf 'parent done'; exit 0"), in: nil)
 
         #expect(run.exitStatus == 0)
         #expect(!run.standardOutput.text.isEmpty)

@@ -17,15 +17,18 @@ struct ProcessSpawnerTests {
     }
 
     @Test func `runs the command and puts the task on its stdin`() throws {
-        try ProcessSpawner().spawn(Spawn(command: ["/bin/sh", "-c", "cat > \(received.path)"],
-                                         task: "the task, verbatim"))
+        try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "cat > \(received.path)"],
+                       stdin: Data("the task, verbatim".utf8)), in: nil)
 
         #expect(contentsOfReceived(within: .seconds(5)) == "the task, verbatim")
     }
 
     @Test func `throws when the command is not there to run`() {
         #expect(throws: (any Error).self) {
-            try ProcessSpawner().spawn(Spawn(command: ["\(directory.path)/absent"], task: "work"))
+            try ProcessSpawner().run(
+                Invocation(executable: "\(directory.path)/absent", arguments: [],
+                           stdin: Data("work".utf8)), in: nil)
         }
     }
 

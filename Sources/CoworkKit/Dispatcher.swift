@@ -13,6 +13,16 @@ public struct Dispatcher: Sendable {
         public enum Refusal: Equatable, Sendable {
             case emptyTask
             case noSuchBackend(named: String, configured: [String])
+            /// Configured globally, hidden from this project by its profile
+            /// selection. Named separately from `noSuchBackend` because they
+            /// have different fixes: one is a typo, the other is a decision
+            /// somebody made about this project.
+            case maskedBackend(named: String, visible: [String])
+            /// In the user's own configuration, and this build cannot run it.
+            /// Never reported as absent — cowork does not deny things the user
+            /// can see in their own file.
+            case backendNotRunnable(named: String, because: String)
+            case unusableConfiguration(String)
             case unrepresentableArgument
             case unusableWorkspace(because: String)
         }
@@ -32,6 +42,19 @@ public struct Dispatcher: Sendable {
                 "empty task"
             case let .refused(.noSuchBackend(named, configured)):
                 "no such backend: \(named). Configured backends: \(configured.joined(separator: ", "))"
+            case let .refused(.maskedBackend(named, visible)):
+                """
+                backend not available to this project: \(named). It is configured \
+                globally but the selected profiles do not include it. Available \
+                here: \(visible.joined(separator: ", "))
+                """
+            case let .refused(.backendNotRunnable(named, because)):
+                """
+                backend cannot be run by this build: \(named) (\(because)). The row \
+                is in your configuration; what is missing is a way to run it.
+                """
+            case let .refused(.unusableConfiguration(detail)):
+                "the configuration could not be resolved: \(detail)"
             case .refused(.unrepresentableArgument):
                 "an argument contains a NUL byte, which argv cannot carry"
             case let .refused(.unusableWorkspace(because)):
@@ -77,9 +100,28 @@ public struct Dispatcher: Sendable {
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
         }
+        // What this project may name at all. A masked backend is refused here,
+        // before anything else looks at it, and never appears among the
+        // alternatives offered for a typo (ADR 011 clause 10).
+        let visible: Set<String>?
+        do {
+            visible = try configuration.visibleCLIBackends()
+        } catch {
+            throw .refused(.unusableConfiguration("\(error)"))
+        }
+        let offered = configuration.backends.keys
+            .filter { visible?.contains($0) ?? true }
+            .sorted()
+
+        if let visible, !visible.contains(name),
+           configuration.backends[name] != nil || configuration.unrunnableBackends[name] != nil {
+            throw .refused(.maskedBackend(named: name, visible: offered))
+        }
+        if let because = configuration.unrunnableBackends[name] {
+            throw .refused(.backendNotRunnable(named: name, because: because))
+        }
         guard let backend = configuration.backends[name] else {
-            throw .refused(.noSuchBackend(named: name,
-                                          configured: configuration.backends.keys.sorted()))
+            throw .refused(.noSuchBackend(named: name, configured: offered))
         }
         // Resolved before the task is disclosed to anything: an unusable grant
         // ends the dispatch rather than handing out authority nobody checked.
@@ -100,7 +142,7 @@ public struct Dispatcher: Sendable {
         }
 
         do {
-            try spawner.spawn(Spawn(command: backend.command, task: task, workspace: granted))
+            try spawner.run(Invocation.building(task, with: backend, in: granted), in: granted)
         } catch {
             throw .fault(.spawn("\(error)"))
         }

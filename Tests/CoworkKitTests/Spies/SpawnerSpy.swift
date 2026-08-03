@@ -6,8 +6,15 @@ import Foundation
 final class SpawnerSpy: Spawner, @unchecked Sendable {
     enum Fault: Error, Equatable { case cannotStart }
 
+    /// One run as the dispatcher asked for it: what to invoke, and where it
+    /// was allowed to do it.
+    struct Run: Equatable {
+        let invocation: Invocation
+        let workspace: ResolvedWorkspace?
+    }
+
     private let lock = NSLock()
-    private var recorded: [Spawn] = []
+    private var recorded: [Run] = []
     private let refuses: Bool
     /// What the spy reports every run produced. A dispatch test that cares how
     /// a run ended sets this; one that only cares that it started ignores it.
@@ -20,14 +27,14 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
         self.produces = produces
     }
 
-    var spawns: [Spawn] {
+    var spawns: [Run] {
         lock.withLock { recorded }
     }
 
     @discardableResult
-    func spawn(_ spawn: Spawn) throws -> CompletedRun {
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun {
         if refuses { throw Fault.cannotStart }
-        lock.withLock { recorded.append(spawn) }
+        lock.withLock { recorded.append(Run(invocation: invocation, workspace: workspace)) }
         return produces
     }
 }

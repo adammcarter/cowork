@@ -10,16 +10,16 @@ import Testing
 /// throughout, so if it reads that and produces the right invocations, the
 /// format was carried over faithfully however few lines sit behind it.
 @Suite
-struct ConfigurationFileTests {
+struct ConfigurationTests {
 
-    private func read(_ text: String) throws -> ConfigurationFile {
-        try ConfigurationFile.read(try TOML.read(text))
+    private func read(_ text: String) throws -> Configuration {
+        try Configuration.read(try TOML.read(text))
     }
 
     // MARK: The real file — the specification
 
     @Test func `reads the real example configuration end to end`() throws {
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(file.backends.keys.sorted() == ["codex", "grok", "opencode"],
                 "three of the four rows run on this build; claude's delivery does not exist yet")
@@ -32,7 +32,7 @@ struct ConfigurationFileTests {
         // cost a user their three working agents because of the fourth;
         // dropping the row silently would leave them dispatching to a name that
         // reports "no such backend" while sitting in their own config.
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(file.backends["claude"] == nil, "there is no invocation to build for it")
         #expect(file.unrunnableBackends["claude"] == "task_delivery = stdin_json_stream_user",
@@ -49,7 +49,7 @@ struct ConfigurationFileTests {
         // this, `[providers]` or a misspelled `[cl1]` loads perfectly and does
         // nothing at all. Every strictness below it only applies inside tables
         // the reader already knew to look in.
-        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "", key: key)) {
+        #expect(throws: Configuration.Invalid.unknownKey(table: "", key: key)) {
             try read("""
             [\(key).x]
             base_url = "https://api.example.com"
@@ -62,24 +62,24 @@ struct ConfigurationFileTests {
         // Worse here than in the global file: a project's `profiels = []` read
         // as silence means "absent", which means every backend the user has.
         // A typo must never widen what a repository reaches.
-        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "", key: key)) {
-            try ConfigurationFile.selection(in: try TOML.read("\(key) = []"))
+        #expect(throws: Configuration.Invalid.unknownKey(table: "", key: key)) {
+            try Configuration.selection(in: try TOML.read("\(key) = []"))
         }
     }
 
     @Test func `separates a file it cannot read from a file that is wrong`() {
         // "Your configuration says something invalid" and "I could not open it"
         // need different fixes, so they are different answers.
-        #expect(throws: ConfigurationFile.Invalid.unreadable(
+        #expect(throws: Configuration.Invalid.unreadable(
             path: "/tmp/cowork-must-not-exist.toml")) {
-            try ConfigurationFile.read(contentsOf: "/tmp/cowork-must-not-exist.toml")
+            try Configuration.read(contentsOf: "/tmp/cowork-must-not-exist.toml")
         }
     }
 
     @Test func `carries every field of a real row through to the descriptor`() throws {
         // Reporting that nothing was dropped is not the same as proving what
         // was kept. This asserts the whole of one real row.
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(try #require(file.backends["grok"]) == Descriptor(
             executable: NSHomeDirectory() + "/.grok/bin/grok",
@@ -97,7 +97,7 @@ struct ConfigurationFileTests {
     @Test func `every key of the real file is either read or named as unbuilt`() throws {
         // The load-bearing claim of the whole milestone. Nothing is dropped:
         // a key is acted on, or it is in this list.
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(file.unimplemented.sorted() == [
             .backend(named: "claude", because: "task_delivery = stdin_json_stream_user"),
@@ -116,7 +116,7 @@ struct ConfigurationFileTests {
     }
 
     @Test func `reads the real providers, credentials still by reference`() throws {
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         let local = try #require(file.providers["local"])
         #expect(local.baseURL == "http://127.0.0.1:8062")
@@ -131,7 +131,7 @@ struct ConfigurationFileTests {
     }
 
     @Test func `reads codex's seeded isolation with its tilde already expanded`() throws {
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
         let isolation = try #require(file.backends["codex"]?.isolation)
 
         #expect(isolation.variable == "CODEX_HOME")
@@ -139,7 +139,7 @@ struct ConfigurationFileTests {
     }
 
     @Test func `reads grok's workspace arguments, which opencode declares none of`() throws {
-        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
         #expect(file.backends["grok"]?.workspaceArguments == ["--cwd", "{workspace}"])
         #expect(file.backends["opencode"]?.workspaceArguments == [],
@@ -151,7 +151,7 @@ struct ConfigurationFileTests {
     @Test func `refuses a literal secret where a credential reference belongs`() {
         // ADR 006 clause 1 reaching the file at last: this is the refusal that
         // makes a configuration safe to commit.
-        #expect(throws: ConfigurationFile.Invalid.credentialNotAReference(table: "provider.x")) {
+        #expect(throws: Configuration.Invalid.credentialNotAReference(table: "provider.x")) {
             try read("""
             [provider.x]
             base_url = "https://api.example.com"
@@ -162,7 +162,7 @@ struct ConfigurationFileTests {
 
     @Test(arguments: ["base_ur1", "url", "api_key", "models"])
     func `refuses an unknown key on a provider`(key: String) {
-        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "provider.x", key: key)) {
+        #expect(throws: Configuration.Invalid.unknownKey(table: "provider.x", key: key)) {
             try read("""
             [provider.x]
             base_url = "https://api.example.com"
@@ -172,7 +172,7 @@ struct ConfigurationFileTests {
     }
 
     @Test func `refuses a provider dialect it does not recognise`() {
-        #expect(throws: ConfigurationFile.Invalid.unknownDialect(table: "provider.x",
+        #expect(throws: Configuration.Invalid.unknownDialect(table: "provider.x",
                                                                  named: "openai")) {
             try read("""
             [provider.x]
@@ -186,7 +186,7 @@ struct ConfigurationFileTests {
         // ADR 001 clause 4 at the file boundary: configuration selects a tested
         // rule and may never author one, because configuration that can define
         // failure as success is configuration that can lie.
-        #expect(throws: ConfigurationFile.Invalid.unknownVerdictRule(table: "cli.x",
+        #expect(throws: Configuration.Invalid.unknownVerdictRule(table: "cli.x",
                                                                     named: "always_succeed")) {
             try read("""
             [cli.x]
@@ -199,7 +199,7 @@ struct ConfigurationFileTests {
     }
 
     @Test func `refuses a value of the wrong shape rather than coercing it`() {
-        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "cli.x", key: "args",
+        #expect(throws: Configuration.Invalid.wrongType(table: "cli.x", key: "args",
                                                             wanted: "a list of strings")) {
             try read("""
             [cli.x]
@@ -228,7 +228,7 @@ struct ConfigurationFileTests {
 
     @Test(arguments: ["anthropic", "/claude-opus-5", "anthropic/", "", "a/b/c"])
     func `refuses a model selector that is not provider slash model`(selector: String) {
-        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "profile.p", key: "models",
+        #expect(throws: Configuration.Invalid.wrongType(table: "profile.p", key: "models",
                                                             wanted: "provider/model selectors")) {
             try read("""
             [profile.p]
@@ -243,10 +243,10 @@ struct ConfigurationFileTests {
         // ADR 005 clause 9, carried all the way from the bytes. The two cases
         // must stay two cases at every layer, because collapsing them anywhere
         // is what turns "expose nothing" into "expose everything".
-        #expect(try ConfigurationFile.selection(in: try TOML.read("")) == .absent)
-        #expect(try ConfigurationFile.selection(in: try TOML.read("profiles = []"))
+        #expect(try Configuration.selection(in: try TOML.read("")) == .absent)
+        #expect(try Configuration.selection(in: try TOML.read("profiles = []"))
             == .selecting([]))
-        #expect(try ConfigurationFile.selection(in: try TOML.read(#"profiles = ["local"]"#))
+        #expect(try Configuration.selection(in: try TOML.read(#"profiles = ["local"]"#))
             == .selecting(["local"]))
     }
 
@@ -254,9 +254,9 @@ struct ConfigurationFileTests {
     func `refuses a profiles key that is not a list of strings`(line: String) {
         // A credential boundary in disguise: if an unusable value were mistaken
         // for silence, every globally authorised backend would become visible.
-        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "", key: "profiles",
+        #expect(throws: Configuration.Invalid.wrongType(table: "", key: "profiles",
                                                             wanted: "a list of strings")) {
-            try ConfigurationFile.selection(in: try TOML.read(line))
+            try Configuration.selection(in: try TOML.read(line))
         }
     }
 }

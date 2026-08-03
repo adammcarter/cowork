@@ -153,8 +153,8 @@ struct InvocationTests {
 @Suite
 struct DescriptorTests {
 
-    private func read(_ text: String) throws -> ConfigurationFile {
-        try ConfigurationFile.read(try TOML.read(text))
+    private func read(_ text: String) throws -> Configuration {
+        try Configuration.read(try TOML.read(text))
     }
 
     @Test func `reads the executable, arguments and delivery of a backend`() throws {
@@ -208,7 +208,7 @@ struct DescriptorTests {
     func `refuses a delivery it does not recognise`(named: String) {
         // A misspelling, as opposed to a delivery the format really has —
         // clause 3 refuses one and reports the other.
-        #expect(throws: ConfigurationFile.Invalid.unknownTaskDelivery(table: "cli.x",
+        #expect(throws: Configuration.Invalid.unknownTaskDelivery(table: "cli.x",
                                                                      named: named)) {
             try read("""
             [cli.x]
@@ -220,7 +220,7 @@ struct DescriptorTests {
     }
 
     @Test func `refuses a backend with no executable`() {
-        #expect(throws: ConfigurationFile.Invalid.missingKey(table: "cli.x", key: "executable")) {
+        #expect(throws: Configuration.Invalid.missingKey(table: "cli.x", key: "executable")) {
             try read("""
             [cli.x]
             args = ["{task}"]
@@ -232,7 +232,7 @@ struct DescriptorTests {
     @Test func `refuses argv delivery when no argument is the task token`() {
         // Otherwise the worker launches with no task at all, does whatever it
         // does, and cowork reports the result as though the work was asked for.
-        #expect(throws: ConfigurationFile.Invalid.noTaskToken(table: "cli.x")) {
+        #expect(throws: Configuration.Invalid.noTaskToken(table: "cli.x")) {
             try read("""
             [cli.x]
             executable = "/bin/x"
@@ -264,7 +264,7 @@ struct DescriptorTests {
     }
 
     @Test func `refuses a key that is in neither this build nor the format`() {
-        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "cli.x", key: "exectuable")) {
+        #expect(throws: Configuration.Invalid.unknownKey(table: "cli.x", key: "exectuable")) {
             try read("""
             [cli.x]
             executable = "/bin/x"
@@ -278,7 +278,7 @@ struct DescriptorTests {
     @Test func `builds the invocation opencode needs from the real example config`() throws {
         // The whole point of the milestone: the legacy file verbatim is the
         // specification, and this is the proof the format survived the crossing.
-        let file = try ConfigurationFile.read(contentsOf: Self.exampleConfigPath)
+        let file = try Configuration.read(contentsOf: Self.exampleConfigPath)
         let opencode = try #require(file.backends["opencode"])
 
         let invocation = Invocation.building("say READY", with: opencode)
