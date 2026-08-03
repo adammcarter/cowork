@@ -35,7 +35,7 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
         }
     }
 
-    func settle(_ id: DispatchID, as verdict: Verdict) throws {
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
         if refuses { throw Fault.cannotWrite }
         // Refuses an unknown identifier exactly as the real store does. A spy
         // that shrugs here would let a dispatcher settling the WRONG record
@@ -44,7 +44,7 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
             guard let index = written.firstIndex(where: { $0.id == id }) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
-            written[index] = written[index].settled(as: verdict)
+            written[index] = written[index].settled(as: verdict, with: output)
         }
     }
 

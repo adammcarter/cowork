@@ -25,7 +25,7 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
         }
     }
 
-    public func settle(_ id: DispatchID, as verdict: Verdict) throws {
+    public func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
         guard verdict.state.isTerminal else {
             // `running` settles nothing. Accepting it would leave the record
             // open to a later claim while looking decided.
@@ -41,7 +41,7 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
             guard !existing.state.isTerminal else {
                 throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
             }
-            byID[id.value] = existing.settled(as: verdict)
+            byID[id.value] = existing.settled(as: verdict, with: output)
         }
     }
 

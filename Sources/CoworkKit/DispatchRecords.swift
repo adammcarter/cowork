@@ -9,6 +9,16 @@
 /// never applied over it (ADR 018 clause 5).
 public protocol DispatchRecords: Sendable {
     func write(_ record: DispatchRecord) throws
-    func settle(_ id: DispatchID, as verdict: Verdict) throws
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws
     func record(_ id: DispatchID) throws -> DispatchRecord?
+}
+
+public extension DispatchRecords {
+    /// Settling an ending with nothing retained — a dispatch that produced no
+    /// output cowork could keep, or a caller that only cares about the ending.
+    /// Kept so "there was no output" stays sayable without inventing an empty
+    /// transcript that claims the worker said nothing.
+    func settle(_ id: DispatchID, as verdict: Verdict) throws {
+        try settle(id, as: verdict, with: nil)
+    }
 }

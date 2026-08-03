@@ -179,7 +179,7 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
     var settles: Int { lock.withLock { settleCount } }
 
     func write(_ record: DispatchRecord) throws { lock.withLock { writeCount += 1 } }
-    func settle(_ id: DispatchID, as verdict: Verdict) throws { lock.withLock { settleCount += 1 } }
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws { lock.withLock { settleCount += 1 } }
 
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         lock.withLock { readCount += 1 }
@@ -190,7 +190,7 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
 /// A store that cannot read anything back.
 private struct FailingRecords: DispatchRecords {
     func write(_ record: DispatchRecord) throws {}
-    func settle(_ id: DispatchID, as verdict: Verdict) throws {}
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {}
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         throw DispatchRecordFault.cannotRead("the disk is telling lies")
     }

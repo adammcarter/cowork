@@ -11,6 +11,10 @@ public struct DispatchRecord: Equatable, Sendable {
     public private(set) var state: DispatchState
     /// How it ended, once it has. `nil` while it is still running.
     public private(set) var verdict: Verdict?
+    /// What the worker said, once it has finished saying it. `nil` while
+    /// running — which is not the same as having said nothing, and a caller
+    /// polling a live dispatch has to be able to tell those apart.
+    public private(set) var output: RetainedOutput?
 
     /// A record is born running. There is no way to construct one that has
     /// already ended, because an ending is something a store commits rather
@@ -27,11 +31,35 @@ public struct DispatchRecord: Equatable, Sendable {
 
     /// This record, ended. Used only by a store that has already established
     /// under its own lock that this is the ending that won.
-    func settled(as verdict: Verdict) -> DispatchRecord {
+    func settled(as verdict: Verdict, with output: RetainedOutput? = nil) -> DispatchRecord {
         var settled = self
         settled.state = verdict.state
         settled.verdict = verdict
+        settled.output = output
         return settled
+    }
+}
+
+/// What a worker said, kept.
+///
+/// Two channels, not one (ADR 020 clause 2): a worker's progress chatter on
+/// stderr and its answer on stdout are different evidence, and flattening them
+/// both makes the answer hard to find and invents an interleaving cowork never
+/// observed.
+public struct RetainedOutput: Equatable, Sendable, Codable {
+    public let standardOutput: Transcript
+    public let standardError: Transcript
+
+    public init(standardOutput: Transcript, standardError: Transcript = Transcript(text: "")) {
+        self.standardOutput = standardOutput
+        self.standardError = standardError
+    }
+
+    /// Whether everything the worker said was kept. Independent of whether the
+    /// work succeeded (ADR 020 clause 6) — cowork does not rewrite a verdict
+    /// because it could not retain the whole answer.
+    public var isComplete: Bool {
+        standardOutput.isComplete && standardError.isComplete
     }
 }
 

@@ -55,7 +55,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
-    public func settle(_ id: DispatchID, as verdict: Verdict) throws {
+    public func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
@@ -66,7 +66,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             guard !existing.state.isTerminal else {
                 throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
             }
-            try install(existing.settled(as: verdict))
+            try install(existing.settled(as: verdict, with: output))
         }
     }
 
@@ -173,6 +173,7 @@ private struct Stored: Codable {
     let verdictState: DispatchState?
     let verdictDiagnostics: [String]?
     let verdictStrength: Verdict.Strength?
+    let output: RetainedOutput?
 
     init(_ record: DispatchRecord) {
         id = record.id.value
@@ -185,6 +186,7 @@ private struct Stored: Codable {
         verdictState = record.verdict?.state
         verdictDiagnostics = record.verdict?.diagnostics
         verdictStrength = record.verdict?.strength
+        output = record.output
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -212,6 +214,7 @@ private struct Stored: Codable {
         }
         return rebuilt.settled(as: Verdict(state: verdictState,
                                            diagnostics: verdictDiagnostics ?? [],
-                                           strength: verdictStrength))
+                                           strength: verdictStrength),
+                               with: output)
     }
 }

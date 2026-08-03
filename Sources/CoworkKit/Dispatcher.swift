@@ -196,8 +196,13 @@ public struct Dispatcher: Sendable {
         // A worker that failed is not cowork failing: the dispatch did its job
         // exactly, and the verdict is what it came to. Only being unable to
         // WRITE that down is a fault.
+        // The verdict AND what the worker said. Keeping only the verdict is
+        // what made this tool unusable for its own purpose: a caller learned
+        // whether a job worked and never what it produced.
         do {
-            try records.settle(id, as: Verdict.of(run))
+            try records.settle(id, as: Verdict.of(run),
+                               with: RetainedOutput(standardOutput: run.standardOutput,
+                                                    standardError: run.standardError))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

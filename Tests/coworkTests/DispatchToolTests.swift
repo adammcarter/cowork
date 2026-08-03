@@ -161,8 +161,35 @@ struct DispatchToolTests {
                            environment: environment)
 
         let status = try #require(read[2]).text
-        #expect(status.contains("containment: unchecked"))
-        #expect(status.contains("output: pending"))
+        #expect(status.contains("containment: unchecked"),
+                "nothing verifies containment yet, and saying nothing would read as clean")
+        // `output` used to be an unconditional `pending` — a placeholder for a
+        // question nothing could answer. It is answerable now, so it is answered.
+        #expect(status.contains("output: complete"))
+    }
+
+    @Test func `status hands back what the worker actually said`() throws {
+        // The gap that made this unusable for its own purpose: a caller could
+        // learn whether a job worked and never what it produced.
+        let environment = try sandbox("""
+        [cli.speaks]
+        executable = "/bin/sh"
+        args = ["-c", "printf 'the answer'; printf 'a warning' >&2", "{task}"]
+        task_delivery = "argv"
+        """)
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch", ["task": "work", "backend": "speaks",
+                                                         "workspace": NSNull()])],
+                              environment: environment)
+        let read = try ask([.initialize, .initialized,
+                            .call(id: 2, "status", ["id": try #require(replies[2]).text])],
+                           environment: environment)
+
+        let status = try #require(read[2]).text
+        #expect(status.contains("the answer"))
+        #expect(status.contains("a warning"))
+        #expect(status.contains("--- stdout ---") && status.contains("--- stderr ---"),
+                "labelled and apart, because which channel said a thing is part of what it means")
     }
 
     // MARK: Being told no

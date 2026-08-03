@@ -13,6 +13,8 @@ public struct DispatchStatus: Equatable, Sendable {
     public let verdict: Verdict?
     public let containment: Containment
     public let outputSettlement: OutputSettlement
+    /// What the worker said. `nil` while it is still saying it.
+    public let output: RetainedOutput?
 
     /// Whether cowork established that the dispatch left nothing running.
     public enum Containment: String, Equatable, Sendable {
@@ -55,6 +57,28 @@ public extension DispatchStatus {
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
+
+        if let output {
+            // Loss before content, so a reader cannot take the tail for the
+            // whole answer without having been told (ADR 020 clause 5).
+            if !output.isComplete {
+                lines.append("output-dropped-bytes: "
+                    + "\(output.standardOutput.droppedBytes + output.standardError.droppedBytes)")
+            }
+            if !output.standardOutput.isValidText || !output.standardError.isValidText {
+                lines.append("output-not-text: characters were replaced to render this")
+            }
+            // Labelled and kept apart, because which channel said a thing is
+            // part of what it means (ADR 020 clause 2).
+            if !output.standardOutput.text.isEmpty {
+                lines.append("--- stdout ---")
+                lines.append(output.standardOutput.text)
+            }
+            if !output.standardError.text.isEmpty {
+                lines.append("--- stderr ---")
+                lines.append(output.standardError.text)
+            }
+        }
         return lines.joined(separator: "\n")
     }
 }
@@ -97,6 +121,10 @@ public struct Status: Sendable {
             // nothing in this rewrite performs either check yet. Reporting a
             // stored value would imply an observation nobody made.
             containment: .unchecked,
-            outputSettlement: .pending)
+            // No longer a constant. Nothing performs a containment check yet,
+            // so that one stays `unchecked` — but output is now kept, so this
+            // is an answerable question and answering it honestly is the point.
+            outputSettlement: record.output == nil ? .pending : .complete,
+            output: record.output)
     }
 }

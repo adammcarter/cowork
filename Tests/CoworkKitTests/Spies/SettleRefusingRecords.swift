@@ -22,7 +22,7 @@ final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
         lock.withLock { written.append(record) }
     }
 
-    func settle(_ id: DispatchID, as verdict: Verdict) throws {
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
         throw Fault.cannotWrite
     }
 

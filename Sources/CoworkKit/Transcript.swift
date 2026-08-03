@@ -10,7 +10,7 @@ import Foundation
 ///
 /// One place rather than three call sites, because three call sites is how the
 /// same mistake lived in three files.
-public struct Transcript: Equatable, Sendable {
+public struct Transcript: Equatable, Sendable, Codable {
     /// What was kept.
     public let text: String
     /// Bytes that did not fit. Zero means everything is here — loss is never
