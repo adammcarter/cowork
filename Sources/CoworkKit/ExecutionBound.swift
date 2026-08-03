@@ -14,8 +14,15 @@ public struct ExecutionBound: Equatable, Sendable {
     /// it is set high enough that reaching it means something is wrong.
     public let total: Duration
 
-    public init(total: Duration) {
+    /// How long a worker gets between being asked to stop and being made to
+    /// (ADR 022 clause 6). Bounded, because a worker that traps the asking and
+    /// does nothing must not thereby become unkillable — the ceiling would mean
+    /// nothing if declining to stop were an option.
+    public let grace: Duration
+
+    public init(total: Duration, grace: Duration = .seconds(2)) {
         self.total = total
+        self.grace = grace
     }
 
     /// What a dispatch gets when nothing said otherwise. Every dispatch has a

@@ -1,4 +1,4 @@
-import CoworkKit
+@testable import CoworkKit
 import Foundation
 import Testing
 
@@ -217,6 +217,56 @@ struct ProcessSpawnerTests {
         let count = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
 
         #expect(count.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
+    }
+
+    // MARK: Stopping a worker civilly — ADR 022 clause 6
+
+    @Test func `asks a worker to stop before making it`() throws {
+        // ADR 022 clause 6: SIGTERM, a bounded grace, then SIGKILL. Cowork went
+        // straight to SIGKILL, which no process can handle — so a worker was
+        // never given the chance to flush a partial answer or stop the children
+        // it had started. The evidence a report carries is worse for it.
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "trap 'echo stopping-cleanly; exit 0' TERM; "
+                           + "echo working; while true; do sleep 0.05; done"]),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        #expect(run.reachedDeadline)
+        #expect(run.standardOutput.text.contains("stopping-cleanly"),
+                "the worker was asked, and had time to answer")
+    }
+
+    @Test func `makes a worker that ignores the asking`() throws {
+        // The other half, and why the grace is bounded: a worker that traps
+        // SIGTERM and does nothing must not thereby become unkillable. The
+        // ceiling would mean nothing if declining to stop were an option.
+        let started = ContinuousClock.now
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "trap '' TERM; while true; do sleep 0.05; done"]),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        #expect(run.reachedDeadline)
+        #expect(ContinuousClock.now - started < .seconds(10), "the grace is bounded, not indefinite")
+    }
+
+    // MARK: The mark a worker carries — ADR 022 clause 7
+
+    @Test func `marks a worker as cowork's, and with which dispatch`() throws {
+        // Clause 7: process-group membership is necessary but not sufficient,
+        // because a vendor CLI can put a helper in another group or let launchd
+        // adopt it. An exec-time mark is what still identifies such a process as
+        // this dispatch's when the group no longer does.
+        //
+        // Reserved as a protected key from the start, so no configuration row
+        // can forge one — but nothing ever set it, which made the protection
+        // the only half that existed.
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "env"]),
+            in: nil, within: .default, markedAs: DispatchID(value: "d_MARKED"))
+
+        #expect(run.standardOutput.text.contains("COWORK_DISPATCH_ID=d_MARKED"))
     }
 
     // MARK: Delivering the task down the pipe

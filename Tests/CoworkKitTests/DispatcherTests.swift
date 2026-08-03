@@ -38,7 +38,8 @@ struct DispatcherTests {
         #expect(!id.value.isEmpty)
         #expect(spawner.spawns == [SpawnerSpy.Run(
             invocation: Invocation.building("do the thing", with: Self.helper), workspace: nil,
-            bound: .default)])
+            bound: .default, mark: id)],
+            "the worker carries the mark of the dispatch it is doing (ADR 022 clause 7)")
     }
 
     @Test func `never mints the same identifier twice`() throws {
@@ -266,11 +267,11 @@ struct DispatcherTests {
         "--config /tmp/cowork-must-not-exist",
     ])
     func `passes the task as data, never as a command, flag, or extra argument`(task: String) throws {
-        try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
+        let id = try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
 
         #expect(spawner.spawns == [SpawnerSpy.Run(
             invocation: Invocation.building(task, with: Self.helper), workspace: nil,
-            bound: .default)],
+            bound: .default, mark: id)],
             "the command is untouched and the task arrives whole")
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"),
                 "every payload names this path, so its existence means one was interpreted")

@@ -16,6 +16,10 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
         /// dispatcher makes, and a spy that dropped it could not tell a
         /// configured bound from the standing default.
         let bound: ExecutionBound
+        /// Which dispatch the worker was marked as. Recorded because a mark
+        /// that named the wrong dispatch would send a later search after the
+        /// wrong processes (ADR 022 clause 7).
+        let mark: DispatchID?
     }
 
     private let lock = NSLock()
@@ -38,10 +42,11 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
 
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
-             within bound: ExecutionBound) throws -> CompletedRun {
+             within bound: ExecutionBound, markedAs dispatch: DispatchID?) throws -> CompletedRun {
         if refuses { throw Fault.cannotStart }
         lock.withLock {
-            recorded.append(Run(invocation: invocation, workspace: workspace, bound: bound))
+            recorded.append(Run(invocation: invocation, workspace: workspace,
+                                bound: bound, mark: dispatch))
         }
         return produces
     }

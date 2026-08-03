@@ -13,7 +13,7 @@ public protocol Spawner: Sendable {
     /// is a grant the dispatch was given, not part of what the row declared.
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
-             within bound: ExecutionBound) throws -> CompletedRun
+             within bound: ExecutionBound, markedAs dispatch: DispatchID?) throws -> CompletedRun
 }
 
 /// The real one: a child process, the task on its stdin, and what it said read
@@ -44,9 +44,11 @@ public struct ProcessSpawner: Spawner {
     @discardableResult
     public func run(_ invocation: Invocation,
                     in workspace: ResolvedWorkspace?,
-                    within bound: ExecutionBound) throws -> CompletedRun {
+                    within bound: ExecutionBound,
+                    markedAs dispatch: DispatchID? = nil) throws -> CompletedRun {
         let input = Pipe(), output = Pipe(), errors = Pipe()
-        let environment = ChildEnvironment.built(declaring: invocation.environment)
+        let environment = ChildEnvironment.built(declaring: invocation.environment,
+                                                 marking: dispatch)
 
         // `posix_spawn` rather than `Process`, because the three things this
         // scope is about are not expressible through `Process` at all: which
@@ -233,6 +235,23 @@ public struct ProcessSpawner: Spawner {
         // claimant for the ordering to matter to. When the resident station of
         // ADR 029 arrives, the claim moves ahead of this kill.
         if reachedDeadline {
+            // Asked, then made (ADR 022 clause 6). SIGKILL cannot be handled by
+            // anything, so going straight to it denies a worker the chance to
+            // flush a partial answer or stop the children it started — and the
+            // evidence the report carries is worse for it.
+            //
+            // The grace is bounded and then SIGKILL follows regardless, because
+            // a worker that traps the asking and ignores it must not become
+            // unkillable by doing so.
+            killpg(pid, SIGTERM)
+            let civil = ContinuousClock.now + bound.grace
+            while ContinuousClock.now < civil {
+                exited = siginfo_t()
+                let waited = waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT | WNOHANG)
+                if waited < 0 && errno == EINTR { continue }
+                if waited < 0 || exited.si_pid != 0 { break }
+                usleep(20_000)
+            }
             killpg(pid, SIGKILL)
             while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 {
                 if errno == EINTR { continue }
@@ -368,6 +387,14 @@ public extension Spawner {
     /// bounded; this only spares each caller from restating it.
     @discardableResult
     func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun {
-        try run(invocation, in: workspace, within: .default)
+        try run(invocation, in: workspace, within: .default, markedAs: nil)
+    }
+
+    /// Bounded, unmarked. The mark belongs to a dispatch, and not every caller
+    /// of a spawn is one.
+    @discardableResult
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+             within bound: ExecutionBound) throws -> CompletedRun {
+        try run(invocation, in: workspace, within: bound, markedAs: nil)
     }
 }

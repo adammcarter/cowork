@@ -32,6 +32,11 @@ public enum ChildEnvironment {
     /// clause 6). `Configuration` refuses them at load; this is the second lock,
     /// so a route that skipped that check cannot arrive here and quietly win.
     static let protectedExactly: Set<String> = ["PATH", "HOME", "USER", "LANG"]
+
+    /// The exec-time mark of ADR 022 clause 7. Named here rather than spelled
+    /// out at each use, because a search for cowork's descendants and the spawn
+    /// that marks them have to agree exactly or the search finds nothing.
+    public static let dispatchMark = "COWORK_DISPATCH_ID"
     static let protectedPrefixes = ["COWORK_", "DYLD_", "LD_"]
 
     public static func isProtected(_ key: String) -> Bool {
@@ -42,8 +47,14 @@ public enum ChildEnvironment {
     ///
     /// `host` is cowork's own environment, passed in rather than read here so
     /// the rule can be tested without depending on the machine the test runs on.
+    /// `marking` is cowork's own exec-time mark (ADR 022 clause 7), applied
+    /// after everything else and unable to be displaced. It is what still
+    /// identifies a process as this dispatch's when the process group no longer
+    /// does — a vendor CLI may put a helper in another group, or let launchd
+    /// adopt it, and group membership then says nothing.
     public static func built(
         declaring declared: [String: String],
+        marking dispatch: DispatchID? = nil,
         from host: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         var environment = [String: String]()
@@ -59,6 +70,12 @@ public enum ChildEnvironment {
         // DYLD_INSERT_LIBRARIES could run its own code inside somebody else's.
         for (key, value) in declared where !isProtected(key) {
             environment[key] = value
+        }
+        // Last, so nothing can forge or overwrite it. The key is already
+        // protected against configuration, but protection alone left the mark
+        // reserved and never set — half a mechanism.
+        if let dispatch {
+            environment[dispatchMark] = dispatch.value
         }
         return environment
     }

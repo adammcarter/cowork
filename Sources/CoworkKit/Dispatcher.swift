@@ -188,7 +188,7 @@ public struct Dispatcher: Sendable {
         let run: CompletedRun
         do {
             run = try spawner.run(Invocation.building(task, with: backend, in: granted),
-                                  in: granted, within: backend.bound)
+                                  in: granted, within: backend.bound, markedAs: id)
         } catch {
             // A worker that never started still ended. Settling it failed is
             // what stops a record sitting at running forever, waiting for
