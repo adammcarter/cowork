@@ -13,3 +13,4 @@ showcase-runs/
 # Local runner state: LAN address + shared key, machine-specific.
 .runner/
 default.profraw
+.dogfood/
