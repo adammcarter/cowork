@@ -156,3 +156,61 @@ parse rather than at first use. Additive either way.
 
 **Not claimed meanwhile.** No test and no matrix row says a pathless provider
 is refused.
+
+---
+
+## 6. OPEN — `Configuration.Backend` and `Descriptor` are the same idea twice
+
+**Raised:** 2026-08-03, S12. **Not decided — a gate, like #3.**
+
+`Configuration` predates S1: its `Backend` is `{ command: [String] }` and it
+loads itself from **JSON**, while the real format is TOML and the real backend
+description is `Descriptor` (executable, arguments, delivery, environment,
+workspace arguments, standing file, isolation, output, verdict). They are the
+same idea at two ages of the project, and `Dispatcher` is built on the older
+one.
+
+**Where it bit.** S12 resolves profiles into a visible backend set, and ADR 012
+clause 6 says that set must bind `dispatch` — which is what would finally turn
+`refuses a profile-masked backend` green. Doing that means giving `Dispatcher`
+the visible set, which means reshaping `Configuration`. The loop makes a
+reshaped type a gate, so S12 stopped at the pure resolution and the masked
+refusal stays a loudly failing named test.
+
+**Recommendation.** `Configuration` becomes the ADR 005 snapshot in earnest —
+`backends: [String: Descriptor]`, declared providers, declared profiles, the
+project's selection — and loses its JSON `load` to S13's TOML loader.
+`Dispatcher` then gains a `maskedBackend(named:visible:)` refusal distinct from
+`noSuchBackend`, so a masked backend is refused truthfully without being
+offered as an alternative (ADR 011 clause 10).
+
+**Where it bites if left.** S13 parses the whole file into *something*. If that
+something is not `Configuration`, the project ends up with two snapshots.
+
+---
+
+## 7. "Selecting never widens" is about reach, not about set membership
+
+**Decided:** 2026-08-03, S12. An ADR tension resolved rather than a rule broken.
+
+**What the ADRs say.** ADR 012 clause 4: selecting profiles "narrows the global
+set; it never expands it." Clause 8: an exact provider/model selector for a
+declared provider "remains statically valid when that model is not currently
+discovered and is reported unavailable rather than silently dropped."
+
+**The tension.** Those cannot both be literally true of the *set*. An absent
+selection offers what the providers actually answered with, so an undiscovered
+model is not in it. A profile naming that model exactly must, by clause 8,
+produce an entry for it. So selecting produces a member absent selection does
+not — a widening, read naively.
+
+**What was decided.** "Never widens" is a claim about what can be **reached**.
+The resolution reports the unavailable entry as clause 8 requires, and the
+*available* half of any selection is always a subset of the absent-selection
+set. The test says exactly that, including the part that fails the naive
+reading, so nobody later mistakes the weaker property for the stronger one.
+
+**What changes if the audit disagrees.** The alternative is dropping
+unavailable entries, which loses clause 8's whole point: "the server has not
+loaded that model" and "you never configured it" become one indistinguishable
+silence.

@@ -1,0 +1,194 @@
+schema_version: 1
+# PROFILES — what one project is allowed to see of the user's backends.
+#
+# The rows mirror ProfileTests. Every row is `planned` until a performed
+# journey against the built executable verifies it; the unit tests pin the
+# decision, the journey proves the product.
+feature:
+  id: dispatch.profiles
+  name: Narrowing the visible backend set with profiles
+  summary: >-
+    A profile is a named allow-list living in the user's own configuration; a
+    project selects profiles and never defines them. The visible set is the
+    union of what the selected profiles name, so opening a repository can hide
+    backends and can never introduce one.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.profiles.a_project_asking_for_nothing_receives_nothing
+    title: Absent, empty, and selected are three different answers, and an empty selection exposes nothing
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-012, adr-005, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 4 — absent means all, explicit [] means none, selecting never widens"}
+          - {kind: adr, ref: "ADR 005 clause 9 — the parser collapses neither case into a default"}
+          - {kind: defect, ref: "legacy Config.mask returns every provider on an empty selection"}
+    actor: A user opening a repository they have not read
+    intent: Be sure the project sees only what they meant it to see.
+    preconditions:
+      - Several backends are configured globally and at least one profile is declared.
+    trigger: A project supplies, omits, or empties its profile selection.
+    scenarios:
+      - id: dispatch.profiles.a_project_asking_for_nothing_receives_nothing.main
+        kind: steps
+        steps:
+          - Resolve with no selection at all.
+          - Resolve with an explicitly empty selection.
+          - Resolve with one profile selected, and compare against the unselected set.
+    observable_outcomes:
+      - No selection makes every globally configured backend visible.
+      - An explicitly empty selection exposes nothing — a project asking for nothing never quietly receives everything.
+      - A selection reaches nothing the global configuration did not already hold.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.selecting_several_is_union_and_never_an_order
+    title: Selecting profiles adds their members together, with no ranking, weight, or fallback implied
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-012, profiles]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 3 — deduplicated union; profile names are a set"}
+          - {kind: adr, ref: "ADR 012 clause 5 — an allow-list, not an order"}
+    actor: A user combining a local-only profile with a hosted one
+    intent: Widen a project from one group to two without inventing a routing policy.
+    preconditions:
+      - Two profiles are declared, sharing at least one member.
+    trigger: A project selects both.
+    scenarios:
+      - id: dispatch.profiles.selecting_several_is_union_and_never_an_order.main
+        kind: steps
+        steps:
+          - Select two profiles and read the resulting set.
+          - Select a profile whose members are declared in several different orders.
+          - Select the same profile name twice.
+          - Declare two profiles under one name, and resolve whether or not either is selected.
+    observable_outcomes:
+      - The visible set is the union of both profiles' members.
+      - A backend named by both appears once.
+      - Every ordering of a profile's members means exactly the same thing — cowork never tries a first choice, falls back, or recommends.
+      - Naming one profile twice is refused rather than counted, so nothing can read as weight.
+      - Two profiles declared under one name are refused, so which one a project gets never depends on where it sits in the file.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves
+    title: A profile can name one CLI agent, one exact model, or a whole provider that keeps up with itself
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-012, adr-008, profiles]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 2 — the three member kinds"}
+          - {kind: adr, ref: "ADR 012 confirmation — a model added to an included provider becomes visible without editing the profile"}
+          - {kind: adr, ref: "ADR 008 clause 11 — profiles filter provider visibility without changing provider identity"}
+    actor: A user who loads new models on their local server regularly
+    intent: Write a profile once and not revisit it every time the server changes.
+    preconditions:
+      - A provider is serving two models, and a profile includes the whole provider.
+    trigger: A model is added to that provider and the set is resolved again.
+    scenarios:
+      - id: dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves.main
+        kind: steps
+        steps:
+          - Select a profile naming an exact CLI backend.
+          - Select one naming a whole provider, then add a model to that provider and resolve again.
+          - Select one naming a single exact model of a provider serving several.
+    observable_outcomes:
+      - A named CLI agent is visible and nothing else joins it.
+      - Including a provider includes every model it is currently serving.
+      - A newly loaded model joins the profile with nobody editing it.
+      - Naming one model is not naming its provider — its siblings stay out.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not
+    title: A misspelled backend is a configuration error, while a model that is merely not loaded is reported as such
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-012, adr-005, profiles, diagnosability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 8 — static mistakes fail loading; dynamic absence stays a capability fact"}
+          - {kind: adr, ref: "ADR 005 clause 4 — static validity and live availability are separate"}
+          - {kind: existing-row, ref: "legacy: a typo must not silently mask everything into an empty world"}
+    actor: A user who has just mistyped a backend name in their configuration
+    intent: Find out immediately, rather than through a project that mysteriously sees nothing.
+    preconditions:
+      - Profiles are declared, one of them naming something that does not exist.
+    trigger: A set is resolved.
+    scenarios:
+      - id: dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not.main
+        kind: steps
+        steps:
+          - Select a profile name that does not exist.
+          - Declare a profile naming an unconfigured CLI backend or an undeclared provider, including one that is not even selected.
+          - Select a profile naming an exact model the server has not loaded, and one naming a provider serving nothing.
+    observable_outcomes:
+      - A misspelled profile name is refused, rather than resolving to an empty world or a full one.
+      - A profile naming a backend that is not configured is refused by name — even a profile nobody has selected yet, so the typo is found where it was made.
+      - A model the server has not loaded is reported unavailable rather than dropped, keeping "not loaded" distinct from "never configured".
+      - A provider serving nothing is still valid configuration; an outage is never a syntax error.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
