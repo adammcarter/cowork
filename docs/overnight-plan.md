@@ -101,7 +101,7 @@ after the commit — before starting the next scope.
 | S9 | ☐ | The real opencode journey, recorded | S8 |
 | S10 | ☑ | The rest of the CLI descriptor | ~~S9~~ — taken early, see below |
 | S11 | ☑ | Providers parse and resolve, credentials by reference | S10 ☑ |
-| S12 | ☐ | Profiles narrow the visible backend set | S11 |
+| S12 | ☑ | Profiles narrow the visible backend set | S11 ☑ |
 | S13 | ☐ | The whole file round-trips, nothing silently ignored | S12 |
 
 S3 and S4 depend on nothing and can be taken whenever the one in front stalls.
