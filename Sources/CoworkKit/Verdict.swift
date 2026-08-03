@@ -15,7 +15,7 @@ public struct Verdict: Equatable, Sendable {
     /// declaring it finished (ADR 001 clause 3).
     public let strength: Strength
 
-    public enum Strength: String, Equatable, Sendable {
+    public enum Strength: String, Codable, Equatable, Sendable {
         /// The worker said how it went, in a protocol cowork reads.
         case declared
         /// Only the process's exit status was available. It says the process

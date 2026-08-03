@@ -1,0 +1,140 @@
+schema_version: 1
+# DURABILITY — what a caller was told, a reader can still find.
+#
+# The rows mirror FileSystemDispatchRecordsTests. Every row is `planned` until
+# a performed journey against the built executable verifies it.
+feature:
+  id: dispatch.durability
+  name: Records that outlive the process
+  summary: >-
+    A dispatch cowork acknowledged must still be there after the process that
+    acknowledged it is gone. One directory per dispatch, reserved before the
+    identifier is returned, holding a record written whole — and private to
+    the account it belongs to.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.durability.a_record_outlives_the_process_that_wrote_it
+    title: A dispatch acknowledged by one process is found, whole, by another
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-021, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 021 clause 1 — the store exists for crash durability"}
+          - {kind: adr, ref: "ADR 021 clauses 4 and 6 — durable before visible; readers see a complete record"}
+    actor: A user whose machine died mid-dispatch
+    intent: Find out what happened to work cowork said it had accepted.
+    preconditions:
+      - cowork accepted a dispatch and recorded it.
+    trigger: A different process reads the record.
+    scenarios:
+      - id: dispatch.durability.a_record_outlives_the_process_that_wrote_it.main
+        kind: steps
+        steps:
+          - Accept a dispatch in one process and read it back in another.
+          - Settle it in one and read the ending in another.
+          - Read records while endings are being written.
+    observable_outcomes:
+      - The record is there, and its backend, task and workspace grant are exactly as recorded.
+      - An ending committed in one process is the ending every other process sees, with its diagnostics and strength intact.
+      - A reader never sees a half-written record — the whole old one or the whole new one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
+    title: Each dispatch gets its own directory, and one already there is refused rather than reused
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-021, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 021 clause 3 — a dispatch directory is reserved before an ID is returned; an existing directory is never adopted"}
+    actor: cowork itself, minting identifiers
+    intent: Never hand two dispatches the same home, or resurrect an old one as new.
+    preconditions:
+      - A dispatch has already been recorded.
+    trigger: A record is written under an identifier already on disk.
+    scenarios:
+      - id: dispatch.durability.a_dispatch_directory_is_reserved_not_adopted.main
+        kind: steps
+        steps:
+          - Record a dispatch and inspect the store.
+          - Write again under the same identifier, from a process that shares no memory with the first.
+    observable_outcomes:
+      - Each dispatch has its own directory, created for it alone.
+      - An identifier already on disk is refused, and the ending it already held is untouched.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.durability.the_store_is_private_and_honest_about_failure
+    title: The store is readable only by its owner, and a filesystem that refuses is reported rather than papered over
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-021, durability, security, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 021 clause 2 — the store is private to the current account"}
+          - {kind: adr, ref: "ADR 021 clauses 5 and 11 — a write failure means no dispatch, and remains visible"}
+    actor: A user sharing a machine, whose tasks are nobody else's business
+    intent: Keep the work private, and never be told something was saved when it was not.
+    preconditions:
+      - cowork has a store on a real filesystem.
+    trigger: A record is written, or the filesystem refuses one.
+    scenarios:
+      - id: dispatch.durability.the_store_is_private_and_honest_about_failure.main
+        kind: steps
+        steps:
+          - Record a dispatch and inspect the permissions of its directory and record.
+          - Point the store at somewhere it cannot write, and try to record one.
+          - Damage a record on disk and read it.
+    observable_outcomes:
+      - Dispatch directories are owner-only and record files are owner-read-write — a dispatch's task is the user's alone.
+      - A store that cannot write reports a fault rather than claiming the record is safe.
+      - A record too damaged to read is a fault, never an absent dispatch — "cowork cannot tell you" is not the same as "this never happened".
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

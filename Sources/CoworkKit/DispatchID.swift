@@ -8,4 +8,10 @@ public struct DispatchID: Sendable, Hashable {
     init() {
         value = "d_" + UUID().uuidString
     }
+
+    /// Rebuilding an identifier that was already minted and written down — a
+    /// store reading its own records back. Not a way to invent one.
+    init(value: String) {
+        self.value = value
+    }
 }

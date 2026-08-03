@@ -58,4 +58,8 @@ public enum DispatchRecordRefusal: Error, Equatable, Sendable {
 /// returned as an acknowledgement (ADR 016 clause 10).
 public enum DispatchRecordFault: Error, Equatable, Sendable {
     case cannotWrite(String)
+    /// The record is there but cowork cannot make sense of it. Distinct from
+    /// an absent record, because "this never happened" and "cowork cannot tell
+    /// you what happened" are different answers and only one of them is true.
+    case cannotRead(String)
 }
