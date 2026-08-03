@@ -1,18 +1,61 @@
-/// What cowork durably knows about a dispatch the moment it accepts one. It
-/// exists before the identifier is returned and before anything is spawned, so
-/// a crash in that window leaves a record to reconcile rather than work nobody
-/// can account for (ADR 021).
+/// What cowork durably knows about a dispatch. It exists before the identifier
+/// is returned and before anything is spawned, so a crash in that window
+/// leaves a record to reconcile rather than work nobody can account for
+/// (ADR 021).
 public struct DispatchRecord: Equatable, Sendable {
     public let id: DispatchID
     public let backend: String
     public let task: String
     /// `nil` is unconfined — recorded as a choice, never as an absence.
     public let workspace: ResolvedWorkspace?
+    public private(set) var state: DispatchState
+    /// How it ended, once it has. `nil` while it is still running.
+    public private(set) var verdict: Verdict?
 
+    /// A record is born running. There is no way to construct one that has
+    /// already ended, because an ending is something a store commits rather
+    /// than something a caller asserts — that is what makes "the first ending
+    /// wins" a rule and not a convention.
     public init(id: DispatchID, backend: String, task: String, workspace: ResolvedWorkspace?) {
         self.id = id
         self.backend = backend
         self.task = task
         self.workspace = workspace
+        self.state = .running
+        self.verdict = nil
     }
+
+    /// This record, ended. Used only by a store that has already established
+    /// under its own lock that this is the ending that won.
+    func settled(as verdict: Verdict) -> DispatchRecord {
+        var settled = self
+        settled.state = verdict.state
+        settled.verdict = verdict
+        return settled
+    }
+}
+
+/// The caller asked for something that cannot be done, and nothing happened.
+/// Distinct from a fault: a refusal is about the request (ADR 016 clause 4).
+public enum DispatchRecordRefusal: Error, Equatable, Sendable {
+    /// Asked to settle a dispatch nobody wrote down.
+    case noSuchRecord(DispatchID)
+    /// Asked to settle a dispatch that already ended. Carries the ending that
+    /// stood, so the losing claimant learns what won rather than merely that it
+    /// lost (ADR 018 clause 5).
+    case alreadyTerminal(DispatchID, state: DispatchState)
+    /// Asked to settle with a verdict that is not an ending. `running` settles
+    /// nothing, and accepting it would leave the record open for a later claim
+    /// while looking like it had been decided.
+    case notAnEnding(DispatchState)
+    /// Asked to write a record under an identifier already in use. Identifiers
+    /// are minted, never supplied, so this is cowork failing to keep them
+    /// unique — and overwriting would erase an ending that had already won.
+    case identifierAlreadyUsed(DispatchID)
+}
+
+/// Cowork could not do its own job. Never the caller's to correct, and never
+/// returned as an acknowledgement (ADR 016 clause 10).
+public enum DispatchRecordFault: Error, Equatable, Sendable {
+    case cannotWrite(String)
 }

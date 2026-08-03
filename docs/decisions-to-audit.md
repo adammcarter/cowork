@@ -99,3 +99,31 @@ the workspace is a grant rather than part of the invocation. `Spawn` then goes.
 
 **Where it bites if left.** S5 joins the dispatcher to the spawner and will
 have to choose then, with more code leaning on whichever is chosen.
+
+---
+
+## 4. Illegal transitions are refused but not recorded
+
+**Decided:** 2026-08-03, S4. Found by review, not by me.
+
+**What the ADR says.** ADR 018 clause 13: "Illegal transitions are refused
+**and recorded**." Examples it gives include a second terminal publication —
+exactly the case S4 implements.
+
+**What was decided.** Refusing is done: a second settle throws, carrying the
+ending that already won, and nothing is overwritten. Recording is not. The
+refusal reaches the caller and leaves no trace anywhere else.
+
+**Why.** Recording needs somewhere to record *to*. That is the station-written
+lifecycle log of ADR 030, which does not exist, and inventing a private place
+to put it now would be a shape the next scopes copy before the real one
+arrives. The rule that matters for correctness — the first ending is immutable
+— is fully enforced; what is missing is the audit trail of the losing claim.
+
+**What changes if the audit disagrees.** The store gains a journal, or the
+refusal is emitted to whatever ADR 030 builds. Either way it is additive: no
+existing behaviour changes, so waiting costs nothing but the trail.
+
+**Not claimed meanwhile.** Nothing in the code or the matrix says illegal
+transitions are recorded. If a use-case row ever claims it, this entry is the
+thing that was skipped.

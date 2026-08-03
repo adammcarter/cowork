@@ -1,0 +1,143 @@
+schema_version: 1
+# THE ENDING — a dispatch has exactly one, and it is immutable.
+#
+# The rows mirror DispatchRecordsTests. Every row is `planned` until a
+# performed journey against the built executable verifies it.
+feature:
+  id: dispatch.lifecycle
+  name: One ending, committed once
+  summary: >-
+    A dispatch is running until something ends it. The first ending committed
+    is the ending — a later claimant is refused and told what won, never
+    allowed to overwrite it. That rule is what stops a cancellation, a deadline
+    and a worker's own completion arriving together from producing two
+    different answers to "what happened".
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.lifecycle.a_dispatch_is_running_until_it_ends
+    title: An accepted dispatch is running, and an identifier nobody wrote down is absent rather than empty
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 1 — the v1 lifecycle states"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+    actor: An orchestrating agent asking what became of its work
+    intent: Tell "still going" apart from "never existed".
+    preconditions:
+      - cowork is running.
+    trigger: A dispatch is accepted, or an unknown identifier is asked about.
+    scenarios:
+      - id: dispatch.lifecycle.a_dispatch_is_running_until_it_ends.main
+        kind: steps
+        steps:
+          - Accept a dispatch and read its state.
+          - Ask about an identifier that was never issued.
+    observable_outcomes:
+      - A newly accepted dispatch is running.
+      - An identifier nobody wrote down reads as absent, never as an empty record that might mean something.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.the_first_ending_is_the_ending
+    title: The first ending committed stands, and a second claimant is refused and told what won
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 5 — exactly one terminal claim wins, and a committed ending is immutable"}
+          - {kind: adr, ref: "ADR 018 clause 13 — illegal transitions are refused and recorded"}
+          - {kind: existing-row, ref: dispatch.run.completion_cancellation_and_a_deadline_produce_exactly_one_ending}
+    actor: An orchestrating agent whose timing was unlucky
+    intent: Never see a dispatch that ended twice, or ended two different ways.
+    preconditions:
+      - A dispatch is running.
+    trigger: Two or more endings are claimed for it.
+    scenarios:
+      - id: dispatch.lifecycle.the_first_ending_is_the_ending.main
+        kind: steps
+        steps:
+          - Settle a running dispatch, then settle it again differently.
+          - Race many claimants at one dispatch at once.
+          - Read the state and the verdict after each.
+    observable_outcomes:
+      - The first ending stands, immutable — a later claim is discarded rather than applied.
+      - The second claimant is refused and told which ending already won, rather than that nothing happened.
+      - However many claimants arrive at once, exactly one ending is ever committed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
+    title: Settling keeps the verdict's evidence, leaves the record's own facts alone, and touches no other dispatch
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
+    actor: An orchestrating agent reading back a finished dispatch
+    intent: Get the ending and everything the dispatch already knew, undamaged.
+    preconditions:
+      - Two dispatches are running, one with a workspace grant.
+    trigger: One of them ends.
+    scenarios:
+      - id: dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else.main
+        kind: steps
+        steps:
+          - Settle one dispatch and read its verdict, diagnostics, backend, task and workspace.
+          - Read the other dispatch.
+          - Settle an identifier nobody wrote down.
+    observable_outcomes:
+      - The ending carries the verdict's diagnostics and its strength, not merely a state.
+      - The backend, task and workspace grant survive the ending exactly as recorded.
+      - Another dispatch is untouched.
+      - Settling an unknown identifier is refused rather than inventing a record to end.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
