@@ -1,0 +1,74 @@
+import Foundation
+
+/// The environment a worker is born with.
+///
+/// ADR 006 clause 5: constructed, never inherited wholesale. Cowork starts from
+/// a documented allow-list of account and operating-system values and adds only
+/// what trusted configuration declared, so an undeclared host variable does not
+/// reach a child by accident.
+///
+/// That accident is the ordinary case, not an exotic one. A developer's shell
+/// exports credentials, agent sockets and session identifiers as a matter of
+/// course; a worker cowork launched has no business with any of them, and
+/// inheriting them is how a task that was never given a secret ends up able to
+/// use one.
+public enum ChildEnvironment {
+
+    /// The allow-list, written out rather than derived.
+    ///
+    /// Four values, which is what four real agent CLIs needed in the legacy
+    /// implementation — the list is short because every addition is a decision
+    /// somebody has to make on purpose, not a default that grows.
+    static let inherited = ["HOME", "USER", "LANG"]
+
+    /// Cowork's own, rather than the host's. A host `PATH` is whatever a shell
+    /// built: version managers, project-local bin directories, anything a
+    /// dotfile prepended. None of that is reviewed, and all of it changes which
+    /// program a worker's command name resolves to.
+    static let reviewedPath = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+    /// What a row may never set, because these decide what runs, who it runs
+    /// as, and what is loaded into the process before its own code (ADR 006
+    /// clause 6). `Configuration` refuses them at load; this is the second lock,
+    /// so a route that skipped that check cannot arrive here and quietly win.
+    static let protectedExactly: Set<String> = ["PATH", "HOME", "USER", "LANG"]
+    static let protectedPrefixes = ["COWORK_", "DYLD_", "LD_"]
+
+    public static func isProtected(_ key: String) -> Bool {
+        protectedExactly.contains(key) || protectedPrefixes.contains { key.hasPrefix($0) }
+    }
+
+    /// The child's environment: the allow-list, then what the backend declared.
+    ///
+    /// `host` is cowork's own environment, passed in rather than read here so
+    /// the rule can be tested without depending on the machine the test runs on.
+    public static func built(
+        declaring declared: [String: String],
+        from host: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        var environment = [String: String]()
+        environment["PATH"] = reviewedPath
+        for name in inherited {
+            // Cowork's own value when the host has none: a daemon launched by
+            // launchd has almost no environment, and a worker with no HOME
+            // behaves in ways nobody configured.
+            environment[name] = host[name] ?? fallback(for: name)
+        }
+        // Added last and unable to displace anything above it. A row that could
+        // replace PATH could choose which program runs; one that could set
+        // DYLD_INSERT_LIBRARIES could run its own code inside somebody else's.
+        for (key, value) in declared where !isProtected(key) {
+            environment[key] = value
+        }
+        return environment
+    }
+
+    private static func fallback(for name: String) -> String {
+        switch name {
+        case "HOME": NSHomeDirectory()
+        case "USER": NSUserName()
+        case "LANG": "en_US.UTF-8"
+        default: ""
+        }
+    }
+}

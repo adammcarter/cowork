@@ -33,14 +33,11 @@ public struct ProcessSpawner: Spawner {
             worker.currentDirectoryURL = URL(fileURLWithPath: workspace.path)
         }
 
-        // The backend's own entries laid over the inherited environment, so a
-        // row naming a model gets it and a worker still has a PATH. Building
-        // the child environment from nothing is its own scope and is still a
-        // loudly failing named test.
-        if !invocation.environment.isEmpty {
-            worker.environment = ProcessInfo.processInfo.environment
-                .merging(invocation.environment) { _, declared in declared }
-        }
+        // Constructed, never inherited (ADR 006 clause 5). Set unconditionally:
+        // leaving it nil when a row declares nothing would inherit everything,
+        // which is the case that most looks like it does not matter and is
+        // exactly the one the clause is about.
+        worker.environment = ChildEnvironment.built(declaring: invocation.environment)
 
         let input = Pipe(), output = Pipe(), errors = Pipe()
         worker.standardInput = input

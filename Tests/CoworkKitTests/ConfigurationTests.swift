@@ -176,6 +176,49 @@ struct ConfigurationTests {
 
     // MARK: A closed schema — ADR 005 clause 3
 
+    @Test(arguments: ["PATH", "HOME", "USER", "LANG",
+                      "COWORK_DISPATCH_ID", "COWORK_ROOT",
+                      "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "LD_PRELOAD"])
+    func `refuses an execution-sensitive key in a backend's environment`(key: String) {
+        // ADR 006 clause 6. These decide what runs, who it runs as, and what
+        // gets loaded into it before any of the program's own code — so cowork
+        // supplies its reviewed baseline and a row may not replace it. Refused
+        // at load, where the person who wrote the line is the one who sees it.
+        #expect(throws: Configuration.Invalid.protectedEnvironmentKey(table: "cli.x.env",
+                                                                      key: key)) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            args = ["{task}"]
+            task_delivery = "argv"
+
+              [cli.x.env]
+              \(key) = "whatever the row wanted"
+            """)
+        }
+    }
+
+    @Test func `a backend may still declare an ordinary environment entry`() throws {
+        // The refusal above is narrow on purpose: a row naming its model, or
+        // switching off an agent's auto-update, is the whole reason the key
+        // exists.
+        let file = try read("""
+        [cli.x]
+        executable = "/bin/x"
+        args = ["{task}"]
+        task_delivery = "argv"
+
+          [cli.x.env]
+          OPENCODE_MODEL = "omlx/Ornith-1.0-9B-4bit"
+          PATH_TO_SOMETHING = "/not/actually/PATH"
+        """)
+
+        #expect(file.backends["x"]?.environment == [
+            "OPENCODE_MODEL": "omlx/Ornith-1.0-9B-4bit",
+            "PATH_TO_SOMETHING": "/not/actually/PATH",
+        ], "a key that merely starts with a protected one's name is not that key")
+    }
+
     @Test func `refuses a literal secret where a credential reference belongs`() {
         // ADR 006 clause 1 reaching the file at last: this is the refusal that
         // makes a configuration safe to commit.

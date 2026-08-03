@@ -36,7 +36,26 @@ struct ProcessSpawnerTests {
 
     @Test func `spawns the child with exactly the declared handles and a clean signal mask`() { unimplemented() }
 
-    @Test func `builds the child environment explicitly, inheriting nothing wholesale`() { unimplemented() }
+    @Test func `builds the child environment explicitly, inheriting nothing wholesale`() throws {
+        // The unit test above decides the allow-list; this proves it actually
+        // reaches a real child. Both are needed: one is the rule, the other is
+        // whether the spawn honours it.
+        setenv("COWORK_TEST_LEAK", "a variable no row declared", 1)
+        defer { unsetenv("COWORK_TEST_LEAK") }
+
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "env"],
+                       environment: ["OPENCODE_MODEL": "omlx/Ornith-1.0-9B-4bit"]),
+            in: nil)
+        let child = run.standardOutput.text
+
+        #expect(child.contains("OPENCODE_MODEL=omlx/Ornith-1.0-9B-4bit"),
+                "what the row declared arrives")
+        #expect(!child.contains("COWORK_TEST_LEAK"),
+                "and what nobody declared does not, however cowork's own process was started")
+        #expect(child.contains("PATH=/usr/bin:/bin:/usr/sbin:/sbin"),
+                "the reviewed PATH, not the one this test process inherited")
+    }
 
     // MARK: Delivering the task down the pipe
 

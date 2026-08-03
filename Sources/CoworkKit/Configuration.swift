@@ -63,6 +63,9 @@ public struct Configuration: Equatable, Sendable {
         case unknownVerdictRule(table: String, named: String)
         case unknownDialect(table: String, named: String)
         case credentialNotAReference(table: String)
+        /// A row tried to set something that decides what runs, who it runs as,
+        /// or what is loaded before its own code (ADR 006 clause 6).
+        case protectedEnvironmentKey(table: String, key: String)
         case noTaskToken(table: String)
     }
 
@@ -293,6 +296,12 @@ public struct Configuration: Equatable, Sendable {
                 throw .wrongType(table: source, key: "env", wanted: "a table")
             }
             for (key, value) in entries {
+                // Refused here, where the person who wrote the line is the one
+                // who sees it — rather than silently dropped at spawn, which
+                // would leave a row that looks like it works and does not.
+                guard !ChildEnvironment.isProtected(key) else {
+                    throw .protectedEnvironmentKey(table: "\(source).env", key: key)
+                }
                 guard let string = value.string else {
                     throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
                 }
