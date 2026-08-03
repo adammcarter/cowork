@@ -143,6 +143,26 @@ struct ProcessSpawnerTests {
         #expect(run.terminatedBySignal, "it was killed, so it is not reported as having exited on its own")
     }
 
+    @Test func `bounds a worker that never reads the task it was given`() throws {
+        // Found by review, not by the tests above: the deadline only starts
+        // once the task has been handed over, and handing it over BLOCKS. A
+        // task larger than a pipe will hold (64KiB on Darwin) sits in that
+        // write until someone reads it — so a worker that never reads its own
+        // stdin hangs the call before the ceiling has begun to apply.
+        //
+        // Not a hypothetical shape: a wedged agent CLI that never gets as far
+        // as reading its prompt is exactly the case the deadline is for, and
+        // every real brief is far larger than a pipe.
+        let started = ContinuousClock.now
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 8"],
+                       stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(run.reachedDeadline)
+    }
+
     @Test func `a worker that finished in time keeps its own outcome`() throws {
         // ADR 019 clause 10 and ADR 018 clause 6. A generous ceiling must not
         // colour the ending of work that completed under it — otherwise every

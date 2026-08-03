@@ -102,9 +102,12 @@ struct VerdictTests {
             terminatedBySignal: true, reachedDeadline: true))
 
         #expect(verdict.state == .timedOut)
-        #expect(verdict.diagnostics.contains("deadline"))
+        #expect(verdict.diagnostics.first == "deadline", "the cause leads")
         #expect(!verdict.diagnostics.contains("cli.signal"),
                 "the signal was cowork's own doing, so reporting it as the ending would name the wrong cause")
+        // But it is still kept: an observation dropped to keep the summary
+        // tidy is an observation the caller cannot get back.
+        #expect(verdict.diagnostics.contains("signal=9"))
     }
 
     @Test func `a declared error while exiting zero is failed`() { unimplemented() }

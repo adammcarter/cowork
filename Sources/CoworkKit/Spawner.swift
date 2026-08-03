@@ -23,6 +23,20 @@ public struct ProcessSpawner: Spawner {
     /// caller's request was not wrong.
     public enum SpawnFailure: Error, Equatable {
         case couldNotStart(String, errno: Int32)
+        /// Cowork could not set up the containment the spawn depends on. Its
+        /// own fault, and fatal to the run on purpose: these calls return an
+        /// error number rather than setting `errno`, so ignoring them would
+        /// spawn a worker with no process group, no descriptor containment, or
+        /// the wrong stdio — every containment promise silently absent while
+        /// the run reported success (ADR 022).
+        case couldNotContain(String, errno: Int32)
+    }
+
+    /// Fail the spawn when a setup call did. Nothing downstream can detect a
+    /// missing file action or attribute, so an unchecked one becomes a worker
+    /// running outside every boundary this type exists to draw.
+    private func demand(_ what: String, _ result: Int32) throws {
+        guard result == 0 else { throw SpawnFailure.couldNotContain(what, errno: result) }
     }
 
     public init() {}
@@ -39,19 +53,19 @@ public struct ProcessSpawner: Spawner {
         // descriptors the child inherits, what its signal mask is, and which
         // process group it leads.
         var actions = posix_spawn_file_actions_t?(nil)
-        posix_spawn_file_actions_init(&actions)
+        try demand("file actions", posix_spawn_file_actions_init(&actions))
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
-        posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
-        posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor, 2)
+        try demand("stdin", posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0))
+        try demand("stdout", posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1))
+        try demand("stderr", posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor, 2))
         // The grant, made real: a confined dispatch starts inside the directory
         // it was given. Unconfined is a deliberate absence, so nothing is set.
         if let workspace {
-            posix_spawn_file_actions_addchdir_np(&actions, workspace.path)
+            try demand("workspace", posix_spawn_file_actions_addchdir_np(&actions, workspace.path))
         }
 
         var attributes = posix_spawnattr_t?(nil)
-        posix_spawnattr_init(&attributes)
+        try demand("spawn attributes", posix_spawnattr_init(&attributes))
         defer { posix_spawnattr_destroy(&attributes) }
 
         // CLOEXEC_DEFAULT: the child gets the three handles named above and
@@ -71,11 +85,12 @@ public struct ProcessSpawner: Spawner {
         var every = sigset_t()
         sigemptyset(&empty)
         sigfillset(&every)
-        posix_spawnattr_setsigmask(&attributes, &empty)
-        posix_spawnattr_setsigdefault(&attributes, &every)
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT
-            | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
-        posix_spawnattr_setpgroup(&attributes, 0)
+        try demand("signal mask", posix_spawnattr_setsigmask(&attributes, &empty))
+        try demand("signal dispositions", posix_spawnattr_setsigdefault(&attributes, &every))
+        try demand("spawn flags", posix_spawnattr_setflags(&attributes,
+            Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP
+                | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF)))
+        try demand("process group", posix_spawnattr_setpgroup(&attributes, 0))
 
         let argv = ([invocation.executable] + invocation.arguments)
             .map { strdup($0) } + [nil]
@@ -136,10 +151,43 @@ public struct ProcessSpawner: Spawner {
         // Only a backend that asked for its task on stdin gets anything there.
         // A row taking its task in argv has it already, and writing an empty
         // stdin is not the same as writing nothing to a worker that reads it.
-        if let stdin = invocation.stdin {
-            input.fileHandleForWriting.write(stdin)
+        //
+        // On its own thread, because handing the task over BLOCKS once the task
+        // is bigger than a pipe will hold — and every real brief is. Written
+        // here on the way to the wait, a worker that never reads its own stdin
+        // would hold this call before the deadline below had begun to apply:
+        // the one shape the ceiling most exists for.
+        //
+        // Measured, not reasoned about: writing to a worker that exited without
+        // reading raised SIGPIPE and took the whole process down. Cowork dying
+        // because a worker ignored its stdin is not a containment defect, it is
+        // cowork losing every other dispatch it was holding.
+        let stdinHandle = input.fileHandleForWriting
+        let stdinDescriptor = stdinHandle.fileDescriptor
+        fcntl(stdinDescriptor, F_SETNOSIGPIPE, 1)
+        let writer = Thread {
+            // Closed through the handle that owns it, never with a bare
+            // `close`: the handle closes it again when it goes, and closing a
+            // descriptor twice aborts the process — which is the same failure
+            // this thread exists to prevent, arriving by another door.
+            defer { try? stdinHandle.close() }
+            guard var remaining = invocation.stdin, !remaining.isEmpty else { return }
+            while !remaining.isEmpty {
+                let written = remaining.withUnsafeBytes {
+                    Darwin.write(stdinDescriptor, $0.baseAddress, $0.count)
+                }
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    // EPIPE: the worker is gone or shut its own stdin. That is
+                    // the worker's business, not a fault of cowork's — the run
+                    // is judged on what it produced, and a partly delivered
+                    // task shows up there.
+                    return
+                }
+                remaining.removeFirst(written)
+            }
         }
-        try? input.fileHandleForWriting.close()
+        writer.start()
 
         // Waited for WITHOUT reaping, so the exit status is known while the
         // group identifier is still held. Reaping here instead would free the
@@ -155,11 +203,19 @@ public struct ProcessSpawner: Spawner {
         while true {
             exited = siginfo_t()
             let waited = waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT | WNOHANG)
-            if waited < 0 && errno == EINTR { continue }
+            if waited < 0 {
+                if errno == EINTR { continue }
+                // Anything else means cowork cannot find out how this ended —
+                // most plainly ECHILD, a child that is not ours to wait for.
+                // Reading that as "still running" would spin until the ceiling
+                // and report a timeout that never happened, which is worse than
+                // admitting the run is unaccounted for (ADR 001 clause 8).
+                throw SpawnFailure.couldNotContain("waiting for \(pid)", errno: errno)
+            }
             // si_pid stays zero while nothing has been reported — WNOHANG
             // returns success either way, so the return value alone cannot
             // tell "it exited" from "it has not yet".
-            if waited == 0 && exited.si_pid != 0 { break }
+            if exited.si_pid != 0 { break }
             if ContinuousClock.now >= deadline {
                 reachedDeadline = true
                 break
@@ -178,8 +234,9 @@ public struct ProcessSpawner: Spawner {
         // ADR 029 arrives, the claim moves ahead of this kill.
         if reachedDeadline {
             killpg(pid, SIGKILL)
-            while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 && errno == EINTR {
-                continue
+            while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 {
+                if errno == EINTR { continue }
+                throw SpawnFailure.couldNotContain("reaping \(pid) after its deadline", errno: errno)
             }
         }
 
@@ -187,7 +244,12 @@ public struct ProcessSpawner: Spawner {
         // still reserves the number being signalled. Then the leader itself.
         killpg(pid, SIGKILL)
         var status: Int32 = 0
-        while waitpid(pid, &status, 0) < 0 && errno == EINTR { continue }
+        // A failed wait leaves `status` zero, which would be reported as a
+        // clean success — a verdict cowork invented rather than observed.
+        while waitpid(pid, &status, 0) < 0 {
+            if errno == EINTR { continue }
+            throw SpawnFailure.couldNotContain("reaping \(pid)", errno: errno)
+        }
         reaped = true
 
         // The child is gone, but EOF may never arrive: its own helper can

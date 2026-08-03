@@ -41,8 +41,14 @@ public struct Verdict: Equatable, Sendable {
         // it, so the caller reads "something killed the worker" where the truth
         // is "cowork stopped it because it ran too long" (ADR 019 clause 11).
         if run.reachedDeadline {
+            // Both, not one. `deadline` is the cause and belongs first; the
+            // signal is still something cowork observed, and dropping an
+            // observation to keep the summary tidy is how evidence goes
+            // missing (ADR 001 clause 8). A reader who wants to know the
+            // worker was killed rather than asked can still see it.
             return Verdict(state: .timedOut,
-                           diagnostics: ["deadline"],
+                           diagnostics: run.terminatedBySignal
+                               ? ["deadline", "signal=\(run.exitStatus)"] : ["deadline"],
                            strength: .exitCodeOnly)
         }
         if run.terminatedBySignal {
