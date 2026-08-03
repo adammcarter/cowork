@@ -234,3 +234,52 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.lifecycle.a_worker_says_why_it_stopped_early
+    title: A worker that stopped for a question or a missing grant says so, and a forged statement is refused by name
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-026, adr-001, lifecycle, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 026 clause 2 — a declared state is never an inferred one, and no natural-language marker is recognised"}
+          - {kind: adr, ref: "ADR 026 clause 3 — the channel is a structured call, not a formatting convention the model must remember"}
+          - {kind: adr, ref: "ADR 026 clause 9 — an unreadable declaration is not an absent one"}
+    actor: An orchestrator routing on an outcome rather than re-reading prose
+    intent: Tell a worker that needs a decision apart from one that lacked access, and from one that simply failed.
+    preconditions:
+      - A dispatch is running a worker that will stop early.
+    trigger: The worker writes its statement to the channel it was handed, and exits.
+    scenarios:
+      - id: dispatch.lifecycle.a_worker_says_why_it_stopped_early.main
+        kind: steps
+        steps:
+          - Run a worker that declares it needs a decision, and supplies its question.
+          - Run one that declares it lacked a grant.
+          - Run one that finishes cleanly and declares nothing.
+          - Run one that seals a statement with a secret it guessed rather than the one it was given.
+          - Run one whose statement is truncated or malformed.
+    observable_outcomes:
+      - A worker that asked ends `needs_input`, and its question is carried so the answer has something to answer.
+      - A worker that lacked a grant ends `blocked`, which is not answerable by continuing — what must change is the grant.
+      - A clean finish with no statement is still just `succeeded`; cowork does not go looking for a reason to use a richer word.
+      - A declared ending is marked as declared rather than read off an exit code, so a caller knows which kind of evidence it has.
+      - A statement sealed with the wrong secret is refused by name and the ending is decided without it — the worker cannot speak for a sibling, and role fan-out makes siblings routine.
+      - A refusal is still reported alongside the ending, because a broken or contested channel is a fact about the run and must not read as a worker that simply did not use one.
+      - A statement never overturns a deadline already reached — a worker that declared and then wedged was still stopped by cowork.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
