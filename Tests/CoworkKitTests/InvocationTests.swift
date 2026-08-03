@@ -153,19 +153,150 @@ struct InvocationTests {
 @Suite
 struct DescriptorTests {
 
-    @Test func `reads the executable, arguments and delivery of a backend`() { unimplemented() }
+    private func read(_ text: String) throws -> ConfigurationFile {
+        try ConfigurationFile.read(try TOML.read(text))
+    }
 
-    @Test func `expands a leading tilde in the executable path`() { unimplemented() }
+    @Test func `reads the executable, arguments and delivery of a backend`() throws {
+        let file = try read("""
+        [cli.opencode]
+        executable = "/opt/homebrew/bin/opencode"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+        """)
 
-    @Test func `reads the environment table when a backend declares one`() { unimplemented() }
+        let opencode = try #require(file.backends["opencode"])
+        #expect(opencode.executable == "/opt/homebrew/bin/opencode")
+        #expect(opencode.arguments == ["run", "{task}"])
+        #expect(opencode.taskDelivery == .argv)
+    }
 
-    @Test func `refuses a delivery it does not recognise`() { unimplemented() }
+    @Test func `expands a leading tilde in the executable path`() throws {
+        // ADR 005 clause 5: the current account's home, resolved at load —
+        // `~` reaching a worker as a literal argument names no program.
+        let file = try read("""
+        [cli.codex]
+        executable = "~/.local/bin/codex"
+        args = ["exec"]
+        task_delivery = "stdin_raw"
+        """)
 
-    @Test func `refuses a backend with no executable`() { unimplemented() }
+        let codex = try #require(file.backends["codex"])
+        #expect(codex.executable == NSHomeDirectory() + "/.local/bin/codex")
+        #expect(!codex.executable.contains("~"))
+    }
 
-    @Test func `refuses argv delivery when no argument is the task token`() { unimplemented() }
+    @Test func `reads the environment table when a backend declares one`() throws {
+        let file = try read("""
+        [cli.grok]
+        executable = "/bin/grok"
+        args = ["-p", "{task}"]
+        task_delivery = "argv"
 
-    @Test func `ignores a key this version does not implement rather than misreading it`() { unimplemented() }
+          [cli.grok.env]
+          GROK_CLAUDE_MCPS_ENABLED = "false"
+          OPENCODE_MODEL = "omlx/Ornith-1.0-9B-4bit"
+        """)
 
-    @Test func `builds the invocation opencode needs from the real example config`() { unimplemented() }
+        #expect(try #require(file.backends["grok"]).environment == [
+            "GROK_CLAUDE_MCPS_ENABLED": "false",
+            "OPENCODE_MODEL": "omlx/Ornith-1.0-9B-4bit",
+        ])
+    }
+
+    @Test(arguments: ["argv_", "ARGV", "stdin", "stdin_raw_json", ""])
+    func `refuses a delivery it does not recognise`(named: String) {
+        // A misspelling, as opposed to a delivery the format really has —
+        // clause 3 refuses one and reports the other.
+        #expect(throws: ConfigurationFile.Invalid.unknownTaskDelivery(table: "cli.x",
+                                                                     named: named)) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            args = ["{task}"]
+            task_delivery = "\(named)"
+            """)
+        }
+    }
+
+    @Test func `refuses a backend with no executable`() {
+        #expect(throws: ConfigurationFile.Invalid.missingKey(table: "cli.x", key: "executable")) {
+            try read("""
+            [cli.x]
+            args = ["{task}"]
+            task_delivery = "argv"
+            """)
+        }
+    }
+
+    @Test func `refuses argv delivery when no argument is the task token`() {
+        // Otherwise the worker launches with no task at all, does whatever it
+        // does, and cowork reports the result as though the work was asked for.
+        #expect(throws: ConfigurationFile.Invalid.noTaskToken(table: "cli.x")) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            args = ["run", "--json"]
+            task_delivery = "argv"
+            """)
+        }
+    }
+
+    @Test func `ignores a key this version does not implement rather than misreading it`() throws {
+        // Ignored in the sense of not acted on — never in the sense of unseen.
+        // A key the user wrote and cowork silently dropped looks exactly like
+        // one that worked, so it is reported (ADR 005 clause 3).
+        let file = try read("""
+        [cli.grok]
+        executable = "/bin/grok"
+        args = ["-p", "{task}"]
+        task_delivery = "argv"
+        resume_args = ["-r", "{resume}"]
+        continuation_field = "sessionId"
+        """)
+
+        #expect(try #require(file.backends["grok"]).arguments == ["-p", "{task}"],
+                "the row still works; the unbuilt keys change nothing about it")
+        #expect(file.unimplemented == [
+            .key(table: "cli.grok", named: "continuation_field"),
+            .key(table: "cli.grok", named: "resume_args"),
+        ])
+    }
+
+    @Test func `refuses a key that is in neither this build nor the format`() {
+        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "cli.x", key: "exectuable")) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            exectuable = "/bin/typo"
+            args = ["{task}"]
+            task_delivery = "argv"
+            """)
+        }
+    }
+
+    @Test func `builds the invocation opencode needs from the real example config`() throws {
+        // The whole point of the milestone: the legacy file verbatim is the
+        // specification, and this is the proof the format survived the crossing.
+        let file = try ConfigurationFile.read(contentsOf: Self.exampleConfigPath)
+        let opencode = try #require(file.backends["opencode"])
+
+        let invocation = Invocation.building("say READY", with: opencode)
+
+        #expect(invocation.executable == "/opt/homebrew/bin/opencode")
+        #expect(invocation.arguments == ["run", "say READY"])
+        #expect(invocation.stdin == nil)
+        #expect(invocation.environment["OPENCODE_MODEL"] == "ollama/qwen2.5-coder:7b")
+        #expect(opencode.standingFile == "{workspace}/.cowork-standing.md")
+        #expect(opencode.isolation?.variable == "XDG_CONFIG_HOME")
+        #expect(opencode.verdict == .exitCode)
+        #expect(opencode.output == .raw)
+    }
+
+    static let exampleConfigPath = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()   // CoworkKitTests
+        .deletingLastPathComponent()   // Tests
+        .deletingLastPathComponent()   // the package root
+        .appendingPathComponent("examples/config.toml")
+        .path
 }

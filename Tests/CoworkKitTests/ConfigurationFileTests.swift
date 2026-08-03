@@ -1,0 +1,262 @@
+@testable import CoworkKit
+import Foundation
+import Testing
+
+/// The whole file: every row, every key, and the proof that nothing in it is
+/// quietly dropped.
+///
+/// `examples/config.toml` is the legacy file verbatim and it is the
+/// specification. The reader is written from scratch; the file is the fixture
+/// throughout, so if it reads that and produces the right invocations, the
+/// format was carried over faithfully however few lines sit behind it.
+@Suite
+struct ConfigurationFileTests {
+
+    private func read(_ text: String) throws -> ConfigurationFile {
+        try ConfigurationFile.read(try TOML.read(text))
+    }
+
+    // MARK: The real file — the specification
+
+    @Test func `reads the real example configuration end to end`() throws {
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        #expect(file.backends.keys.sorted() == ["codex", "grok", "opencode"],
+                "three of the four rows run on this build; claude's delivery does not exist yet")
+        #expect(file.providers.keys.sorted() == ["anthropic", "local"])
+    }
+
+    @Test func `a row whose delivery this build cannot carry is reported, not dropped and not fatal`() throws {
+        // The claude row: `stdin_json_stream_user` is a real shape the format
+        // has and `Invocation` cannot yet carry. Refusing the whole file would
+        // cost a user their three working agents because of the fourth;
+        // dropping the row silently would leave them dispatching to a name that
+        // reports "no such backend" while sitting in their own config.
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        #expect(file.backends["claude"] == nil, "there is no invocation to build for it")
+        #expect(file.unrunnableBackends["claude"] == "task_delivery = stdin_json_stream_user",
+                "but the NAME is not erased — a dispatch to it must be able to say why")
+        #expect(file.unimplemented.contains(
+            .backend(named: "claude", because: "task_delivery = stdin_json_stream_user")))
+    }
+
+    // MARK: The document boundary — found by review
+
+    @Test(arguments: ["providers", "roles", "cl1", "profiles", "backend"])
+    func `refuses a top-level table the format does not have`(key: String) {
+        // The hole this whole scope claims to close, and it was open: without
+        // this, `[providers]` or a misspelled `[cl1]` loads perfectly and does
+        // nothing at all. Every strictness below it only applies inside tables
+        // the reader already knew to look in.
+        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "", key: key)) {
+            try read("""
+            [\(key).x]
+            base_url = "https://api.example.com"
+            """)
+        }
+    }
+
+    @Test(arguments: ["profiels", "profile", "cli", "provider"])
+    func `refuses a top-level key a project file may not carry`(key: String) {
+        // Worse here than in the global file: a project's `profiels = []` read
+        // as silence means "absent", which means every backend the user has.
+        // A typo must never widen what a repository reaches.
+        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "", key: key)) {
+            try ConfigurationFile.selection(in: try TOML.read("\(key) = []"))
+        }
+    }
+
+    @Test func `separates a file it cannot read from a file that is wrong`() {
+        // "Your configuration says something invalid" and "I could not open it"
+        // need different fixes, so they are different answers.
+        #expect(throws: ConfigurationFile.Invalid.unreadable(
+            path: "/tmp/cowork-must-not-exist.toml")) {
+            try ConfigurationFile.read(contentsOf: "/tmp/cowork-must-not-exist.toml")
+        }
+    }
+
+    @Test func `carries every field of a real row through to the descriptor`() throws {
+        // Reporting that nothing was dropped is not the same as proving what
+        // was kept. This asserts the whole of one real row.
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        #expect(try #require(file.backends["grok"]) == Descriptor(
+            executable: NSHomeDirectory() + "/.grok/bin/grok",
+            arguments: ["-p", "{task}", "--output-format", "json",
+                        "--no-auto-update", "--always-approve"],
+            taskDelivery: .argv,
+            environment: ["GROK_CLAUDE_MCPS_ENABLED": "false"],
+            workspaceArguments: ["--cwd", "{workspace}"],
+            standingFile: nil,
+            isolation: nil,
+            output: .jsonField,
+            verdict: .stopReason))
+    }
+
+    @Test func `every key of the real file is either read or named as unbuilt`() throws {
+        // The load-bearing claim of the whole milestone. Nothing is dropped:
+        // a key is acted on, or it is in this list.
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        #expect(file.unimplemented.sorted() == [
+            .backend(named: "claude", because: "task_delivery = stdin_json_stream_user"),
+            .key(table: "cli.claude", named: "continuation_field"),
+            .key(table: "cli.claude", named: "declare_args"),
+            .key(table: "cli.claude", named: "resume_args"),
+            .key(table: "cli.claude", named: "session"),
+            .key(table: "cli.codex", named: "session"),
+            .key(table: "cli.grok", named: "continuation_field"),
+            .key(table: "cli.grok", named: "output_field"),
+            .key(table: "cli.grok", named: "prepend_exe_dir_to_path"),
+            .key(table: "cli.grok", named: "resume_args"),
+            .key(table: "cli.grok", named: "session"),
+            .key(table: "cli.grok", named: "stop_reason_field"),
+        ])
+    }
+
+    @Test func `reads the real providers, credentials still by reference`() throws {
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        let local = try #require(file.providers["local"])
+        #expect(local.baseURL == "http://127.0.0.1:8062")
+        #expect(local.dialect == .openAICompatible)
+        #expect(local.credential == nil, "a local server with no auth needs none")
+
+        let anthropic = try #require(file.providers["anthropic"])
+        #expect(anthropic.dialect == .anthropic)
+        #expect(anthropic.chatPath == "v1/messages")
+        #expect(anthropic.credential == CredentialReference(form: .environment,
+                                                            name: "ANTHROPIC_API_KEY"))
+    }
+
+    @Test func `reads codex's seeded isolation with its tilde already expanded`() throws {
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+        let isolation = try #require(file.backends["codex"]?.isolation)
+
+        #expect(isolation.variable == "CODEX_HOME")
+        #expect(isolation.seed == NSHomeDirectory() + "/.codex/auth.json")
+    }
+
+    @Test func `reads grok's workspace arguments, which opencode declares none of`() throws {
+        let file = try ConfigurationFile.read(contentsOf: DescriptorTests.exampleConfigPath)
+
+        #expect(file.backends["grok"]?.workspaceArguments == ["--cwd", "{workspace}"])
+        #expect(file.backends["opencode"]?.workspaceArguments == [],
+                "spawned in its workspace already, so it needs no flag telling it where it is")
+    }
+
+    // MARK: A closed schema — ADR 005 clause 3
+
+    @Test func `refuses a literal secret where a credential reference belongs`() {
+        // ADR 006 clause 1 reaching the file at last: this is the refusal that
+        // makes a configuration safe to commit.
+        #expect(throws: ConfigurationFile.Invalid.credentialNotAReference(table: "provider.x")) {
+            try read("""
+            [provider.x]
+            base_url = "https://api.example.com"
+            credential = "sk-ant-api03-realsecretvalue"
+            """)
+        }
+    }
+
+    @Test(arguments: ["base_ur1", "url", "api_key", "models"])
+    func `refuses an unknown key on a provider`(key: String) {
+        #expect(throws: ConfigurationFile.Invalid.unknownKey(table: "provider.x", key: key)) {
+            try read("""
+            [provider.x]
+            base_url = "https://api.example.com"
+            \(key) = "whatever"
+            """)
+        }
+    }
+
+    @Test func `refuses a provider dialect it does not recognise`() {
+        #expect(throws: ConfigurationFile.Invalid.unknownDialect(table: "provider.x",
+                                                                 named: "openai")) {
+            try read("""
+            [provider.x]
+            base_url = "https://api.example.com"
+            kind = "openai"
+            """)
+        }
+    }
+
+    @Test func `refuses a verdict rule that is not a reviewed one`() {
+        // ADR 001 clause 4 at the file boundary: configuration selects a tested
+        // rule and may never author one, because configuration that can define
+        // failure as success is configuration that can lie.
+        #expect(throws: ConfigurationFile.Invalid.unknownVerdictRule(table: "cli.x",
+                                                                    named: "always_succeed")) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            args = ["{task}"]
+            task_delivery = "argv"
+            verdict = "always_succeed"
+            """)
+        }
+    }
+
+    @Test func `refuses a value of the wrong shape rather than coercing it`() {
+        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "cli.x", key: "args",
+                                                            wanted: "a list of strings")) {
+            try read("""
+            [cli.x]
+            executable = "/bin/x"
+            args = "{task}"
+            task_delivery = "argv"
+            """)
+        }
+    }
+
+    // MARK: Profiles come from the file too
+
+    @Test func `reads a profile's three kinds of member`() throws {
+        let file = try read("""
+        [profile.local]
+        cli = ["opencode", "codex"]
+        providers = ["omlx"]
+        models = ["anthropic/claude-opus-5"]
+        """)
+
+        #expect(file.profiles == [Profile(name: "local", members: [
+            .cli("opencode"), .cli("codex"), .provider("omlx"),
+            .model(provider: "anthropic", model: "claude-opus-5"),
+        ])])
+    }
+
+    @Test(arguments: ["anthropic", "/claude-opus-5", "anthropic/", "", "a/b/c"])
+    func `refuses a model selector that is not provider slash model`(selector: String) {
+        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "profile.p", key: "models",
+                                                            wanted: "provider/model selectors")) {
+            try read("""
+            [profile.p]
+            models = ["\(selector)"]
+            """)
+        }
+    }
+
+    // MARK: The project's own file — absent is not empty
+
+    @Test func `a project naming no profiles is not a project naming none`() throws {
+        // ADR 005 clause 9, carried all the way from the bytes. The two cases
+        // must stay two cases at every layer, because collapsing them anywhere
+        // is what turns "expose nothing" into "expose everything".
+        #expect(try ConfigurationFile.selection(in: try TOML.read("")) == .absent)
+        #expect(try ConfigurationFile.selection(in: try TOML.read("profiles = []"))
+            == .selecting([]))
+        #expect(try ConfigurationFile.selection(in: try TOML.read(#"profiles = ["local"]"#))
+            == .selecting(["local"]))
+    }
+
+    @Test(arguments: [#"profiles = "local""#, "profiles = true", "profiles = [1]"])
+    func `refuses a profiles key that is not a list of strings`(line: String) {
+        // A credential boundary in disguise: if an unusable value were mistaken
+        // for silence, every globally authorised backend would become visible.
+        #expect(throws: ConfigurationFile.Invalid.wrongType(table: "", key: "profiles",
+                                                            wanted: "a list of strings")) {
+            try ConfigurationFile.selection(in: try TOML.read(line))
+        }
+    }
+}

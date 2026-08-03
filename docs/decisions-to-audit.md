@@ -214,3 +214,80 @@ reading, so nobody later mistakes the weaker property for the stronger one.
 unavailable entries, which loses clause 8's whole point: "the server has not
 loaded that model" and "you never configured it" become one indistinguishable
 silence.
+
+---
+
+## 8. A key the format has and this build has not grown is reported, not fatal
+
+**Decided:** 2026-08-03, S13.
+
+**What the ADR says.** ADR 005 clause 3: "The schema is closed. Unknown keys …
+are errors naming the source file, table, and key. No misspelling is ignored and
+no removed field falls through to a default."
+
+**The problem.** `examples/config.toml` is the specification, and it contains
+keys this build does not implement: `resume_args`, `continuation_field`,
+`declare_args`, `output_field`, `stop_reason_field`,
+`prepend_exe_dir_to_path`, and the whole `[cli.*.session]` block. Read
+literally, clause 3 makes this build unable to load its own specification.
+
+**What was decided.** Three categories rather than two. A key this build reads
+is acted on. A key on an explicit `cliKeysNotYetBuilt` list — the format has it,
+this build has not grown it — is accepted and **reported** through
+`ConfigurationFile.unimplemented`. Anything else is `unknownKey` and fatal,
+exactly as clause 3 demands.
+
+**Why.** Clause 3's target is the *misspelling*: a key nobody meant to write,
+silently doing nothing. That danger is fully covered — `exectuable` is refused
+by name. A key the format really has is a different thing, and the honest answer
+is neither "fail" nor "ignore" but "say so". The list is explicit rather than
+permissive precisely so growing the build means deleting a line from it.
+
+**What changes if the audit disagrees.** Either the unbuilt keys become fatal —
+and the shipped example config stops loading until every one is implemented — or
+`examples/config.toml` is trimmed to what this build reads, which would stop it
+being the legacy file verbatim and so stop it being the specification.
+
+**The known limit, named by review.** An accepted-but-unbuilt key is not
+type-checked: `resume_args = 7` and `timeout_seconds = "forever"` load. That is
+not laziness so much as the honest consequence — validating the type of a key
+whose behaviour has not been designed is guessing at it, and a wrong guess
+becomes a refusal the user cannot act on. The check arrives with the
+implementation. Until then a broken unbuilt key is caught when it is built, not
+when it is written.
+
+---
+
+## 9. A row this build cannot run is reported and left out, not fatal
+
+**Decided:** 2026-08-03, S13. Related to #8 but a bigger claim, so recorded
+separately.
+
+**The problem.** `[cli.claude]` declares `task_delivery =
+"stdin_json_stream_user"` — a real shape the format has, which `Invocation`
+cannot carry. Unlike an unbuilt *key*, this makes the whole row unrunnable.
+
+**What was decided.** The row is reported as
+`Unimplemented.backend(named:because:)` and left out of `backends`. The file
+loads; the other three agents work.
+
+**Why.** Failing the file costs a user their three working agents because of a
+fourth they may not even use. Dropping the row silently is worse still.
+
+**Corrected by review.** The first version left the name out of the
+configuration entirely, so a dispatch to `claude` would answer "no such
+backend" while the row sat in the user's own file — cowork denying something the
+user could see. The name is now kept in `unrunnableBackends`, with the reason.
+There is still no `Descriptor` for it, because there is genuinely no way to
+invoke it; what changed is that the namespace is no longer erased and the
+refusal has something true to say.
+
+**Still outstanding.** The dispatcher does not yet read that map, so the better
+refusal is available and not wired. That needs `Configuration` reshaped (#6).
+
+**What changes if the audit disagrees.** Loading fails until
+`stdin_json_stream_user` is implemented — which is a real position, because a
+half-loaded configuration is a configuration the user did not write.
+
+**Not claimed meanwhile.** Nothing says cowork can dispatch to a
+stream-json-delivery backend. The row is visible only as a report.

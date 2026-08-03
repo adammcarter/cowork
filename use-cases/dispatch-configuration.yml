@@ -1,0 +1,158 @@
+schema_version: 1
+# THE CONFIGURATION FILE — every row, every key, nothing quietly dropped.
+#
+# The rows mirror TOMLTests, ConfigurationFileTests and DescriptorTests.
+# `examples/config.toml` is the legacy file verbatim and it is the
+# specification: the reader is written from scratch, and reading that file into
+# the right invocations is the proof the format survived the crossing.
+feature:
+  id: dispatch.configuration
+  name: Reading the configuration file
+  summary: >-
+    Cowork ships no built-in agents: every backend is a row in the user's own
+    file, and a row is the whole truth about its agent. The file is read once,
+    strictly, and anything cowork does not act on is said out loud rather than
+    passed over.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.configuration.the_users_own_file_produces_the_worker_they_configured
+    title: The real configuration file launches the agent it describes, without cowork recognising any of them
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-005, adr-007, configuration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 2 — a row is the whole truth about its agent, in the file's own vocabulary"}
+          - {kind: adr, ref: "ADR 005 clause 5 — paths resolve deterministically; tilde uses the current account's home"}
+          - {kind: existing-row, ref: "examples/config.toml — the legacy file verbatim, carried over as the specification"}
+    actor: A user who has just installed cowork and copied the example config
+    intent: Dispatch to the agents they actually have, without cowork needing to know what any of them are.
+    preconditions:
+      - The example configuration is in place, describing several agents of different shapes.
+    trigger: A dispatch names one of them.
+    scenarios:
+      - id: dispatch.configuration.the_users_own_file_produces_the_worker_they_configured.main
+        kind: steps
+        steps:
+          - Read the real example file and build the invocation for a row taking its task in argv.
+          - Read a row whose executable begins with a tilde, and one declaring an environment table.
+          - Read a row declaring where it must be told its workspace, and one declaring nothing of the sort.
+    observable_outcomes:
+      - The worker is launched with the executable, arguments and environment the row declared, and the task in the place the row named.
+      - A tilde becomes the current account's home before anything tries to launch it.
+      - A row that needs telling where it is gets its flag; a row spawned in its workspace already gets none.
+      - Nothing is inferred from a row's name — cowork cannot recognise an agent, so it can never mis-recognise one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.configuration.nothing_in_the_file_is_quietly_passed_over
+    title: A key cowork does not act on is said out loud, and a misspelling stops the file
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-005, configuration, diagnosability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 3 — the schema is closed; no misspelling is ignored and no removed field falls through to a default"}
+          - {kind: decision, ref: "decisions-to-audit #8 — a key the format has and this build has not grown is reported, not fatal"}
+          - {kind: decision, ref: "decisions-to-audit #9 — a row this build cannot run is reported and left out, not fatal"}
+    actor: A user whose configuration is not doing what they expected
+    intent: Find out which of the things they wrote actually took effect.
+    preconditions:
+      - A configuration containing a misspelled key, a key this build has not implemented, and a row whose task delivery this build cannot carry.
+    trigger: The file is loaded.
+    scenarios:
+      - id: dispatch.configuration.nothing_in_the_file_is_quietly_passed_over.main
+        kind: steps
+        steps:
+          - Load a file containing a misspelled key.
+          - Load one containing a real key this build does not act on.
+          - Load one containing a misspelled or unknown table at the top level, in both the user's file and a project's own.
+          - Load the real example file and read back everything it reports as unbuilt.
+    observable_outcomes:
+      - A misspelling stops the load and names the table and the key, so it is found where it was made.
+      - An unknown table at the top level stops the load too — otherwise everything below it is checked strictly and the whole section is passed over.
+      - A project misspelling its profile selection is refused rather than read as silence, so a typo can never widen what a repository reaches.
+      - A backend this build cannot run keeps its name and its reason, so a dispatch to it is never told the row does not exist.
+      - A key the format has and this build has not grown is accepted, changes nothing, and is reported — never silently dropped, because a key that was ignored looks exactly like one that worked.
+      - A row whose task delivery this build cannot carry is reported and left out, so one unsupported agent does not cost the user the others.
+      - Every key of the real file is either acted on or named as unbuilt; there is no third, silent category.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.configuration.a_broken_file_is_refused_rather_than_guessed_at
+    title: A configuration cowork cannot read stops it starting, rather than meaning something its author never wrote
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-005, adr-001, adr-006, configuration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error prevents server initialisation"}
+          - {kind: adr, ref: "ADR 005 clause 3 — duplicate tables and identifiers are errors"}
+          - {kind: adr, ref: "ADR 001 clause 4 — configuration selects a reviewed verdict rule and may never author one"}
+          - {kind: adr, ref: "ADR 006 clause 1 — a literal secret in configuration is refused rather than used"}
+    actor: A user who has just mistyped something in their configuration
+    intent: Be told, rather than have cowork proceed on a guess.
+    preconditions:
+      - A configuration containing a malformed or self-contradicting declaration.
+    trigger: The file is loaded.
+    scenarios:
+      - id: dispatch.configuration.a_broken_file_is_refused_rather_than_guessed_at.main
+        kind: steps
+        steps:
+          - Load files containing a duplicate table, a duplicate key, an unterminated string, and a value shape the reader does not read.
+          - Load a row naming a verdict rule that is not a reviewed one, and one naming a dialect that does not exist.
+          - Load a provider whose credential is a literal secret rather than a reference.
+          - Load a row delivering its task in argv without naming anywhere to put it.
+    observable_outcomes:
+      - Each is refused by name, pointing at the table and key to fix.
+      - A duplicate table is an error rather than a merge — a file saying two things never has one of them chosen quietly.
+      - A verdict rule cowork has not tested is refused, because configuration that can define failure as success is configuration that can lie.
+      - A literal secret is refused rather than used, so a configuration file stays safe to commit.
+      - A row that would launch a worker with no task at all never loads.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
