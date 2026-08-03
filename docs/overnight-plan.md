@@ -99,6 +99,10 @@ after the commit — before starting the next scope.
 | S7 | ☐ | `status` reads a settled record back | S6 |
 | S8 | ☐ | The MCP layer exposes `dispatch` and `status` | S5, S7 |
 | S9 | ☐ | The real opencode journey, recorded | S8 |
+| S10 | ☐ | The rest of the CLI descriptor | S9 |
+| S11 | ☐ | Providers parse and resolve, credentials by reference | S10 |
+| S12 | ☐ | Profiles narrow the visible backend set | S11 |
+| S13 | ☐ | The whole file round-trips, nothing silently ignored | S12 |
 
 S3 and S4 depend on nothing and can be taken whenever the one in front stalls.
 **S8 is the first point a person can watch the product work.** If the night
@@ -234,41 +238,59 @@ thing that proves any of the above.
 
 ---
 
-## Extended milestone, after S9 — the whole config file
+## S10–S13 — the whole config file
 
-**Not tonight.** Tonight reads four keys. This milestone is where the format is
-taken on properly.
+Same night, same loop, **after** the slice is proven. S1 reads four keys
+because that is all the journey needs; these take the format on properly.
 
 The configuration **file** is settled: `examples/config.toml` is the legacy
-file verbatim, and it is the specification. The code behind it is written from
-scratch through this loop like everything else, one scope at a time, with the
-real file as the fixture throughout — if the parser can read your live config
-and produce the right invocations, the format has been carried over faithfully
-however few lines sit behind it.
+file verbatim and it is the specification. The code behind it is written from
+scratch like everything else, with the real file as the fixture throughout — if
+the parser reads the live config and produces the right invocations, the format
+was carried over faithfully however few lines sit behind it.
 
-Order once S9 is ticked:
+### S10. The rest of the CLI descriptor
 
-1. The rest of the CLI descriptor — `workspace_args`, `standing_file`,
-   `isolate`, `output`, `verdict`.
-2. Providers and endpoints — `[provider.*]`, live model discovery (ADR 008).
-3. Profiles and project selection (ADR 012), then roles (ADR 013).
-4. The whole file round-trips: every row, every key, nothing silently ignored.
+`workspace_args` (`{workspace}` substitution), `standing_file`, `isolate` (var
+plus optional seed — owner-only, removed on every exit path), `output`,
+`verdict`. Additive: nothing S1 built gets reshaped.
 
-Same rule throughout: the real file is the specification, the tests load it,
-and no scope invents a key the format does not already have.
+### S11. Providers and credentials by reference
+
+`[provider.*]`: `kind`, `base_url`, `chat_path`, `credential = "env:NAME"`.
+Credentials resolve by reference at the last responsible moment (ADR 006) — a
+literal secret in config is refused, and a missing reference fails before any
+task is disclosed. Live model discovery over HTTP (ADR 008) is named and left
+red; so is endpoint dispatch itself.
+
+### S12. Profiles narrow the visible set
+
+ADR 012: global allow-lists a project selects. The visible set is the
+deduplicated union of selected members; absent selection means all, explicit
+`[]` means none, and selecting never widens. This unblocks the already-named
+`refuses a profile-masked backend`.
+
+### S13. The whole file round-trips
+
+Every row, every key. An unknown or unimplemented key is refused or reported,
+never quietly dropped — that is the proof the format survived the crossing.
+The live `~/.cowork/config.toml` is a second fixture where it exists.
+
+Roles (ADR 013) stay out: they are a tool surface, not config parsing.
 
 ---
 
 ## Rules for the night
 
-- No pushes, no merges, no deletions outside the worktree, no other agents.
+- No pushes, no merges, no deletions outside the worktree. No other agents
+  except Sirius for the review step.
 - Commit each step as it lands, so the morning has a reviewable trail.
 - **Read the legacy implementation for every step before naming its tests.**
 - ADR silent, wrong, or self-contradicting → decide, build, write it up in
   `docs/decisions-to-audit.md`.
 - A new collaborator or a reshaped type is still a stop: write the question
   down and take the next step that is not blocked.
-- Stop at S9. `output`, `cancel`, `send`, `follow_up`, containment and the
+- Stop at S13. `output`, `cancel`, `send`, `follow_up`, containment and the
   resident station are not tonight.
 
 ## Morning
@@ -276,3 +298,7 @@ and no scope invents a key the format does not already have.
 The suite is the report: the red names say what is left. Expect the failing
 count down, the passing count up, a short `decisions-to-audit.md`, and one
 recorded journey showing a real opencode job dispatched, run, and finished.
+
+S9 is the night's success condition — a working product. S10–S13 are what the
+night does with whatever is left after that, and stopping partway through them
+is a fine outcome, as long as both lists say exactly where it stopped.
