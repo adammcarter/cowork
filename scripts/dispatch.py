@@ -24,9 +24,16 @@ DEFAULT_CONFIG = pathlib.Path.home() / ".cowork" / "config.toml"
 
 def binary() -> str:
     root = pathlib.Path(__file__).resolve().parent.parent
+    # The PINNED build first, and this is not a convenience.
+    #
+    # The plan rewrites the spawner and makes dispatch non-blocking — the very
+    # code that runs these dispatches. Rebuilding the tool between milestones
+    # means a bug introduced in one breaks the tool needed for the next, and
+    # nothing tells you which broke first. So dogfooding runs on a binary from a
+    # known-green commit until the whole plan lands.
     built = sorted(pathlib.Path.home().glob(
         "Library/Developer/Xcode/DerivedData/cowork-*/Build/Products/Debug/cowork"))
-    for candidate in [*built, root / ".build/debug/cowork"]:
+    for candidate in [root / ".dogfood/cowork-pinned", *built, root / ".build/debug/cowork"]:
         if os.access(candidate, os.X_OK):
             return str(candidate)
     sys.exit("no built cowork found — build it in Xcode first")
