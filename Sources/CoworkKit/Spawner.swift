@@ -101,10 +101,25 @@ public struct ProcessSpawner: Spawner {
         // grandchild that outlives its parent shell is the ordinary shape of an
         // agent CLI, which is why the GROUP is what goes rather than the child.
         //
+        // `reaped` is what makes this safe rather than merely well-meant. A
+        // process identifier is free for reuse the moment it is reaped, and a
+        // group identifier stays reserved only while some process still has it
+        // — so killing the group AFTER reaping the leader can, in principle,
+        // signal a group that a later process was given the same number. The
+        // leader is therefore left un-reaped until the group is gone: a zombie
+        // still holds its group identifier, so nothing else can be given it.
+        //
         // What this does NOT cover, and cannot: a cowork that is SIGKILLed
         // never runs this. Containing that needs a process outside cowork
         // holding a death pipe — the guardian of ADR 022 clause 3.
-        defer { killpg(pid, SIGKILL) }
+        var reaped = false
+        defer {
+            if !reaped {
+                killpg(pid, SIGKILL)
+                var discarded: Int32 = 0
+                while waitpid(pid, &discarded, 0) < 0 && errno == EINTR { continue }
+            }
+        }
 
         // Readers start BEFORE the task is written. A worker that fills its
         // output pipe before reading its own stdin would otherwise wedge both
@@ -124,8 +139,19 @@ public struct ProcessSpawner: Spawner {
         }
         try? input.fileHandleForWriting.close()
 
+        // Waited for WITHOUT reaping, so the exit status is known while the
+        // group identifier is still held. Reaping here instead would free the
+        // identifier before the group is killed, which is the reuse hazard the
+        // `defer` above exists to avoid.
+        var exited = siginfo_t()
+        while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 && errno == EINTR { continue }
+
+        // Everything the worker started goes now, while the un-reaped leader
+        // still reserves the number being signalled. Then the leader itself.
+        killpg(pid, SIGKILL)
         var status: Int32 = 0
         while waitpid(pid, &status, 0) < 0 && errno == EINTR { continue }
+        reaped = true
 
         // The child is gone, but EOF may never arrive: its own helper can
         // outlive it in another process group holding the write end open.
