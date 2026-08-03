@@ -12,6 +12,10 @@ names say exactly what is left.
 ## The loop
 
 ```text
+  0. SCOPE ........ ONE logical part of the slice, in one sentence, taken in
+                    order. It is what this commit delivers and nothing else.
+                    Write down what is deliberately NOT in it
+        │
   1. NAME ......... every behaviour combed from the ADRs AND the original 
   					cowork repo - BE THOROUGH, as an EMPTY test
                     · suite name == file name
@@ -37,9 +41,15 @@ names say exactly what is left.
   6. BITE ......... break the production code on purpose; the test must go
                     red with a precise message; revert
         │
-        └──▶ back to 4 — about four behaviours, then:
+        └──▶ back to 4 until the scope from step 0 is done
         ▼
-  7. COMMIT ....... one logical step. Push when asked
+  7. REVIEW ....... Sirius reads the diff. Fix what is right, argue what is
+                    not, in writing. THREE ROUNDS MAX for the whole feature
+        │
+  8. COMMIT ....... the scope from step 0, in one commit. Push when asked
+        │
+  9. TRACK ........ mark it done in BOTH task lists — the session list and
+                    overnight-plan.md — before starting the next scope
 ```
 
 ---
@@ -59,7 +69,7 @@ justifies. Stop when a whole pass adds nothing.
 |---|---|---|
 | 1 | The tool's own ADR | The headline contract. Always looks complete. It is not |
 | 2 | Every ADR that names the tool (`rg` the whole set) | The obligations other decisions place on it — a tool's contract is mostly written elsewhere |
-| 3 | The original cowork repo | Behaviours that only exist because something broke: regression-ledger entries, defect commits, old acceptance rows. This is the knowledge no amount of thinking reproduces |
+| 3 | **The original cowork (`../cowork`)** | It already implements this. Read the type that does the job before naming anything: its shape is earned, and its comments record scars — measured defects, regression-ledger entries, old acceptance rows — that no amount of reasoning reproduces. Take the shapes and the scars; leave the machinery this rewrite is shedding |
 | 4 | Adversarial reading | 0/1/many · empty vs absent · concurrent · what if the collaborator fails · what if the caller lies · what does a refusal leave behind |
 
 Two habits that make the sweeps pay:
@@ -69,6 +79,94 @@ Two habits that make the sweeps pay:
 - **When a sweep finds a behaviour no ADR decides, it is a gate, not a test.**
   Write it down, surface it, and let the ruling land in the ADR first. The
   empty-task rule arrived exactly that way.
+
+---
+
+## SCOPE — one logical part, in order
+
+Before naming anything, write the one sentence this commit delivers, taken from
+the slice in order. Then write the line that matters more: **what is
+deliberately not in it.**
+
+A good scope is one type or one seam — "the invocation a descriptor builds from
+a task", "the spawner returns what the run produced". If the sentence needs an
+"and", it is two scopes.
+
+The scope is also the review's brief. A reviewer who knows what was excluded on
+purpose spends its round on the code instead of listing what is missing.
+
+---
+
+## REVIEW — Sirius, three rounds, then move
+
+A separate model reads the work. **Sirius** — `codex-sol`, `gpt-5.6-sol` at
+`xhigh` — dispatched through cowork. A different family from the author is the
+whole point: it does not share this session's blind spots.
+
+**What it gets:** the scope sentence and its exclusions, the diff, the ADR
+clauses that decided the behaviour, and the test output. Point it at
+`../cowork` too — a reviewer that knows the legacy shape catches a rediscovered
+mistake faster than one reasoning from scratch.
+
+**What it is asked:** does the code do what the scope says · does it match the
+ADRs it cites · do the tests actually pin the behaviour they name, or would
+they pass against a broken implementation · does the shape fit the house style
+(decisions separate from I/O, refusals as named cases, faults distinct from
+refusals) · what is missing that the scope claims to cover.
+
+**What it is not asked:** whether the excluded things should be included, style
+preferences, or anything about a later scope.
+
+**Three rounds for the whole feature, total.** Round one is normal. Round two
+happens when round one found something real. Round three is already a smell —
+after it, take the best of what is left and move on. The exception is
+genuinely-broken: wrong behaviour, an ADR contradicted, or a test that cannot
+fail. Bureaucracy is not a substitute for judgement, and a fourth round has
+never once been where the value was.
+
+**Disagreement is resolved in writing, not by deference.** A finding that is
+wrong gets a one-line rebuttal in the commit message or
+`decisions-to-audit.md`. The author owns the outcome; the reviewer owns the
+challenge.
+
+---
+
+## TRACK — both lists, before the next scope
+
+Two lists, updated together, immediately after the commit and before any work
+on the next scope begins:
+
+- **The session task list** — status to `completed`. It is what a live watcher
+  sees.
+- **`overnight-plan.md`** — tick the row in the slice table. It is what
+  survives the session ending.
+
+Neither is optional and neither replaces the other: the session list vanishes
+with the session, and the doc is invisible while work is in flight. A scope
+marked done in one but not the other is worse than untracked, because the two
+then disagree about what happened.
+
+If a scope stopped short — a gate, a stall, a partial — say so in both, in the
+same words, and name what remains. "Done" means committed and reviewed, not
+"mostly working".
+
+---
+
+## This is the foundation, not a demo
+
+Every tool built this way is also the load-bearing shape everything after it
+sits on. "Smallest thing that works" applies to **how much is built**, never to
+**what shape it takes**: build less, but build it in the shape that survives.
+
+The practical test, applied to every decision: *if this turns out to be
+temporary, what has to change with it?* A temporary answer behind a permanent
+signature is cheap. A temporary shape that the next five tools then match is
+not — it stops being temporary the moment something else copies it.
+
+Concretely, that means public signatures follow the ADR contract even when the
+implementation behind them is a simplification; a seam exists where the ADRs
+put a boundary, not where today's code happens to split; and a type says what a
+thing *is*, not what this week's version does with it.
 
 ---
 
@@ -128,14 +226,27 @@ Everything else is ordinary in-scope work — do it without asking.
 
 | Gate | Why |
 |---|---|
-| A behaviour no ADR decides | Implementing it invents the contract by accident. Surface the tension and a recommendation; the ruling lands in the ADR first |
 | A new type shape or collaborator | Expensive to reverse, and it changes every test downstream |
 | An ADR amendment | Canonical record: needs the token and its own reviewable commit |
 | Anything destructive or outward-facing | Pushes, merges, deletions |
 | A question, not a directive | "let's discuss", "are we happy with X" mean **answer only** — no edits |
 
-Standing: no delegating to other agents unless asked by name; no commits until
-asked.
+Standing: no commits until asked. No delegating to other agents except the
+review step, which is Sirius by name.
+
+### The ADRs decide, until they can't
+
+Follow the ADR. Where one is obviously wrong, contradicts another, or simply
+does not say — **decide, build, and write the decision down** in
+`docs/decisions-to-audit.md` for review. Do not stall waiting for a ruling, and
+do not pretend the ADR said something it didn't.
+
+A note is three lines: what the ADR says (or fails to say), what was decided
+instead, and what would change if the audit disagrees. If the audit disagrees,
+that note becomes the ADR amendment.
+
+This applies to contract gaps only. A new collaborator or a reshaped type is
+still a gate — those are architecture, not interpretation.
 
 ---
 

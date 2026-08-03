@@ -1,0 +1,218 @@
+# Overnight plan — one vertical slice
+
+**The goal, in one sentence:** an MCP client calls `dispatch`, a real opencode
+job runs, and the call comes back saying it succeeded — or, when the job fails,
+saying that instead.
+
+That is the whole night. Nothing is built that the sentence does not reach.
+
+Built with `implementation-loop.md`: SCOPE → NAME (sweeping until a pass adds
+nothing) → MIRROR → SORT → RED → GREEN → BITE → REVIEW → COMMIT, once per step
+below. Each numbered step is one scope, one review, one commit.
+
+---
+
+## Read the legacy first — it already does this
+
+`../cowork` has a working version of every step below. It is a source of truth
+alongside the ADRs, not a curiosity: its shapes are earned and its comments
+record scars that no amount of reasoning reproduces. The rewrite exists to make
+it smaller and clearer, **not** to rediscover it.
+
+The files that matter for this slice, all in `../cowork/Sources/CoworkCore/`:
+
+| File | What it already settles |
+|---|---|
+| `CliRunner.swift` | The one-shot run: allowlisted env, contained spawn, timeout short-circuit. Its `CliProcessSpawning` protocol is our `Spawner`, and it returns **output + exit status + timedOut + idleExpired** rather than a handle |
+| `OneShotDriver.swift` | `Invocation { arguments, stdin, extraEnvironment }` — how a descriptor turns a task into an invocation. This is our step 1, already designed |
+| `CliDescriptor.swift` | The config row: `{task}` substitution, `task_delivery`, `verdict` |
+| `Verdict.swift` | The rule that turns an exit code into a state — and the harder rule that a worker declaring an error while exiting 0 has **failed** |
+| `CliOutcome.swift` | What a finished CLI dispatch is: state, text, diagnostics, transcript. Also the transcript scar: keep the **tail**, because workers echo their own prompt and the failure is at the end |
+| `Records.swift` | `DispatchRecord.State` — running, succeeded, failed, cancelled, timedOut, needsInput, blocked |
+
+Take the shapes and the scars. Leave behind everything this slice does not
+reach: supervisors, containment, guardians, endpoints, interactive sessions.
+
+The live descriptor for the target backend is already written, in
+`~/.cowork/config.toml` under `[cli.opencode]`: executable
+`~/.opencode/bin/opencode`, `args = ["run", "{task}"]`, `task_delivery =
+"argv"`, `verdict = "exit_code"`.
+
+---
+
+## The two decisions already made
+
+**Dispatch blocks — but still returns an identifier.** The MCP call waits for
+the worker before returning; what it returns is the id, and the outcome is read
+with `status`, exactly as ADR 016 clause 2 says. So the deviation is *when* the
+call returns, never *what*. Written up in `docs/decisions-to-audit.md`. It is
+also what makes the legacy `CliProcessSpawning` shape the right one to copy: a
+blocking `run(...)` returning everything, with no handle for anything to own
+between calls.
+
+This is the foundation, so the shapes are the ones we keep even where the
+implementation behind them is a simplification. Going asynchronous later must
+move *where the waiting happens* — not the contract, the tests, or the callers.
+
+**Failure is in scope from the start.** Exit zero succeeds, non-zero fails —
+same branch as success. A lifecycle with only a happy ending gets built wrong.
+
+---
+
+## The shape it has to fit
+
+```
+  MCP layer (cowork)                  CoworkKit
+  ──────────────────                  ─────────
+  tools/list                          Dispatcher ── decides, then runs
+  tools/call dispatch ───────────▶      │
+      schema in, result out             ├─▶ Workspaces      resolve the grant
+                                        ├─▶ DispatchRecords write .running
+                                        ├─▶ Spawner         run, get output+status
+                                        ├─▶ Verdict         status → state
+                                        └─▶ DispatchRecords settle, once
+```
+
+No new collaborators. `Spawner` learns to return what the run produced instead
+of nothing; `DispatchRecords` learns to settle. `Verdict` is new but it is a
+pure rule with no I/O — the legacy comment explains why it lives in the core
+and not inside a backend, and that reasoning holds here.
+
+---
+
+## The slices
+
+Nine scopes, in order. Each is one SCOPE → … → REVIEW → COMMIT pass. The same
+list is tracked live in the session task list; this is the durable copy.
+
+Tick a row here **and** mark the session task list done, together, immediately
+after the commit — before starting the next scope.
+
+| # | Done | Scope — the one sentence | Blocked by |
+|---|---|---|---|
+| S1 | ☐ | The invocation a descriptor builds from a task | — |
+| S2 | ☐ | The spawner returns what the run produced | S1 |
+| S3 | ☐ | Verdict turns an exit status into a state | — |
+| S4 | ☐ | The record gains a lifecycle and settles once | — |
+| S5 | ☐ | Dispatch runs the work and settles the record | S1–S4 |
+| S6 | ☐ | A real filesystem record store | S4 |
+| S7 | ☐ | `status` reads a settled record back | S6 |
+| S8 | ☐ | The MCP layer exposes `dispatch` and `status` | S5, S7 |
+| S9 | ☐ | The real opencode journey, recorded | S8 |
+
+S3 and S4 depend on nothing and can be taken whenever the one in front stalls.
+**S8 is the first point a person can watch the product work.** If the night
+reaches it, the night succeeded.
+
+---
+
+## Steps
+
+### S1. The invocation (ADR 007, legacy `OneShotDriver`)
+
+`Configuration.Backend` is a bare command array; opencode needs the task as an
+**argument**. Legacy's `Invocation { arguments, stdin, extraEnvironment }` is
+the shape: a descriptor turns a task into one of these.
+
+Names: `{task}` is replaced as a whole element · a task shaped like a flag or a
+shell expression still occupies exactly one element · a descriptor declaring
+stdin delivery writes it there instead · a descriptor declaring neither is
+refused at load · env entries reach the child · an entry overrides the base
+rather than duplicating it.
+
+### S2. Spawner returns what the run produced
+
+`spawn` returns `Void`, so nothing can learn how the child ended. It returns
+output and exit status instead — legacy's `CliProcessResult`, minus the
+containment fields this slice does not reach.
+
+Names: a command exiting zero reports zero · a non-zero exit reports that
+status · output is captured, not lost · a command that cannot start still
+throws · output larger than the limit keeps its **tail** (legacy scar: workers
+echo the prompt, and the failure is at the end).
+
+### S3. `Verdict`: exit status becomes a state
+
+A pure rule, unit-testable without a process. Zero succeeds; non-zero fails
+with `exit=N` in the diagnostics.
+
+Names: zero succeeds · non-zero fails and names the status · the diagnostic
+identifies the exit rather than guessing a cause. *(Legacy also decides that a
+declared error with exit zero is a failure. That needs a declaration channel
+this slice does not build — name it, leave it failing.)*
+
+### S4. The record gains a lifecycle (ADR 018, minimal)
+
+`DispatchRecord` is immutable facts; it needs a state and the store needs
+`settle`. ADR 018 requires exactly one ending, immutable once committed, so
+**settle is at-most-once**: a second attempt returns the first ending.
+
+Names: a written record is running · settling makes it terminal · settling
+twice keeps the first ending · a terminal record is never reopened · settling
+an unknown identifier is refused rather than inventing a record.
+
+### S5. Dispatch runs and settles
+
+Write `.running`, invoke, run, verdict, settle, return. Refusals and faults
+keep their current meaning; a fault is still never an acknowledgement.
+
+Names: a successful job settles succeeded · a failing job settles failed and
+carries the status · a job that cannot start settles failed rather than leaving
+a record running forever · the record is terminal by the time the call returns.
+
+### S6. A real filesystem record store (ADR 021)
+
+`DispatchRecords` has only a spy behind it, so nothing yet proves a dispatch
+survives the process that accepted it. One directory per dispatch, reserved
+with exclusive creation, written and synced before it is readable.
+
+Names: exclusive creation, and what happens on collision · durable before
+visible · a half-written record is never readable as a whole one · reading back
+what was written · a store that cannot write says so · many concurrent writers.
+
+### S7. `status` reads it back
+
+The proof the record is real: written by one instance, read by another.
+
+Names: reports the record for a known identifier · refuses an unknown one by
+name · reports the terminal state and diagnostics · is read-only.
+
+### S8. The MCP layer
+
+`main.swift` translates `dispatch` and `status` onto CoworkKit and nothing
+else. One end-to-end test drives the built binary over real stdio; the stdio
+client for it was deleted in `ccbe2aa` and is recoverable from there.
+
+Names: both tools appear in `tools/list` with declared schemas · a call returns
+the outcome · a refusal comes back as an MCP error carrying its own message · a
+fault is distinguishable from a refusal · an unknown tool is refused by name.
+
+### S9. The real journey
+
+Not a unit test. Configure the real opencode exactly as `[cli.opencode]` does,
+dispatch a trivial prompt through the built binary, and watch it come back
+succeeded. Then dispatch something that exits non-zero and watch it come back
+failed.
+
+Record it as `use-cases` evidence. This is the acceptance gate and the only
+thing that proves any of the above.
+
+---
+
+## Rules for the night
+
+- No pushes, no merges, no deletions outside the worktree, no other agents.
+- Commit each step as it lands, so the morning has a reviewable trail.
+- **Read the legacy implementation for every step before naming its tests.**
+- ADR silent, wrong, or self-contradicting → decide, build, write it up in
+  `docs/decisions-to-audit.md`.
+- A new collaborator or a reshaped type is still a stop: write the question
+  down and take the next step that is not blocked.
+- Stop at S9. `output`, `cancel`, `send`, `follow_up`, containment and the
+  resident station are not tonight.
+
+## Morning
+
+The suite is the report: the red names say what is left. Expect the failing
+count down, the passing count up, a short `decisions-to-audit.md`, and one
+recorded journey showing a real opencode job dispatched, run, and finished.
