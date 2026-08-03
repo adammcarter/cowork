@@ -90,7 +90,7 @@ after the commit — before starting the next scope.
 
 | # | Done | Scope — the one sentence | Blocked by |
 |---|---|---|---|
-| S1 | ☐ | The invocation a descriptor builds from a task | — |
+| S1 | ☑ | The invocation a descriptor builds from a task | — |
 | S2 | ☐ | The spawner returns what the run produced | S1 |
 | S3 | ☐ | Verdict turns an exit status into a state | — |
 | S4 | ☐ | The record gains a lifecycle and settles once | — |
