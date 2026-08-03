@@ -1,0 +1,178 @@
+schema_version: 1
+# BUILDING THE INVOCATION — what a descriptor makes of a task.
+#
+# The rows mirror InvocationTests. Every row is `planned` until a performed
+# journey against the built executable verifies it; the unit tests pin the
+# decision, the journey proves the product.
+feature:
+  id: dispatch.invocation
+  name: Building a worker's invocation
+  summary: >-
+    A backend descriptor names an executable, its arguments, where the task is
+    carried, and the environment it adds. Turning a task into an invocation is
+    pure data: the argument array's shape is fixed before any task is seen, so
+    no task can add an argument or become a command.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.invocation.the_task_replaces_a_whole_argument_or_nothing
+    title: The task replaces an argument that is exactly the token, and never one that merely contains it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-007, invocation, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 3 — invocation is data, not a shell programme"}
+          - {kind: existing-row, ref: cli.generic.task_value_cannot_inject_an_argument_or_a_command}
+    actor: An orchestrating agent relaying text it did not author
+    intent: Pass any text as the task without it changing what runs.
+    preconditions:
+      - A backend is configured with an argument that is exactly the task token.
+    trigger: A dispatch supplies a task.
+    scenarios:
+      - id: dispatch.invocation.the_task_replaces_a_whole_argument_or_nothing.main
+        kind: steps
+        steps:
+          - Build invocations for tasks shaped like flags, shell expressions, quotes, whitespace, newlines and unicode.
+          - Build one where an argument merely contains the token rather than being it.
+    observable_outcomes:
+      - The task occupies exactly one argument element, byte for byte, however it is shaped.
+      - An argument that merely contains the token is left verbatim — substitution is whole-element or nothing.
+      - No shell ever sees the task, so a shell-shaped task changes nothing about what runs.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.invocation.the_task_is_carried_where_the_backend_declares
+    title: A backend gets its task where it declared it wants one, and never twice
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-007, invocation]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 2 — where the task is carried: argument, raw stdin, or a framed protocol"}
+    actor: An orchestrating agent dispatching to agents that differ in how they read a prompt
+    intent: Use one tool against backends whose command lines have nothing in common.
+    preconditions:
+      - Two backends are configured, one taking its task as an argument and one on stdin.
+    trigger: The same task is dispatched to each.
+    scenarios:
+      - id: dispatch.invocation.the_task_is_carried_where_the_backend_declares.main
+        kind: steps
+        steps:
+          - Build an invocation for an argv-delivery backend and read its arguments and stdin.
+          - Build one for a stdin-delivery backend, including one whose arguments also contain the token.
+    observable_outcomes:
+      - An argv backend receives the task in its arguments and nothing on stdin.
+      - A stdin backend receives the task on stdin and its arguments exactly as declared.
+      - A task is never delivered twice — a stdin backend's arguments are not also substituted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.invocation.the_backends_own_environment_wins
+    title: A backend's declared environment reaches the worker and overrides the base rather than duplicating it
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-007, invocation]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 — environments are constructed and inspectable"}
+          - {kind: adr, ref: "ADR 007 clause 2 — approved environment references"}
+    actor: A user whose agent needs its own binary directory found first
+    intent: Point one backend at a model or a toolchain without disturbing any other.
+    preconditions:
+      - A backend declares environment entries, one of which names a variable the base also sets.
+    trigger: An invocation is built and laid over the base environment.
+    scenarios:
+      - id: dispatch.invocation.the_backends_own_environment_wins.main
+        kind: steps
+        steps:
+          - Build an invocation for a backend declaring entries, and one declaring none.
+          - Lay it over a base environment sharing one key.
+    observable_outcomes:
+      - The declared entries reach the worker.
+      - A shared key takes the backend's value — one entry, not two.
+      - A backend declaring no environment adds none.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.invocation.the_executable_travels_with_the_arguments
+    title: An invocation carries the executable it names, so nothing downstream can launch the wrong program
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-007, invocation, review-finding]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 3 — the executable is an explicit path"}
+          - {kind: defect, ref: "S1 review (Sirius, round 1): the invocation dropped the executable and no test noticed"}
+    actor: cowork itself, launching a worker
+    intent: Run the program the configuration named, and no other.
+    preconditions:
+      - A backend declares an executable path.
+    trigger: An invocation is built from it.
+    scenarios:
+      - id: dispatch.invocation.the_executable_travels_with_the_arguments.main
+        kind: steps
+        steps:
+          - Build an invocation and read the executable it carries.
+    observable_outcomes:
+      - The invocation names the descriptor's executable — an invocation nobody can launch is not one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -47,3 +47,29 @@ either way, which is why this is safe to decide now and revisit later.
 **Not claimed meanwhile.** "Keeps a dispatch alive after its caller exits"
 (ADR 029) stays a loudly failing test. Blocking must not be allowed to look
 like it satisfies that.
+
+---
+
+## 2. `[cli.*].env` holds literal values, not credential references
+
+**Decided:** 2026-08-03, S1. **A review finding I did not take** — recorded
+here rather than silently ignored.
+
+**The finding.** Sirius (round 1, S1) read ADR 007 clause 2's "approved
+environment references" and judged `Descriptor.environment` wrong for
+flattening entries into plain strings, citing the legacy `CliDescriptor` which
+"preserves literal-versus-reference semantics and resolves references at
+invocation time".
+
+**Why it was not taken.** The two mechanisms are separate keys in the real
+config file. `[cli.<name>.env]` carries literals — `OPENCODE_MODEL =
+"omlx/Ornith-1.0-9B-4bit"` in the live file is a plain value with nothing to
+resolve. Credentials travel on a different key, `credential = "env:NAME"`, on
+`[provider.*]` rows, and ADR 006 clause 3 is explicit that those resolve at the
+last responsible moment. Modelling `[env]` as possibly-a-reference would invent
+a syntax the format does not have, and would put credential resolution inside a
+pure data transformation — the opposite of where ADR 006 puts it.
+
+**What would change the answer.** A `[cli.*].env` value in the real file that
+is a reference rather than a literal. There is none today. Credential
+references arrive with S11, on the key that actually carries them.
