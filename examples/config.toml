@@ -1,0 +1,272 @@
+# Example ~/.cowork/config.toml
+#
+# Cowork ships no built-in agents. Every CLI backend is a row here, and a row is
+# the whole truth about its agent: how to launch it, where the task goes, how to
+# read the answer, and which tested verdict rule judges the outcome. Nothing is
+# inferred from the row's name — cowork cannot recognise an agent, so it can never
+# mis-recognise one either.
+#
+# Copy the rows for the agents you actually have installed and fix the paths.
+# CLI rows are global-only: a project's cowork.toml may DISPATCH any of these by
+# name, but may not declare one (a row authors argv and env for an arbitrary
+# executable, so a cloned repo must not be able to introduce one).
+#
+# The four rows below are the four shapes cowork supports, one each. They are also
+# the shapes its wire tests are pinned against.
+
+# ---------------------------------------------------------------------------
+# Shape 1: stream-json in and out. The task is a JSON user-message envelope on
+# stdin; the answer and the verdict come from the final `result` object; the
+# session is the same wire kept warm.
+# ---------------------------------------------------------------------------
+#: @use-case:cli.claude.dispatch_is_contained_and_collected#claude_config_wire
+[cli.claude]
+executable = "~/.local/bin/claude"
+args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "--strict-mcp-config"]
+task_delivery = "stdin_json_stream_user"
+output = "stream_json_result"
+continuation_field = "session_id"
+resume_args = ["--resume", "{resume}"]
+verdict = "declared_result"
+# How THIS binary is told to import one MCP server file. Cowork writes that file per
+# dispatch — its own declaration server, and nothing else — so the worker can call
+# `declare_stopped_early` instead of finishing normally when it is stuck (ADR 008).
+# Paired with `--strict-mcp-config` above, the worker gets exactly this one server and
+# none of the host's. A row that omits this key keeps the two-state vocabulary and says
+# so (`cli.declare-not-wired`) rather than reporting a capability it never had.
+declare_args = ["--mcp-config", "{declare_config}"]
+#: @use-case:end cli.claude.dispatch_is_contained_and_collected#claude_config_wire
+
+  [cli.claude.session]
+  protocol = "stream_json"
+  args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "--strict-mcp-config"]
+  resume_args = ["--resume", "{resume}"]
+  # Optional. How long the session may spend on ONE thing: the handshake that opens it,
+  # or a single turn. Defaults to this row's `timeout_seconds` when the row declares
+  # one, and to 1800 when it does not — never a cap over the row's own choice. A
+  # deliberately long ceiling is a deliberate answer, and silently halving it would
+  # be cowork overruling a decision the user made on purpose.
+  #
+  # It is separate from the row's `timeout_seconds` because they bound different things.
+  # The row's is a runaway ceiling for one whole one-shot run and defaults to a day;
+  # what catches a stopped one-shot quickly is `idle_seconds`, which a session has no
+  # equivalent of. A session on the row's ceiling would hold a dispatch for
+  # twenty-four hours on one wedged turn.
+  # timeout_seconds = 1800
+
+# ---------------------------------------------------------------------------
+# Shape 2: task in argv, one JSON object out. The verdict is read from the field
+# that declares why generation stopped; the live session speaks ACP.
+# ---------------------------------------------------------------------------
+[cli.grok]
+executable = "~/.grok/bin/grok"
+args = ["-p", "{task}", "--output-format", "json", "--no-auto-update", "--always-approve"]
+task_delivery = "argv"
+workspace_args = ["--cwd", "{workspace}"]
+resume_args = ["-r", "{resume}"]
+prepend_exe_dir_to_path = true
+output = "json_field"
+output_field = "text"
+continuation_field = "sessionId"
+verdict = "stop_reason"
+stop_reason_field = "stopReason"
+
+  # Without this the worker imports the host's MCP servers — cowork among them —
+  # and a subagent can reach back into the session that spawned it.
+  [cli.grok.env]
+  GROK_CLAUDE_MCPS_ENABLED = "false"
+
+  [cli.grok.session]
+  protocol = "acp"
+  args = ["agent", "--always-approve", "stdio"]
+
+# ---------------------------------------------------------------------------
+# Shape 3: raw task on stdin, raw answer on stdout, judged by exit code alone —
+# honest only because this agent declares nothing cowork could read instead. The
+# live session speaks MCP, so the two tool names are config values.
+# ---------------------------------------------------------------------------
+#: @use-case:cli.codex.dispatch_is_contained_and_collected#codex_config_wire
+[cli.codex]
+executable = "~/.local/bin/codex"
+args = ["exec", "--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
+task_delivery = "stdin_raw"
+workspace_args = ["-C", "{workspace}"]
+output = "raw"
+verdict = "exit_code"
+#: @use-case:end cli.codex.dispatch_is_contained_and_collected#codex_config_wire
+
+  # An explicit, user-authored credential seed. Cowork never copies a credential
+  # on its own initiative: this line is the only reason the worker's throwaway
+  # home holds an auth file at all, and the runner deletes that home on every
+  # exit path — success, failure and timeout alike.
+  [cli.codex.isolate]
+  var = "CODEX_HOME"
+  seed = "~/.codex/auth.json"
+
+  [cli.codex.session]
+  protocol = "mcp"
+  args = ["mcp-server"]
+  tool = "codex"
+  reply_tool = "codex-reply"
+  # The result key holding this agent's thread handle. Required, and named here for
+  # the same reason `continuation_field` is on the one-shot path: a key cowork
+  # guessed would find nothing on an agent that spells it differently, and the
+  # session would restart on every turn while still reporting success.
+  thread_field = "threadId"
+  tool_args = { approval-policy = "never", sandbox = "danger-full-access" }
+
+# ---------------------------------------------------------------------------
+# Shape 4: one-shot only. No [session] block, so `supports_message` is false and
+# `send` is refused with `cli.session-code-only` — never silently degraded into
+# a fresh one-shot that would remember nothing.
+#
+# This is also the row that answers the small-local-model problem: an agent
+# harness in front of the model owns the context and compaction, and cowork goes
+# back to being a messenger. Nothing here knows a model is involved.
+# ---------------------------------------------------------------------------
+[cli.opencode]
+executable = "/opt/homebrew/bin/opencode"
+args = ["run", "{task}"]
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
+# WHY this key exists, measured on this exact row. A local model ran an 18-step
+# plan here. Its own compaction fired three times and fired correctly — and after
+# a compaction the worker RESUMED AT AN EARLIER STEP and redid work it had already
+# finished: 20 commits for 18 steps. Its instructions had lived in the
+# conversation, which is precisely what compaction discards, and the only durable
+# memory left was a plan file it had stopped updating.
+#
+# Prose in a file the agent re-reads every turn does not live in the conversation,
+# so compaction cannot take it. The evidence that it helps is suggestive, NOT
+# proven: the best run recorded (3 clean compactions, reached step 17 of 18) had
+# such a file present and the runs without one died earlier — but there is no
+# clean A/B. What is built here is the seam; whether a given piece of prose earns
+# its place is a separate question, tested separately.
+#
+# Where THIS agent re-reads prose on every turn. Cowork writes the caller's
+# `standing` prose here — verbatim, 0600, removed when the dispatch ends, is
+# cancelled, or loses its orchestrator (a SIGKILLed supervisor cannot clean up,
+# so that one case leaves the file behind) — and the
+# agent's own seeded config is what decides to read it (see the `instructions`
+# key in examples/opencode-seed/opencode/opencode.json). The two halves are
+# useless apart: cowork supplies the contents, the row supplies the location, and
+# the seed supplies the reading. Cowork never reads the prose it carries: it does
+# not know what an instruction is, and could not tell a good one from a bad one.
+#
+# A cowork-owned filename, deliberately NOT one an agent already reads by
+# convention: the workspace is the caller's own repo, an existing file at this
+# path is refused rather than overwritten, and a dispatch must not be blocked by
+# a file that was there for its own reasons.
+#
+# Which leaves the question of how the agent learns the path, and there are two
+# answers. This row uses the first: the agent's own seeded config names it. The
+# second is `standing_args` — the flag this agent takes for being handed an
+# instructions file, with `{standing_file}` substituted for the path:
+#
+#   standing_file = "{workspace}/.cowork-standing.md"
+#   standing_args = ["--append-system-prompt-file", "{standing_file}"]
+#
+# Use whichever the agent actually offers. Naming a file and NEITHER way of
+# pointing at it is the one combination that fails silently: cowork writes the
+# caller's prose faithfully, and nothing ever opens it. Where the flag hands the
+# prose to the agent's SYSTEM prompt it is the stronger option — a system prompt
+# is not conversation history, so it survives the worker's compaction by
+# construction rather than by the agent's diligence (ADR 009).
+#
+# What `capabilities` then says about this row, and why each part is separate:
+#   standing=true                  the mechanism is present — `standing_file`,
+#                                  with or without `standing_args`
+#   cli.standing-needs-workspace   {workspace} anchored, so an unconfined dispatch
+#                                  is refused before an id exists
+#   cli.standing-unverified        cowork writes the file and can never watch the
+#                                  agent load it; prose an agent never read looks
+#                                  exactly like prose that did not help
+#
+# A row that omits this key is not standing-capable, and `dispatch` refuses
+# `standing` for it (`cli.standing-not-wired`) rather than accepting prose no
+# worker would ever see. The three rows above omit it deliberately: the honest
+# absence is as much a part of this example as the field itself.
+#
+# This key is the CLI transport's mechanism only. An endpoint has no config knob
+# for standing instructions: cowork owns its message list, so the prose rides on
+# every request its dialect encodes, and `capabilities` reports that as
+# `standing=true` with `endpoint.standing-in-request` — a different claim from the
+# CLI's, which is why it has its own word. Different, and not simply stronger: it
+# is about the request cowork SENT. On the Anthropic shape the prose sits outside
+# the message list and nothing downstream can reach it; on the OpenAI-compatible
+# shape there is nowhere outside `messages`, so a server truncating an over-long
+# prompt from the head drops it first (ADR 009). It is also re-sent on every
+# request, so a large block is paid for repeatedly against a context length cowork
+# is never told.
+standing_file = "{workspace}/.cowork-standing.md"
+
+  # No `workspace_args`: the worker is already spawned with the dispatch workspace
+  # as its working directory, so a CLI that reads cwd needs no flag. Only an agent
+  # that insists on being told (see grok's `--cwd`) declares one.
+
+  [cli.opencode.env]
+  OPENCODE_MODEL = "ollama/qwen2.5-coder:7b"
+
+
+  # Isolation, seeded: a fresh 0700 config dir per dispatch, removed on every exit
+  # path. The point here is the opposite of codex's — not to carry a credential in,
+  # but to keep the user's real settings out of a worker's reach, and to hand it a
+  # known-good config instead of whatever it would otherwise inherit.
+  #
+  # Seeding is not optional when the agent fronts a SMALL-WINDOW model. An agent
+  # left to its own defaults may never compact, and a long task then dies on the
+  # model server's hard limit with the work half done. `examples/opencode-seed/`
+  # is a worked config with the measurements behind each value — cowork does not
+  # read it, it only copies the directory in and deletes it afterwards.
+  #
+  # Drop `seed` to get an empty dir instead: correct when the agent's defaults are
+  # already right for the model behind it.
+  [cli.opencode.isolate]
+  var  = "XDG_CONFIG_HOME"
+  seed = "~/.cowork/examples/opencode-seed"
+
+
+# ===========================================================================
+# ENDPOINTS
+#
+# An endpoint is a model reachable over HTTP, and cowork drives the turn loop
+# itself rather than handing the work to a CLI. There is no executable and no
+# argv — a provider row is a host, a dialect and a pointer to a credential.
+#
+# `kind` picks the request shape, and a shape owns its auth and its resource
+# path together, because those travel as one. Getting them from different rows
+# is how a config ends up authenticating one way and addressing another. An
+# unknown `kind` is refused by name rather than defaulted, so a row can never
+# silently receive a shape it did not ask for. The refusal is at RESOLVE, not at
+# load: a typo'd `kind` loads cleanly and the server starts, and the row reports
+# unavailable with `endpoint.dialect-unsupported` when it is resolved or probed.
+#
+# Ask `capabilities` for what THIS build actually serves. The two below are
+# worked examples, not the closed list — a record that enumerates dialects goes
+# stale the day another one lands.
+# ---------------------------------------------------------------------------
+
+# The OpenAI-compatible chat shape: `/v1/chat/completions`, bearer token. This is
+# what most hosted providers and every local server speaking the OpenAI API use,
+# so it is the default `kind` when a row names none.
+[provider.local]
+base_url  = "http://127.0.0.1:8062"
+kind      = "openai_compatible"       # the default; written here for clarity
+chat_path = "v1/chat/completions"     # also the default for this kind
+# No `credential`: a local server with no auth needs none, and a row that names
+# a credential it does not need is a secret travelling for no reason.
+
+# The Anthropic Messages shape: a different path, and `x-api-key` rather than a
+# bearer token. Both come with the dialect — but `chat_path` does NOT default to
+# this one, because the default belongs to the shape above. A row on this dialect
+# that omits it will address the wrong resource.
+[provider.anthropic]
+base_url   = "https://api.anthropic.com"
+kind       = "anthropic"
+chat_path  = "v1/messages"
+credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
+
+# Dispatch to `provider/model` — `local/some-model`, `anthropic/some-model`.
+# Models are never declared here: what a host serves changes minute to minute and
+# a config file records intent, never truth. `capabilities` probes for it.

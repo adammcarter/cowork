@@ -114,11 +114,29 @@ reaches it, the night succeeded.
 **argument**. Legacy's `Invocation { arguments, stdin, extraEnvironment }` is
 the shape: a descriptor turns a task into one of these.
 
+**The config file is carried over; none of the code is.** `examples/config.toml`
+is the legacy file verbatim, and it is the format's specification — a public
+contract users already have files for, decided by ADRs 004, 005, 007 and 008,
+and proven by rows driving four agent CLIs. Parse **its real key names** —
+`executable`, `args` containing `{task}`, `task_delivery`, `[env]` — as a
+strict subset, so widening later adds fields rather than reshaping anything
+built on top. Inventing a smaller private shape now would be a temporary shape
+the next five scopes copy.
+
+**The tests load that file, not hand-written stubs.** If the parser can read
+the real config and build the right invocation for `[cli.opencode]`, the format
+has been carried over faithfully however few lines sit behind it.
+
 Names: `{task}` is replaced as a whole element · a task shaped like a flag or a
 shell expression still occupies exactly one element · a descriptor declaring
 stdin delivery writes it there instead · a descriptor declaring neither is
 refused at load · env entries reach the child · an entry overrides the base
-rather than duplicating it.
+rather than duplicating it · the real `examples/config.toml` loads, and every
+row in it round-trips · a key this slice does not implement yet is refused or
+ignored deliberately, never misread.
+
+Out of scope, named and left red: `workspace_args`, `standing_file`, `isolate`,
+`output`, `verdict` as a configurable, providers, profiles, roles.
 
 ### S2. Spawner returns what the run produced
 
@@ -211,6 +229,24 @@ failed.
 
 Record it as `use-cases` evidence. This is the acceptance gate and the only
 thing that proves any of the above.
+
+---
+
+## After the slice — the config milestone
+
+The configuration **file** is settled and carried over as-is. The code behind
+it is written from scratch through this loop like everything else, one scope at
+a time, with `examples/config.toml` as the fixture throughout.
+
+Once S9 is ticked, the natural order for widening it:
+
+1. The rest of the CLI descriptor — `workspace_args`, `standing_file`,
+   `isolate`, `output`, `verdict`.
+2. Providers and endpoints — `[provider.*]`, live model discovery (ADR 008).
+3. Profiles and project selection (ADR 012), then roles (ADR 013).
+
+Each keeps the same rule: the real file is the specification, the tests load
+it, and no scope invents a key the format does not already have.
 
 ---
 
