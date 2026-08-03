@@ -12,7 +12,8 @@ public protocol Spawner: Sendable {
     /// to the environment. The workspace stays a separate parameter because it
     /// is a grant the dispatch was given, not part of what the row declared.
     @discardableResult
-    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+             within bound: ExecutionBound) throws -> CompletedRun
 }
 
 /// The real one: a child process, the task on its stdin, and what it said read
@@ -28,7 +29,8 @@ public struct ProcessSpawner: Spawner {
 
     @discardableResult
     public func run(_ invocation: Invocation,
-                    in workspace: ResolvedWorkspace?) throws -> CompletedRun {
+                    in workspace: ResolvedWorkspace?,
+                    within bound: ExecutionBound) throws -> CompletedRun {
         let input = Pipe(), output = Pipe(), errors = Pipe()
         let environment = ChildEnvironment.built(declaring: invocation.environment)
 
@@ -143,8 +145,43 @@ public struct ProcessSpawner: Spawner {
         // group identifier is still held. Reaping here instead would free the
         // identifier before the group is killed, which is the reuse hazard the
         // `defer` above exists to avoid.
+        //
+        // Polled rather than blocking, because the wait has a ceiling now: a
+        // worker that never finishes would otherwise hold this call, and this
+        // call is the MCP handler (ADR 019 clause 4).
         var exited = siginfo_t()
-        while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 && errno == EINTR { continue }
+        let deadline = ContinuousClock.now + bound.total
+        var reachedDeadline = false
+        while true {
+            exited = siginfo_t()
+            let waited = waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT | WNOHANG)
+            if waited < 0 && errno == EINTR { continue }
+            // si_pid stays zero while nothing has been reported — WNOHANG
+            // returns success either way, so the return value alone cannot
+            // tell "it exited" from "it has not yet".
+            if waited == 0 && exited.si_pid != 0 { break }
+            if ContinuousClock.now >= deadline {
+                reachedDeadline = true
+                break
+            }
+            usleep(20_000)
+        }
+
+        // The ceiling passed. The group goes, and then the ordinary wait below
+        // reports what that produced — a worker killed here is reported as
+        // killed, which is true, alongside the deadline that explains why.
+        //
+        // ADR 018 clause 8 says a timeout claims the ending before it kills.
+        // Nothing else can claim in this build: dispatch blocks one caller and
+        // the record is settled after this returns, so there is no competing
+        // claimant for the ordering to matter to. When the resident station of
+        // ADR 029 arrives, the claim moves ahead of this kill.
+        if reachedDeadline {
+            killpg(pid, SIGKILL)
+            while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 && errno == EINTR {
+                continue
+            }
+        }
 
         // Everything the worker started goes now, while the un-reaped leader
         // still reserves the number being signalled. Then the leader itself.
@@ -178,7 +215,8 @@ public struct ProcessSpawner: Spawner {
             exitStatus: signalled ? (status & 0x7f) : (status >> 8) & 0xff,
             standardOutput: Transcript.keeping(collectedOutput.data),
             standardError: Transcript.keeping(collectedErrors.data),
-            terminatedBySignal: signalled)
+            terminatedBySignal: signalled,
+            reachedDeadline: reachedDeadline)
     }
 
     /// Read a pipe into `collected` as the bytes are produced.
@@ -261,4 +299,13 @@ private final class Collector: @unchecked Sendable {
     /// poll interval, so this is bounded in practice without asserting a
     /// deadline that a loaded machine could miss.
     func waitUntilFinished() { departed.wait() }
+}
+
+public extension Spawner {
+    /// The ordinary call, bounded by the standing ceiling. Every dispatch is
+    /// bounded; this only spares each caller from restating it.
+    @discardableResult
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun {
+        try run(invocation, in: workspace, within: .default)
+    }
 }

@@ -35,6 +35,16 @@ public struct Verdict: Equatable, Sendable {
     /// which is why the verdict carries `exitCodeOnly` — nothing here observed
     /// whether this worker's failures actually do surface as a non-zero exit.
     public static func of(_ run: CompletedRun) -> Verdict {
+        // Before the signal rule, because a worker cowork stopped at its
+        // ceiling WAS killed by a signal — cowork's own. Letting that rule win
+        // would report the mechanism cowork used and hide the reason it used
+        // it, so the caller reads "something killed the worker" where the truth
+        // is "cowork stopped it because it ran too long" (ADR 019 clause 11).
+        if run.reachedDeadline {
+            return Verdict(state: .timedOut,
+                           diagnostics: ["deadline"],
+                           strength: .exitCodeOnly)
+        }
         if run.terminatedBySignal {
             // `signal=`, not `exit=`: for a killed worker the number IS the
             // signal, and calling it an exit code would report a measurement

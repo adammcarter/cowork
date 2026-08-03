@@ -188,3 +188,49 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.lifecycle.a_worker_that_never_finishes_is_ended_rather_than_waited_on
+    title: A worker that never finishes ends timed_out at its ceiling, and says so as a deadline rather than a signal
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-019, adr-018, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling applying to every dispatch"}
+          - {kind: adr, ref: "ADR 019 clause 11 — diagnostics name the measurement, and never say hung, stuck or wedged"}
+          - {kind: defect, ref: "dispatch blocks the MCP handler, so one worker that never exited held the caller with no way back"}
+    actor: A user whose agent CLI has wedged, as agent CLIs occasionally do
+    intent: Get an answer back — even the answer that it did not finish.
+    preconditions:
+      - A dispatch is running a worker that will not exit on its own.
+    trigger: The dispatch's total ceiling passes.
+    scenarios:
+      - id: dispatch.lifecycle.a_worker_that_never_finishes_is_ended_rather_than_waited_on.main
+        kind: steps
+        steps:
+          - Start a worker that produces some output and then never exits, under a short ceiling.
+          - Read the ending and the diagnostics.
+          - Start one that finishes well inside a generous ceiling, and read its ending.
+    observable_outcomes:
+      - The call returns at the ceiling rather than waiting the worker out.
+      - The ending is `timed_out`, not `failed` — a deadline is cowork's doing and a failure is the work's, and a caller responds to them differently.
+      - The diagnostic names the measurement as a deadline, and does not report the signal cowork itself used to stop the worker.
+      - What the worker managed to say before the ceiling is kept, not discarded because the run ended badly.
+      - Everything the worker started goes with it, so a deadline that left a grandchild running would not have bounded anything.
+      - A worker that finished inside its ceiling keeps its own ending, uncoloured by a deadline that had nothing to do with it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

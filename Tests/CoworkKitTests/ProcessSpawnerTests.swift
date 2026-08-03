@@ -127,6 +127,78 @@ struct ProcessSpawnerTests {
                 "the reviewed PATH, not the one this test process inherited")
     }
 
+    // MARK: The total deadline — ADR 019, ADR 018 clause 8
+
+    @Test func `ends a worker that never finishes at its deadline`() throws {
+        // The failure this scope exists for: dispatch blocks the MCP handler,
+        // so one worker that never exits hangs the caller forever with no way
+        // back. ADR 019 clause 4 — every dispatch has a total ceiling.
+        let started = ContinuousClock.now
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 8"]),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        #expect(ContinuousClock.now - started < .seconds(5), "it returns rather than waiting out the worker")
+        #expect(run.reachedDeadline)
+        #expect(run.terminatedBySignal, "it was killed, so it is not reported as having exited on its own")
+    }
+
+    @Test func `a worker that finished in time keeps its own outcome`() throws {
+        // ADR 019 clause 10 and ADR 018 clause 6. A generous ceiling must not
+        // colour the ending of work that completed under it — otherwise every
+        // report carries a deadline that had nothing to do with it.
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh", arguments: ["-c", "echo done; exit 3"]),
+            in: nil, within: ExecutionBound(total: .seconds(30)))
+
+        #expect(!run.reachedDeadline)
+        #expect(run.exitStatus == 3)
+        #expect(!run.terminatedBySignal)
+        #expect(run.standardOutput.text.contains("done"))
+    }
+
+    @Test func `keeps what the worker said before its deadline`() throws {
+        // ADR 020 clause 6 — cowork does not discard a transcript because the
+        // run ended badly. A worker that produced most of an answer and then
+        // wedged is exactly the case where the caller most needs to see it.
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "echo the-part-it-finished; sleep 8"]),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        #expect(run.reachedDeadline)
+        #expect(run.standardOutput.text.contains("the-part-it-finished"))
+    }
+
+    @Test func `a deadline takes the whole group, not only the child`() throws {
+        // The same reason containment kills the group: an agent CLI's real work
+        // is usually a grandchild, and a deadline that leaves it running has
+        // not bounded anything.
+        let marker = "cowork-deadline-\(UUID().uuidString)"
+        let started = ContinuousClock.now
+        let run = try ProcessSpawner().run(
+            Invocation(executable: "/bin/sh",
+                       arguments: ["-c", "(sleep 30 && echo \(marker)) & sleep 8"]),
+            in: nil, within: ExecutionBound(total: .milliseconds(500)))
+
+        // Without this the test passes for the wrong reason: waiting the worker
+        // out and then killing its group on the way home would also leave no
+        // survivors. The claim is that the DEADLINE took the group.
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(run.reachedDeadline)
+
+        let survivors = Process()
+        survivors.executableURL = URL(fileURLWithPath: "/bin/sh")
+        survivors.arguments = ["-c", "pgrep -f '\(marker)' | wc -l"]
+        let pipe = Pipe()
+        survivors.standardOutput = pipe
+        try survivors.run()
+        survivors.waitUntilExit()
+        let count = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+
+        #expect(count.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
+    }
+
     // MARK: Delivering the task down the pipe
 
     @Test func `never reports success for a partly delivered task`() { unimplemented() }

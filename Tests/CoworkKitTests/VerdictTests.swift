@@ -91,5 +91,21 @@ struct VerdictTests {
 
     // MARK: What this rule deliberately cannot see
 
+    @Test func `a worker cowork stopped at its deadline is timed out, not merely failed`() {
+        // ADR 019 clause 11 — the diagnostic names the measurement. A worker
+        // cowork killed on a ceiling reports `signal=9` if nothing tells the
+        // rule why, which reads as the worker having been killed by something
+        // and says nothing about the deadline that did it. The caller needs the
+        // difference: a failure is the work's, a deadline is cowork's.
+        let verdict = Verdict.of(CompletedRun(
+            exitStatus: 9, standardOutput: Transcript(text: "half an answer"),
+            terminatedBySignal: true, reachedDeadline: true))
+
+        #expect(verdict.state == .timedOut)
+        #expect(verdict.diagnostics.contains("deadline"))
+        #expect(!verdict.diagnostics.contains("cli.signal"),
+                "the signal was cowork's own doing, so reporting it as the ending would name the wrong cause")
+    }
+
     @Test func `a declared error while exiting zero is failed`() { unimplemented() }
 }

@@ -11,6 +11,11 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
     struct Run: Equatable {
         let invocation: Invocation
         let workspace: ResolvedWorkspace?
+        /// The ceiling the dispatcher handed down. Recorded because "which
+        /// deadline did this dispatch actually get" is a decision the
+        /// dispatcher makes, and a spy that dropped it could not tell a
+        /// configured bound from the standing default.
+        let bound: ExecutionBound
     }
 
     private let lock = NSLock()
@@ -32,9 +37,12 @@ final class SpawnerSpy: Spawner, @unchecked Sendable {
     }
 
     @discardableResult
-    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?) throws -> CompletedRun {
+    func run(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+             within bound: ExecutionBound) throws -> CompletedRun {
         if refuses { throw Fault.cannotStart }
-        lock.withLock { recorded.append(Run(invocation: invocation, workspace: workspace)) }
+        lock.withLock {
+            recorded.append(Run(invocation: invocation, workspace: workspace, bound: bound))
+        }
         return produces
     }
 }

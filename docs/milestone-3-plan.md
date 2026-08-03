@@ -49,6 +49,7 @@ whole point of dogfooding rather than waiting for a user to find it.
 
 | # | Scope | Reaches | Blocked by |
 |---|---|---|---|
+| E0 | Worker containment — no orphans, no stolen handles ☑ | — | — |
 | E1 | The window before a worker exists ☑ | `queued` | — |
 | E2 | A worker that never finishes | `timed_out` | — |
 | E3 | A worker that says it stopped early | `needs_input`, `blocked` | — |

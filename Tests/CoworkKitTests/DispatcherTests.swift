@@ -37,7 +37,8 @@ struct DispatcherTests {
 
         #expect(!id.value.isEmpty)
         #expect(spawner.spawns == [SpawnerSpy.Run(
-            invocation: Invocation.building("do the thing", with: Self.helper), workspace: nil)])
+            invocation: Invocation.building("do the thing", with: Self.helper), workspace: nil,
+            bound: .default)])
     }
 
     @Test func `never mints the same identifier twice`() throws {
@@ -268,7 +269,8 @@ struct DispatcherTests {
         try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
 
         #expect(spawner.spawns == [SpawnerSpy.Run(
-            invocation: Invocation.building(task, with: Self.helper), workspace: nil)],
+            invocation: Invocation.building(task, with: Self.helper), workspace: nil,
+            bound: .default)],
             "the command is untouched and the task arrives whole")
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"),
                 "every payload names this path, so its existence means one was interpreted")
