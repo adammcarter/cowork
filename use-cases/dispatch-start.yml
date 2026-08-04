@@ -92,10 +92,13 @@ use_cases:
         steps:
           - Dispatch and confirm the durable record exists by the time the identifier is readable.
           - Make persistence fail and dispatch again.
+          - Make the record installed but its flush fail, and see whether a worker is ever started.
           - Leave a durable record whose process never came to exist, restart, and read the settled state.
     observable_outcomes:
       - The durable record exists before the identifier is returned and before anything is spawned.
       - A persistence fault is returned as a fault, never as an acknowledgement.
+      - "Durable means the DEVICE has it, not merely the operating system: the flush is the one that makes the drive promise, and a filesystem that cannot offer that reports so rather than quietly taking the weaker call and keeping the stronger word."
+      - A record that is visible but whose flush did not complete starts nothing. Being readable is not the same as being kept, and only the second is enough to disclose a task on.
       - A record whose process never came to exist is settled honestly at reconciliation, never lost and never reported as running.
     host_applicability:
       - host_surface: claude.cli
@@ -163,21 +166,23 @@ use_cases:
       mode: none
 
   - id: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
-    title: A workspace grant is where the worker actually starts, and an unusable or swapped grant fails before task disclosure
+    title: The worker follows the directory it was given, not the name it had — and an unusable grant fails before task disclosure
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-014, start, authority]
+    tags: [traced, scar, adr-014, start, authority]
     extensions:
       cowork.dev/provenance:
         origin: traced
-        strength: decided
+        strength: scar
         sources:
           - {kind: existing-row, ref: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory}
           - {kind: adr, ref: "ADR 014 clauses 2 and 10"}
-    actor: An orchestrating agent confining work to one directory
-    intent: Know the worker really started where the grant says, and that a bad grant never leaked the task.
+          - {kind: defect, ref: "resolution canonicalised a path and recorded its device and inode, and the spawn then used the PATH again — so the recorded identity was checked against nothing and a directory renamed away in between silently redirected the worker to whatever had taken its place"}
+          - {kind: defect, ref: "measured in a throwaway spike on 2026-08-04: a real child spawned with the granted directory renamed away and a decoy at its path landed in the ORIGINAL, and a parent that released the directory before posix_spawn returned failed the spawn with EBADF"}
+    actor: An orchestrating agent that wants work to start in one particular directory
+    intent: Know the worker really started in the directory that was granted, and that a bad grant never leaked the task.
     preconditions:
       - cowork is running with a configured backend.
     trigger: A dispatch supplies a workspace path.
@@ -185,15 +190,18 @@ use_cases:
       - id: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory.main
         kind: steps
         steps:
-          - Dispatch with a usable workspace and observe where the worker starts.
-          - Dispatch with a missing, non-directory, and inaccessible workspace.
-          - Swap the directory for another filesystem object between resolution and launch.
-          - Read what the dispatch reports about its grant in every case.
+          - Dispatch with a usable directory and have the worker report where it actually is.
+          - Dispatch with a missing, non-directory, and inaccessible path.
+          - Rename the granted directory away and put a decoy at its path between resolution and the spawn, then read where a real worker landed.
+          - Read what the dispatch records about that grant in every case.
     observable_outcomes:
-      - The canonicalised grant is the worker's working directory.
-      - An unusable grant ends the dispatch before the worker or any endpoint request receives task content.
-      - A workspace swapped between resolution and launch is caught by filesystem identity, not trusted by path.
-      - The dispatch reports the canonical path, so the grant is observable rather than assumed.
+      - A worker starts in the directory it was granted — proven by the child's own report of where it is, not by cowork's account of what it intended.
+      - A directory renamed away after resolution does not redirect the worker. It follows the directory it was given, wherever that has been moved to, and a decoy now answering to the old name gets nothing.
+      - "That swap is not detected — it is unreachable. Nothing raises a mismatch, because the name is never resolved a second time and there is no second answer to disagree with. A build that reported catching it would be reporting a check it does not perform."
+      - A grant cowork cannot open ends the dispatch before the worker or any endpoint request receives task content — the failure is the open itself, so a path that is not a directory is refused by the kernel rather than by asking and then opening.
+      - The identity the record carries is the directory's own, read from the handle cowork holds — not from the name, which would be a claim about whatever answers to that string now.
+      - "The recorded path is the weaker fact and is reported as such: it is the name that directory answered to at the moment it was opened, and nothing at the spawn consults it."
+      - "A grant that cannot be delivered as the directory that was opened is refused, never quietly downgraded — neither started at the path, which is the defect, nor started with no directory action at all, which would drop a grant somebody made and say nothing about having dropped it."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -207,21 +215,23 @@ use_cases:
       mode: none
 
   - id: dispatch.start.an_absent_workspace_is_recorded_as_unconfined
-    title: A null workspace is recorded as unconfined, never silently defaulted
+    title: A null workspace means cowork applied no directory-changing action — asked for explicitly, never silently defaulted, and never a claim about confinement
     lifecycle: planned
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-014, start, authority]
+    tags: [traced, decided, adr-014, adr-016, start, authority, truthfulness]
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
           - {kind: existing-row, ref: dispatch.start.an_absent_workspace_is_recorded_as_unconfined}
-          - {kind: adr, ref: "ADR 014 clause 1 — unconfined authority is never an accidental default"}
-    actor: An orchestrating agent deliberately dispatching unconfined work
-    intent: Make unconfined execution an explicit, recorded choice.
+          - {kind: adr, ref: "ADR 014 clause 1 — the widest choice is never an accidental default"}
+          - {kind: adr, ref: "ADR 016 clause 2 — `workspace` is required and may be null; it cannot be omitted"}
+          - {kind: defect, ref: "the tool schema and the refusal message both told a caller `null` meant `unconfined`, which claims a boundary cowork never drew — it establishes only that it applied no directory-changing action"}
+    actor: An orchestrating agent deliberately starting work wherever cowork itself is
+    intent: Make that an explicit, recorded choice, and be told what it does and does not mean.
     preconditions:
       - cowork is running with a configured backend.
     trigger: "A dispatch passes `workspace: null` explicitly."
@@ -229,9 +239,56 @@ use_cases:
       - id: dispatch.start.an_absent_workspace_is_recorded_as_unconfined.main
         kind: steps
         steps:
-          - Dispatch with an explicit null workspace and read the recorded grant.
+          - Dispatch with an explicit null workspace, and read the record and the worker's own ending.
+          - Omit the workspace argument entirely, and read the refusal.
+          - Read what the tool's own schema says the argument means.
     observable_outcomes:
-      - The dispatch starts and its record says unconfined — no default directory is silently substituted.
+      - The dispatch starts, and nothing is recorded as granted — no default directory is silently substituted, and no directory-changing action is applied to the child.
+      - Omitting the argument is refused rather than read as null, because the fallback here is the widest choice there is and nobody should reach it by accident.
+      - "The words a caller is given describe an ACTION cowork did not take, not an authority the worker has. The schema calls it starting the worker wherever cowork is, and says plainly that it neither bounds what the worker may reach nor says where it goes next."
+      - "Not covered in this build, and stated rather than implied — the rendered status line for an absent grant still literally reads `workspace: unconfined`. That word survives at the one surface a caller reads most; the source acknowledges it overclaims and defers it to the `initial-cwd-at-exec` rename, which has not landed. Until it does, this row's claim holds for the record, the schema and the refusal, and NOT for the rendered line."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.start.cowork_does_not_establish_where_a_worker_is_after_exec
+    title: Cowork establishes where the child was when `exec` began, and deliberately nothing after that — a directory is not a boundary
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, decided, adr-014, adr-001, start, authority, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown; absent evidence is never filled in with a claim"}
+          - {kind: adr, ref: "ADR 014 clause 2 — the grant is resolved before the task is disclosed"}
+          - {kind: defect, ref: "the caller-facing word was `unconfined`, which reads as an authority boundary; cowork draws none, and the milestone that delivered the directory by descriptor carries no field discussing confinement at all"}
+    actor: A user deciding how much a recorded workspace is worth
+    intent: Not mistake "where the worker started" for "where the worker is" or "what the worker may reach".
+    preconditions:
+      - A dispatch has been granted a directory and its worker has started.
+    trigger: The recorded grant is read, on a running dispatch and on an ended one.
+    scenarios:
+      - id: dispatch.start.cowork_does_not_establish_where_a_worker_is_after_exec.main
+        kind: steps
+        steps:
+          - Grant a directory, run a worker that changes directory immediately, and read what the dispatch says about its workspace.
+          - Grant a directory, run a worker that reads and writes outside it, and read the same.
+    observable_outcomes:
+      - "DELIBERATELY NOT DONE — cowork does not confine a CLI worker. A recorded directory bounds nothing: the worker may read and write anywhere the account can, and no field in this build claims otherwise."
+      - "DELIBERATELY NOT DONE — cowork does not establish where the worker is after `exec`. The executable may `chdir` the instant it starts and there is no reach past `exec`; what is recorded is the initial directory and it does not become stale, because it was never a statement about the present."
+      - Absence of these is a decision that was made, not a gap that was missed — an unrecorded exclusion and an unbuilt feature look identical six months later, and only one of them is a choice.
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -16,6 +16,7 @@ import Testing
 ///
 /// Both are the same mistake: a field carried, persisted, and then answered
 /// around.
+//: @use-case:dispatch.observe.status_reports_what_was_recorded
 @Suite
 struct StatusTruthTests {
     private let root: URL
@@ -139,3 +140,4 @@ struct StatusTruthTests {
                 "and not a transcript that is never coming")
     }
 }
+//: @use-case:end dispatch.observe.status_reports_what_was_recorded

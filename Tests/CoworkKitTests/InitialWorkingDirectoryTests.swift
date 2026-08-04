@@ -20,6 +20,7 @@ import Testing
 /// And the words shrink to fit. Cowork establishes where the child was when
 /// `exec` began. Not where it is now — the executable may `chdir` and cowork has
 /// no reach past `exec` — and not that it is confined, which it never was.
+//: @use-case:dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
 @Suite
 struct InitialWorkingDirectoryTests {
     private let root: URL
@@ -147,6 +148,7 @@ struct InitialWorkingDirectoryTests {
         #expect(record?.workspace == nil, "nothing was granted, so nothing is recorded as granted")
     }
 }
+//: @use-case:end dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
 
 /// Renames the granted directory away and puts a decoy at its path, in the
 /// window between resolution and the spawn.

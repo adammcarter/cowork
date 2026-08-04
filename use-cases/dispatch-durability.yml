@@ -126,6 +126,7 @@ use_cases:
     observable_outcomes:
       - Dispatch directories are owner-only and record files are owner-read-write — a dispatch's task is the user's alone.
       - A store that cannot write reports a fault rather than claiming the record is safe.
+      - A store on a filesystem that cannot make the drive promise a write reports that too, rather than reaching for the weaker flush, keeping the stronger word, and telling nobody. Being unable to promise and quietly not promising are different failures, and only one of them is survivable.
       - A record too damaged to read is a fault, never an absent dispatch — "cowork cannot tell you" is not the same as "this never happened".
     host_applicability:
       - host_surface: claude.cli
@@ -232,6 +233,55 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.durability.a_task_is_never_disclosed_on_a_record_the_disk_refused_to_keep
+    title: A task is disclosed to a worker only on a record the device has promised to keep — and an ending, which is a different act, still proceeds on doubt
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-018, adr-021, durability, security, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 17 — durability travels with an answer rather than deciding it, and a record cannot attest to its own installation"}
+          - {kind: adr, ref: "ADR 021 clause 11 — a permanent write failure remains visible and is never claimed as durable"}
+          - {kind: defect, ref: "authorising a launch converted an installed-but-unflushed record into `proceed`, so the most irreversible act cowork performs — for an argv backend the spawn IS the disclosure of the task — rested on the weakest evidence the store holds"}
+          - {kind: defect, ref: "the flush primitive was plain `fsync`, which returns once the operating system has the bytes rather than once the drive does, under comments describing survival of a power cut"}
+          - {kind: ledger, ref: "measured on the owner's machine over 200 iterations before deciding: 0.122 ms against 7.827 ms median, about five record writes per dispatch, so roughly 40 ms added — a tenth of a percent of a thirty-second job"}
+    actor: A user whose machine can lose power, or whose disk is already failing
+    intent: Never have a worker holding a task that nothing on disk will remember giving it.
+    preconditions:
+      - A dispatch has been recorded, and the flush of that record may have succeeded, failed, or been impossible.
+    trigger: Cowork decides whether to authorise the launch, and separately whether to act on an ending.
+    scenarios:
+      - id: dispatch.durability.a_task_is_never_disclosed_on_a_record_the_disk_refused_to_keep.main
+        kind: steps
+        steps:
+          - Authorise a launch on a record whose flush failed, and look for a worker.
+          - Authorise an ordinary one, and read what it says can be proved about it.
+          - Authorise a launch on a store whose filesystem cannot promise the device at all.
+          - Claim an ending on a record whose flush failed, and read what that authorises.
+    observable_outcomes:
+      - A record whose flush failed authorises no launch. Nothing is spawned, so nothing is disclosed, so there is nothing that cannot be taken back.
+      - An authorisation that does proceed carries proof that the record was committed, rather than a caller trusting the rule held on the way there — and there is no weaker answer left on that path.
+      - A store whose filesystem cannot make the drive promise the write refuses the launch too. It is told apart from a device that refused, and neither is dressed up as success.
+      - "An ENDING on the identical durability still wins and still commands a kill. Every reader can see the ending, so a worker left alive against it makes the visible state a lie — and a kill is recoverable in a way disclosure is not."
+      - "That ending is honest about what nobody can vouch for: it is won and uncertain at once, because durability travels with the answer instead of deciding it."
+      - "The refusal is not free and was not assumed to be: the stronger flush was measured against the weaker one before it was chosen, and the cost is the difference between having written it down and thinking so."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.durability.commitment_is_attested_from_outside_the_record
     title: Whether a record survived the flush is proved by a marker beside it, so absent proof reads as uncertain and never as commitment
     lifecycle: planned
@@ -265,6 +315,7 @@ use_cases:
       - A flush that failed leaves no proof behind, so the reader sees uncertainty — every error points toward false uncertainty and never toward a false claim of commitment.
       - A proof minted for one write does not vouch for another, so which bytes are attested is never a guess.
       - "Installed and durable stay separate answers: an ending that is visible but unproven still authorises everything a visible ending must, because every reader can already see it."
+      - "And the same durability decides the opposite way for a launch. That asymmetry is the decision, not an oversight: an ending is acted on because a kill is recoverable, and an authorisation is refused because disclosing a task is not."
       - A claimant holding an older view of a record is told it is stale rather than allowed to write over what replaced it.
     host_applicability:
       - host_surface: claude.cli

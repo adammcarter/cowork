@@ -17,19 +17,22 @@ metadata:
 
 use_cases:
   - id: dispatch.observe.status_reports_what_was_recorded
-    title: Status reports the dispatch's state, its verdict, its backend and its workspace grant
+    title: Status answers every question from the record — state, verdict, backend, containment, output settlement, and where the worker was put
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-016, observe]
+    tags: [traced, scar, adr-016, adr-018, observe, truthfulness]
     extensions:
       cowork.dev/provenance:
         origin: traced
-        strength: decided
+        strength: scar
         sources:
           - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace"}
           - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
+          - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
+          - {kind: defect, ref: "containment was the literal `unchecked` in every state, so a recorded `fault` — the one value meaning a worker MAY STILL BE RUNNING — could not reach a caller at all"}
+          - {kind: defect, ref: "output settlement was derived from `output == nil`, so an owner-lost dispatch settled with no transcript told every caller its transcript was still arriving; it never arrives and a polling client waits for ever"}
     actor: An orchestrating agent holding an identifier
     intent: Find out what happened without having to have watched it happen.
     preconditions:
@@ -41,13 +44,21 @@ use_cases:
         steps:
           - Ask about a dispatch that is still running.
           - Ask about one that ended, and read its verdict and diagnostics.
-          - Ask about one granted a workspace and one deliberately unconfined.
+          - Ask about one granted a directory and one for which no directory action was asked for.
+          - Ask about one whose record holds a containment fault, and about one whose evidence could not be written down.
+          - Read the rendered lines a caller is actually shown, not only the fields behind them.
     observable_outcomes:
       - A running dispatch reports as running.
       - An ended dispatch reports its state together with the verdict's diagnostics — a failure that says nothing is useless.
-      - The workspace reads as the canonical grant, or as unconfined where that was the recorded choice.
+      - Containment is reported exactly as the record holds it, case for case. A recorded `fault` — the only value meaning a worker may still be running — reaches the caller who could act on it, instead of stopping at the store.
+      - A dispatch nobody has finished with reports `pending`, not `unchecked` — one says the question is still open, the other says it was closed without being asked, and a caller acts differently on each.
+      - Output settlement is read from the record's own settlement rather than inferred from whether a transcript happens to be there, so an ending settled with nothing to give does not promise one that is never coming.
+      - A settlement that could not be written reads as a fault, never as something to keep waiting on.
+      - An evidence write that every reader can see but nothing can vouch for reads as its own answer — neither vouched for as complete nor thrown away as a fault.
+      - The rendered lines carry those same words, because a field corrected behind a renderer still printing a constant is a fix nobody receives.
       - The backend the work was sent to is reported.
-      - "Not covered in this build, and stated rather than implied — two faults cowork DID observe never reach the caller. A containment fault recorded against a dispatch is reported as `unchecked`, and a settlement that failed is reported as though the output were merely pending or complete. Both are the opposite failure to the one this feature guards: not an unknown dressed as a success, but a known fault dressed as an ordinary absence. The reader has a word for each and produces neither."
+      - The workspace line reports where cowork put the worker before `exec` — the name the granted directory answered to when cowork opened it — and nothing about where it is now.
+      - "Not covered in this build, and stated rather than implied — an absent grant is still SPELT `unconfined` on the rendered status line. The word overclaims: cowork established no boundary, only that it applied no directory-changing action. The caller-facing spelling changes with the rename to `initial-cwd-at-exec`, which has not landed."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -90,13 +101,14 @@ use_cases:
           - Inspect where its verdict came from.
           - Read whether the worker's streams were seen to end, on a dispatch cowork watched and on one it did not.
     observable_outcomes:
-      - Containment reads as unchecked, because nobody looked — `clean` would be a claim cowork cannot make.
-      - "There is no `clean` in this build's containment vocabulary at all. It is `pending`, `unchecked` or `fault`, because nothing here performs the discovery a clean result would have to rest on, and a value that can never be earned is a value waiting to be misread."
+      - Containment on a dispatch settled without a check reads as unchecked, because nobody looked — `clean` would be a claim cowork cannot make.
+      - "There is no `clean` in this build's containment vocabulary at all, in the record OR in what a caller is shown. It is `pending`, `unchecked` or `fault`, because nothing here performs the discovery a clean result would have to rest on, and a value that can never be earned is a value waiting to be misread."
+      - "The two vocabularies are the same vocabulary, case for case: what a caller reads is switched over the record's own cases, so a case added to the record stops the build rather than reaching a caller as whatever the mapping fell back to."
       - Whether the worker's streams were seen to end is its own field, with its own third answer — and IT, not containment, is what says whether cowork watched this worker or nobody looked.
       - A record written before anything watched for the end of a stream reads as unknown, never as a stream seen to stop short; those are different observations and only one of them was made.
-      - Output settlement reads as pending, because a terminal dispatch does not mean its output has drained.
+      - Output settlement reads as pending while nothing has settled, because a terminal dispatch does not mean its output has drained — and never as pending merely because no transcript is present, which is a finished answer rather than a promise of one.
       - The verdict carries its own provenance, so a caller reads how much it is worth rather than inferring confidence from prose.
-      - "Not covered in this build, and stated rather than implied — a containment FAULT recorded against a dispatch does not reach what a caller is shown: the reader answers `unchecked` for every dispatch, whatever the record holds. ADR 018 clause 10's visibly orthogonal fault is unbuilt, and nothing here should be read as satisfying it."
+      - "Closed on 2026-08-04, and recorded because the exclusion stood here — a containment FAULT recorded against a dispatch now reaches what a caller is shown, unchanged. ADR 018 clause 10's visibly orthogonal fault is built. What is still unbuilt is the DISCOVERY a clean containment would rest on, so `fault` is reachable and `clean` remains unreachable by design."
     host_applicability:
       - host_surface: claude.cli
         supported: true

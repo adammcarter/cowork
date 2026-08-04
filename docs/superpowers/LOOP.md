@@ -64,18 +64,27 @@ responsibility, or decides an ordering gets judged before a line is written.
     ┃   The plan says what was intended. The handoff says what is true.
     ┃   Its "what to check first" list is the queue.
     ▼
-  1 ┃ FRAME                                            ◆ USE-CASES, FIRST TOUCH
+  1 ┃ FRAME
     ┃   One deliverable. Name it in the user's words.
-    ┃   ├─ uc matrix list ....... which rows does this touch?
-    ┃   ├─ no row for it? ....... WRITE THE ROW NOW — it is the acceptance
-    ┃   │                         criteria, not end-of-task paperwork
-    ┃   └─ architecture? ....... design with the user, Sidecar, before code
+    ┃   architecture? design with the user, visually, before any code.
     ▼
-  2 ┃ SPEC                                     ┌──────────────────────────────┐
-    ┃   ★ I WRITE THE TESTS. Never a subagent. │ WHY: a delegated test once   │
-    ┃   They must drive a REAL worker end to   │ passed against the very bug  │
-    ┃   end — a unit test cannot see a wire    │ it was written to catch.     │
-    ┃   that is not there.                     └──────────────────────────────┘
+  2 ┃ SPEC — AND THE ROW IS PART OF IT     ◆ USE-CASES, AND THIS IS THE PLACE
+    ┃
+    ┃   ★ THE ROW SAYS WHAT TO BUILD. Write or update it HERE, in the red
+    ┃     phase, beside the failing test — NOT at the end. A row written
+    ┃     afterwards is a description of what you happened to build; a row
+    ┃     written first is the thing you are building TO.
+    ┃
+    ┃   ├─ uc matrix list ....... which rows does this touch?
+    ┃   ├─ no row? ............... WRITE IT. it is the specification.
+    ┃   ├─ a row that now lies? .. FIX IT BEFORE THE CODE, so the correction
+    ┃   │                          is a decision and not a tidy-up
+    ┃   └─ uc bind ............... to the test that will prove it
+    ┃
+    ┃   ★ I WRITE THE TESTS. Never a subagent. They must drive a REAL
+    ┃     worker end to end — a unit test cannot see a wire that is not
+    ┃     there, and a delegated test once passed against the very bug it
+    ┃     was written to catch.
     ▼
   3 ┃ RED
     ┃   Run them. They MUST fail, and the failure text must name the
@@ -92,13 +101,14 @@ responsibility, or decides an ordering gets judged before a line is written.
     ┃   Read the subagent's report closely —   │ subagent's own report, which │
     ┃   its hedges are the map.                │ flagged and declined them.   │
     ▼                                          └──────────────────────────────┘
-  6 ┃ VERIFY                                           ◆ USE-CASES, SECOND TOUCH
+  6 ┃ VERIFY                                       ◆ USE-CASES, CONFIRM ONLY
     ┃   Xcode MCP RunAllTests. I read the counts. Never the command line,
     ┃   never a subagent's claim that tests pass.
     ┃   ├─ baseline moved? ............ STOP. Investigate. Do not adjust.
     ┃   ├─ subagent pushed back? ...... TAKE IT SERIOUSLY. Mine was wrong once.
-    ┃   └─ uc bind → uc verify --row → uc scan --json
-    ┃      uc matrix validate must stay ok. Never fake a green.
+    ┃   └─ uc verify --row → uc scan --json
+    ┃      Confirming a row written at station 2, NOT writing one now.
+    ┃      If you are discovering rows here, you built without a spec.
     ▼
   7 ┃ PROVE
     ┃   The real binary, over stdio, driving a real worker.
@@ -198,7 +208,7 @@ is not finished. They are different jobs.
 | 2 | **I write the tests, subagents implement** | A test written by the same reasoning that wrote the bug |
 | 3 | **Every milestone proven by a real worker** | Components each individually proven, wired to nothing |
 | 4 | **I verify, and read the counts myself** | Accepting "tests pass" as a fact when it is a claim |
-| 5 | **use-cases at every station, never just one** | Acceptance becoming paperwork instead of criteria |
+| 5 | **the row is written in the RED phase, with the test** | Acceptance becoming a description of what you built |
 | 6 | **Nothing is shown as done before station 10** | Handing over work whose acceptance nobody performed |
 
 Rules 0 and 3 are the two ends of one idea: **the expensive mistakes are not in
@@ -209,8 +219,12 @@ mistake of calling something finished because it compiled and you were tired.
 ## What last night got wrong, so this cycle exists
 
 - **use-cases was done at the end**, as a scramble, and turned out to have an
-  always-fail verifier stub behind it. Station 1 now names the rows before any
-  code, so that is discovered while it is still cheap.
+  always-fail verifier stub behind it. Worse, it happened AGAIN on 2026-08-04
+  even with this document open: tests written, code shipped, updater run
+  afterwards. That is why station 2 now carries the row explicitly and station 6
+  is confirm-only. A row written after the code cannot fail — it was authored
+  by looking at what the code does, which is the definition of not being a
+  specification.
 - **The plan had no rule that a milestone must be proven end to end.** Two bugs
   walked through activation because of it. Station 7 is that rule.
 - **The review rounds were nearly cut short at three.** The ceiling was raised

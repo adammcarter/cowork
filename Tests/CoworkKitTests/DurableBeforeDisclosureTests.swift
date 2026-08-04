@@ -22,6 +22,7 @@ import Testing
 /// leaving a worker alive against a visible ending is worse. A visible
 /// AUTHORISATION may not disclose a task. The two are not the same act and the
 /// old code treated them as one.
+//: @use-case:dispatch.durability.a_task_is_never_disclosed_on_a_record_the_disk_refused_to_keep
 @Suite
 struct DurableBeforeDisclosureTests {
     private let root: URL
@@ -109,3 +110,4 @@ struct DurableBeforeDisclosureTests {
         }
     }
 }
+//: @use-case:end dispatch.durability.a_task_is_never_disclosed_on_a_record_the_disk_refused_to_keep
