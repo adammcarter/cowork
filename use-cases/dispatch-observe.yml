@@ -73,7 +73,7 @@ use_cases:
 
   - id: dispatch.observe.what_cowork_has_not_looked_at_says_so
     title: Facts cowork never established are reported as unestablished, never as success
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -123,7 +123,7 @@ use_cases:
 
   - id: dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing
     title: An identifier nobody issued is refused by name, and reading never alters a dispatch
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
@@ -165,7 +165,7 @@ use_cases:
 
   - id: dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     title: A caller can hold for a dispatch to be finished with, under a limit that bounds the call and never the work
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common

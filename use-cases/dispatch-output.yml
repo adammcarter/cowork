@@ -98,7 +98,7 @@ use_cases:
 
   - id: dispatch.output.retention_keeps_the_useful_end_and_admits_the_loss
     title: Output beyond the budget keeps its tail, never splits a character, and says how much it dropped
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common

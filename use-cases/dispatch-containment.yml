@@ -20,7 +20,7 @@ metadata:
 use_cases:
   - id: dispatch.containment.a_worker_gets_what_cowork_gave_it_and_nothing_else
     title: A worker is born with a constructed environment, not the one cowork happened to be started in
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common

@@ -116,11 +116,45 @@ func ask(
 /// asking about work whose owner had just been taken away.
 func converse(
     _ steps: [([Int: [String: Any]]) -> Message],
-    environment: [String: String] = [:]
+    environment: [String: String] = [:],
+    inheriting: Bool = true
 ) throws -> [Int: [String: Any]] {
+    try session(steps, environment: environment, inheriting: inheriting,
+                thenClosingInput: false).replies
+}
+
+/// The same conversation, ended the way a real client ends one: by closing the
+/// pipe and leaving.
+///
+/// It exists because what cowork does on the way out is a behaviour in its own
+/// right — it drains every worker it is holding — and nothing can watch that
+/// happen without an EOF and a wait for the exit status. `converse` terminates
+/// the server instead, which is the opposite of the thing under test: a signal
+/// runs none of the departure.
+func drain(
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String] = [:]
+) throws -> Outcome {
+    try session(steps, environment: environment, inheriting: true, thenClosingInput: true)
+}
+
+/// One session, shared by both. A second copy of the framing and the reader
+/// thread would be a harness that can disagree with itself about what cowork
+/// said, which is the one thing a journey must never have to consider.
+private func session(
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String],
+    inheriting: Bool,
+    thenClosingInput: Bool
+) throws -> Outcome {
     let cowork = Process()
     cowork.executableURL = try coworkBinary()
-    cowork.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+    // Not inheriting is how a daemon is started — launchd hands a process
+    // almost nothing — and a worker launched from there must still be given a
+    // coherent environment rather than an empty one.
+    cowork.environment = inheriting
+        ? ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        : environment
 
     let stdin = Pipe(), stdout = Pipe()
     cowork.standardInput = stdin
@@ -173,9 +207,25 @@ func converse(
         }
     }
 
-    if cowork.isRunning { cowork.terminate() }
+    guard thenClosingInput else {
+        if cowork.isRunning { cowork.terminate() }
+        cowork.waitUntilExit()
+        return Outcome(replies: replies, exitStatus: nil)
+    }
+
+    // EOF, and then patience. Cowork ends every worker it is holding before it
+    // goes, so leaving takes as long as the slowest of them takes to stop —
+    // and a status read here rather than after the exit would be read from a
+    // store still being written.
+    try? stdin.fileHandleForWriting.close()
+    let departure = Date().addingTimeInterval(30)
+    while cowork.isRunning, Date() < departure { usleep(5000) }
+    // A server still running at the deadline did NOT drain, and saying so as a
+    // missing status is what tells that apart from one that exited badly.
+    let left = !cowork.isRunning
+    if !left { cowork.terminate() }
     cowork.waitUntilExit()
-    return replies
+    return Outcome(replies: replies, exitStatus: left ? cowork.terminationStatus : nil)
 }
 
 /// Runs the built `cowork`, sends `messages`, and reports what came back and

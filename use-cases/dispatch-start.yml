@@ -25,7 +25,7 @@ metadata:
 use_cases:
   - id: dispatch.start.identifier_returns_while_the_work_runs_elsewhere
     title: A dispatch returns an opaque cowork-minted identifier immediately and the work runs in its own process
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -303,7 +303,7 @@ use_cases:
 
   - id: dispatch.start.a_hostile_task_is_one_argument_and_never_a_command
     title: Task text is data — it cannot become an extra argument, a flag, or a command
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: common

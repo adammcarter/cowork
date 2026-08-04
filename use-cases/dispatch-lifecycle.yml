@@ -191,7 +191,7 @@ use_cases:
 
   - id: dispatch.lifecycle.a_worker_that_never_finishes_is_ended_rather_than_waited_on
     title: A worker that never finishes ends timed_out at its ceiling, and says so as a deadline rather than a signal
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -237,7 +237,7 @@ use_cases:
 
   - id: dispatch.lifecycle.a_worker_says_why_it_stopped_early
     title: A worker that stopped for a question or a missing grant says so, and a forged statement is refused by name
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -286,7 +286,7 @@ use_cases:
 
   - id: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending
     title: A dispatch can be stopped on request, and what comes back is `cancelled` rather than the exit cowork's own signal produced
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -518,7 +518,7 @@ use_cases:
 
   - id: dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it
     title: Cowork's own departure ends every dispatch it is holding, claims each before commanding any, and admits it has no detach
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
