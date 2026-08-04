@@ -1,0 +1,380 @@
+schema_version: 1
+# ENUMERATION — finding dispatches without already holding their identifiers.
+#
+# The rows are the `list` tool, as settled by five adversarial rounds
+# (docs/superpowers/specs/2026-08-04-list-tool-design.md, v6). Every row is
+# `planned` until a performed journey against the built executable verifies it.
+#
+# Four earlier versions of that design died on ONE question — whether a page
+# budget in front of an unbounded row is a budget at all — so the bounds row
+# below is the load-bearing one and is written first on purpose.
+feature:
+  id: dispatch.enumeration
+  name: Finding dispatches you do not hold an identifier for
+  summary: >-
+    A caller that lost a response, or a process that replaced one which died,
+    needs to see what is in the records root without already knowing what to
+    ask for. `list` offers recognisable candidates, bounded row by row and
+    paged by a cursor that is a value rather than a memory address — and it is
+    honest that best-effort discovery is all it is.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.enumeration.every_dispatch_in_the_records_root_is_listed
+    title: Every dispatch in the records root is listed, including one written by a cowork that has since died
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, enumeration, recovery]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — list(scope?) returns records for the authenticated client context, or the explicit station-wide scope"}
+          - {kind: adr, ref: "ADR 016 clause 9 — a caller that lost a write inspects `list` for the current lineage"}
+          - {kind: adr, ref: "ADR 021 clause 1 — the store exists so a record outlives the process that wrote it"}
+          - {kind: defect, ref: "three design rounds scoped list to the current process's own dispatches, which is not the tool ADR 016 accepted and would have left a dead server's records invisible to its replacement — the whole crash-recovery value of the tool"}
+    actor: An orchestrating agent whose cowork was restarted under it
+    intent: See what work exists at all, holding no identifier for any of it.
+    preconditions:
+      - Dispatches have been recorded in the records root, some by a process that is no longer running.
+    trigger: The agent calls `list`.
+    scenarios:
+      - id: dispatch.enumeration.every_dispatch_in_the_records_root_is_listed.main
+        kind: steps
+        steps:
+          - Dispatch work in one cowork process, then let that process go.
+          - Call `list` from a second, unrelated cowork process over the same records root.
+          - Read the rows for what makes the work recognisable.
+    observable_outcomes:
+      - A dispatch written by a cowork process that has since died is listed by its replacement. Without this the tool has no crash-recovery value at all.
+      - Every dispatch in the records root is a candidate, live or ended; the default scope and the station-wide scope coincide in this deployment and the tool says so rather than implying a distinction that is not there.
+      - A row carries enough to recognise the work — the identifier, the backend it went to, where it has got to, a bounded preview of the task, and where the worker was put.
+      - The rows are ordered lexically over opaque identifiers. The order is deterministic and it is not chronological, and nothing about it may be read as one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.no_row_can_be_hidden_by_its_own_size
+    title: No row can be hidden by its own size — an enormous task, a long backend name, a platform-limit path, or a damaged record with a huge underlying error
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-016, enumeration, bounds]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "round 4 — a page budget in front of an unbounded row is not a budget: put a 20 MB task before a 1 MB page and every move breaks a promise. Return it and the budget is a lie; skip and advance and a dispatch is hidden; skip without advancing and the cursor stalls; fault the page and everything after it is unreachable. There is no fifth move"}
+          - {kind: defect, ref: "round 5 — bounding only the task proves nothing, because a damaged row carrying a raw decoder description recreates the same dead end. A record whose stored state is a 2 MB invalid enum value produces a 2 MB `localizedDescription`"}
+          - {kind: adr, ref: "ADR 001 clause 7 — what cowork has not established is said out loud rather than filled in"}
+    actor: A caller paging a records root somebody else has written to
+    intent: Read every dispatch that is there, whatever any one of them contains.
+    preconditions:
+      - The records root holds dispatches whose task, backend name, workspace path or damage is far larger than any page.
+    trigger: The caller walks the whole traversal.
+    scenarios:
+      - id: dispatch.enumeration.no_row_can_be_hidden_by_its_own_size.main
+        kind: steps
+        steps:
+          - Place a task larger than a whole page budget first, in the middle, and last in the lexical order.
+          - Place a record whose backend name and workspace path are at their platform or configured limits.
+          - Place a record whose damage produces an enormous underlying error.
+          - Walk every page to the end.
+    observable_outcomes:
+      - Every one of those rows is returned. None is skipped, and none makes the page it lands in unreachable.
+      - The cursor advances past each of them; no page repeats a row an earlier page already returned, and the traversal terminates.
+      - A page stays small however large the records behind it are. The task appears as a bounded preview with the true byte length said plainly beside it and truncation marked.
+      - A damaged record is a tagged row carrying a fixed error code and a bounded detail preview — never a raw `localizedDescription`, never a fragment of the offending bytes.
+      - A damaged record is never fatal to the traversal and never a silent success.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.paging_is_stateless_and_survives_a_restart
+    title: Paging re-enumerates from a cursor that is a value, so it survives a restart and is honest about what concurrent mutation costs
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-016, enumeration, consistency]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "round 5 — the v5 promise that every record present when a traversal started would be returned was impossible as specified: a record can be removed before its page is read, and a token holding only the last identifier cannot preserve a set that was supposedly enumerated once"}
+          - {kind: adr, ref: "ADR 016 clause 9 — retry after a lost write is ambiguous; the caller inspects rather than assumes"}
+          - {kind: adr, ref: "ADR 021 clause 3 — a dispatch directory is reserved before its record is installed"}
+    actor: A caller paging a root that other processes are still writing to
+    intent: Get through the whole traversal without being lied to about what it covered.
+    preconditions:
+      - A traversal is under way and the records root changes between pages.
+    trigger: Records are inserted, removed, or installed while the caller pages.
+    scenarios:
+      - id: dispatch.enumeration.paging_is_stateless_and_survives_a_restart.main
+        kind: steps
+        steps:
+          - Insert a record lexically behind the cursor between two pages.
+          - Remove a record lexically ahead of the cursor between two pages.
+          - Remove the cursor's own row between two pages.
+          - Install a record into a reserved directory after the cursor has passed its position.
+          - Kill and restart the server between every pair of pages.
+    observable_outcomes:
+      - A record inserted behind the cursor is not returned again, and its absence is a stated limit of a stateless traversal rather than a claim of completeness.
+      - A record removed ahead of the cursor is simply absent. The page does not fault and the traversal does not stall.
+      - Removing the cursor's own row does not restart the traversal from the beginning and does not end it early.
+      - A reserved directory whose record is not installed yet comes back as an `initialising` row carrying whatever is established. It is never suppressed — suppressing it would let the dispatch vanish behind the cursor entirely.
+      - A generation installed after the cursor has passed does not reappear in that traversal; reading it needs `status` or a fresh traversal, and the tool says so rather than implying otherwise.
+      - The server can be killed and restarted between every pair of pages and the traversal still completes, because the cursor is a value and not a memory address.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name
+    title: A cursor from another root, another version, or no cursor at all is refused by name rather than silently restarted
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, enumeration, cursor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 4 — cursor validity across restart and configuration change was unspecified; on mismatch the tool must fail by name rather than restart or narrow"}
+          - {kind: defect, ref: "round 5 — the token cannot be called integrity-protected while no secret exists to protect it; it is a strictly validated continuation token and every field is independently checked"}
+    actor: A caller that kept a cursor longer than it should have
+    intent: Find out that the cursor is no good, instead of quietly reading the wrong thing.
+    preconditions:
+      - A cursor exists that was minted somewhere else, or was damaged.
+    trigger: The caller presents it to `list`.
+    scenarios:
+      - id: dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Present a cursor minted against a different records root.
+          - Present a cursor whose contents have been damaged or truncated.
+          - Present something that was never a cursor at all.
+    observable_outcomes:
+      - Each is refused by the name `cursorInvalid`, so a caller can branch on it rather than parse English.
+      - A refused cursor returns no rows. It is never answered by silently restarting the traversal at the beginning.
+      - A refused cursor is never answered by silently narrowing the traversal to whatever the damaged token happened to point at.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_records_root_cowork_cannot_trust_is_refused_at_startup
+    title: A records root owned by another account, or reached through a symlink, is refused before any tool is served
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, enumeration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 5 — writing down `one records root is one trust domain` does not make it true. Root-wide enumeration of every task, path and outcome is intended only inside one trust domain, and until the boundary is enforced the policy is aspirational"}
+          - {kind: adr, ref: "ADR 021 — the store is private to its owner: directories 0700, records 0600"}
+    actor: A user whose records root was misconfigured or substituted
+    intent: Never have another account's tasks, paths and outcomes enumerated for a principal that is not theirs.
+    preconditions:
+      - The records root is not one this account owns outright.
+    trigger: cowork is started against it.
+    scenarios:
+      - id: dispatch.enumeration.a_records_root_cowork_cannot_trust_is_refused_at_startup.main
+        kind: steps
+        steps:
+          - Start cowork with a records root owned by another account.
+          - Start cowork with a records root reached through a symlink.
+    observable_outcomes:
+      - Neither serves a single tool. The refusal happens before service, not on the first call.
+      - The refusal is its own named answer, distinct from a records root that could not be created — a caller and an operator act differently on the two.
+      - Re-applying owner-only permissions to a root that already existed continues to work, so a group- or world-readable root does not survive opening either.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_row_keeps_separate_facts_separate
+    title: Containment, settlement, persistence and generation are four facts in a row, and no two of them can be collapsed into one
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, enumeration, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
+          - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
+          - {kind: defect, ref: "round 2 — a fixture carrying containment `unchecked` together with settlement `complete` is what proves the two fields cannot be collapsed; without it a reader can believe one word answers both questions"}
+          - {kind: defect, ref: "ADR 018 clause 10 names a containment value (`clean`) the code has no case for, and clause 17 defines settlement with a different vocabulary again. The implementation emits only what it can establish, so no runtime claim is false — but ADR 018 conformance is NOT claimed for those two fields while the ADR disagrees with itself"}
+    actor: An orchestrating agent reading a list of candidates
+    intent: Know what was established and what was not, without inferring either.
+    preconditions:
+      - Dispatches exist whose containment, settlement and persistence differ from one another.
+    trigger: The agent calls `list`.
+    scenarios:
+      - id: dispatch.enumeration.a_row_keeps_separate_facts_separate.main
+        kind: steps
+        steps:
+          - List a dispatch that ended without anybody looking for survivors but whose evidence is complete.
+          - List one whose containment recorded a fault.
+          - List one whose install was never proven durable.
+    observable_outcomes:
+      - One row carries containment `unchecked` together with settlement `complete`. The two cannot be collapsed, because one says nobody looked and the other says the evidence is all in.
+      - Containment `pending` and containment `unchecked` are different words in the row, because a caller waits on the first and not on the second.
+      - Containment `fault` — the only value meaning a worker may still be running — reaches the row rather than stopping at the store.
+      - The row never contains `clean`. Nothing in this build performs the discovery a clean result would rest on, and a value that can never be earned is one a reader eventually believes.
+      - Persistence is its own field, so a record every reader can see and nothing can vouch for is not reported as durable.
+      - The generation is in the row, so a caller can tell that `list` and `status` observed different generations rather than that they disagree.
+      - A verdict carries its value and its strength together, so a `succeeded` read off an exit status is never mistaken for a worker declaring itself finished.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned
+    title: Two dispatches that read identically are both returned and neither is picked
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, enumeration, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 5 — two tasks sharing a whole preview AND a byte length are indistinguishable in the row. `list` returns recognisable candidates; it does not establish which dispatch a lost response belonged to"}
+          - {kind: adr, ref: "ADR 016 clause 9 — retry after a lost response is ambiguous and must not be resolved by guessing"}
+          - {kind: defect, ref: "round 5 declined a task hash: a stable hash becomes a new correlator and discloses equality across sensitive tasks, and it still would not distinguish duplicate invocations"}
+    actor: An agent that lost a `dispatch` response
+    intent: See the candidates, and be told plainly that recognising one is not proving it.
+    preconditions:
+      - Two dispatches share a backend, a workspace, a whole task preview and an exact byte length.
+    trigger: The agent calls `list` looking for the work it lost.
+    scenarios:
+      - id: dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned.main
+        kind: steps
+        steps:
+          - Dispatch two tasks whose first preview-sized bytes are identical and whose encoded lengths are equal.
+          - Call `list` and read both rows.
+    observable_outcomes:
+      - Both dispatches are returned. Neither is suppressed as a duplicate.
+      - Nothing in the answer selects one of them, ranks them, or marks either as the caller's.
+      - The rows are genuinely indistinguishable apart from their identifiers — the preview, the true byte length, the truncation flag, the backend and the workspace are all equal — which is the honest shape of the ambiguity rather than a defect in the row.
+      - Truncation is marked, so a caller can see that recognition is incomplete and that the exact text is behind `status`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_row_is_metadata_and_never_a_transcript
+    title: A list row carries no transcript and no verdict diagnostics — those belong to reading one dispatch on purpose
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-020, enumeration, bounds]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 5 — `verdict.diagnostics` is an unbounded array of unbounded strings and belongs to `status`, where one record is being read on purpose"}
+          - {kind: adr, ref: "ADR 016 clause 2 — status returns the full outcome evidence for one dispatch; output returns its text"}
+          - {kind: defect, ref: "round 4 — bulk disclosure across a root-wide enumeration is a different exposure from looking one record up by an opaque full-strength identifier, and the row is minimised accordingly"}
+    actor: An orchestrating model reading tool output
+    intent: Get candidates, not everybody's transcripts.
+    preconditions:
+      - A dispatch has ended with both a transcript and verdict diagnostics recorded.
+    trigger: The agent calls `list`, then `status` for the same dispatch.
+    scenarios:
+      - id: dispatch.enumeration.a_row_is_metadata_and_never_a_transcript.main
+        kind: steps
+        steps:
+          - End a dispatch whose worker said something and whose verdict carries diagnostics.
+          - Call `list` and read the row.
+          - Call `status` for the same identifier.
+    observable_outcomes:
+      - No transcript appears in a list row. What a worker said is read with `status` or `output`.
+      - No verdict diagnostic appears in a list row.
+      - The same identifier read through `status` carries both, so the omission is a decision that was made rather than evidence that is missing.
+      - The task preview in a row is another caller's words arriving inside tool output. It is data and never an instruction, and the schema says so; bounding shrinks that channel and nothing here claims it closes it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

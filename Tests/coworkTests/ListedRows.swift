@@ -1,0 +1,326 @@
+import Foundation
+
+// What the `list` journeys need in one place: how a page is read, and how a
+// record gets onto disk without a worker having produced it.
+//
+// Shared rather than copied for the reason `StoreOnDisk` gives — every helper
+// here spells out a format or a path, and two spellings would be two journeys
+// able to disagree about what they read.
+
+// MARK: The shape a page is read in
+//
+// `list` answers as text, like every other tool here: `status` renders
+// `key: value` lines and this follows it, because a caller reading one after
+// the other should not have to learn two grammars.
+//
+//     id: d_0000...
+//     backend: list_journey
+//     state: succeeded
+//     generation: 3
+//     verdict: succeeded (exit_code_only)
+//     containment: unchecked
+//     settlement: complete
+//     persistence: committed
+//     task: LIST JOURNEY: a planted record
+//     task-bytes: 31
+//     task-truncated: false
+//     workspace: none applied
+//     workspace-truncated: false
+//
+//     id: d_0001...
+//     error: undecodable
+//     detail: <bounded>
+//
+//     cursor: <token>
+//
+// Rows are separated by a blank line. A `cursor` line appears once, at the end,
+// and ONLY when there is more to come — its absence is how a traversal ends.
+// A row cowork could not read carries `error` (a fixed code: `unreadable`,
+// `undecodable` or `initialising`) and a bounded `detail`, never a raw
+// `localizedDescription`.
+//
+// The parser assumes a task preview is one line. That is an assumption about
+// the FIXTURES, not a claim about the product: escaping controls and bidi
+// characters at every render site is a later slice, and no journey here pretends
+// otherwise.
+
+/// One row of a listing, as a caller reads it.
+struct ListedRow {
+    let id: String
+    let fields: [String: String]
+
+    subscript(_ key: String) -> String? { fields[key] }
+}
+
+/// One page: its rows, its continuation if there is one, and the raw text, so a
+/// failure can quote what actually came back rather than "nil".
+struct ListedPage {
+    let rows: [ListedRow]
+    let cursor: String?
+    let isError: Bool
+    let raw: String
+
+    var identifiers: [String] { rows.map(\.id) }
+
+    func row(_ id: String) -> ListedRow? { rows.first { $0.id == id } }
+
+    init(_ reply: [String: Any]) {
+        self.init(text: reply.text, isError: reply.isError)
+    }
+
+    init(text: String, isError: Bool) {
+        raw = text
+        self.isError = isError
+        var rows: [ListedRow] = []
+        var cursor: String?
+        var current: (id: String, fields: [String: String])?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard let field = keyed(String(line)) else { continue }
+            let (key, value) = (field.key, field.value)
+            switch key {
+            case "cursor":
+                cursor = value
+            case "id":
+                if let current { rows.append(ListedRow(id: current.id, fields: current.fields)) }
+                current = (value, [:])
+            default:
+                current?.fields[key] = value
+            }
+        }
+        if let current { rows.append(ListedRow(id: current.id, fields: current.fields)) }
+        self.rows = rows
+        self.cursor = cursor
+    }
+}
+
+/// `key: value`, or nothing at all. Only the keys a row is made of are
+/// recognised, so a preview that happens to contain a colon cannot invent a
+/// field — the one place a foreign string could forge structure.
+private func keyed(_ line: String) -> (key: String, value: String)? {
+    guard let colon = line.firstIndex(of: ":") else { return nil }
+    let key = String(line[line.startIndex..<colon])
+    guard rowKeys.contains(key) else { return nil }
+    var value = String(line[line.index(after: colon)...])
+    if value.hasPrefix(" ") { value.removeFirst() }
+    return (key: key, value: value)
+}
+
+private let rowKeys: Set<String> = [
+    "id", "backend", "state", "generation", "verdict", "containment", "settlement",
+    "persistence", "task", "task-bytes", "task-truncated", "workspace",
+    "workspace-truncated", "error", "detail", "cursor",
+]
+
+// MARK: Asking for a page
+
+/// One page, from one whole cowork process.
+///
+/// A process per page on purpose: the cursor is claimed to be a value rather
+/// than a memory address, and the only way to hold a build to that is to give
+/// each page a server that has never seen the one before it.
+func listedPage(from environment: [String: String], after cursor: String? = nil,
+                maxRows: Int? = nil) throws -> ListedPage {
+    var arguments: [String: Any] = [:]
+    if let cursor { arguments["cursor"] = cursor }
+    if let maxRows { arguments["max_rows"] = maxRows }
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
+                          environment: environment)
+    guard let reply = replies[2] else {
+        return ListedPage(text: "", isError: true)
+    }
+    return ListedPage(reply)
+}
+
+/// Every page of one traversal, each from its own process.
+///
+/// Capped, because a cursor that fails to advance is one of the four moves
+/// round 4 ruled out and a suite that hung on it would report a timeout instead
+/// of the defect. A traversal that reaches the cap has stalled, and the test
+/// says so by checking the count.
+func everyListedPage(from environment: [String: String], maxRows: Int? = nil,
+                     upTo cap: Int = 40) throws -> [ListedPage] {
+    var pages: [ListedPage] = []
+    var cursor: String?
+    repeat {
+        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows)
+        pages.append(page)
+        cursor = page.cursor
+    } while cursor != nil && pages.count < cap
+    return pages
+}
+
+/// The rest of one traversal, resumed from a cursor a journey has kept while it
+/// changed the store underneath it.
+func remainingListedPages(from environment: [String: String], after cursor: String,
+                          maxRows: Int? = nil, upTo cap: Int = 40) throws -> [ListedPage] {
+    var pages: [ListedPage] = []
+    var next: String? = cursor
+    while let cursor = next, pages.count < cap {
+        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows)
+        pages.append(page)
+        next = page.cursor
+    }
+    return pages
+}
+
+/// Every identifier a whole traversal returned, in the order it returned them —
+/// duplicates kept, because returning one row twice is its own defect.
+func everyListedIdentifier(_ pages: [ListedPage]) -> [String] {
+    pages.flatMap(\.identifiers)
+}
+
+// MARK: Putting a record on disk without a worker
+
+/// A record as a journey plants it.
+///
+/// Planting rather than dispatching, for the payloads a dispatch cannot carry:
+/// a task larger than `ARG_MAX`, a backend name longer than configuration will
+/// load, a path at the platform limit, and damage that no worker produces on
+/// demand. The claim under test in those cases is what a READER does with what
+/// is on disk, and the store is a documented read surface.
+///
+/// Anything a real dispatch CAN produce is produced by a real dispatch instead.
+struct PlantedRecord {
+    var id: String
+    var backend = "list_journey_planted"
+    var task = "LIST JOURNEY: a planted record"
+    var workspacePath: String?
+    var state = "succeeded"
+    var verdictState: String? = "succeeded"
+    var verdictStrength: String? = "exit_code_only"
+    var verdictDiagnostics: [String]?
+    var generation = 3
+    var containment = "unchecked"
+    var sawEOF = "unknown"
+    var settlement = "complete"
+    /// Left unwritten by default. A record nobody owns is one the startup sweep
+    /// steps over, so a planted fixture cannot be reconciled out from under the
+    /// journey that planted it.
+    var owner: String?
+    /// Whether a commitment marker vouches for this generation. Without one a
+    /// reader reports the install as unproven, which is a real answer and one
+    /// row below asks for on purpose.
+    var proven = true
+}
+
+/// An identifier with a chosen place in the lexical order.
+///
+/// `d_` and a UUID-shaped body, so it is the 38 bytes the row is bounded to and
+/// sorts exactly by `rank`. Position in the order is the whole point of the
+/// bounds fixtures — an oversized row has to be provable first, in the middle
+/// and last.
+func plantedIdentifier(_ rank: Int) -> String {
+    String(format: "d_%08x-0000-4000-8000-000000000000", rank)
+}
+
+/// Write a record where the store would have written it, and the marker that
+/// vouches for it.
+@discardableResult
+func plant(_ record: PlantedRecord, under records: URL) throws -> String {
+    var stored: [String: Any] = [
+        "version": 3,
+        "id": record.id,
+        "backend": record.backend,
+        "task": record.task,
+        "state": record.state,
+        "generation": record.generation,
+        "containment": record.containment,
+        "sawEOF": record.sawEOF,
+        "settlement": record.settlement,
+    ]
+    if let path = record.workspacePath {
+        stored["workspacePath"] = path
+        // The store keeps the identity beside the path, and a path without one
+        // is rebuilt as no workspace at all — which would quietly remove the
+        // very field a path fixture exists to exercise.
+        stored["workspaceDevice"] = 1
+        stored["workspaceInode"] = 2
+    }
+    if let verdictState = record.verdictState { stored["verdictState"] = verdictState }
+    if let strength = record.verdictStrength { stored["verdictStrength"] = strength }
+    if let diagnostics = record.verdictDiagnostics { stored["verdictDiagnostics"] = diagnostics }
+    if let owner = record.owner { stored["owner"] = owner }
+
+    try reserve(record.id, under: records)
+    let encoded = try JSONSerialization.data(withJSONObject: stored)
+    guard FileManager.default.createFile(
+        atPath: recordFile(of: record.id, under: records).path, contents: encoded,
+        attributes: [.posixPermissions: 0o600]) else {
+        throw PlantingFault.couldNotWrite(record.id)
+    }
+    if record.proven { try vouch(for: record.id, at: record.generation, under: records) }
+    return record.id
+}
+
+/// A dispatch directory and nothing in it — the state ADR 021 clause 3 leaves
+/// behind between reserving an identifier and installing its record.
+func reserve(_ id: String, under records: URL) throws {
+    try FileManager.default.createDirectory(
+        at: records.appendingPathComponent(id), withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+}
+
+/// A record whose bytes decode into nothing a reader can rebuild, with an
+/// underlying error as large as `size` — an invalid state value is what carries
+/// it, because a decoder quotes the value it could not use.
+func plantUndecodable(_ id: String, under records: URL, errorBytes size: Int) throws {
+    try reserve(id, under: records)
+    let enormous = String(repeating: "X", count: size)
+    let stored: [String: Any] = [
+        "version": 3, "id": id, "backend": "list_journey_planted",
+        "task": "LIST JOURNEY: a record nothing can rebuild",
+        "state": enormous, "generation": 1,
+        "containment": "unchecked", "sawEOF": "unknown", "settlement": "complete",
+    ]
+    let encoded = try JSONSerialization.data(withJSONObject: stored)
+    guard FileManager.default.createFile(
+        atPath: recordFile(of: id, under: records).path, contents: encoded,
+        attributes: [.posixPermissions: 0o600]) else {
+        throw PlantingFault.couldNotWrite(id)
+    }
+}
+
+/// Take a planted or recorded dispatch away, the way another process removing
+/// it would.
+func uproot(_ id: String, under records: URL) throws {
+    try FileManager.default.removeItem(at: records.appendingPathComponent(id))
+}
+
+/// Leave the proof that a generation reached the device.
+///
+/// Its name carries the identifier and the generation and its content is
+/// nothing, exactly as the store writes it. A planted record without one reads
+/// as installed-but-unproven, which is a different answer and not the one most
+/// of these fixtures are about.
+private func vouch(for id: String, at generation: Int, under records: URL) throws {
+    let directory = records.appendingPathComponent(".committed")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+    guard FileManager.default.createFile(
+        atPath: directory.appendingPathComponent("\(id).\(generation)").path, contents: Data(),
+        attributes: [.posixPermissions: 0o600]) else {
+        throw PlantingFault.couldNotWrite(id)
+    }
+}
+
+enum PlantingFault: Error, CustomStringConvertible {
+    case couldNotWrite(String)
+
+    var description: String {
+        switch self {
+        case let .couldNotWrite(id): "a journey could not plant \(id)"
+        }
+    }
+}
+
+// MARK: The canary
+
+/// A path nothing cowork runs may ever create.
+///
+/// Every journey below hands a worker a conspicuous, inert task. This is what
+/// says so: it is checked before the workers run and again after, so a fixture
+/// that quietly became a command is caught by the suite rather than by the
+/// machine it ran on.
+let canaryPath = "/tmp/cowork-must-not-exist"
+
+var canaryIsAbsent: Bool { !FileManager.default.fileExists(atPath: canaryPath) }
