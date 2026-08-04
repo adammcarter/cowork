@@ -31,10 +31,21 @@ Companion to `work-disciplines.md`, which is the general contract.
     ┃   NOT from memory. I have twice worked from a summary of a document I
     ┃   wrote that same morning and dropped the one part that mattered.
     ▼
-  2 ┃ FRAME                                                          ◆ USER
-    ┃   Pick ONE bite-sized deliverable, in the user's words. Root cause,
-    ┃   not the symptom handed over. Agree the approach and what "done"
-    ┃   means before any of it becomes a plan.
+  2 ┃ FRAME                                          ◆ USER — A HARD STOP
+    ┃   ASK, AND WAIT. This station is not satisfied by having been given a
+    ┃   topic. `/implement list` names WHAT AREA; it does not say what the
+    ┃   thing is for, what it must not do, or what "done" means — and those
+    ┃   decide everything downstream.
+    ┃
+    ┃   ★ The ownership rules — do not stop for approval, do not hand work
+    ┃     back — DO NOT APPLY HERE. They govern stations 3 to 7 and 9. At 2
+    ┃     and 8 the user decides and I wait. Resolving that tension the
+    ┃     other way is exactly how this station got skipped: an argument was
+    ┃     read as a frame, and scope, shape and bounds were then chosen
+    ┃     unilaterally and taken straight to review.
+    ┃
+    ┃   Ask the ONE question the rest falls out of, with real options.
+    ┃   Root cause, not the symptom handed over.
     ▼
   3 ┃ SPIKE
     ┃   Quick wins. Is it feasible? Anything glaringly good or bad?
