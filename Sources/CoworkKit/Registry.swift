@@ -124,6 +124,19 @@ public actor Registry {
     /// stop it.
     private var guardians: [DispatchID: Guardian] = [:]
 
+    /// The task waiting out each dispatch's ceiling.
+    ///
+    /// Held here rather than left to whoever started it, because a ceiling that
+    /// nothing can reach is one nothing can call off: an ordinary worker
+    /// finishes in seconds and its supervisor would go on sleeping the whole
+    /// hour it was given, one per dispatch, for as long as this process lives.
+    /// Nothing about that is visible in a record — the ending is right, and a
+    /// resident server simply grows all day.
+    ///
+    /// It is given up alongside the slot and the guardian, on the same rule and
+    /// in the same place, so the three cannot drift apart.
+    private var supervisors: [DispatchID: Task<Void, Never>] = [:]
+
     /// Whether this registry has begun leaving. Set in the same turn as the
     /// shutdown snapshot and never cleared: a registry that is going does not
     /// come back, and a dispatch admitted after the snapshot would be one
@@ -328,6 +341,17 @@ public actor Registry {
         live[id] != nil
     }
 
+    /// Whether this registry is still waiting out this dispatch's ceiling.
+    ///
+    /// A fact about what this process is watching, not about the record: a
+    /// dispatch that ended long ago still has a supervisor until something
+    /// takes it away, and that gap between "over" and "no longer watched" is
+    /// exactly what a resident server accumulates. Anything counting what
+    /// cowork is holding open asks this, because no record can answer it.
+    public func isSupervising(_ id: DispatchID) -> Bool {
+        supervisors[id] != nil
+    }
+
     /// Hold the guardian that will carry out this dispatch's endings.
     ///
     /// The registry decides an ending; the guardian performs it. Without this
@@ -379,6 +403,27 @@ public actor Registry {
     /// than by timing.
     public func cancel(_ id: DispatchID) async -> Claim {
         await end(id, Self.cancelled, causing: .cancelled)
+    }
+
+    /// Start waiting out this dispatch's ceiling, and keep hold of the waiting.
+    ///
+    /// The registry starts it rather than the caller, because the ceiling has to
+    /// be callable off and only whoever holds the task can call it off. A
+    /// dispatcher spawning its own bare task hands the registry a sleep it
+    /// cannot reach, and every worker that finishes early leaves one behind.
+    ///
+    /// Nothing is watched for a dispatch this registry no longer holds a worker
+    /// for: it has already settled, so a ceiling for it would enforce nothing
+    /// and expire an hour later against an ending that has long since stood.
+    ///
+    /// The task holds this registry weakly, so a waiting ceiling never keeps
+    /// alive the thing it is waiting for.
+    public func beginSupervisingDeadline(of id: DispatchID) {
+        guard live[id] != nil else { return }
+        supervisors[id] = Task { [weak self] in
+            guard let self else { return }
+            await self.superviseDeadline(of: id)
+        }
     }
 
     /// Run this dispatch's total ceiling, and decide what it means.
@@ -511,6 +556,12 @@ public actor Registry {
     /// dead (ADR 018 clause 7, inverted).
     public func shutdown() async {
         stopping = true
+        // The ceilings go with the door, in the same turn and before anything
+        // is claimed. Every dispatch this registry holds is about to be ended
+        // outright, so no ceiling here has anything left to enforce, and one
+        // left sleeping would outlive the drain it was meant to protect.
+        for supervisor in supervisors.values { supervisor.cancel() }
+        supervisors.removeAll()
         var commanding: [(id: DispatchID, guardian: Guardian)] = []
         for id in live.keys {
             guard case .won = claim(id, Self.abandoned) else { continue }
@@ -864,6 +915,11 @@ public actor Registry {
         // still a worker this process is answerable for, there must still be
         // something able to stop it.
         guardians[id] = nil
+        // And the ceiling goes with both, here and nowhere else. Released
+        // anywhere earlier it would be a limit nobody enforces, which is the
+        // worse of the two failures: an abandoned sleep costs memory, an
+        // unenforced ceiling costs a worker that runs for ever.
+        supervisors.removeValue(forKey: id)?.cancel()
     }
 
     /// Whether there is anything left to wait for.

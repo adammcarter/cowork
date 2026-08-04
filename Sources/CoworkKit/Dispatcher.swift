@@ -267,11 +267,16 @@ public struct Dispatcher: Sendable {
             throw .fault(.spawn(why))
         }
 
-        // Neither of these is awaited, and that is the point of this milestone.
-        // The ceiling and the worker's own ending both arrive long after this
-        // call has answered, and holding the caller for either is what made
-        // `cancel`, `wait` and a second concurrent dispatch unreachable.
-        Task { await registry.superviseDeadline(of: id) }
+        // Neither the ceiling nor the ending is waited for here, and that is the
+        // point of this milestone. Both arrive long after this call has
+        // answered, and holding the caller for either is what made `cancel`,
+        // `wait` and a second concurrent dispatch unreachable.
+        //
+        // The ceiling is the registry's to hold rather than a bare task started
+        // here. A task this dispatcher spawns is one nothing can call off, so
+        // every worker that finishes early — which is nearly all of them —
+        // would leave an hour-long sleep behind it.
+        await registry.beginSupervisingDeadline(of: id)
         Task {
             // The channel goes with the run, whichever way it ends. A statement
             // left behind is one a later dispatch could read as its own.
