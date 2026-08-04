@@ -20,25 +20,22 @@ one points at.
 ## The process, in one screen
 
 ```
-  0 ┃ WAKE ......................... the handoff, then LOOP.md — not memory
-  1 ┃ FRAME ........................ the real problem, agreed with the user
-  2 ┃ PLAN — judged by Albus ....... ≤5 rounds. only now is there a plan
-  3 ┃ ISOLATE ...................... a sibling worktree, never main
-  4 ┃ SPIKE ........................ ONLY if feasibility is genuinely open
+  ONLY 2 AND 8 NEED THE USER. The rest are mine, stopping only if blocked.
+
+  0 ┃ WORKTREE ..................... a sibling, never main. before anything.
+  1 ┃ READ MY OWN RULES ............ loop · work-disciplines · agents · comms
+    ▼                                not from memory
+  2 ┃ FRAME ........................ one bite-sized deliverable      ◆ USER
+  3 ┃ SPIKE ........................ feasible? anything glaring?
     ▼                                throwaway · discard it · keep the findings
-  5 ┃ SPEC — the row AND the test .. the row says WHAT TO BUILD
-    ▼                                the OWNER writes the tests, never a subagent
-  6 ┃ RED .......................... the failure must name the defect
-  7 ┃ BUILD ........................ subagent, against those tests
-  8 ┃ READ ......................... every file. its hedges are the map.
-    ▼                                a correctness claim gets reproduced first
-  9 ┃ VERIFY ....................... Xcode MCP · register markers · uc verify
- 10 ┃ PROVE ........................ the real binary, a real worker
- 11 ┃ COMMIT ....................... says WHY, names the failure prevented
- 12 ┃ RECORD ....................... handoff: done · NOT done · check first
-    ▼      └──► back to 5 while deliverables remain
- 13 ┃ SIGN-OFF GATE ................ demo agent, ≤5 rounds
-    ▼                                the user signs off. never you.
+  4 ┃ SPEC — with Albus ............ spike findings ATTACHED. ≤5 rounds
+  5 ┃ RED — subagent ............... rows AND failing tests, then an
+    ▼                                INDEPENDENT coverage review. ≤5 rounds
+  6 ┃ GREEN — a DIFFERENT subagent . make red go green
+  7 ┃ CHECK IT WORKS ............... mine. every file · counts · uc verify ·
+    ▼                                the real binary. sign off 0–6.
+  8 ┃ SIGN-OFF ..................... demo-prep FIRST, then show it   ◆ USER
+  9 ┃ LAND ......................... commit · push · /merge the worktree
 ```
 
 Full detail, and the failure each station prevents: **`docs/superpowers/LOOP.md`**.
