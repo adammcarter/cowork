@@ -34,6 +34,9 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// Whether mutations take the per-dispatch lock. A test seam, and `.none`
     /// is the build before this existed.
     private let locking: Locking
+    /// Whether reconciliation writes down which locks it took. A test seam,
+    /// off by default, and nothing in the product reads it.
+    private let recordingLockOrder: Bool
 
     /// Where commitment is attested. It sits beside the dispatch directories
     /// rather than inside them because a reader asking "is this generation
@@ -41,11 +44,15 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// minted with a `d_` prefix, so this name can never collide with one.
     private static let markers = ".committed"
 
+    private let orderGate = NSLock()
+    private var order: [LockTaken] = []
+
     public init(root: URL, flushingDirectory: FlushOutcome = .succeeding,
-                locking: Locking = .advisory) throws {
+                locking: Locking = .advisory, recordingLockOrder: Bool = false) throws {
         self.root = root
         self.directoryFlush = flushingDirectory
         self.locking = locking
+        self.recordingLockOrder = recordingLockOrder
         do {
             try FileManager.default.createDirectory(
                 at: root, withIntermediateDirectories: true,
@@ -54,6 +61,15 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             // rather than assume: the store is private or it is not.
             try FileManager.default.setAttributes([.posixPermissions: 0o700],
                                                   ofItemAtPath: root.path)
+            // Eagerly, unlike `.committed`, which is made when the first marker
+            // needs it. A foreign process may take its lease under this root
+            // before this store has ever written one, and it cannot create the
+            // directory it would go in without racing whoever else is doing the
+            // same — so the store makes the place its leases live when it makes
+            // the root.
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent(EpochLease.directory),
+                withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch {
             throw DispatchRecordFault.cannotWrite("store root \(root.path): \(error)")
         }
@@ -72,6 +88,17 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// process can interleave with an install it did not win.
     @discardableResult
     public func write(_ record: DispatchRecord) throws -> Durability {
+        try write(record, owner: nil)
+    }
+
+    /// The same write, naming the epoch answerable for the record.
+    ///
+    /// Separate rather than a defaulted parameter because the plain form is what
+    /// `DispatchRecords` requires, and a witness carrying a default argument does
+    /// not satisfy a requirement without one. Passing `nil` says nothing about
+    /// ownership; it never says the record is unowned.
+    @discardableResult
+    public func write(_ record: DispatchRecord, owner: Epoch?) throws -> Durability {
         let directory = self.directory(of: record.id)
         do {
             try FileManager.default.createDirectory(
@@ -84,11 +111,17 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         } catch {
             throw DispatchRecordFault.cannotWrite("reserving \(record.id.value): \(error)")
         }
-        return try exclusively(record.id) { try install(record) }
+        return try exclusively(record.id) { try install(record.owned(by: owner)) }
     }
 
     @discardableResult
     public func start(_ id: DispatchID) throws -> Durability {
+        try start(id, owner: nil)
+    }
+
+    /// The same handover, naming the epoch answerable for the record.
+    @discardableResult
+    public func start(_ id: DispatchID, owner: Epoch?) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -101,13 +134,20 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                 return .notCommitted(
                     "\(id.value) is already \(existing.state.rawValue); nothing was installed")
             }
-            return try install(existing.started())
+            return try install(existing.started().owned(by: owner))
         }
     }
 
     @discardableResult
     public func settle(_ id: DispatchID, as verdict: Verdict,
                        with output: RetainedOutput?) throws -> Durability {
+        try settle(id, as: verdict, with: output, owner: nil)
+    }
+
+    /// The same ending, naming the epoch answerable for the record.
+    @discardableResult
+    public func settle(_ id: DispatchID, as verdict: Verdict,
+                       with output: RetainedOutput?, owner: Epoch?) throws -> Durability {
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
@@ -124,7 +164,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                 throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
                                                           to: verdict.state)
             }
-            return try install(existing.settled(as: verdict, with: output))
+            return try install(existing.settled(as: verdict, with: output).owned(by: owner))
         }
     }
 
@@ -146,7 +186,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     @discardableResult
     public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
                                output: RetainedOutput?, containment: Containment,
-                               sawEOF: SawEOF) throws -> Durability {
+                               sawEOF: SawEOF, owner: Epoch? = nil) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -158,8 +198,73 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                     """)
             }
             return try install(existing.settling(output, containment: containment,
-                                                 sawEOF: sawEOF))
+                                                 sawEOF: sawEOF).owned(by: owner))
         }
+    }
+
+    /// Write what owner loss means for a record whose owner has been PROVEN
+    /// gone, under that record's lock and nobody else's.
+    ///
+    /// The caller must already hold the owner's epoch lease and must keep
+    /// holding it until this returns. The order is the lease and then the
+    /// dispatch lock, never the reverse: the reverse deadlocks, because this
+    /// process would hold the dispatch lock waiting for the owner's lease while
+    /// the owner holds its lease waiting for the dispatch lock (ADR 018
+    /// clause 15).
+    ///
+    /// `decide` is handed the record as it reads INSIDE the lock — never the
+    /// snapshot that chose which lease to take — and answers with what should
+    /// replace it, or `nil` for a record that turns out to need nothing. The
+    /// owner is re-checked here too: a record that has changed hands since the
+    /// snapshot is left exactly as it is rather than settled on the strength of
+    /// what it used to say.
+    @discardableResult
+    func reconciling(_ id: DispatchID, ownedBy epoch: Epoch,
+                     _ decide: (DispatchRecord) -> DispatchRecord?) throws -> Durability {
+        try exclusively(id, recordingOrder: true) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard existing.owner == epoch else {
+                return .notCommitted("""
+                    \(id.value) is no longer owned by \(epoch.value); nothing was installed
+                    """)
+            }
+            guard let reconciled = decide(existing) else {
+                return .notCommitted(
+                    "\(id.value) had nothing owner loss could settle; nothing was installed")
+            }
+            return try install(reconciled)
+        }
+    }
+
+    /// Every dispatch this store has written down, in no particular order.
+    ///
+    /// Directories only, and hidden names skipped, so the store's own `.epochs`
+    /// and `.committed` are never mistaken for dispatches — and neither is any
+    /// stray file that finds its way into the root.
+    func identifiers() throws -> [DispatchID] {
+        let entries: [URL]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(
+                at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles])
+        } catch {
+            throw DispatchRecordFault.cannotRead("listing \(root.path): \(error)")
+        }
+        return entries.compactMap { entry in
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: entry.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue else { return nil }
+            return DispatchID(value: entry.lastPathComponent)
+        }
+    }
+
+    /// Where this epoch's lease lives — the file a process locks for its whole
+    /// life to say it is still here, and the file another process must acquire
+    /// before it may settle anything that epoch wrote.
+    func leaseFile(of epoch: Epoch) -> URL {
+        EpochLease.file(root: root, epoch: epoch)
     }
 
     /// Deliberately unlocked, unlike every path that writes.
@@ -209,8 +314,12 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// up only once the durability result is known. Releasing it earlier — say,
     /// after the rename and before the flush and the marker — would let the
     /// next claimant read a record whose commitment is still being decided.
-    private func exclusively<T>(_ id: DispatchID, _ body: () throws -> T) throws -> T {
-        guard case .advisory = locking else { return try body() }
+    private func exclusively<T>(_ id: DispatchID, recordingOrder: Bool = false,
+                                _ body: () throws -> T) throws -> T {
+        guard case .advisory = locking else {
+            if recordingOrder { note(.dispatch(id)) }
+            return try body()
+        }
         // A dispatch nobody wrote has no directory, so there is nowhere to put
         // its lock file and the open fails with ENOENT. Reporting that as a
         // write fault would say cowork broke, when what happened is that the
@@ -224,8 +333,38 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         guard FileManager.default.fileExists(atPath: directory(of: id).path) else {
             throw DispatchRecordRefusal.noSuchRecord(id)
         }
-        return try RecordLock(root: root, dispatch: id,
-                              file: lockFile(of: id)).withExclusion(body)
+        return try RecordLock(root: root, dispatch: id, file: lockFile(of: id)).withExclusion {
+            if recordingOrder { note(.dispatch(id)) }
+            return try body()
+        }
+    }
+
+    /// Test seam only. Which lock a reconciliation took.
+    ///
+    /// A reconciliation is the one path in cowork that holds two locks at once,
+    /// so it is the only one whose ORDER is a decision worth pinning.
+    enum LockTaken: Equatable {
+        case lease(Epoch)
+        case dispatch(DispatchID)
+    }
+
+    /// Test seam only, and empty unless `recordingLockOrder` was asked for.
+    ///
+    /// It records the locks a reconciliation takes and nothing else. Ordinary
+    /// writes take no lease, so their order is not the thing in question and
+    /// logging them would only bury it.
+    var lockOrder: [LockTaken] {
+        orderGate.lock()
+        defer { orderGate.unlock() }
+        return order
+    }
+
+    /// Test seam only. See `lockOrder`.
+    func note(_ lock: LockTaken) {
+        guard recordingLockOrder else { return }
+        orderGate.lock()
+        defer { orderGate.unlock() }
+        order.append(lock)
     }
 
     private func directory(of id: DispatchID) -> URL {
@@ -413,9 +552,13 @@ private struct Stored: Codable {
     let containment: Containment
     let sawEOF: SawEOF
     let settlement: Settlement
+    /// Which process is answerable for this record. Stored as the bare epoch
+    /// value, because it has to be readable by a person deciding which process
+    /// to look for.
+    let owner: String?
 
     /// What this build writes.
-    private static let currentVersion = 2
+    private static let currentVersion = 3
 
     init(_ record: DispatchRecord) {
         version = Self.currentVersion
@@ -434,6 +577,7 @@ private struct Stored: Codable {
         containment = record.containment
         sawEOF = record.sawEOF
         settlement = record.settlement
+        owner = record.owner?.value
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -450,7 +594,9 @@ private struct Stored: Codable {
     /// a terminal record, because the build that wrote it settled its output in
     /// the same call that committed the ending and left nothing draining, and
     /// `pending` otherwise. An absent generation is 0: no install this build can
-    /// account for, so no marker can vouch for it.
+    /// account for, so no marker can vouch for it. An absent owner is UNOWNED,
+    /// and never this process — the record was written before leases existed,
+    /// and the build that wrote it may still be running the worker.
     init(from decoder: any Decoder) throws {
         let stored = try decoder.container(keyedBy: CodingKeys.self)
         version = try stored.decodeIfPresent(Int.self, forKey: .version) ?? 1
@@ -470,6 +616,7 @@ private struct Stored: Codable {
         sawEOF = try stored.decodeIfPresent(SawEOF.self, forKey: .sawEOF) ?? .unknown
         settlement = try stored.decodeIfPresent(Settlement.self, forKey: .settlement)
             ?? (state.isTerminal ? .complete : .pending)
+        owner = try stored.decodeIfPresent(String.self, forKey: .owner)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -517,6 +664,7 @@ private struct Stored: Codable {
     /// settled after the ending.
     private func restoring(_ record: DispatchRecord) -> DispatchRecord {
         record.carrying(generation: Generation(value: generation), containment: containment,
-                        sawEOF: sawEOF, settlement: settlement)
+                        sawEOF: sawEOF, settlement: settlement,
+                        owner: owner.map { Epoch(value: $0) })
     }
 }

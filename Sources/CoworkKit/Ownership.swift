@@ -1,0 +1,255 @@
+import Foundation
+
+/// Which run of which process wrote a record.
+///
+/// A name, and only a name. It says who was there; it never says they have gone.
+/// Reconciling on that evidence alone is how a starting process settles another
+/// live server's `running` dispatches, and how a foreign process wins a
+/// cancellation it holds no guardian to carry out (ADR 018 clause 15).
+public struct Epoch: Equatable, Sendable, Codable {
+    public let value: String
+
+    /// Internal for the same reason `DispatchID`'s is: an epoch is minted by
+    /// cowork and handed back, never invented from outside. This one rebuilds
+    /// an epoch that was already written down.
+    init(value: String) {
+        self.value = value
+    }
+
+    /// A fresh epoch for this run of this process.
+    ///
+    /// Never derived from the process identifier, which the system reuses. Two
+    /// cowork runs that agreed on an epoch would agree on a lease, and the live
+    /// one's records would look reconcilable to the other — which is the exact
+    /// takeover the lease exists to refuse.
+    public static func minted() -> Epoch {
+        Epoch(value: "e_" + UUID().uuidString)
+    }
+}
+
+/// The caller asked to decide the ending of a record another process is still
+/// holding.
+///
+/// Refused by name rather than silently ignored: a process that asked to settle
+/// somebody else's dispatch is entitled to know that nothing happened and whose
+/// record it was (ADR 018 clause 15).
+public enum RecordOwnershipRefusal: Error, Equatable, Sendable {
+    case ownedElsewhere(DispatchID, by: Epoch)
+}
+
+/// This process's claim to the records it writes.
+///
+/// Ownership is a LEASE, not a stamp. The process takes an exclusive advisory
+/// lock on its own epoch at construction and holds it until it exits, and every
+/// live record carries the epoch answerable for it. Another process may settle
+/// that epoch's records only after **successfully acquiring** that lock, and it
+/// holds the lock through the whole reconciliation: acquisition is the liveness
+/// proof. A probe that acquires and releases proves nothing, because the owner
+/// may return the moment after the release.
+///
+/// A record whose owner is alive is read-only to everyone else. `status` reads
+/// it — refusing that would make another server's work invisible rather than
+/// merely unmanageable — while settling it is refused by name.
+///
+/// Nothing in this build constructs one from the production composition root.
+/// It is built and tested, not activated.
+public final class Ownership: Sendable {
+    /// The epoch this process holds. Every record it writes carries it, and no
+    /// other process may settle those records while this one is alive.
+    public let epoch: Epoch
+
+    /// Held for the whole life of this object, which is the whole life of the
+    /// process. Letting it go early would advertise this process as gone while
+    /// its workers are still running.
+    private let lease: RecordLock.Held
+
+    /// Take this process's lease and keep it.
+    ///
+    /// `root` is the record root the store writes to; the lease sits beside the
+    /// dispatch directories under it. Construction fails rather than proceeds
+    /// unleased: a process that wrote records under an epoch it does not hold
+    /// would advertise every one of them as reconcilable by anybody.
+    public init(root: URL, epoch: Epoch) throws {
+        guard EpochLease.isNameable(epoch) else {
+            throw DispatchRecordFault.cannotWrite(
+                "epoch \(epoch.value) cannot name a lease file")
+        }
+        self.epoch = epoch
+        let file = EpochLease.file(root: root, epoch: epoch)
+        do {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw DispatchRecordFault.cannotWrite("opening \(file.path) to lease: \(error)")
+        }
+        // Non-blocking, and a refusal here is a fault rather than something to
+        // wait out. Epochs are minted unique, so a held one means two processes
+        // believe they are the same run — and waiting for the other to finish
+        // would let the second one write records under a lease it never had.
+        guard let lease = try RecordLock(leasing: file).seized() else {
+            throw DispatchRecordFault.cannotWrite(
+                "epoch \(epoch.value) is already held by a live process")
+        }
+        self.lease = lease
+    }
+
+    /// Settle a record whose owner is proven gone.
+    ///
+    /// Throws `ownedElsewhere` when the owner's lease cannot be taken, and in
+    /// that case nothing on disk is read for authority, written, or touched.
+    ///
+    /// A record this process already owns is left alone: this process is alive,
+    /// so nothing about it was lost. So is a record carrying no owner at all —
+    /// one written before leases existed. Inventing an owner for it would let a
+    /// new build settle the live work of an old one that is still running.
+    public func reconcile(_ id: DispatchID, in store: FileSystemDispatchRecords) throws {
+        guard let snapshot = try store.record(id) else {
+            throw DispatchRecordRefusal.noSuchRecord(id)
+        }
+        // The snapshot decides only WHOSE lease to reach for. Everything it says
+        // about the record's state is re-read under the dispatch lock, because a
+        // read that took no lock is not authority (ADR 018 clause 15).
+        guard let owner = snapshot.owner, owner != epoch else { return }
+        try holdingLease(of: owner, reconciling: id, in: store) {
+            try self.settleOwnerLoss(id, ownedBy: owner, in: store)
+        }
+    }
+
+    /// Bounded sweep over every record this process could take responsibility
+    /// for.
+    ///
+    /// Bounded means one pass: each record is read once and each dead owner's
+    /// lease is attempted once. There is no retry and no recursion, so a sweep
+    /// cannot become the thing that stops cowork serving.
+    ///
+    /// It covers live records AND terminal records whose settlement is still
+    /// `pending`. The second is the case a live-records-only sweep misses
+    /// forever: the ending won, then the owner died before the transcript, the
+    /// EOF state and the containment result could be written, so `wait` hangs on
+    /// a settlement that is never coming (ADR 018 clause 17).
+    ///
+    /// An owner still holding its lease is skipped rather than reported. A sweep
+    /// asks which records are unclaimed; a live owner is the ordinary answer.
+    public func sweep(_ store: FileSystemDispatchRecords) throws {
+        var lost: [(owner: Epoch, records: [DispatchID])] = []
+        for id in try store.identifiers() {
+            // A record this store cannot read is not one this process can take
+            // responsibility for, so it is passed over rather than thrown. One
+            // damaged record must not stop the sweep settling every other dead
+            // owner's work — and the record itself still reports its fault to
+            // anyone who reads it directly.
+            guard let record = try? store.record(id), let owner = record.owner,
+                  owner != epoch, isUnfinished(record) else { continue }
+            if let existing = lost.firstIndex(where: { $0.owner == owner }) {
+                lost[existing].records.append(id)
+            } else {
+                lost.append((owner, [id]))
+            }
+        }
+        for (owner, records) in lost {
+            // One acquisition for the whole epoch rather than one per record.
+            // The lease is the liveness proof, and letting it go between records
+            // would open a window in which the next acquisition is refused —
+            // leaving one owner's work half settled for no reason anybody could
+            // read off the records.
+            _ = try RecordLock(leasing: store.leaseFile(of: owner)).withExclusionIfFree {
+                store.note(.lease(owner))
+                for id in records {
+                    try settleOwnerLoss(id, ownedBy: owner, in: store)
+                }
+            }
+        }
+    }
+
+    // MARK: -
+
+    /// Whether a lost owner left anything undone here: a live record to end, or
+    /// a terminal one whose evidence never arrived.
+    private func isUnfinished(_ record: DispatchRecord) -> Bool {
+        record.state.isTerminal ? record.settlement == .pending : true
+    }
+
+    /// Run `body` with the owner's lease taken and still held.
+    ///
+    /// The lease FIRST and the per-dispatch lock second, never reversed. The
+    /// reverse deadlocks: this process would hold the dispatch lock waiting for
+    /// the owner's lease while the owner holds its lease waiting for the
+    /// dispatch lock (ADR 018 clause 15).
+    private func holdingLease<T>(of owner: Epoch, reconciling id: DispatchID,
+                                 in store: FileSystemDispatchRecords,
+                                 _ body: () throws -> T) throws -> T {
+        let outcome = try RecordLock(leasing: store.leaseFile(of: owner)).withExclusionIfFree {
+            store.note(.lease(owner))
+            return try body()
+        }
+        guard let outcome else { throw RecordOwnershipRefusal.ownedElsewhere(id, by: owner) }
+        return outcome
+    }
+
+    /// Write what owner loss means for this record, under its lock, from what
+    /// the record says there and then.
+    ///
+    /// Called only with the owner's lease already held.
+    private func settleOwnerLoss(_ id: DispatchID, ownedBy owner: Epoch,
+                                 in store: FileSystemDispatchRecords) throws {
+        _ = try store.reconciling(id, ownedBy: owner) { current in
+            guard current.state.isTerminal else {
+                // `cancelled`, never `failed`. `failed` describes what a worker
+                // or a launch did, and owner loss is an orchestrator event — no
+                // worker outcome was observed at all, and for a record caught
+                // mid-launch cowork does not even know whether a spawn happened
+                // (ADR 018 clause 16).
+                guard current.state.canEnd(as: .cancelled) else { return nil }
+                return current.settled(as: Self.ownerLost(owner), with: nil)
+                    .settling(nil, containment: .unchecked, sawEOF: .unknown)
+            }
+            // The ending that won is not revisited. Only its evidence is
+            // settled, so a waiter resumes instead of hanging on an owner that
+            // will never come back to finish the job (ADR 018 clause 5).
+            guard current.settlement == .pending else { return nil }
+            // The output that is already there, not `nil`. Evidence explains an
+            // ending; erasing what the worker managed to say would be this
+            // reconciliation destroying the very thing it exists to preserve.
+            return current.settling(current.output, containment: .unchecked, sawEOF: .unknown)
+        }
+    }
+
+    /// What cowork says about a dispatch whose owner disappeared.
+    ///
+    /// `exitCodeOnly` because the alternative would be worse: `declared` claims
+    /// the worker said how it went, and nothing was heard from it at all. The
+    /// diagnostics carry the provenance — which epoch was lost — so the record
+    /// says what happened to it rather than implying somebody watched it end.
+    private static func ownerLost(_ owner: Epoch) -> Verdict {
+        Verdict(state: .cancelled, diagnostics: ["owner-lost", "epoch=\(owner.value)"],
+                strength: .exitCodeOnly)
+    }
+}
+
+/// Where an epoch's lease lives.
+///
+/// One spelling, used by the store and by `Ownership` alike. A process taking
+/// its lease at one path while another looks for it at a slightly different one
+/// would be two processes excluding nobody.
+enum EpochLease {
+    /// Beside the dispatch directories rather than inside one: a lease belongs
+    /// to a process and outlives every individual record it wrote. Identifiers
+    /// are minted with a `d_` prefix, so this name can never collide with one.
+    static let directory = ".epochs"
+
+    static func file(root: URL, epoch: Epoch) -> URL {
+        root.appendingPathComponent(directory)
+            .appendingPathComponent("\(epoch.value).lease")
+    }
+
+    /// Whether this epoch can name a file and nothing else.
+    ///
+    /// Checked rather than trusted. An epoch carrying a separator would put its
+    /// lease somewhere other than `.epochs`, and two processes whose leases land
+    /// in different directories exclude nobody.
+    static func isNameable(_ epoch: Epoch) -> Bool {
+        !epoch.value.isEmpty && epoch.value != "." && epoch.value != ".."
+            && !epoch.value.contains("/") && !epoch.value.contains("\0")
+    }
+}

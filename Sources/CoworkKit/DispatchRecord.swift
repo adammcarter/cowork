@@ -31,6 +31,11 @@ public struct DispatchRecord: Equatable, Sendable {
     /// successful install, so a claimant holding an older snapshot can be told
     /// it is stale rather than allowed to write over what replaced it.
     public private(set) var generation: Generation
+    /// Which process is answerable for this dispatch (ADR 018 clause 15).
+    /// `nil` is unowned — a record written before leases existed — and never a
+    /// licence to guess who wrote it, because the process that did may still be
+    /// running the worker.
+    public private(set) var owner: Epoch?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -55,6 +60,10 @@ public struct DispatchRecord: Equatable, Sendable {
         self.sawEOF = .unknown
         self.settlement = .pending
         self.generation = Generation(value: 0)
+        // Unowned until a store is told whose it is. A record that claimed an
+        // owner nobody granted would be reconcilable by whoever guessed the
+        // epoch, which is the whole of what the lease refuses.
+        self.owner = nil
     }
 
     /// This record, now that something has been handed the task.
@@ -111,6 +120,19 @@ public struct DispatchRecord: Equatable, Sendable {
         return settling
     }
 
+    /// This record, answerable to the epoch that holds it.
+    ///
+    /// `nil` leaves the owner exactly as it was, because a caller that said
+    /// nothing about ownership has not said the record is unowned. Wiping it
+    /// here would let any ordinary write hand a live dispatch to the next
+    /// process that came looking for unclaimed work.
+    func owned(by epoch: Epoch?) -> DispatchRecord {
+        guard let epoch else { return self }
+        var owned = self
+        owned.owner = epoch
+        return owned
+    }
+
     /// This record with the facts a store rebuilds from disk put back.
     ///
     /// Separate from the transitions above because it asserts nothing — it is
@@ -118,12 +140,13 @@ public struct DispatchRecord: Equatable, Sendable {
     /// recomputed from the verdict, and deriving them from it would invent
     /// observations nobody made.
     func carrying(generation: Generation, containment: Containment,
-                  sawEOF: SawEOF, settlement: Settlement) -> DispatchRecord {
+                  sawEOF: SawEOF, settlement: Settlement, owner: Epoch?) -> DispatchRecord {
         var carrying = self
         carrying.generation = generation
         carrying.containment = containment
         carrying.sawEOF = sawEOF
         carrying.settlement = settlement
+        carrying.owner = owner
         return carrying
     }
 }

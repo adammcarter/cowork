@@ -24,11 +24,23 @@ public enum Locking: Sendable { case advisory, none }
 /// order, everywhere, so two claimants can never each hold the half the other
 /// is waiting for.
 struct RecordLock {
-    private let gate: NSLock
+    private let gate: NSLock?
     private let file: URL
 
     init(root: URL, dispatch: DispatchID, file: URL) {
         gate = Gates.shared.gate(for: Self.key(root: root, dispatch: dispatch))
+        self.file = file
+    }
+
+    /// One process's lease on its epoch — the same mechanism, on a file that
+    /// belongs to a process rather than to a dispatch (ADR 018 clause 15).
+    ///
+    /// Ungated on purpose. A lease is held for the whole life of the process
+    /// that takes it, and a process-global mutex held for that long would wedge
+    /// every other holder of that gate for the same duration — turning the thing
+    /// that proves a process is alive into the thing that stops it working.
+    init(leasing file: URL) {
+        gate = nil
         self.file = file
     }
 
@@ -38,11 +50,70 @@ struct RecordLock {
     /// claim that failed is a dispatch nobody is working on and nobody else may
     /// touch.
     func withExclusion<T>(_ body: () throws -> T) throws -> T {
-        gate.lock()
-        defer { gate.unlock() }
+        gate?.lock()
+        defer { gate?.unlock() }
         let descriptor = try acquire()
         defer { release(descriptor) }
         return try body()
+    }
+
+    /// Take this lock only if nobody holds it right now, and keep holding it
+    /// until the returned claim goes.
+    ///
+    /// Non-blocking because acquisition is being used as EVIDENCE. Waiting would
+    /// turn "the owner is gone" into "the owner eventually finished", and those
+    /// two decide opposite things about a running dispatch. `nil` means somebody
+    /// holds it and nothing was touched.
+    func seized() throws -> Held? {
+        let descriptor = try opened()
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            // Held by someone else, which is an answer rather than a failure.
+            if errno == EWOULDBLOCK {
+                close(descriptor)
+                return nil
+            }
+            // A signal delivered mid-call is not a refusal, and reading it as
+            // one would report a live owner where there is none.
+            guard errno == EINTR else {
+                let refusal = errno
+                close(descriptor)
+                throw DispatchRecordFault.cannotWrite("locking \(file.path): errno \(refusal)")
+            }
+        }
+        return Held(descriptor: descriptor)
+    }
+
+    /// Run `body` only if this lock is free right now, holding it throughout —
+    /// and answer `nil`, having done nothing, when somebody else holds it.
+    ///
+    /// Held throughout rather than probed. A lock acquired and released proves
+    /// nothing, because whoever it was testing for may return the instant after
+    /// the release and find its records already decided (ADR 018 clause 15).
+    func withExclusionIfFree<T>(_ body: () throws -> T) throws -> T? {
+        guard let held = try seized() else { return nil }
+        // The claim is the descriptor being open, so it has to outlive the body
+        // rather than the last line that mentions it.
+        defer { withExtendedLifetime(held) {} }
+        return try body()
+    }
+
+    /// A lock this process has taken and is still holding.
+    ///
+    /// Released when the last reference to it goes, and only then, because the
+    /// open descriptor IS the claim. There is no way to hand it back early: a
+    /// claim released the moment before it is acted on is the probe this design
+    /// exists to refuse.
+    final class Held: Sendable {
+        private let descriptor: Int32
+
+        fileprivate init(descriptor: Int32) {
+            self.descriptor = descriptor
+        }
+
+        deinit {
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+        }
     }
 
     /// Keyed on the RESOLVED root rather than the one the caller happened to
