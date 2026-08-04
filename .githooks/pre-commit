@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Versioned, and reached via `git config core.hooksPath .githooks` — which is
+# one command a clone runs once. The alternative, .git/hooks, is not versioned
+# and does not even exist as a directory inside a worktree, where `.git` is a
+# file pointing elsewhere. That is how the first attempt at this silently
+# installed nothing.
+exec "$(git rev-parse --show-toplevel)/scripts/precommit-use-cases.sh"
