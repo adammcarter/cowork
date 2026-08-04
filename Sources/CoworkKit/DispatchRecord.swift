@@ -160,6 +160,20 @@ public struct DispatchRecord: Equatable, Sendable {
         return failed
     }
 
+    /// This record, with its settlement qualified by what a reader can PROVE
+    /// about the write that made it.
+    ///
+    /// Joined on at the moment somebody reads, and never written back. A
+    /// record's bytes are chosen before its directory flush is attempted, so a
+    /// durability field inside them lies whichever way it is filled in —
+    /// commitment is attested from outside the record, and this is that
+    /// attestation meeting the settlement it qualifies (ADR 018 clause 17).
+    func settlementUnproven() -> DispatchRecord {
+        var unproven = self
+        unproven.settlement = .persistenceUncertain
+        return unproven
+    }
+
     /// This record, answerable to the epoch that holds it.
     ///
     /// `nil` leaves the owner exactly as it was, because a caller that said

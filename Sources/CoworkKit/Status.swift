@@ -1,8 +1,8 @@
 /// What cowork will tell a caller about one dispatch (ADR 016 clause 2).
 ///
 /// It reports what the record knows and, just as importantly, marks what
-/// cowork has not looked at. ADR 001 clause 7: an unchecked containment is
-/// `unchecked`, not `clean`; output that has not settled is `pending`, not
+/// cowork has not looked at. ADR 001 clause 7: containment nobody established
+/// is said out loud as such; output that has not settled is `pending`, not
 /// complete. Absent evidence is never filled in with success.
 public struct DispatchStatus: Equatable, Sendable {
     public let id: DispatchID
@@ -17,10 +17,25 @@ public struct DispatchStatus: Equatable, Sendable {
     public let output: RetainedOutput?
 
     /// Whether cowork established that the dispatch left nothing running.
+    ///
+    /// The record's own vocabulary, case for case. Two sets that disagreed
+    /// would need a translation, and a value with nowhere to land is a value
+    /// answered with the nearest one that fits.
+    ///
+    /// There is deliberately no `clean`. ADR 022 clause 11 defines it as the
+    /// declared discovery mechanisms having run and found no survivor, and this
+    /// build has no such discovery — so nothing can earn it, and a case that
+    /// can never be earned is one a caller eventually reads off a status and
+    /// believes.
     public enum Containment: String, Equatable, Sendable {
-        /// Nobody looked. The honest default, and never to be read as `clean`.
+        /// Nobody has finished with this dispatch, so the question is still
+        /// open. Different from `unchecked`, which says it was closed without
+        /// being asked, and a caller waits on one and not the other.
+        case pending
+        /// Nobody looked, and nobody is going to.
         case unchecked
-        case clean
+        /// A worker MAY STILL BE RUNNING. The one value here that asks a caller
+        /// to do something about it.
         case fault
     }
 
@@ -30,6 +45,13 @@ public struct DispatchStatus: Equatable, Sendable {
         /// its output has drained (ADR 018 clause 10).
         case pending
         case complete
+        /// Written down and visible to every reader, with the flush that would
+        /// prove it survives a power cut left uncompleted. Its own answer
+        /// because ADR 018 clause 17 keeps durability and settlement separate:
+        /// `complete` vouches for something nothing here can vouch for, and
+        /// `fault` throws away an answer that is probably fine.
+        case persistenceUncertain = "persistence_uncertain"
+        /// The evidence is not coming. Said so a caller stops waiting for it.
         case fault
     }
 }
@@ -117,14 +139,43 @@ public struct Status: Sendable {
             workspace: record.workspace,
             state: record.state,
             verdict: record.verdict,
-            // Both are constants rather than fields on the record, because
-            // nothing in this rewrite performs either check yet. Reporting a
-            // stored value would imply an observation nobody made.
-            containment: .unchecked,
-            // No longer a constant. Nothing performs a containment check yet,
-            // so that one stays `unchecked` — but output is now kept, so this
-            // is an answerable question and answering it honestly is the point.
-            outputSettlement: record.output == nil ? .pending : .complete,
+            // Both read from the record. Both used to be answered around it —
+            // containment from a constant, settlement from whether an output
+            // happened to be there — which was defensible only while nothing
+            // wrote either field. The guardian has recorded reap failures since,
+            // so a worker that may have survived had its `fault` stop at the
+            // store instead of reaching the one caller who could act on it; and
+            // an ending settled with nothing to give was reported as one whose
+            // transcript was still coming, which it never was.
+            containment: DispatchStatus.Containment(record.containment),
+            outputSettlement: DispatchStatus.OutputSettlement(record.settlement),
             output: record.output)
+    }
+}
+
+private extension DispatchStatus.Containment {
+    /// Switched rather than carried across by raw value, so a case added to the
+    /// record's vocabulary stops the build here and is decided about, instead of
+    /// arriving at a caller as whatever this fell back to.
+    init(_ recorded: CoworkKit.Containment) {
+        switch recorded {
+        case .pending: self = .pending
+        case .unchecked: self = .unchecked
+        case .fault: self = .fault
+        }
+    }
+}
+
+private extension DispatchStatus.OutputSettlement {
+    /// See the note on `DispatchStatus.Containment`'s. A settlement that could
+    /// not be written becomes `fault` rather than anything a caller might wait
+    /// on, because waiting is the one thing that never ends there.
+    init(_ recorded: Settlement) {
+        switch recorded {
+        case .pending: self = .pending
+        case .complete: self = .complete
+        case .persistenceUncertain: self = .persistenceUncertain
+        case .persistenceFault: self = .fault
+        }
     }
 }

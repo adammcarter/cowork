@@ -5,10 +5,10 @@ import Testing
 /// Reading a dispatch back.
 ///
 /// ADR 016 clause 2 gives `status(id) -> record`. ADR 001 clause 7 decides the
-/// harder half: what it says about the things cowork has not looked at. An
-/// unchecked containment is `unchecked`, not `clean`; output that has not
-/// settled is `pending`, not complete. Absent evidence is never filled in with
-/// success.
+/// harder half: what it says about the things cowork has not looked at.
+/// Containment nobody established is reported as the record left it; output
+/// that has not settled is `pending`, not complete. Absent evidence is never
+/// filled in with success.
 @Suite
 struct StatusTests {
     private let records = InMemoryDispatchRecords()
@@ -116,12 +116,16 @@ struct StatusTests {
 
     // MARK: Saying what it has not looked at — ADR 001 clauses 7 and 10
 
-    @Test func `reports containment as unchecked rather than clean`() throws {
+    @Test func `reports containment as the ending left it, never better`() throws {
+        // An ending is not an answer about containment. This one commits with
+        // no evidence phase behind it, so nothing has looked and the record
+        // still says `pending` — and status says that rather than promoting it
+        // to a conclusion. `clean` is not in the vocabulary at all now, which is
+        // the same claim made where it cannot be forgotten.
         let id = try running()
         try records.settle(id, as: succeeded)
 
-        #expect(try status.of(id).containment == .unchecked,
-                "cowork has not looked, and 'clean' would be a claim it cannot make")
+        #expect(try status.of(id).containment == .pending)
     }
 
     @Test func `reports output settlement as pending rather than complete`() throws {

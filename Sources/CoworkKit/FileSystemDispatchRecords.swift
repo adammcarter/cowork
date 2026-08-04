@@ -375,8 +375,18 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// the strength of how fresh it was, so waiting behind a writer holding the
     /// lock across two `fsync`s would buy a stall and nothing else. A claimant
     /// that intends to write re-reads under the lock (ADR 018 clause 15).
+    ///
+    /// It is also where a settlement meets what can be proved about it. A
+    /// settlement installed by a write whose flush did not complete is visible
+    /// to every reader and still unproven, and handing it over as `complete`
+    /// vouches for survival nothing here established. Only this read qualifies
+    /// it: the store's own write paths read under the lock and must see the
+    /// bytes exactly as they are, or a reconciliation would install this
+    /// derived answer as though somebody had written it down.
     public func record(_ id: DispatchID) throws -> DispatchRecord? {
-        try read(id)
+        guard let record = try read(id) else { return nil }
+        guard record.settlement == .complete, !proven(record) else { return record }
+        return record.settlementUnproven()
     }
 
     /// What a later reader — a fresh process, or another cowork sharing this
@@ -391,9 +401,16 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// commitment it cannot prove, and uncertainty is the only direction an
     /// error is allowed to point.
     public func persistence(of id: DispatchID) -> Persistence {
-        guard let record = try? record(id) else { return .uncertain }
-        return FileManager.default.fileExists(
-            atPath: marker(of: record.id, at: record.generation).path) ? .committed : .uncertain
+        guard let record = try? read(id) else { return .uncertain }
+        return proven(record) ? .committed : .uncertain
+    }
+
+    /// Whether a marker vouches for this record as it stands.
+    ///
+    /// Keyed by the record's CURRENT generation, so a marker left by an earlier
+    /// write cannot certify the one that replaced it.
+    private func proven(_ record: DispatchRecord) -> Bool {
+        FileManager.default.fileExists(atPath: marker(of: record.id, at: record.generation).path)
     }
 
     // MARK: -
