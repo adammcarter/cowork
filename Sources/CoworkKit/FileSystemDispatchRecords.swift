@@ -7,8 +7,9 @@ import Foundation
 /// written by staging, flushing, and atomic rename. That shape is what makes
 /// the promises hold together: an identifier already on disk is refused rather
 /// than adopted, a reader sees a whole record or the previous one, and — the
-/// part that actually earns the word durable — the bytes are on the device
-/// before the call returns, not merely in a cache the power cut will eat.
+/// part that actually earns the word durable — the drive itself has been made to
+/// promise the bytes before the call returns, rather than the operating system
+/// merely having accepted them into a cache the power cut will eat.
 ///
 /// What the record cannot do is attest to its own durability. Its bytes are
 /// chosen before the directory flush has been attempted, so a field inside them
@@ -28,8 +29,9 @@ import Foundation
 /// task is the user's and nobody else's to read.
 public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendable {
     private let root: URL
-    /// Whether the dispatch directory's flush is allowed to work. A test seam,
-    /// and the only way to reach the case the marker exists for.
+    /// What the dispatch directory's flush is allowed to do — work, refuse, or
+    /// turn out to be unavailable on this filesystem. A test seam, and the only
+    /// way to reach the cases the marker exists for.
     private let directoryFlush: FlushOutcome
     /// Whether mutations take the per-dispatch lock. A test seam, and `.none`
     /// is the build before this existed.
@@ -373,7 +375,9 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// record or the one before it and never half of either — the lock adds no
     /// truth here. And a status read is not authority: nothing is decided on
     /// the strength of how fresh it was, so waiting behind a writer holding the
-    /// lock across two `fsync`s would buy a stall and nothing else. A claimant
+    /// lock across two device flushes would buy a stall and nothing else — and
+    /// it is a longer stall than it used to be, now that the drive is genuinely
+    /// made to promise each one rather than the kernel merely asked. A claimant
     /// that intends to write re-reads under the lock (ADR 018 clause 15).
     ///
     /// It is also where a settlement meets what can be proved about it. A
@@ -516,9 +520,10 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     ///
     /// Every step earns its place. Staging and renaming means a reader sees the
     /// old record or the new one, never half of either. Flushing the file means
-    /// the bytes are really there. Flushing the directory means the *name* is
-    /// really there — a rename recorded only in cache leaves a dispatch that
-    /// was acknowledged and then vanished (ADR 021 clauses 4 and 6).
+    /// the drive has the bytes, not that the kernel accepted them. Flushing the
+    /// directory means the *name* is on the drive too — a rename that reached
+    /// no further than a cache leaves a dispatch that was acknowledged and then
+    /// vanished (ADR 021 clauses 4 and 6).
     ///
     /// The order of the last two is the whole design. The marker is written
     /// AFTER the flush and never before, so failing to write it produces false
@@ -595,31 +600,69 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         try flush(directory)
     }
 
-    /// The dispatch directory's flush, which a test can make fail.
+    /// The dispatch directory's flush, which a test can steer.
     ///
     /// Only this one. The file's flush and the rename still work, so the record
     /// is genuinely installed and genuinely unproven — the state the marker
     /// exists to describe, and the state no real filesystem will produce on
     /// demand.
     private func flushDirectory(_ url: URL) throws {
-        guard directoryFlush == .succeeding else {
+        switch directoryFlush {
+        case .succeeding:
+            try flush(url)
+        case .failing:
             throw DispatchRecordFault.cannotWrite("flushing \(url.path): the device refused")
+        case .unsupported:
+            // Raised exactly as the real errno is, and never answered by
+            // dropping to `fsync`. A store that cannot make a drive promise
+            // anything and calls the result committed is the untruth this whole
+            // change exists to remove.
+            throw Self.cannotPromiseTheDevice(url.path)
         }
-        try flush(url)
     }
 
-    /// Push what was written to the device. Without this the call returns on
-    /// the strength of a cache, which is exactly the promise this store exists
-    /// to keep.
+    /// Make the DRIVE promise the write, not merely the operating system.
+    ///
+    /// `F_FULLFSYNC` rather than the `fsync` that stood here until 2026-08-04.
+    /// On macOS `fsync` returns once the kernel has handed the write on; the
+    /// drive may still be holding it in its own cache and may still reorder it,
+    /// so a store built on `fsync` while describing itself as surviving a power
+    /// cut was describing something it had not done. It was measured before it
+    /// was chosen: tens of times slower, and some forty milliseconds across a
+    /// whole dispatch, which is nothing beside a job counted in seconds. That
+    /// is the price of the difference between having written a record down and
+    /// believing one was written down.
+    ///
+    /// `ENOTSUP` is a fact about the store and travels out like any other
+    /// failure. Falling back here would be the same untruth in a quieter form:
+    /// the weaker guarantee, still called durable, with nobody told.
     private func flush(_ url: URL) throws {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else {
             throw DispatchRecordFault.cannotWrite("opening \(url.path) to flush: errno \(errno)")
         }
         defer { close(descriptor) }
-        guard fsync(descriptor) == 0 else {
-            throw DispatchRecordFault.cannotWrite("flushing \(url.path): errno \(errno)")
+        guard fcntl(descriptor, F_FULLFSYNC) != -1 else {
+            // Read before anything else can touch it — `errno` is overwritten
+            // by the next failing call, and a fault naming the wrong reason
+            // sends whoever reads it after the wrong problem.
+            let failure = errno
+            guard failure != ENOTSUP else { throw Self.cannotPromiseTheDevice(url.path) }
+            throw DispatchRecordFault.cannotWrite("flushing \(url.path): errno \(failure)")
         }
+    }
+
+    /// One wording for a filesystem that cannot make the drive promise the
+    /// write, wherever it is discovered.
+    ///
+    /// Shared between the real `ENOTSUP` and the seam that stands in for it,
+    /// because they are the same fact about the store, and two spellings would
+    /// have whoever reads the fault looking for two problems.
+    private static func cannotPromiseTheDevice(_ path: String) -> DispatchRecordFault {
+        .cannotWrite("""
+            flushing \(path): this filesystem cannot make the device promise the write \
+            (ENOTSUP), so nothing written through it may be called durable
+            """)
     }
 
     private func read(_ id: DispatchID) throws -> DispatchRecord? {

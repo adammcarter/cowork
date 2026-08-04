@@ -40,18 +40,23 @@ public actor Registry {
     /// What an authorised launch is told.
     public enum Authorisation: Equatable, Sendable {
         /// Go. Carries the token the spawn must register with, and how much can
-        /// be PROVEN about the `launching` record behind it — an authorisation
-        /// every reader can see is a different fact from one that survived a
-        /// flush, and the caller is entitled to both (ADR 018 clause 17).
+        /// be PROVEN about the `launching` record behind it — which, since
+        /// 2026-08-04, is only ever `committed`, because nothing weaker
+        /// authorises a launch. The proof is carried rather than assumed, so a
+        /// caller reads what the store actually established instead of trusting
+        /// that the rule held on the way here (ADR 018 clause 17).
         case proceed(LaunchToken, durability: Persistence)
         /// An ending already won, so nothing is ever launched for this
         /// dispatch. ONLY a terminal state, and permanent: for an argv backend
         /// the spawn IS the disclosure of the task, and no later kill takes it
         /// back. This is the half of the launch race that can actually be won.
         case terminal(DispatchState)
-        /// The authorisation did not reach the disk, so nothing may spawn on it.
-        /// A worker running on an authorisation nobody wrote down is work
-        /// nothing can later account for, and a restart would find a queued
+        /// Nothing may spawn on this. Either the authorisation was never
+        /// installed, or it was installed and the flush that would prove it
+        /// failed — one answer for both, because what a spawn needs is not a
+        /// record a reader can see but one the disk has promised to keep. A
+        /// worker running on an authorisation nothing can vouch for is work
+        /// nothing can later account for, and a restart could find a queued
         /// record with a process already holding its task.
         case persistenceFault(String)
     }
@@ -234,14 +239,26 @@ public actor Registry {
             switch try records.launching(id, owner: owner) {
             case .committed:
                 return authorised(id, durability: .committed)
-            case .installedButNotFlushed:
-                // Authorised, and deliberately. The record is renamed into
-                // place, so every reader already sees `launching` — refusing now
-                // would strand a visible launch with nothing running behind it
-                // and nobody coming to settle it. What is uncertain is only
-                // whether it survives a power cut, and that travels with the
-                // answer instead of deciding it (ADR 018 clause 17).
-                return authorised(id, durability: .uncertain)
+            case let .installedButNotFlushed(_, because):
+                // REFUSED, reversing the decision that stood here until
+                // 2026-08-04. The old reasoning was about visibility and it was
+                // not silly: the record is renamed into place, so every reader
+                // already sees `launching`, and refusing strands that visible
+                // state with nothing running behind it.
+                //
+                // What it missed is irreversibility. Authorising a launch is
+                // the most irreversible act cowork performs — for an argv
+                // backend the spawn IS the disclosure of the task, and no later
+                // kill takes it back — and a record whose flush failed is one
+                // the disk has already said it could not keep. Disclosing a task
+                // on that would rest the least reversible act on the weakest
+                // evidence the store holds. A stranded `launching` is
+                // recoverable; owner loss reconciles it. A disclosed task is
+                // not.
+                //
+                // An ENDING is a different act and is deliberately NOT treated
+                // this way: see `claim`, where the same durability still wins.
+                return .persistenceFault(because)
             case let .notCommitted(because):
                 // Nothing spawns. This also catches a second authorisation for
                 // one dispatch, which the store installs nothing for: both are
@@ -609,11 +626,15 @@ public actor Registry {
             case let .committed(generation):
                 return .won(generation, durability: .committed)
             case let .installedButNotFlushed(generation, _):
-                // A win, and deliberately. The record is renamed into place, so
-                // every reader sees the ending and will act on it — the worker
-                // must therefore die, or the visible state is a lie. What is
-                // uncertain is only whether the ending survives a power cut,
-                // and that travels with the answer instead of deciding it
+                // A win, and deliberately — the asymmetry with `authorizeLaunch`,
+                // which refuses the identical durability, is the decision and
+                // not an oversight. The record is renamed into place, so every
+                // reader sees the ending and will act on it: the worker must
+                // therefore die, or the visible state is a lie. A kill is
+                // recoverable in a way disclosure is not, so where a launch
+                // refuses on doubt an ending proceeds on it. What is uncertain
+                // is only whether the ending survives a power cut, and that
+                // travels with the answer instead of deciding it
                 // (ADR 018 clause 17).
                 return .won(generation, durability: .uncertain)
             case let .notCommitted(because):

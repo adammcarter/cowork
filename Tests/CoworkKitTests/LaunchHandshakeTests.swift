@@ -108,20 +108,29 @@ struct LaunchHandshakeTests {
         }
     }
 
-    @Test func `an authorisation that is visible but unflushed still proceeds`() async throws {
-        // The record is renamed into place, so a reader already sees
-        // `launching`. Refusing now would strand that visible state with
-        // nothing running behind it and nobody coming to settle it — the
-        // uncertainty is carried instead (ADR 018 clause 17).
+    @Test func `an authorisation that could not be flushed is refused, not carried`() async throws {
+        // REVERSED on 2026-08-04, and the old reasoning is kept here because it
+        // was not silly: the record is renamed into place, so a reader already
+        // sees `launching`, and refusing strands a visible state. That is an
+        // argument about visibility and it is sound as far as it goes.
+        //
+        // What it missed is that authorising a launch is the most irreversible
+        // thing cowork does — for an argv backend the spawn IS the disclosure of
+        // the task — and it was being allowed to rest on the weakest evidence
+        // the store holds: a record the disk said it could not keep. A stranded
+        // `launching` is recoverable; a disclosed task is not.
+        //
+        // The full reasoning, and the contrast with an ENDING, is in
+        // `DurableBeforeDisclosureTests`.
         let registry = try registry(flushingDirectory: .failing)
         let id = try await admitted(registry)
 
         let authorisation = await registry.authorizeLaunch(id)
 
-        guard case let .proceed(_, durability) = authorisation else {
-            Issue.record("a visible authorisation was refused: \(authorisation)"); return
+        guard case .persistenceFault = authorisation else {
+            Issue.record("a task was authorised for disclosure on an unflushed record: \(authorisation)")
+            return
         }
-        #expect(durability == .uncertain)
     }
 
     // MARK: The slot exists before anything can miss it

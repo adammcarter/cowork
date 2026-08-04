@@ -26,8 +26,11 @@ public enum Durability: Equatable, Sendable {
     /// On the device, and attested by a marker written after the flush.
     case committed(Generation)
     /// The bytes are installed and a reader will see them, but the flush that
-    /// would prove they survive did not complete. Carries why, because a caller
-    /// deciding whether to go on is entitled to the reason rather than a flag.
+    /// would prove they survive did not complete. Two different stores end up
+    /// here — one whose device refused the flush, and one whose filesystem
+    /// cannot make a drive promise anything at all — and neither may be dressed
+    /// up as success. Carries why, because a caller deciding whether to go on is
+    /// entitled to the reason rather than a flag.
     case installedButNotFlushed(Generation, because: String)
     /// Nothing was installed. What is on disk is exactly what was there before.
     case notCommitted(String)
@@ -74,12 +77,20 @@ public enum Persistence: String, Sendable {
     case committed, uncertain
 }
 
-/// Test seam only. Whether the store's directory flush is allowed to work.
+/// Test seam only. What the store's directory flush is allowed to do.
 ///
-/// It is here because the case that matters cannot be reached any other way: a
-/// directory flush only fails on a device that is failing, and what it decides
-/// — an ending every reader can see and nobody can prove is durable — is the
-/// behaviour worth pinning.
+/// It is here because neither of the cases that matter can be reached any other
+/// way: a directory flush only fails on a device that is failing, and the
+/// filesystems that cannot promise a device are not the one the tests run on.
+/// What they decide — a record every reader can see and nobody can prove is
+/// durable — is the behaviour worth pinning.
 public enum FlushOutcome: Sendable {
     case succeeding, failing
+    /// The filesystem has no way to make the drive promise the write.
+    ///
+    /// Its own case rather than folded into `failing`, because the wrong answer
+    /// is not a wrong outcome but a quiet one: reaching for the weaker
+    /// primitive, keeping the stronger word, and telling nobody. A store that
+    /// cannot promise the device has to say so.
+    case unsupported
 }
