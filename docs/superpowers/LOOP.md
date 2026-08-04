@@ -113,13 +113,53 @@ responsibility, or decides an ordering gets judged before a line is written.
     ┃   what to check first. A handoff wrong about its own repo is
     ┃   worse than none.
     ▼
-    └──► back to 0 ─── until COMPLETE, BLOCKED or NEEDS INPUT
+    ├──────► back to 0 ── while deliverables remain in this plan
+    ▼
+ 10 ┃ SIGN-OFF GATE                    ◆ USE-CASES, FULL RUN, VIA SUBAGENT
+    ┃   ★ NOTHING IS SHOWN TO THE USER AS DONE UNTIL THIS HAS RUN.
+    ┃   Dispatch use-cases:use-cases-demo over the WHOLE deliverable —
+    ┃   a real showcase against .build/release/cowork, not a walkthrough.
+    ┃   ├─ uc scan --json ......... must exit 0, 0 invalid, 0 policy_blocked
+    ┃   ├─ uc matrix validate ..... must stay ok
+    ┃   └─ every touched row ...... VERIFIED_LOCAL, or NAMED as unproven
+    ┃                               with the reason. Never a silent gap.
+    ▼
+    └──► hand to the user with the evidence ─ COMPLETE, BLOCKED or NEEDS INPUT
 
   ⚠ ANY red signal at any station: stop and surface it with the evidence.
     Never mutate an input or an expectation to make the light go green.
+
+  ⚠ THE USER SIGNS OFF. Station 10 produces the evidence for that decision
+    and never the decision itself. A generated plan, walkthrough or capsule
+    is prepared material — only a performed run is a demo.
 ```
 
-## The six rules that did the work
+### Station 10 is currently unpassable, and that is the finding
+
+`use-cases/verifiers/run.sh` is a deliberate always-fail stub, so every bound
+row records a FAILING verification and reads `STALE_LOCAL`. **Until it is
+replaced with a harness that drives `.build/release/cowork`, this gate cannot
+go green for anything.**
+
+That does not make the gate ornamental — it makes it the thing that keeps
+saying so. Its honest output today is *"here is precisely what is unproven, and
+why"*, handed over alongside the work rather than instead of it. Replacing the
+stub is therefore not housekeeping; it is what converts every future run of
+station 10 from a report into a gate.
+
+### The two use-cases roles are not the same agent
+
+| Station | Agent | Job |
+|---|---|---|
+| 1 · FRAME | *(inline)* | `uc matrix list` — name the rows, or write the missing one, as acceptance criteria |
+| 6 · VERIFY | `use-cases:use-cases-updater` | keep bindings current with the code as each deliverable lands |
+| 10 · SIGN-OFF | `use-cases:use-cases-demo` | perform a real run over the whole deliverable and record the evidence |
+
+Using the updater at station 10 would keep the matrix tidy and prove nothing.
+Using the demo agent at station 6 would stage a showcase for a deliverable that
+is not finished. They are different jobs.
+
+## The seven rules that did the work
 
 | | Rule | The failure it prevents |
 |---|---|---|
@@ -128,11 +168,13 @@ responsibility, or decides an ordering gets judged before a line is written.
 | 2 | **I write the tests, subagents implement** | A test written by the same reasoning that wrote the bug |
 | 3 | **Every milestone proven by a real worker** | Components each individually proven, wired to nothing |
 | 4 | **I verify, and read the counts myself** | Accepting "tests pass" as a fact when it is a claim |
-| 5 | **use-cases at both ends, never just the end** | Acceptance becoming paperwork instead of criteria |
+| 5 | **use-cases at every station, never just one** | Acceptance becoming paperwork instead of criteria |
+| 6 | **Nothing is shown as done before station 10** | Handing over work whose acceptance nobody performed |
 
-Rules 0 and 3 are the two ends of the same idea: **the expensive mistakes are
-not in the code.** One is made before writing it and the other is made between
-the pieces of it, and neither is visible to a passing test suite.
+Rules 0 and 3 are the two ends of one idea: **the expensive mistakes are not in
+the code.** One is made before writing it, the other between the pieces of it,
+and a passing suite sees neither. Rule 6 is what stops the third kind — the
+mistake of calling something finished because it compiled and you were tired.
 
 ## What last night got wrong, so this cycle exists
 
