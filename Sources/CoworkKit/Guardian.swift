@@ -497,50 +497,6 @@ public actor Guardian {
         }
     }
 
-    /// Carry this worker from the spawn to its settlement, and make sure the
-    /// registry hears what happened however this ends.
-    ///
-    /// The catch is the point. Every failure between here and the reap — a
-    /// spawn that could not be made, a source that could not be armed, a wait
-    /// that could not answer — is submitted as an observation rather than
-    /// thrown back at a caller that has nowhere to put it. An error escaping
-    /// instead would leave the record `queued`, `launching` or `running` for
-    /// ever: `wait` blocked on a settlement that is not coming, and `status`
-    /// reporting live work that in some cases never existed.
-    ///
-    /// Nothing constructs this from the production composition root yet. It is
-    /// built and raced first, and switched on afterwards.
-    public func supervise(_ id: DispatchID, reporting registry: Registry) async {
-        // Whatever happens below, the registration and the handles go. A source
-        // nobody stopped is a handler running on a stranger's bytes, and a
-        // descriptor nobody closed is one this process holds until it dies.
-        defer { relinquish() }
-
-        do {
-            try await start()
-        } catch {
-            // An OBSERVED launch failure ends `failed` from `queued` or
-            // `launching` directly (ADR 018 clause 1). A launch prevented by an
-            // ending that had already won comes here too and loses, which is
-            // the right answer: the ending that stopped it is already the
-            // record's, and this only makes sure nobody is left waiting on it.
-            await registry.observedLaunchFailure(id, because: "\(error)")
-            return
-        }
-
-        _ = await settled()
-        guard let final = completion else {
-            // No child was ever reaped, so there is no ending to submit. The
-            // only way here is a launch that never happened, and whoever
-            // prevented it holds the ending.
-            return
-        }
-        // Submitted, never committed. What this exit MEANS is the registry's to
-        // decide, and a worker cowork itself stopped has an ending already
-        // standing for this to lose to (ADR 018 clauses 4 and 5).
-        await registry.observed(id, exit: final.exit)
-    }
-
     // MARK: -
 
     /// Ask this worker to stop, give it the grace it is owed, then make it.

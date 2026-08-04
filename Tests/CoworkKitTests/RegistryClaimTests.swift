@@ -166,4 +166,33 @@ struct RegistryClaimTests {
         #expect(record?.state == .running, "what it is right now, not an invented ending")
         #expect(try await registry.record(id)?.state == .running, "and it is still going")
     }
+
+    // MARK: One settlement, for the same reason there is one ending
+
+    @Test func `the evidence for an ending is written once`() async throws {
+        // The companion to the rule above, and it was held by convention rather
+        // than by anything. `settleEvidence` re-reads the generation every time,
+        // so a second call always matches and always installs — a later path
+        // arriving with nothing to say would replace a real transcript with
+        // `nil` and a real containment with `unchecked`, and the waiters the
+        // first settlement released would have gone before it happened.
+        //
+        // Two paths can reach one ending: whoever won the claim, and a launch
+        // learning of that ending at registration. Which of them arrives second
+        // is a matter of scheduling, so the answer cannot depend on it.
+        let registry = try registry()
+        let id = try await live(registry)
+        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+
+        await registry.settleEvidence(
+            id, output: RetainedOutput(standardOutput: Transcript(text: "what it said")),
+            containment: .fault, sawEOF: .yes)
+        await registry.settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown)
+
+        let record = try #require(await registry.record(id))
+        #expect(record.output?.standardOutput == Transcript(text: "what it said"))
+        #expect(record.containment == .fault,
+                "a worker that may have survived does not become one nobody looked at")
+        #expect(record.sawEOF == .yes)
+    }
 }

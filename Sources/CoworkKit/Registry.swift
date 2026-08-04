@@ -271,6 +271,17 @@ public actor Registry {
     /// every call around it is synchronous.
     public func registerSpawn(_ id: DispatchID, token: LaunchToken) -> Registration {
         guard live[id] == token else {
+            // An ending that has already been carried out gives the slot up, so
+            // a launch still in flight for that dispatch arrives here holding a
+            // token matching nothing. It is answered as the ending it is rather
+            // than as a failed registration: telling a launch its token was
+            // wrong is what reported a caller's cancellation back as a spawn
+            // fault, and the dispatch it names ended perfectly properly. A
+            // genuinely stale guardian gets the same answer, and should — a
+            // worker held for a dispatch that has ended must go either way.
+            if let current = try? records.record(id), current.state.isTerminal {
+                return .terminateBecause(current.state)
+            }
             // The token is what ties this spawn to the authorisation that
             // permitted it. A guardian left over from an earlier attempt would
             // otherwise register over a slot it no longer owns, and the registry
@@ -331,6 +342,30 @@ public actor Registry {
     public func attach(_ guardian: Guardian, to id: DispatchID) async {
         guardians[id] = guardian
         await guardian.cedeCeiling()
+    }
+
+    /// An ending already stands for this dispatch, and the guardian that can
+    /// carry it out has only just arrived.
+    ///
+    /// The launch is the one place an ending can be committed while this
+    /// registry holds no guardian: a claim that lands between the authorisation
+    /// and the spawn returning has nothing to command, so it leaves the
+    /// containment to the launch that is about to report back. This is that
+    /// report.
+    ///
+    /// The registry performs it rather than the launch, because the launch has
+    /// nowhere to put the result. A dispatcher that terminated the guardian
+    /// itself would throw away the containment, the transcript and the EOF
+    /// state, and the record would say `unchecked` — nobody looked — about a
+    /// worker cowork had just killed.
+    public func carryOutStandingEnding(_ id: DispatchID, because ending: DispatchState) async {
+        guard let guardian = takeGuardian(of: id) else {
+            // Whoever won the claim already took it and is stopping the worker
+            // now. A second termination would settle the same record twice,
+            // over evidence whose waiters have already gone.
+            return
+        }
+        await carryOut(Self.cause(of: ending), with: guardian, for: id)
     }
 
     /// A caller has asked for this dispatch to stop.
@@ -423,14 +458,41 @@ public actor Registry {
     /// not be written are independent facts, and the second is the more serious:
     /// told only about the first, a caller would not know that `status` is about
     /// to go on claiming a worker that never existed is still running.
+    ///
+    /// A launch can fail with a worker already spawned — a registration cowork
+    /// could not write down leaves a live process it cannot account for — so
+    /// this takes the same shape as every other ending cowork causes rather than
+    /// asserting that nothing ran. A worker cowork then killed is owed a record
+    /// of what that kill produced, exactly like a cancelled one.
     @discardableResult
     public func observedLaunchFailure(_ id: DispatchID, because reason: String) async -> Claim {
         let verdict = Verdict(state: .failed,
                               diagnostics: ["launch.failed", "reason=\(reason)"],
                               strength: .exitCodeOnly)
         let outcome = claim(id, verdict)
-        guard case .won = outcome else { return outcome }
-        settleWithoutAWorker(id)
+        let guardian = takeGuardian(of: id)
+        switch outcome {
+        case .won, .lost:
+            // An ending stands, and it is owed whatever this launch really
+            // produced — a worker cowork killed, or the honest nothing of a
+            // launch that never made one. Settled on a lost claim as well as a
+            // won one, because the ending that beat this one may be a claim
+            // that won inside the launch window: it left its evidence to the
+            // containment this launch was going to perform, and if no worker
+            // was spawned then nothing else is coming.
+            if let guardian {
+                await carryOut(Self.cause(of: .failed), with: guardian, for: id)
+            } else {
+                settleWithoutAWorker(id)
+            }
+        case .refused, .persistenceFault:
+            // No ending reached the disk, so nothing may be installed as
+            // evidence for one: a record marked settled while it still says a
+            // launch is in flight explains a decision nobody made (ADR 018
+            // clause 7, inverted). A worker cowork cannot account for is still
+            // stopped — that is the one thing this path may not leave undone.
+            _ = await guardian?.terminate(Self.cause(of: .failed))
+        }
         return outcome
     }
 
@@ -451,8 +513,17 @@ public actor Registry {
         stopping = true
         var commanding: [(id: DispatchID, guardian: Guardian)] = []
         for id in live.keys {
-            guard let guardian = guardians[id] else { continue }
             guard case .won = claim(id, Self.abandoned) else { continue }
+            guard let guardian = takeGuardian(of: id) else {
+                // Claimed, and NOT walked past. A dispatch past authorisation
+                // and not yet attached is live, guardian-less, and stopped by
+                // nobody — walking past it is how cowork exited reporting a
+                // clean drain with its worker still running. The ending is
+                // claimed here instead, so the registration that follows is
+                // refused and the launch contains on its way out. Nothing is
+                // settled, because that containment is still coming.
+                continue
+            }
             commanding.append((id, guardian))
         }
 
@@ -520,6 +591,14 @@ public actor Registry {
     /// A failed write becomes a settlement fault rather than silence. The
     /// waiters are released either way: a fault is an answer, and holding them
     /// on a record that will never settle is not (ADR 018 clause 17).
+    ///
+    /// **Once, exactly as an ending is claimed once.** The generation is re-read
+    /// on every call, so it always matches and would always install — two paths
+    /// can reach one ending, and the second arriving with nothing to say would
+    /// replace a real transcript with `nil` and a `fault` containment with
+    /// `unchecked`, after the waiters the first released had already gone. The
+    /// record's own settlement is what closes the door, because whether this is
+    /// the second call is a fact about the record and not about the caller.
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
                                containment: Containment, sawEOF: SawEOF) {
         defer {
@@ -528,6 +607,7 @@ public actor Registry {
         }
         do {
             guard let current = try records.record(id) else { return }
+            guard current.settlement == .pending else { return }
             let durability = try records.settleEvidence(
                 id, expecting: current.generation, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner)
@@ -623,12 +703,53 @@ public actor Registry {
                      causing cause: Guardian.Cause) async -> Claim {
         let outcome = claim(id, verdict)
         guard case .won = outcome else { return outcome }
-        guard let guardian = guardians[id] else {
+        guard let guardian = takeGuardian(of: id) else {
+            guard !isLive(id) else {
+                // A launch is in flight, so this ending has no guardian YET and
+                // one is coming. Nothing is settled and the slot is kept: giving
+                // the slot up here is what made the registration that followed
+                // report a caller's cancellation back to them as a spawn fault,
+                // with the worker killed by the launch and its transcript thrown
+                // away. The containment is coming; the evidence waits for it.
+                return outcome
+            }
             settleWithoutAWorker(id)
             return outcome
         }
         await carryOut(cause, with: guardian, for: id)
         return outcome
+    }
+
+    /// Take the guardian for this dispatch, and with it the duty to stop the
+    /// worker it holds.
+    ///
+    /// Taking it out of the table is what keeps a containment single. One
+    /// ending can be reached both by whoever won the claim and by the launch
+    /// that learns of it at registration, and two carrying it out would
+    /// terminate one worker twice and write a second settlement over the first
+    /// — after the waiters that first settlement released have already gone.
+    ///
+    /// It does not weaken the rule that a worker cowork is answerable for must
+    /// always have something able to stop it: whoever takes the guardian is
+    /// that something, and is already stopping it.
+    private func takeGuardian(of id: DispatchID) -> Guardian? {
+        defer { guardians[id] = nil }
+        return guardians[id]
+    }
+
+    /// Why a worker is being stopped, read off the ending that already stands.
+    ///
+    /// Nothing here decides it and the guardian decides it even less: the
+    /// ending was committed by whoever won the claim, and this only spells it
+    /// in the vocabulary the guardian performs (ADR 018 clauses 4 and 5).
+    /// Anything that is not the ceiling is carried out as a cancellation,
+    /// because every other way cowork ends a dispatch it is holding is somebody
+    /// asking for it to stop.
+    private static func cause(of ending: DispatchState) -> Guardian.Cause {
+        switch ending {
+        case .timedOut: .timedOut
+        default: .cancelled
+        }
     }
 
     /// Carry out an ending that has already been committed, and write down what

@@ -234,31 +234,38 @@ public struct Dispatcher: Sendable {
             throw .fault(.spawn("\(error)"))
         }
 
+        // Handed over the instant a worker exists, and BEFORE the registration.
+        // Between authorising the launch and this line the registry could not
+        // see the worker it had permitted: an ending claimed in that window
+        // found no guardian and stopped nothing, and a shutdown walked straight
+        // past a live dispatch — so cowork exited reporting a clean drain with
+        // its worker still running. What remains of the window is
+        // authorisation to spawn-return, where nothing has been reaped and
+        // nothing written.
+        await registry.attach(guardian, to: id)
+
         switch await registry.registerSpawn(id, token: token) {
         case .continue:
             break
         case let .terminateBecause(ending):
-            // The ending won while the guardian was inside the spawn syscall.
-            // It cannot be un-made, so obeying the ending promptly is all that
-            // is left — and whoever claimed it settles its own evidence, which
-            // is why nothing is written down here.
-            _ = await guardian.terminate(Self.cause(of: ending))
+            // An ending won while the guardian was inside the spawn syscall, or
+            // in the window before it. The spawn cannot be un-made, so the
+            // registry carries the ending out on the guardian it now holds:
+            // the worker is stopped and what that produced — containment,
+            // transcript, EOF — is written down as this ending's evidence.
+            await registry.carryOutStandingEnding(id, because: ending)
             channel?.remove()
             return id
         case let .containBecauseRegistrationFailed(why):
             // A process exists that cowork could not write down. The ending is
             // claimed BEFORE the signal (ADR 018 clause 7), so the exit cowork's
-            // own kill produces cannot be published as the worker's failure.
+            // own kill produces cannot be published as the worker's failure —
+            // and the registry does the killing, so its result reaches the
+            // record rather than being discarded.
             await registry.observedLaunchFailure(id, because: why)
-            _ = await guardian.terminate(.shutdown)
             channel?.remove()
             throw .fault(.spawn(why))
         }
-
-        // From here the dispatch belongs to the registry: it holds the guardian
-        // that can stop this worker, and it decides what the worker's ending
-        // means when one arrives.
-        await registry.attach(guardian, to: id)
 
         // Neither of these is awaited, and that is the point of this milestone.
         // The ceiling and the worker's own ending both arrive long after this
@@ -282,19 +289,5 @@ public struct Dispatcher: Sendable {
         }
 
         return id
-    }
-
-    /// Why a worker is being stopped, read off the ending that already stands.
-    ///
-    /// The guardian never decides this and this never decides it either: the
-    /// ending was committed by whoever won the claim, and this only spells it in
-    /// the vocabulary the guardian performs. Anything that is not the ceiling is
-    /// carried out as a cancellation, because every other way cowork ends a
-    /// dispatch it is holding is somebody asking for it to stop.
-    private static func cause(of ending: DispatchState) -> Guardian.Cause {
-        switch ending {
-        case .timedOut: .timedOut
-        default: .cancelled
-        }
     }
 }
