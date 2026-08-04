@@ -1,33 +1,31 @@
-# Workspace grants — design v2, after round 1
+# Workspace grants — design v3, after round 2
 
-cowork-v2, branch `milestone-1-skeleton`. Round 1 returned **no-build** with 11
-findings. This is the rewrite. It is deliberately smaller than v1: most findings
-were answered by **removing** something rather than specifying it better.
+cowork-v2, branch `milestone-1-skeleton`. Rounds 1 and 2 both returned
+**no-build**. v3 answers round 2 by separating two things that were sharing one
+list, and by deleting two more fields.
 
-## Two principles this is built on
+## Principles
 
-1. **Core dispatch takes 0..n workspaces**, each a directory plus an access
-   policy (`read` or `readwrite`).
-2. **The config TOML deals with how an agent is told.** Cowork is the glue
-   between that file and the worker process, and nothing else. No per-agent
-   code, ever.
+1. Core dispatch takes a working directory and 0..n additional workspace
+   requests, each a directory plus an access policy.
+2. The config TOML decides how an agent is told. Cowork is glue between that
+   file and the worker process. No per-agent code.
 
-The worktree/provisioning sugar layer is **out of scope**. This document is the
-core only.
+Sugar/provisioning layers are out of scope. Core only.
 
-## What v1 got wrong, and what was cut
+## Round 2 findings, and the answers
 
-| Round 1 finding | Answer in v2 |
+| Finding | Answer in v3 |
 |---|---|
-| 1 · `declared` is transport evidence, not a confinement strength | **The ladder is gone.** Three separate fields, and `confinement` has exactly one value today: `none` |
-| 3, 4 · `atLeast` preserves the downgrade; ill-typed for mixed outcomes | **`atLeast` is cut.** It gated on a value that is always `none`, so it could only ever refuse everything or nothing |
-| 10, 11 · `enforced` is an absolute claim with no threat model | **`enforced` is not defined.** It is not a value, not a key, not a promise. It is future work with its own review |
-| 5 · no answer for the one working directory | Stated rule: **the first grant is the working directory** |
-| 7 · overlapping/duplicate grants have no policy | **Refused.** Ambiguity is a caller error, not something to resolve silently |
-| 9 · unbounded list is a DoS surface | **Capped**, and the cap is refused at the wire |
-| 2 · a row can widen what is passed while status shows the narrower request | The record carries **the argv actually passed**, not a summary of it |
-| 6 · the path-swap race invalidates every recorded identity | Fixed here: hold the descriptor, `fchdir` the child |
-| 8 · load-time validation is necessary but not sufficient | Both: template shape at load, path resolution at dispatch |
+| 1 · the first grant had two uncoordinated delivery channels | **`workingDirectory` is now its own singular field, delivered ONLY through the retained descriptor.** It never appears in argv. The `workspaces` list never affects the working directory |
+| 2 · the descriptor did not make the swap unreachable | It does now, because the descriptor is the *only* channel for the working directory. Nothing else can redirect it |
+| 4 · positional CWD selection silently redirects relative work | **Position carries no meaning.** The list is unordered |
+| 3 · a present template does not establish the access is expressible | Nothing infers expressibility from a template existing. Cowork records only what it sent |
+| 5 · `confinement: none` names a state cowork has not established | **The field is deleted.** Cowork says nothing about confinement at all |
+| 6 · persisting verbatim argv is a durable secret surface | **Verbatim argv is not persisted.** The record carries the template's *key name* and the resolved paths, both of which are already non-secret |
+| 7 · refusing every nested pair removes least-privilege | **Nesting is allowed when the inner grant is narrower.** Only duplicates and contradictions are refused |
+| 8 · `delivered` has no truthful state when spawn fails | Three states, one of which is "the spawn never happened" |
+| 9 · a grant cap does not bound generated argv | Both are bounded, and the argv bound is the binding one |
 
 ## The shape
 
@@ -35,128 +33,110 @@ core only.
 dispatch {
   task:    "..."
   backend: "claude"
-  workspaces: [                     # 0..n. REQUIRED — an empty list is an
-    { path: "~/repos/cowork-topic", #   explicit admission of unconfined,
-      access: "readwrite" },        #   never what you get by omission
-    { path: "~/repos/cowork",
-      access: "read" },
-  ]
+
+  workingDirectory: "~/repos/cowork-topic"    # REQUIRED, or explicit null.
+                                              # ONE place. Delivered by holding
+                                              # this directory's descriptor and
+                                              # fchdir-ing the child into it.
+                                              # NEVER passed as an argument.
+
+  workspaces: [                               # 0..n. Unordered. These become
+    { path: "~/repos/cowork", access: "read" },  # argv and NOTHING else.
+  ]                                           # They cannot move the worker.
 }
 ```
 
-**The first grant is the worker's working directory.** A process starts in
-exactly one place; the caller states which by ordering the list. An empty list
-means unconfined, and the worker starts in cowork's own startup directory —
-which is already today's documented behaviour.
+`workingDirectory: null` means unconfined — the worker starts in cowork's own
+startup directory, which is today's documented behaviour. It must be typed out.
 
-## What `status` reports, and the three fields that replace the ladder
+**The separation is the fix.** One mechanism per job: a descriptor decides where
+the worker starts, argv carries every other request. Neither can override the
+other because neither can reach the other's channel.
 
-Round 1's central finding: one word was doing three jobs. Split:
+## What the record and `status` carry
 
 ```
-workspace: /Users/x/repos/cowork-topic
-  requested:  readwrite            what the CALLER asked for
-  delivered:  --cwd <path>         what COWORK DID — the argv it actually
-                                   passed, verbatim, not a summary
-  confinement: none                what is ESTABLISHED
+working-directory: /Users/x/repos/cowork-topic
+  delivery: descriptor            fchdir'd — this one cowork DID establish
+
+workspace: /Users/x/repos/cowork
+  requested: read
+  delivery:  workspace_read_args  (the row's key, not the argv it produced)
 ```
 
-- **`requested`** is the caller's intent. Cowork records it and never
-  reinterprets it.
-- **`delivered`** is the only thing cowork can attest. It is the literal
-  argument vector cowork substituted and passed, so a row that widens what it
-  sends cannot be hidden behind a narrower-sounding request (finding 2). If the
-  row declares no mechanism, this is empty and says so.
-- **`confinement`** is what is actually established. **For every CLI backend in
-  this build the value is `none`, always.** The worker is a separate process
-  running as the same user; cowork stops nothing. There is no second value yet
-  and none is proposed here.
+Two fields, not three:
 
-`requested` and `delivered` are *description*. `confinement` is the only field
-that would ever be allowed to gate a decision, and today it never can, because
-it is a constant.
+- **`requested`** — the caller's intent, recorded and never reinterpreted.
+- **`delivery`** — how cowork tried to convey it, in one of three states:
+  `descriptor` (the working directory only — cowork performed this itself and
+  can attest it), `<template key>` (cowork substituted that row key and passed
+  the result), or **`not-attempted`** (the spawn failed before any argument
+  reached a process — finding 8).
 
-## How the config carries it
+There is **no confinement field.** Cowork does not confine a CLI worker and now
+says nothing whatsoever on the subject, rather than saying `none` and thereby
+implying a value is coming (finding 5).
 
-```toml
-[cli.claude]
-workspace_readwrite_args = ["--cwd", "{path}"]
-workspace_read_args      = ["--add-dir", "{path}"]
+The verbatim argv is **not** persisted (finding 6). The template's key name plus
+the resolved path is enough to reconstruct what was sent from the config, and
+neither is a secret. A row whose template contains a credential keeps it in the
+config where it already lives, not copied into every dispatch record.
 
-[cli.opencode]
-# declares neither. delivered: (nothing). confinement: none.
-```
+## Nesting and overlap (finding 7)
 
-Cowork substitutes `{path}` with the resolved absolute path and passes the
-result. It does not know what `--add-dir` means, that claude exists, or that any
-of this confines anything. Identical machinery to the existing `task_delivery`,
-`workspace_arguments`, `declare_args` and `verdict` keys.
+| Case | Rule |
+|---|---|
+| two grants, same canonical path | **refused** — duplicate |
+| inner grant NARROWER than the one containing it (`read` inside `readwrite`) | **allowed** — this is least privilege and is the common case |
+| inner grant WIDER than the one containing it (`readwrite` inside `read`) | **refused** — contradictory; the caller must say which they mean |
+| working directory inside a granted workspace | allowed; they are different fields answering different questions |
 
-**A row may widen what is passed. A row may never make a claim about
-confinement**, because `confinement` is not derived from the config at all — it
-is derived from what cowork itself did, and cowork does nothing.
+## Bounds (finding 9)
 
-## Refusals, and where each happens
+Both the grant count and the **total generated argument bytes** are capped, and
+the byte cap is the binding one — a single grant with a pathological path can
+exceed it where ten ordinary grants would not. Exceeding either is refused at
+the wire, before resolution.
 
-**At config load** (where the file was written, not when a task is about to be
-disclosed):
+## Refusals
 
-- a template with no `{path}` placeholder;
-- a template whose substitution could produce an argument cowork cannot
-  represent (a NUL).
+**At config load:** a template with no `{path}`; a template that could produce
+an argument containing a NUL.
 
-**At dispatch, before any task content reaches a worker:**
+**At dispatch, before any task content is disclosed:** grant count or argv bytes
+over cap; a duplicate path; a contradictory nesting; a path that does not
+resolve or is not a directory; an `access` for which the row declares no
+template at all.
 
-- more grants than the cap;
-- two grants resolving to the same canonical path — duplicate, refused;
-- one grant's canonical path nested inside another's — ambiguous, refused;
-- any path that does not resolve, or is not a directory;
-- an `access` the backend's row declares no arguments for. **Refused rather
-  than downgraded**: a `read` grant to a row with no `workspace_read_args` is a
-  request cowork cannot carry, and carrying it silently is the downgrade round 1
-  objected to.
+## The working-directory descriptor
 
-That last rule is what `atLeast` was trying to be, without the extra field: the
-caller learns at dispatch time that the backend cannot express what it asked
-for, and nothing is disclosed.
+Resolution opens the directory (`O_DIRECTORY`), holds the descriptor, and the
+spawn uses `posix_spawn_file_actions_addfchdir_np`. The path is never used
+again after resolution, so replacing the directory afterwards cannot redirect
+the worker.
 
-## The path-swap fix (finding 6)
+**Spike required** before this is planned: whether `addfchdir_np` behaves under
+`POSIX_SPAWN_CLOEXEC_DEFAULT`. `fchdir` runs before `exec`, so it should, but
+this is the one assumption the design rests on and it is cheap to prove.
 
-Today cowork resolves a path, records device+inode, and then starts the worker
-**by path** — so a directory replaced in between is not noticed, and every
-recorded identity is decorative.
+## What this build does not do
 
-v2 holds the descriptor from resolution through to spawn and gives the child
-`posix_spawn_file_actions_addfchdir_np`. The swap becomes unreachable rather
-than detected. **Needs a spike** — whether `addfchdir_np` survives
-`POSIX_SPAWN_CLOEXEC_DEFAULT` (it should: `fchdir` runs before `exec`) is a
-ten-minute throwaway.
+- It does not confine a CLI worker, and no longer has a field that discusses
+  confinement.
+- It does not verify that an agent honoured any argument it was handed.
+- It does not define or reserve enforcement. That is separate work with its own
+  threat model and its own review.
 
-Grants beyond the first have no descriptor to hold — they are only ever argv —
-so their recorded identity is a snapshot at resolution time and is reported as
-such rather than as a live guarantee.
+## For round 3
 
-## What this build does NOT do, stated plainly
-
-- It does not confine a CLI worker. `confinement: none` is not a placeholder for
-  a value that arrives later in this milestone; it is the whole vocabulary.
-- It does not verify that an agent honoured the arguments it was handed, and has
-  no mechanism to.
-- It does not define, reserve, or gesture at `enforced`. Real enforcement — a
-  spawn-time seatbelt profile, or an endpoint backend where cowork owns the file
-  operations — is separate work with its own threat model and its own review.
-
-## What the reviewer is asked to attack in round 2
-
-1. Is `confinement: none` as a single-valued field honest, or is a field that
-   can only say one thing worse than no field — does it *imply* a future value
-   and thereby imply protection?
-2. Does "the first grant is the working directory" hold up, or does ordering
-   carry meaning callers will get wrong silently?
-3. Is refusing overlap and nesting right, or does it make legitimate cases
-   (a repo and a worktree inside it) impossible to express?
-4. Does refusing an unexpressible `access` actually close the downgrade, or does
-   it push callers to ask for less than they need so the dispatch goes through?
-5. Is `delivered` — verbatim argv on the record — a disclosure risk in itself?
-6. Does anything here foreclose real enforcement later, given it is now
-   deliberately unspecified?
+1. Does splitting `workingDirectory` from `workspaces` actually close finding 1,
+   or is there still a path by which argv can move the worker?
+2. Is deleting the confinement field right, or does its absence now read as "no
+   confinement question exists"?
+3. Is the narrower-inside-broader nesting rule decidable in every case — what
+   about symlinks that make nesting non-obvious?
+4. Does recording the template *key* instead of argv actually remove the secret
+   surface, or just relocate it?
+5. Is `not-attempted` sufficient, or are there partial-delivery states between
+   it and success?
+6. Is this now small enough to build? If not, name the single first change.
