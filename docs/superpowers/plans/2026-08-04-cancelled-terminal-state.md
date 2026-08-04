@@ -16,7 +16,7 @@
 
 ## SHIPPED — read `docs/superpowers/HANDOFF-2026-08-04-cancelled.md` first
 
-All five milestones landed on 2026-08-04. **483 tests, 468 passing, 15 failing**
+All five milestones landed on 2026-08-04. **485 tests, 470 passing, 15 failing**
 (the `unimplemented()` placeholders, unchanged throughout).
 
 | | Commit | |
@@ -34,8 +34,8 @@ plan's decomposition was sound; what it did not carry was a rule that every
 milestone must be proven by something that runs a real worker end to end. Add
 that before writing the next one.
 
-The handoff also names what is knowingly **not** done — the deadline-supervision
-task leak, `containment` never being `clean`, no `journey` verifier harness, and
+The handoff also names what is knowingly **not** done — `containment` never
+being `clean`, no `journey` verifier harness, and
 ADR 022 clause 2 non-conformance.
 
 ---

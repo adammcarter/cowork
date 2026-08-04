@@ -11,9 +11,9 @@ is true.
 
 ## Where it stands
 
-**483 tests, 468 passing, 15 failing.** The 15 are `unimplemented()`
+**485 tests, 470 passing, 15 failing.** The 15 are `unimplemented()`
 placeholders — named behaviours with no test yet, deliberately red — and that
-count has not moved through eleven commits, two store rewrites, a new lifecycle
+count has not moved through twelve commits, two store rewrites, a new lifecycle
 state and a complete parallel execution path. It is the invariant that caught
 the one real regression, so keep it: **any change in the failure count means a
 decision changed by accident.**
@@ -74,11 +74,9 @@ each individually proven can be wired to nothing at all.**
   second fix. **`sawEOF` is the field that discriminates "cowork watched this
   worker" from "nobody looked"**, not `containment`. A first draft of
   `LaunchWindowTests` got this wrong; the correction is recorded in the test.
-- **The deadline supervision task leaks.** `Task { await
-  registry.superviseDeadline(of: id) }` sleeps the whole ceiling — 3600s by
-  default — and is never cancelled when a worker finishes early. It re-checks
-  and loses the claim, so the *answer* is right, but a long-lived server
-  accumulates one sleeping task per dispatch for an hour. **Fix this first.**
+- ~~The deadline supervision task leaks.~~ **Fixed in `56519a6`.** The registry
+  now owns the supervisor and drops it where it drops the live slot and the
+  guardian; `Registry.isSupervising` is the fact no record can answer.
 - **Acceptance evidence does not exist yet.** `uc matrix validate` is `ok:
   true`, but every row requires a `journey` verifier and `.use-cases/verifiers/`
   does not exist at all — 0 of 58 behaviours verified, which is this greenfield
@@ -98,11 +96,9 @@ each individually proven can be wired to nothing at all.**
 
 ## What to check first
 
-1. Run the suite. If it is not 483/468/15, find out what changed before doing
+1. Run the suite. If it is not 485/470/15, find out what changed before doing
    anything else.
-2. Fix the supervision-task leak — it is small, it is real, and it is in code
-   that was just rewritten.
-3. Build the `journey` verifier harness. Until it exists, no row in this repo
+2. Build the `journey` verifier harness. Until it exists, no row in this repo
    can be anything but `planned`, and "acceptance" is a word with nothing
    behind it.
 
