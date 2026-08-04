@@ -248,6 +248,18 @@ public enum DispatchRecordRefusal: Error, Equatable, Sendable {
     /// queued dispatch cannot have *succeeded*, because success means a worker
     /// ran and none did (ADR 018 clause 1).
     case illegalEnding(DispatchID, from: DispatchState, to: DispatchState)
+    /// Asked to decide the ending of a record another process is still holding.
+    /// Carries whose it is, so a caller learns that nothing happened and whose
+    /// record it was rather than reading silence as agreement.
+    ///
+    /// The epoch on a record is a name and never a proof; the owner's lease
+    /// refusing to come free is the proof. Without this the lease guarded
+    /// reconciliation alone, and cancellation never goes through
+    /// reconciliation: a second cowork over one record root committed and
+    /// settled an ending for a worker it held no guardian to stop, leaving a
+    /// terminal, settled record no later sweep would ever revisit and a worker
+    /// nothing would ever account for (ADR 018 clause 15).
+    case ownedElsewhere(DispatchID, by: Epoch)
     /// Asked to write a record under an identifier already in use. Identifiers
     /// are minted, never supplied, so this is cowork failing to keep them
     /// unique — and overwriting would erase an ending that had already won.

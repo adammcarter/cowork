@@ -28,14 +28,17 @@ public struct Epoch: Equatable, Sendable, Codable {
 }
 
 /// The caller asked to decide the ending of a record another process is still
-/// holding.
+/// holding, under the name reconciliation reaches it by.
 ///
 /// Refused by name rather than silently ignored: a process that asked to settle
 /// somebody else's dispatch is entitled to know that nothing happened and whose
 /// record it was (ADR 018 clause 15).
-public enum RecordOwnershipRefusal: Error, Equatable, Sendable {
-    case ownedElsewhere(DispatchID, by: Epoch)
-}
+///
+/// One type and not two. Reconciliation and the ordinary settle path refuse
+/// this identically, and a second enum saying the same thing would let a caller
+/// catch one spelling and be surprised by the other — which is how the settle
+/// path came to report a refusal as a fault.
+public typealias RecordOwnershipRefusal = DispatchRecordRefusal
 
 /// This process's claim to the records it writes.
 ///

@@ -207,26 +207,37 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     }
 
     /// The same ending, naming the epoch answerable for the record.
+    ///
+    /// A record another live process is answerable for is refused by name here,
+    /// and nothing about it is read for authority, written, or touched
+    /// (ADR 018 clause 15). The lease used to guard reconciliation alone, and
+    /// this is the path a caller actually reaches: a cancellation arriving from
+    /// a second cowork over one record root went straight to the install, so
+    /// cowork published an ending for a worker nothing had stopped — a record
+    /// terminal AND settled, which no later sweep revisits, over a worker no
+    /// process was left holding.
     @discardableResult
     public func settle(_ id: DispatchID, as verdict: Verdict,
                        with output: RetainedOutput?, owner: Epoch?) throws -> Durability {
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
-        return try exclusively(id) {
-            guard let existing = try read(id) else {
-                throw DispatchRecordRefusal.noSuchRecord(id)
+        return try unlessALiveOwnerHoldsIt(id, claiming: owner) {
+            try exclusively(id) {
+                guard let existing = try read(id) else {
+                    throw DispatchRecordRefusal.noSuchRecord(id)
+                }
+                guard !existing.state.isTerminal else {
+                    throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+                }
+                // The graph, not merely "non-terminal to terminal". A dispatch
+                // nothing was handed cannot have succeeded (ADR 018 clause 1).
+                guard existing.state.canEnd(as: verdict.state) else {
+                    throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
+                                                              to: verdict.state)
+                }
+                return try install(existing.settled(as: verdict, with: output).owned(by: owner))
             }
-            guard !existing.state.isTerminal else {
-                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
-            }
-            // The graph, not merely "non-terminal to terminal". A dispatch
-            // nothing was handed cannot have succeeded (ADR 018 clause 1).
-            guard existing.state.canEnd(as: verdict.state) else {
-                throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
-                                                          to: verdict.state)
-            }
-            return try install(existing.settled(as: verdict, with: output).owned(by: owner))
         }
     }
 
@@ -458,6 +469,45 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             if recordingOrder { note(.dispatch(id)) }
             return try body()
         }
+    }
+
+    /// Run `body` only for a record no OTHER live process is answerable for,
+    /// and refuse by name when one is.
+    ///
+    /// The epoch written on a record says who wrote it and never that they have
+    /// gone, so the proof is taken here rather than read off the record: the
+    /// owner's lease is acquired NON-BLOCKINGLY and held for the whole of
+    /// `body`. Acquisition is the liveness proof, and holding it throughout is
+    /// the rest of it — a lease taken and let go proves nothing, because the
+    /// owner may return the instant after and find its record already decided
+    /// (ADR 018 clause 15).
+    ///
+    /// **The lease FIRST and the dispatch lock second**, the same order
+    /// reconciliation takes them in and for the same reason: reversed, this
+    /// would hold the dispatch lock while waiting on the lease of the very
+    /// owner that is waiting for that lock. Nothing here ever waits for a
+    /// lease, so there is no second wait for a cycle to close on.
+    ///
+    /// A caller naming no epoch is passed straight through. This store cannot
+    /// tell one of those from the owner itself calling the plain form, and
+    /// guessing would have a process refuse to end its own work; every ending
+    /// cowork commits names the epoch it is answerable to.
+    private func unlessALiveOwnerHoldsIt<T>(_ id: DispatchID, claiming ours: Epoch?,
+                                            _ body: () throws -> T) throws -> T {
+        // Read without the dispatch lock, and it decides only WHOSE lease to
+        // reach for — everything the ending acts on is re-read under that lock,
+        // because a read that took no lock is not authority. A record this
+        // store cannot make sense of goes through to report its own fault
+        // rather than being refused here as somebody else's.
+        guard let ours, let theirs = try? read(id)?.owner, theirs != ours else {
+            return try body()
+        }
+        guard let outcome = try RecordLock(leasing: leaseFile(of: theirs))
+            .withExclusionIfFree(body)
+        else {
+            throw DispatchRecordRefusal.ownedElsewhere(id, by: theirs)
+        }
+        return outcome
     }
 
     /// Test seam only. Which lock a reconciliation took.
