@@ -1,0 +1,73 @@
+# Milestone: the initial working directory, delivered by descriptor
+
+The buildable subset round 4 named. **Slice 2 — the `workspaces` argv surface —
+is explicitly NOT in this milestone** and waits on a secret-safe receipt and
+explicit name-race semantics.
+
+## The claim this milestone rests on, and the evidence for it
+
+Round 4 prescribed durable `launching`/`indeterminate` states. **This repo
+already has them**, built and shipped on 2026-08-04. That claim is not asserted
+here — the source is uploaded alongside this document so it can be checked
+rather than believed. If it is wrong, this milestone is much larger than stated
+and I want to know now.
+
+What already exists:
+
+- `launching` — a durable state written **before** any spawn, meaning launch
+  UNCERTAINTY rather than progress. A cancellation committing before it prevents
+  the spawn; one arriving after is settled at registration.
+- A commitment marker written **outside** the record, after the record and its
+  directory are flushed, so absent proof reads as uncertain and never as
+  commitment.
+- Ownership as a process-lifetime lease. A record whose owner died is
+  reconciled: it ends `cancelled` with `owner-lost`, `containment: unchecked`,
+  `sawEOF: unknown` — cowork's existing spelling of "indeterminate".
+- Workspace resolution that expands `~`, canonicalises, resolves symlinks,
+  proves the target is a directory, and records device+inode.
+
+## What is actually new
+
+1. **Deliver by descriptor, not by path.** Resolution opens the directory
+   `O_DIRECTORY` and holds the descriptor; the spawn uses
+   `posix_spawn_file_actions_addfchdir_np` instead of `addchdir_np`.
+2. **Split path-at-open from identity evidence.** A retained descriptor
+   establishes a directory OBJECT. The pathname is a separate, weaker fact and
+   is reported as such rather than as "the directory at exec".
+3. **Rename to `initial-cwd-at-exec`.** It establishes where the child was when
+   `exec` began and nothing after.
+4. **`null` stops meaning "unconfined".** It means cowork applied no
+   directory-changing action.
+5. **No `access` field.** Deleted, not reserved.
+
+Today the resolved device+inode are recorded and **never read again** — the
+child is started by path. This is the third instance in this codebase of a value
+captured, persisted, and read by nobody; the other two were live bugs found and
+fixed on 2026-08-04.
+
+## Spike first
+
+Whether `posix_spawn_file_actions_addfchdir_np` behaves under
+`POSIX_SPAWN_CLOEXEC_DEFAULT`. `fchdir` runs before `exec` so it should, but the
+whole milestone rests on it. Throwaway, then discarded.
+
+## Sequence
+
+0. Spike.
+1. Tests, written by the owner, driving a REAL worker: the child starts in the
+   granted directory; a directory replaced between resolution and spawn does not
+   redirect it; `null` produces no directory action and says so; the record
+   distinguishes path-at-open from device+inode.
+2. Confirm red, with failure text naming the defect.
+3. Implement.
+4. Xcode MCP full suite. Baseline **492 / 477 / 15** — the 15 are deliberate
+   `unimplemented()` placeholders and must not move.
+5. Prove through `.build/release/cowork` over stdio.
+
+## What this milestone does NOT do
+
+- It does not confine a CLI worker, and carries no field discussing confinement.
+- It does not establish where the worker is after `exec`. The executable may
+  `chdir` and cowork has no reach past that.
+- It does not touch the `workspaces` argv surface at all.
+- Persisted canonical paths remain a disclosure surface. Named, not solved.
