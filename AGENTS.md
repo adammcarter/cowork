@@ -20,22 +20,25 @@ one points at.
 ## The process, in one screen
 
 ```
-  0 ┃ ALBUS JUDGES THE PLAN ....... ≤5 rounds, before any code
-    ▼                               stop when a round finds nothing new
-  1 ┃ FRAME ...................... name the use-case rows NOW
-  2 ┃ SPEC ....................... the OWNER writes the tests, never a
-    ▼                               subagent — and they run a REAL worker
-  3 ┃ RED ........................ the failure text must name the defect
-  4 ┃ BUILD ...................... subagent implements against the tests
-  5 ┃ READ ....................... every changed file, yourself.
-    ▼                               its report's hedges are the map
-  6 ┃ VERIFY ..................... Xcode MCP. read the counts yourself
-  7 ┃ PROVE ...................... the real binary, a real worker
-  8 ┃ COMMIT ..................... one step; the message says WHY
-  9 ┃ RECORD ..................... update the handoff
- 10 ┃ SIGN-OFF GATE .............. use-cases demo subagent, ≤5 rounds
-    ▼                               nothing is shown as done until it runs
-      the user signs off. never you.
+  0 ┃ WAKE ......................... the handoff, then LOOP.md — not memory
+  1 ┃ FRAME ........................ the real problem, agreed with the user
+  2 ┃ PLAN — judged by Albus ....... ≤5 rounds. only now is there a plan
+  3 ┃ ISOLATE ...................... a sibling worktree, never main
+  4 ┃ SPIKE ........................ ONLY if feasibility is genuinely open
+    ▼                                throwaway · discard it · keep the findings
+  5 ┃ SPEC — the row AND the test .. the row says WHAT TO BUILD
+    ▼                                the OWNER writes the tests, never a subagent
+  6 ┃ RED .......................... the failure must name the defect
+  7 ┃ BUILD ........................ subagent, against those tests
+  8 ┃ READ ......................... every file. its hedges are the map.
+    ▼                                a correctness claim gets reproduced first
+  9 ┃ VERIFY ....................... Xcode MCP · register markers · uc verify
+ 10 ┃ PROVE ........................ the real binary, a real worker
+ 11 ┃ COMMIT ....................... says WHY, names the failure prevented
+ 12 ┃ RECORD ....................... handoff: done · NOT done · check first
+    ▼      └──► back to 5 while deliverables remain
+ 13 ┃ SIGN-OFF GATE ................ demo agent, ≤5 rounds
+    ▼                                the user signs off. never you.
 ```
 
 Full detail, and the failure each station prevents: **`docs/superpowers/LOOP.md`**.
