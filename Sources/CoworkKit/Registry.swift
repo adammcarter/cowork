@@ -76,6 +76,18 @@ public actor Registry {
         case containBecauseRegistrationFailed(String)
     }
 
+    /// The registry declined because it is leaving.
+    ///
+    /// Its own error rather than a record fault, because nothing was attempted
+    /// and nothing on disk is wrong. A caller told "cowork could not write
+    /// this" would go looking for a broken store.
+    public enum Refusal: Error, Equatable, Sendable {
+        /// Admitted nothing: the drain has begun. A dispatch accepted during it
+        /// appears in no snapshot, so it is neither claimed nor commanded, and
+        /// its worker outlives the process that promised to own it.
+        case shuttingDown(DispatchID)
+    }
+
     private let records: any DispatchRecords
     /// The epoch every record this registry writes is answerable to. Without it
     /// a live record is unowned, and an unowned record is one no later process
@@ -103,6 +115,21 @@ public actor Registry {
     /// counts a worker nobody can command.
     private var live: [DispatchID: LaunchToken] = [:]
 
+    /// The guardian carrying out each dispatch's endings.
+    ///
+    /// Held here because an ending has to be CAUSED as well as decided, and the
+    /// guardian is the only thing that owns the worker's identity. It is given
+    /// up alongside the slot, on the same rule: while there is still a worker
+    /// this process is answerable for, there must still be something able to
+    /// stop it.
+    private var guardians: [DispatchID: Guardian] = [:]
+
+    /// Whether this registry has begun leaving. Set in the same turn as the
+    /// shutdown snapshot and never cleared: a registry that is going does not
+    /// come back, and a dispatch admitted after the snapshot would be one
+    /// nothing in the drain accounts for.
+    private var stopping = false
+
     /// One waiter's claim on its own continuation. A counter and not a UUID:
     /// it is read only inside this actor, and uniqueness within one process is
     /// the whole of what it has to promise.
@@ -121,6 +148,14 @@ public actor Registry {
     /// the caller can ask about and cowork has no record of (ADR 016 clause 10).
     @discardableResult
     public func admit(_ record: DispatchRecord) throws -> DispatchID {
+        guard !stopping else {
+            // Refused rather than accepted into a registry that is leaving.
+            // Shutdown has already taken its snapshot, so a dispatch written
+            // down now is one nothing will claim and nothing will command —
+            // and its worker would outlive the process that promised to hold
+            // it.
+            throw Refusal.shuttingDown(record.id)
+        }
         let durability = try records.write(record, owner: owner)
         if case let .notCommitted(because) = durability {
             throw DispatchRecordFault.cannotWrite(because)
@@ -253,6 +288,142 @@ public actor Registry {
     /// worker.
     public func isLive(_ id: DispatchID) -> Bool {
         live[id] != nil
+    }
+
+    /// Hold the guardian that will carry out this dispatch's endings.
+    ///
+    /// The registry decides an ending; the guardian performs it. Without this
+    /// the two halves of ADR 018 clause 7 sit in different objects that cannot
+    /// reach each other, and a cancellation would be a record change nobody
+    /// acted on — a dispatch reported `cancelled` with its worker still running.
+    ///
+    /// Taking the guardian on also takes its ceiling. Two enforcers of one
+    /// deadline is the defect: a guardian killing at its own ceiling signals
+    /// before any ending has been claimed, and the exit that produces then
+    /// reaches this record as an ordinary signalled failure.
+    public func attach(_ guardian: Guardian, to id: DispatchID) async {
+        guardians[id] = guardian
+        await guardian.cedeCeiling()
+    }
+
+    /// A caller has asked for this dispatch to stop.
+    ///
+    /// **The ending is durable before anything is signalled** (ADR 018 clause
+    /// 7). The worker cowork stops is killed by a signal of cowork's own, and
+    /// the guardian reports that exit honestly — so if the exit reached this
+    /// registry before the reason did, the record would say the worker failed
+    /// and cowork would have published its own action as the worker's fault.
+    /// Claiming first makes the exit observation lose by construction rather
+    /// than by timing.
+    public func cancel(_ id: DispatchID) async -> Claim {
+        await end(id, Self.cancelled, causing: .cancelled)
+    }
+
+    /// Run this dispatch's total ceiling, and decide what it means.
+    ///
+    /// Here rather than inside the guardian, and that is the correction this
+    /// makes. A guardian enforcing its own deadline kills on nobody's
+    /// authority, and the exit its own signal produces is then published as
+    /// `failed` — the same untruth cancellation was taught not to tell, wearing
+    /// the timeout's name (ADR 018 clause 8).
+    ///
+    /// The child is asked about before anything is claimed. "Whichever finished
+    /// first" answers which continuation the scheduler resumed, not which event
+    /// happened, so a worker that finished a microsecond inside its ceiling
+    /// with only its exit notice running late would be recorded as having
+    /// overrun.
+    public func superviseDeadline(of id: DispatchID) async {
+        guard let guardian = guardians[id] else { return }
+        // Whatever the worker has left, not the whole bound: a supervisor that
+        // arrives late must not hand a running worker a fresh ceiling
+        // (ADR 019 clause 4).
+        guard let ceiling = await guardian.untilCeiling else { return }
+        try? await Task.sleep(for: ceiling)
+
+        if let exit = await guardian.endingIfAlreadyOver() {
+            // It ended on its own account inside the ceiling. Its real outcome
+            // is submitted instead, because a timeout claimed over a worker
+            // that finished in time is cowork stating something untrue about
+            // work that was fine.
+            await observed(id, exit: exit)
+            return
+        }
+        _ = await end(id, Self.overran, causing: .timedOut)
+    }
+
+    /// A guardian reports how its worker ended.
+    ///
+    /// An observation and never a decision (ADR 018 clause 4). What an exit
+    /// MEANS is settled here, against whatever else has already been committed:
+    /// an exit produced by cowork's own signal arrives at a record that was
+    /// decided before the signal was sent, and loses to it.
+    public func observed(_ id: DispatchID, exit: ExitStatus) async {
+        let guardian = guardians[id]
+        let run = await guardian?.settled()
+            ?? CompletedRun(exitStatus: exit.code, standardOutput: Transcript(text: ""),
+                            terminatedBySignal: exit.wasSignalled)
+        guard case .won = claim(id, Verdict.of(run)) else {
+            // Somebody else's ending stands, and whoever claimed it settles its
+            // own evidence from this same guardian. Settling here as well would
+            // be a second settlement written over the first, and the waiters it
+            // released have already gone.
+            return
+        }
+        let final = await guardian?.completion
+        settleEvidence(id,
+                       output: RetainedOutput(standardOutput: run.standardOutput,
+                                              standardError: run.standardError),
+                       containment: final?.containment ?? .unchecked,
+                       sawEOF: final?.sawEOF ?? .unknown)
+    }
+
+    /// A guardian reports that the launch itself failed, so no worker outcome
+    /// will ever be observed.
+    ///
+    /// Ends `failed` directly from `queued` or `launching`, which ADR 018
+    /// clause 1 permits for a launch failure that was OBSERVED. The distinction
+    /// is the whole of it: this is somebody watching a spawn fail, not a later
+    /// process guessing what a `launching` record meant.
+    public func observedLaunchFailure(_ id: DispatchID, because reason: String) async {
+        let verdict = Verdict(state: .failed,
+                              diagnostics: ["launch.failed", "reason=\(reason)"],
+                              strength: .exitCodeOnly)
+        guard case .won = claim(id, verdict) else { return }
+        settleWithoutAWorker(id)
+    }
+
+    /// End every dispatch this process is still holding, and stop taking more.
+    ///
+    /// **Two phases, and the split is the point.** The first is one actor turn
+    /// with no suspension in it: the door closes, the live slots are snapshotted
+    /// and every eligible ending is claimed. Claiming one dispatch and then
+    /// awaiting its termination before claiming the next lets a short-lived
+    /// worker settle on its own in between, so which dispatches the shutdown
+    /// accounts for becomes a matter of dictionary order and scheduling.
+    ///
+    /// Only the guardians whose claim WON are commanded. A claim that could not
+    /// be written authorises nothing: killing on an ending nobody recorded
+    /// leaves a caller reading the pre-shutdown state for work that is already
+    /// dead (ADR 018 clause 7, inverted).
+    public func shutdown() async {
+        stopping = true
+        var commanding: [(id: DispatchID, guardian: Guardian)] = []
+        for id in live.keys {
+            guard let guardian = guardians[id] else { continue }
+            guard case .won = claim(id, Self.abandoned) else { continue }
+            commanding.append((id, guardian))
+        }
+
+        // Outside that turn, and concurrently. Each guardian owes its worker a
+        // bounded grace before the kill, and serialising the graces would make
+        // the drain as long as the sum of them.
+        await withTaskGroup(of: Void.self) { group in
+            for stopped in commanding {
+                group.addTask {
+                    await self.carryOut(.shutdown, with: stopped.guardian, for: stopped.id)
+                }
+            }
+        }
     }
 
     /// Claim this dispatch's ending, and be told whether it stood.
@@ -394,6 +565,84 @@ public actor Registry {
 
     // MARK: -
 
+    /// The one protocol for every ending cowork itself causes: claim it, and
+    /// carry it out only if the claim stood.
+    ///
+    /// Cancellation and the ceiling share this rather than each having their
+    /// own. An earlier shape gave the ordering to cancellation alone and left
+    /// the deadline killing on its own authority, which is the same untruth
+    /// under a different name (ADR 018 clauses 7 and 8).
+    ///
+    /// Nothing is commanded on anything but a win. `persistenceFault` is the
+    /// inverse lie — a worker stopped on an ending nobody can read back — and
+    /// `lost` means somebody else's ending stands, which this must not signal
+    /// over.
+    private func end(_ id: DispatchID, _ verdict: Verdict,
+                     causing cause: Guardian.Cause) async -> Claim {
+        let outcome = claim(id, verdict)
+        guard case .won = outcome else { return outcome }
+        guard let guardian = guardians[id] else {
+            settleWithoutAWorker(id)
+            return outcome
+        }
+        await carryOut(cause, with: guardian, for: id)
+        return outcome
+    }
+
+    /// Carry out an ending that has already been committed, and write down what
+    /// it produced.
+    ///
+    /// The cause is passed on rather than decided here: the guardian never
+    /// chooses why a worker is being stopped, it only performs what the claim
+    /// already settled (ADR 018 clauses 4 and 5).
+    private func carryOut(_ cause: Guardian.Cause, with guardian: Guardian,
+                          for id: DispatchID) async {
+        let containment = await guardian.terminate(cause)
+        // Waited for as well as stopped. A terminal record whose transcript has
+        // not arrived is incomplete while looking final, and `wait` is entitled
+        // to hold until both are in (ADR 018 clause 17).
+        let run = await guardian.settled()
+        settleEvidence(id,
+                       output: RetainedOutput(standardOutput: run.standardOutput,
+                                              standardError: run.standardError),
+                       containment: containment,
+                       sawEOF: await guardian.completion?.sawEOF ?? .unknown)
+    }
+
+    /// Settle an ending that had no worker behind it.
+    ///
+    /// A claim that wins for a dispatch nothing was spawned for still has to
+    /// settle. `wait` waits for the ending AND its evidence, so a record left
+    /// `pending` here would hold every waiter for ever on a transcript nobody
+    /// is going to send. `unchecked` and `unknown` are the honest pair — the
+    /// same two ADR 018 clause 16 gives owner loss, and for the same reason:
+    /// they say what was never checked instead of implying it was.
+    private func settleWithoutAWorker(_ id: DispatchID) {
+        settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown)
+    }
+
+    /// The ending a cancellation commits. `cancelled.requested` says who asked,
+    /// which is the one thing that separates this from every other way a
+    /// dispatch is stopped.
+    private static let cancelled = Verdict(state: .cancelled,
+                                           diagnostics: ["cancelled.requested"],
+                                           strength: .exitCodeOnly)
+
+    /// The ending a shutdown commits. `cancelled`, never `failed`: no worker
+    /// outcome was observed at all, and the loss of the process holding a
+    /// dispatch is an orchestrator event rather than something the worker did
+    /// (ADR 018 clause 16).
+    private static let abandoned = Verdict(state: .cancelled,
+                                           diagnostics: ["cancelled.shutdown"],
+                                           strength: .exitCodeOnly)
+
+    /// The ending the ceiling commits. `deadline` names which limit was
+    /// reached, so the diagnostics carry the cause without a terminal state per
+    /// bound (ADR 018 clause 8).
+    private static let overran = Verdict(state: .timedOut,
+                                         diagnostics: ["deadline"],
+                                         strength: .exitCodeOnly)
+
     /// Reserve the slot and mint the token that will register against it.
     ///
     /// Called only from `authorizeLaunch`, and only once the `launching` record
@@ -421,6 +670,10 @@ public actor Registry {
     private func relinquishIfSettled(_ id: DispatchID) {
         guard let current = try? records.record(id), isFinished(current) else { return }
         live[id] = nil
+        // The guardian goes with the slot, on the same rule. While there is
+        // still a worker this process is answerable for, there must still be
+        // something able to stop it.
+        guardians[id] = nil
     }
 
     /// Whether there is anything left to wait for.

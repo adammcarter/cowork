@@ -79,6 +79,14 @@ public struct FinalStatus: Equatable, Sendable {
     /// that escaped into another group survives the kill, and this build has no
     /// discovery that could prove otherwise.
     public let containment: Containment
+    /// Whether both of the worker's streams were seen to end.
+    ///
+    /// `no` whenever either one did not, never a shrug: a stream still held
+    /// open by a grandchild is a transcript that stops short, and calling that
+    /// complete would say the worker finished speaking when cowork simply
+    /// stopped listening (ADR 020 clause 5). `unknown` is for a run that had no
+    /// streams to watch at all.
+    public let sawEOF: SawEOF
 }
 
 /// One worker, one owner, one reap.
@@ -178,6 +186,27 @@ public actor Guardian {
     /// reap, where the run is genuinely over.
     private var stdio: (input: Pipe, output: Pipe, errors: Pipe)?
 
+    /// What the worker has said on each of its two channels so far.
+    ///
+    /// Kept apart rather than merged, because ADR 020 clause 2 says a CLI's
+    /// channels are captured separately: interleaving them would hand the
+    /// caller a transcript neither channel ever produced.
+    private var streams: (output: Stream, errors: Stream)?
+
+    /// Whether the total ceiling is still this guardian's to enforce.
+    ///
+    /// It stops being so the moment a registry takes this guardian on. A
+    /// guardian that kept its own ceiling as well would kill on an ending
+    /// nobody had claimed, and the exit its own signal produced would then be
+    /// published as the worker's failure — cancellation's lie wearing the
+    /// timeout's name (ADR 018 clause 8).
+    private var ceilingIsOurs = true
+
+    /// Whether the sources and handles have already been given up. Once,
+    /// because closing a descriptor twice aborts the process and stopping a
+    /// source twice waits on a gate nobody will open again.
+    private var released = false
+
     /// Everyone suspended inside this guardian, by the ticket they were given.
     ///
     /// Keyed by ticket rather than held in a list because an expiry must remove
@@ -218,6 +247,74 @@ public actor Guardian {
         }
     }
 
+    /// What this run finally amounted to, or `nil` while it is not over.
+    ///
+    /// Read by whoever settles the record: the ending alone does not say what
+    /// can be claimed about containment or whether the transcripts reached
+    /// EOF, and those are facts a record carries in their own right rather
+    /// than behind the verdict (ADR 018 clauses 10 and 17).
+    public var completion: FinalStatus? {
+        if case let .reaped(final) = phase { final } else { nil }
+    }
+
+    /// How long this worker has left before its total ceiling, or `nil` when
+    /// there is no ceiling left to run — nothing was started, or the run is
+    /// already over.
+    ///
+    /// Measured from the SPAWN rather than from the moment somebody asked, so
+    /// a supervisor that arrives late inherits what is left of the worker's
+    /// wall time instead of granting it a fresh hour (ADR 019 clause 4).
+    public var untilCeiling: Duration? {
+        switch phase {
+        case .notSpawned, .preventedBefore, .reaped: nil
+        case .live, .exitObserved, .terminating: remainingTime()
+        }
+    }
+
+    /// The total ceiling belongs to somebody else from here.
+    ///
+    /// Called by whoever takes responsibility for enforcing it. Two enforcers
+    /// is the defect, not one too few: a guardian killing at its own ceiling
+    /// signals before any ending has been claimed, and the exit that produces
+    /// then reaches the record as an ordinary signalled failure — cowork
+    /// publishing its own action as the worker's fault (ADR 018 clause 8).
+    public func cedeCeiling() {
+        ceilingIsOurs = false
+    }
+
+    /// Whether this worker has already ended, and how.
+    ///
+    /// Asked BEFORE an ending is claimed on its behalf. "Whichever finished
+    /// first" answers which continuation the scheduler resumed, not which event
+    /// happened — so a worker that finished a microsecond inside its ceiling,
+    /// with only its exit notice running late, would be recorded as having
+    /// overrun. That is cowork stating something untrue about work that was
+    /// fine.
+    ///
+    /// A live worker found to have ended is written down as such, exactly as
+    /// its own notice would have done. Learning an ending and then forgetting
+    /// it would leave the next caller asking the kernel the same question again
+    /// and acting on whichever answer it happened to get.
+    public func endingIfAlreadyOver() -> ExitStatus? {
+        switch phase {
+        case .notSpawned, .preventedBefore:
+            return nil
+        case let .exitObserved(_, exit):
+            return exit
+        case let .reaped(final):
+            return final.exit
+        case .terminating:
+            // Somebody is already carrying an ending out. Answering here would
+            // invite a second claimant into a race that has been decided.
+            return nil
+        case let .live(identity):
+            guard let exit = ending(of: identity) else { return nil }
+            phase = .exitObserved(identity, exit)
+            wakeEveryone()
+            return exit
+        }
+    }
+
     /// An ending won before the worker was started, so it must never be started.
     ///
     /// Only from `notSpawned`. Once a process exists, the way to end it is
@@ -251,21 +348,35 @@ public actor Guardian {
                                     stdio: handles)
 
         // The child owns its ends now. A parent still holding them is an output
-        // pipe that never reaches EOF for us.
+        // pipe that never reaches EOF for us, and a stdin the worker can never
+        // see the end of.
         try? handles.output.fileHandleForWriting.close()
         try? handles.errors.fileHandleForWriting.close()
-        // Closed at once, because nothing in this build writes a task to a
-        // worker's stdin. A worker that reads its own stdin must reach EOF
-        // rather than wait for a write that is not coming; the delivery of a
-        // task on this handle arrives with the transcript path, and until then
-        // an open handle would be a worker hung on nothing.
-        try? handles.input.fileHandleForWriting.close()
         try? handles.input.fileHandleForReading.close()
         stdio = handles
 
         let identity = Identity(pid: pid, group: pid)
         phase = .live(identity)
         deadline = .now + bound.total
+
+        // The readers are armed BEFORE the task is handed over. A worker that
+        // fills its output pipe before it reads its own stdin would otherwise
+        // wedge both ends at once: the child blocked writing, cowork blocked
+        // writing.
+        let collected = (output: Stream(), errors: Stream())
+        streams = collected
+        // Bytes arrive on the source's own thread, outside this actor. They go
+        // straight into a locked collector rather than back through a `Task`,
+        // because a hop per read would reorder two deliveries the source made
+        // in order — and a transcript assembled that way is not the one the
+        // worker wrote.
+        events.onReadable(descriptor: handles.output.fileHandleForReading.fileDescriptor) {
+            collected.output.append($0)
+        }
+        events.onReadable(descriptor: handles.errors.fileHandleForReading.fileDescriptor) {
+            collected.errors.append($0)
+        }
+        Self.deliver(invocation.stdin, to: handles.input.fileHandleForWriting)
 
         // The handler does one thing: hand the notice to this actor. It runs on
         // whatever thread the source delivers on — OUTSIDE the actor — so a
@@ -306,21 +417,33 @@ public actor Guardian {
             // Already ended. It is offered no courtesy signal — there is nobody
             // left to be courteous to — but the GROUP still goes, because a
             // helper the worker started can outlive it.
-            return conclude(identity, reachedDeadline: false).containment
+            let final = conclude(identity, reachedDeadline: false)
+            await releaseStreams()
+            return final.containment
         case .terminating:
             // Somebody is already carrying out an ending. A second SIGTERM
             // would buy nothing and a second reap would be the defect this
             // whole type exists to prevent, so this waits for theirs.
             return await awaitingSomebodyElsesEnding()
         case let .live(identity):
-            return await stop(identity, cause, becauseDeadlinePassed: false).containment
+            // The cause is what says whether this run overran, because the
+            // ceiling is no longer this guardian's to notice: a registry that
+            // claimed `timed_out` and then commanded the stop is the only thing
+            // that knows, and a report saying otherwise would name the wrong
+            // reason for a worker cowork killed.
+            let final = await stop(identity, cause,
+                                   becauseDeadlinePassed: cause == .timedOut)
+            await releaseStreams()
+            return final.containment
         }
     }
 
     /// Wait for this worker to be finished with, and report what it produced.
     ///
-    /// This is the ordinary path, and it owns the ceiling: when the total bound
-    /// passes with the worker still running, this is what stops it.
+    /// It owns the ceiling only while nobody has taken it — see `cedeCeiling`.
+    /// A ceded ceiling makes this an unbounded wait on purpose: the supervisor
+    /// that holds it will claim the ending and then command the stop, and this
+    /// wakes on the phase that leaves behind.
     public func settled() async -> CompletedRun {
         while true {
             switch phase {
@@ -329,13 +452,15 @@ public actor Guardian {
                 // one. The ending itself belongs to whoever claimed it.
                 return Self.nothingRan
             case let .reaped(final):
-                return Self.report(final)
+                return report(final)
             case let .exitObserved(identity, _):
                 // Concluded here, in this turn. There is no `await` between
                 // reading this phase and the transition into `reaped` inside
                 // `conclude`, which is what stops a second caller reading the
                 // same phase and reaping as well.
-                return Self.report(conclude(identity, reachedDeadline: false))
+                let final = conclude(identity, reachedDeadline: false)
+                await releaseStreams()
+                return report(final)
             case .terminating:
                 await waitForChange(orAfter: nil)
                 // RE-CHECKED, never assumed. The wait above is a suspension
@@ -343,20 +468,69 @@ public actor Guardian {
                 // ending that woke it left behind.
                 continue
             case let .live(identity):
-                guard let deadline, ContinuousClock.now >= deadline else {
-                    await waitForChange(orAfter: remainingTime())
+                guard ceilingIsOurs, let deadline, ContinuousClock.now >= deadline else {
+                    // No limit once the ceiling is somebody else's. Waking on a
+                    // deadline this guardian no longer enforces would spin
+                    // against a clock that has already run out, taking the
+                    // thread this actor runs on with it.
+                    await waitForChange(orAfter: ceilingIsOurs ? remainingTime() : nil)
                     // RE-CHECKED for the same reason: an exit notice, a
                     // cancellation, or the ceiling may have run while this was
                     // suspended, and the phase decides which.
                     continue
                 }
-                // The ceiling passed. `stop` asks the child before it claims
-                // anything — see the note there about which fact "first result
-                // wins" actually answers.
-                return Self.report(await stop(identity, .timedOut,
-                                              becauseDeadlinePassed: true))
+                // The ceiling passed and it is still ours. `stop` asks the child
+                // before it claims anything — see the note there about which
+                // fact "first result wins" actually answers.
+                let final = await stop(identity, .timedOut, becauseDeadlinePassed: true)
+                await releaseStreams()
+                return report(final)
             }
         }
+    }
+
+    /// Carry this worker from the spawn to its settlement, and make sure the
+    /// registry hears what happened however this ends.
+    ///
+    /// The catch is the point. Every failure between here and the reap — a
+    /// spawn that could not be made, a source that could not be armed, a wait
+    /// that could not answer — is submitted as an observation rather than
+    /// thrown back at a caller that has nowhere to put it. An error escaping
+    /// instead would leave the record `queued`, `launching` or `running` for
+    /// ever: `wait` blocked on a settlement that is not coming, and `status`
+    /// reporting live work that in some cases never existed.
+    ///
+    /// Nothing constructs this from the production composition root yet. It is
+    /// built and raced first, and switched on afterwards.
+    public func supervise(_ id: DispatchID, reporting registry: Registry) async {
+        // Whatever happens below, the registration and the handles go. A source
+        // nobody stopped is a handler running on a stranger's bytes, and a
+        // descriptor nobody closed is one this process holds until it dies.
+        defer { relinquish() }
+
+        do {
+            try await start()
+        } catch {
+            // An OBSERVED launch failure ends `failed` from `queued` or
+            // `launching` directly (ADR 018 clause 1). A launch prevented by an
+            // ending that had already won comes here too and loses, which is
+            // the right answer: the ending that stopped it is already the
+            // record's, and this only makes sure nobody is left waiting on it.
+            await registry.observedLaunchFailure(id, because: "\(error)")
+            return
+        }
+
+        _ = await settled()
+        guard let final = completion else {
+            // No child was ever reaped, so there is no ending to submit. The
+            // only way here is a launch that never happened, and whoever
+            // prevented it holds the ending.
+            return
+        }
+        // Submitted, never committed. What this exit MEANS is the registry's to
+        // decide, and a worker cowork itself stopped has an ending already
+        // standing for this to lose to (ADR 018 clauses 4 and 5).
+        await registry.observed(id, exit: final.exit)
     }
 
     // MARK: -
@@ -400,6 +574,53 @@ public actor Guardian {
         return conclude(identity, reachedDeadline: becauseDeadlinePassed)
     }
 
+    /// Hand this worker its task, and stop caring what it does with it.
+    ///
+    /// On its own thread, because the hand-over BLOCKS once the task is bigger
+    /// than a pipe will hold — and every real brief is. Written on the way to
+    /// the wait instead, a worker that never reads its own stdin would hold the
+    /// spawn before the ceiling had begun to apply: the one shape the ceiling
+    /// most exists for.
+    ///
+    /// Measured, not reasoned about: writing to a worker that exited without
+    /// reading raised SIGPIPE and took the whole process down. Cowork dying
+    /// because a worker ignored its stdin is not a containment defect, it is
+    /// cowork losing every other dispatch it was holding.
+    private static func deliver(_ task: Data?, to handle: FileHandle) {
+        let descriptor = handle.fileDescriptor
+        // Best effort, and it stays that way. A descriptor that will not take
+        // the flag still gets the EPIPE check below; failing the spawn over it
+        // would refuse a run for something the write already handles.
+        _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
+        let writer = Thread {
+            // Closed through the handle that owns it, never with a bare
+            // `close`: the handle closes it again when it goes, and closing a
+            // descriptor twice aborts the process — the same failure this
+            // thread exists to prevent, arriving by another door.
+            //
+            // Closed on every path, including the one with nothing to write. A
+            // worker that reads its own stdin must reach EOF rather than wait
+            // for a write that is not coming.
+            defer { try? handle.close() }
+            guard var remaining = task, !remaining.isEmpty else { return }
+            while !remaining.isEmpty {
+                let written = remaining.withUnsafeBytes {
+                    Darwin.write(descriptor, $0.baseAddress, $0.count)
+                }
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    // EPIPE: the worker is gone or shut its own stdin. That is
+                    // the worker's business and not a fault of cowork's — the
+                    // run is judged on what it produced, and a partly delivered
+                    // task shows up there.
+                    return
+                }
+                remaining.removeFirst(written)
+            }
+        }
+        writer.start()
+    }
+
     /// Kill the group, take the ending, and free the identifier. **The only path
     /// that reaps.**
     ///
@@ -430,19 +651,73 @@ public actor Guardian {
             containment = .fault
         }
 
+        // The cutoff, and then the backlog. The worker has gone, so everything
+        // it ever wrote is readable now — leaving without taking it is the
+        // difference between stopping a transcript and losing the end of one,
+        // which is where a failure lives essentially by definition. The sources
+        // themselves are stopped by the caller, which can await them; this scope
+        // may not suspend.
+        let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
+                                containment: containment, sawEOF: harvest())
+        phase = .reaped(final)
+        wakeEveryone()
+        return final
+    }
+
+    /// Take whatever each stream still holds, and say whether both were seen to
+    /// end.
+    ///
+    /// Bounded, and that is the whole of the design. "Still readable" is not the
+    /// same as "the dead worker's backlog": a grandchild that keeps writing
+    /// keeps a pipe readable for ever, and an unbounded drain here would hold
+    /// this actor — and every other dispatch it serves — against a stream
+    /// nothing can stop it reading.
+    private func harvest() -> SawEOF {
+        guard let stdio, let streams else { return .unknown }
+        // Both, never the first that answers. A stream left undrained loses the
+        // end of what its channel said, and stderr is where a failing worker
+        // usually said it.
+        let output = streams.output.takeBacklog(from: stdio.output.fileHandleForReading)
+        let errors = streams.errors.takeBacklog(from: stdio.errors.fileHandleForReading)
+        return output == .yes && errors == .yes ? .yes : .no
+    }
+
+    /// Give the worker's output streams up properly, then everything else.
+    ///
+    /// Each source is cancelled and WAITED FOR before its descriptor is closed.
+    /// Cancelling is a request rather than an answer — Dispatch runs the handler
+    /// afterwards — so closing on the strength of the return would pull the
+    /// descriptor out from under a handler still inside a read, which then reads
+    /// whatever the kernel handed that number to next.
+    private func releaseStreams() async {
+        guard let stdio, !released else {
+            relinquish()
+            return
+        }
+        await events.stopReading(stdio.output.fileHandleForReading.fileDescriptor)
+        await events.stopReading(stdio.errors.fileHandleForReading.fileDescriptor)
+        relinquish()
+    }
+
+    /// Everything this run was holding, given up exactly once.
+    ///
+    /// Synchronous, so it can run from a `defer` on a path that failed before
+    /// anything could be awaited. Exactly once, because closing a descriptor
+    /// twice aborts the process.
+    private func relinquish() {
+        guard !released else { return }
+        released = true
         // Registration outlives the thing it watches — a descriptor is closed
-        // and its number handed to somebody else — so a source nobody stopped is
-        // a handler running on a stranger's bytes.
+        // and its number handed to somebody else — so a source nobody stopped
+        // is a handler running on a stranger's bytes.
         events.stop()
         try? stdio?.output.fileHandleForReading.close()
         try? stdio?.errors.fileHandleForReading.close()
         stdio = nil
-
-        let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
-                                containment: containment)
-        phase = .reaped(final)
-        wakeEveryone()
-        return final
+        // Frozen after the handles have gone, so a delivery already in flight
+        // cannot append to a transcript somebody has been handed.
+        streams?.output.freeze()
+        streams?.errors.freeze()
     }
 
     /// The worker ended. Take the notice and nothing else.
@@ -568,14 +843,13 @@ public actor Guardian {
 
     /// What a finished worker produced.
     ///
-    /// The transcripts are empty because nothing in this build reads the
-    /// worker's pipes: the guardian decides ENDINGS here, and the readers that
-    /// fill these arrive with the transcript path. Empty is what cowork has,
-    /// not a claim that the worker said nothing.
-    private static func report(_ final: FinalStatus) -> CompletedRun {
+    /// The transcripts are whatever the streams collected, kept tail-first by
+    /// `Transcript`. A run with no streams reports empty, and empty is what
+    /// cowork has rather than a claim that the worker said nothing.
+    private func report(_ final: FinalStatus) -> CompletedRun {
         CompletedRun(exitStatus: final.exit.code,
-                     standardOutput: Transcript(text: ""),
-                     standardError: Transcript(text: ""),
+                     standardOutput: streams?.output.transcript ?? Transcript(text: ""),
+                     standardError: streams?.errors.transcript ?? Transcript(text: ""),
                      terminatedBySignal: final.exit.wasSignalled,
                      reachedDeadline: final.reachedDeadline)
     }
@@ -590,4 +864,82 @@ public actor Guardian {
         exitStatus: ExitStatus.unreported.code,
         standardOutput: Transcript(text: ""),
         standardError: Transcript(text: ""))
+}
+
+/// One of a worker's output channels, collected as the bytes arrive.
+///
+/// A lock rather than actor isolation, because the deliveries arrive on the
+/// event source's own thread. Hopping each one onto an actor would reorder two
+/// runs of bytes the source produced in order, and a transcript assembled that
+/// way is not the one the worker wrote.
+private final class Stream: @unchecked Sendable {
+    private let lock = NSLock()
+    private var collected = Data()
+    private var frozen = false
+
+    /// How much a final drain will still take. A Darwin pipe holds 64KiB, so
+    /// this is comfortably above any backlog a departed worker can have left —
+    /// and finite, so a grandchild writing without pause cannot hold the drain.
+    private static let backlogBudget = 1 << 20
+
+    /// Bytes off the pipe, in the order the pipe produced them.
+    ///
+    /// Ignored once frozen. A delivery arriving after the transcript has been
+    /// handed out would change an answer somebody is already acting on.
+    func append(_ bytes: Data) {
+        lock.withLock {
+            guard !frozen else { return }
+            collected.append(bytes)
+        }
+    }
+
+    /// Nothing more belongs to this stream.
+    func freeze() {
+        lock.withLock { frozen = true }
+    }
+
+    /// What was kept, tail-first and within budget. The tail because workers
+    /// echo their own prompt, and the failure is at the END essentially by
+    /// definition (ADR 020).
+    var transcript: Transcript {
+        Transcript.keeping(lock.withLock { collected })
+    }
+
+    /// Take whatever is sitting in this pipe right now, and say whether the
+    /// stream was seen to end.
+    ///
+    /// Non-blocking throughout, because the event source may still be reading
+    /// the same descriptor: a read that lost the race to it would otherwise park
+    /// the caller on a pipe nothing is going to write to again. EOF is reported
+    /// only when it was actually read — a pipe that merely went quiet is a
+    /// stream that stopped short, and calling that complete would say the worker
+    /// had finished speaking when cowork stopped listening.
+    func takeBacklog(from handle: FileHandle) -> SawEOF {
+        let descriptor = handle.fileDescriptor
+        let flags = fcntl(descriptor, F_GETFL)
+        if flags >= 0 { _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) }
+
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var remaining = Self.backlogBudget
+        while remaining > 0 {
+            var waiting = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            guard poll(&waiting, 1, 0) > 0 else { return .no }
+            let read = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, $0.count)
+            }
+            // EOF, and the only thing that may be reported as one.
+            if read == 0 { return .yes }
+            if read < 0 {
+                // A signal delivered mid-read is not an answer about the
+                // stream, so it is asked again. Anything else — most plainly
+                // the source having taken these bytes first — leaves the end of
+                // the stream unproven, which is exactly what `no` says.
+                if errno == EINTR { continue }
+                return .no
+            }
+            append(Data(buffer[0..<read]))
+            remaining -= read
+        }
+        return .no
+    }
 }
