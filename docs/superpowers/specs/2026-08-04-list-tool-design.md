@@ -200,6 +200,37 @@ Named rather than left to be found:
   018 conformance for those two fields while the ADR disagrees with itself.
   That is owner ADR work, flagged and not absorbed.
 
+## Four things settled BEFORE implementation, not during
+
+An independent coverage review found these unresolved. Each is a place where an
+implementer would otherwise have picked whatever made a test green, which is
+the wrong direction for a decision to travel.
+
+**1 · The pre-decode limit and an oversized task do not contradict each other.**
+The limit is a defence against a pathological file, never against a large but
+legitimate task. It sits well above any real record. A record UNDER it with a
+huge task comes back as a normal row with `task.truncated`. A record OVER it
+comes back `unreadable`, with a detail saying it was too large to project —
+never silently skipped. Two different outcomes, two different tests.
+
+**2 · Only the FINAL component of the records root may not be a symlink.**
+Intermediate ones are fine and must be, because macOS puts every temporary
+directory under `/var`, which is itself a symlink to `/private/var`. A rule
+reading "no symlink anywhere in the path" would refuse every root on the
+machine.
+
+**3 · An identifier is validated before it becomes a row.** `identifiers()`
+returns whatever a directory in the root is called, and validates nothing. A
+directory with a 4 KB name would otherwise carry that name into a row's `id` —
+defeating the bound through the one field the row table declares fixed. A name
+that is not `d_` + UUID is not a dispatch, and is skipped exactly as a hidden
+name is.
+
+**4 · One grammar between `list` and `status`.** `Status.rendered` already
+spells the output settlement `output:`. A list row spells the same fact the
+same way. A caller reading one after the other should not have to learn two
+words for one thing.
+
 ## The tests this design owes
 
 From the five rounds, the ones that must exist:

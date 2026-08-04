@@ -45,7 +45,7 @@ struct DispatchToolTests {
                               environment: try sandbox(twoBackends))
 
         let tools = try #require(replies[2])
-        #expect(tools.toolNames.sorted() == ["cancel", "dispatch", "status", "wait"])
+        #expect(tools.toolNames.sorted() == ["cancel", "dispatch", "list", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
