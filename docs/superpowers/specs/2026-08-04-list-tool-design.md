@@ -86,15 +86,39 @@ transcript it matched.
 
 ## What I propose
 
-**A summary per dispatch, never the full record.**
+**A summary per dispatch that is actually useful, and never the full record.**
 
 ```
-list() -> [ { id, backend, state, verdict?, containment, settlement }, … ]
+list() -> [ {
+    id, backend, state,
+    task,                     ← WITHOUT THIS THE TOOL IS USELESS
+    workspace,
+    verdict? { state, strength },
+    containment, settlement, generation, persistence
+  }, … ]
 ```
 
-No transcript. `status` stays the way to read one dispatch in full, `output`
-the way to read its text. `list` answers *"what is here and what became of it"*
-and no more.
+```
+  d_A1B2  claude  running      "fix the flaky auth test"     ~/repos/app
+  d_C3D4  codex   running      "port the parser to Swift 6"  ~/repos/lib
+  d_E5F6  claude  needs_input  "which schema should I use?"  ~/repos/app
+```
+
+**The task and workspace are the point.** An earlier draft of this document
+listed identifiers, states and evidence and no task — three running dispatches
+would have been three indistinguishable rows. A list you cannot read is not a
+list.
+
+It also settles most of what round 1's finding 1 objected to. A caller who lost
+a `dispatch` response calls `list`, sees the work, recognises it by its own task
+text and workspace, takes the identifier and proceeds to `cancel` or `wait`.
+That is the recovery case as it actually happens. What remains genuinely
+unresolvable is the narrow one: two dispatches with the SAME task, backend and
+workspace are indistinguishable, and a lost `send` still writes no row. Those
+are named rather than claimed.
+
+No transcript, though. `status` stays the way to read one dispatch in full and
+`output` the way to read its text.
 
 **Scope: this process's epoch, from the store.** Not the registry's live table,
 because that forgets settled work and would make `list` and `status` disagree
