@@ -11,9 +11,9 @@ is true.
 
 ## Where it stands
 
-**485 tests, 470 passing, 15 failing.** The 15 are `unimplemented()`
+**492 tests, 477 passing, 15 failing.** The 15 are `unimplemented()`
 placeholders — named behaviours with no test yet, deliberately red — and that
-count has not moved through twelve commits, two store rewrites, a new lifecycle
+count has not moved through fourteen commits, two store rewrites, a new lifecycle
 state and a complete parallel execution path. It is the invariant that caught
 the one real regression, so keep it: **any change in the failure count means a
 decision changed by accident.**
@@ -94,19 +94,14 @@ each individually proven can be wired to nothing at all.**
   Until that lands, "acceptance" is a word with nothing behind it, and no row
   in this repo may leave `planned` — which is the repo's own stated rule, not
   an oversight.
-- **`status` throws away the containment it is handed.** `Status.of`
-  (`Sources/CoworkKit/Status.swift:123`) hardcodes `containment: .unchecked`
-  and never reads `record.containment` — so the `fault` that `7e899c8` made
-  reachable **is invisible to every caller**. A worker that may have survived
-  reads identically to one nobody looked at, which is the exact confusion that
-  fix existed to remove. The comment beside it ("nothing in this rewrite
-  performs either check yet") was true before the guardian started recording
-  reap failures and is now stale. `DispatchStatus.OutputSettlement` has the
-  same shape of bug: it is derived from `record.output == nil` and ignores
-  `record.settlement` entirely, so a `persistence_fault` renders as an
-  ordinary `pending`. Both types carry a `.fault` case nothing can produce.
-  **This is the first thing to fix** — it is the tail of last night's work, not
-  a new feature.
+- ~~`status` throws away the containment it is handed.~~ **Fixed in `fffed43`.**
+  The caller-facing vocabularies now match the record's: `Containment` gained
+  `pending` and lost `clean` (nothing could produce it), `OutputSettlement`
+  gained `persistence_uncertain`, and both map by switch so a new record case
+  breaks the build rather than reaching a caller as a fallback. The store now
+  joins the commitment marker on at read time, which is what finally gave
+  `persistenceUncertain` a producer. Proven live: a running dispatch reports
+  `containment: pending` where it used to claim `unchecked`.
 - **`Registry.handedOver` and `Guardian.preventLaunch` are production-dead.**
   Reachable only from tests since activation. Vestigial rather than wrong, but
   `Guardian.supervise` was exactly this and became a second copy of a wire that
@@ -114,11 +109,15 @@ each individually proven can be wired to nothing at all.**
 
 ## What to check first
 
-1. Run the suite. If it is not 485/470/15, find out what changed before doing
+1. Run the suite. If it is not 492/477/15, find out what changed before doing
    anything else.
-2. Fix `Status.of` — the containment fault reaches the record and dies there.
-3. Replace the `journey` verifier stub with a harness that drives
-   `.build/release/cowork`. Until it does, no row can leave `planned`.
+2. Replace the `journey` verifier stub with a harness that drives
+   `.build/release/cowork`, THEN promote rows off `planned` — the sign-off gate
+   has two locks in series and the showcase planner excludes a `planned` row
+   before the verifier is ever consulted.
+3. **Hazard:** a subagent that runs `opencode` raises a modal Xcode permission
+   dialog that wedges every Xcode MCP call for the whole session. The symptom
+   looks like a broken test runner, not a dialog.
 
 ## The shape, for whoever picks this up
 
