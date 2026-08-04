@@ -4,7 +4,7 @@
 
 **Goal:** Make `cancelled` — the sixth and last ADR 018 terminal state — reachable and correct.
 
-**Architecture:** A durable store whose transactions are the linearization point; an `actor Registry` as sole authority for endings; an `actor Guardian` per dispatch owning process identity through an explicit phase machine. Every terminal ending — cancel, timeout and shutdown alike — claims durably before anything is signalled.
+**Architecture:** A durable store whose transactions are globally serialised **across processes**; a per-process ownership lease so a record has exactly one authority; an `actor Registry` as that authority; an `actor Guardian` per dispatch owning process identity through a phase machine. Every terminal ending — cancel, timeout, shutdown — claims durably before anything is signalled. The replacement is built and tested as a dark parallel path, then activated in one commit.
 
 **Tech Stack:** Swift 6.2 (strict concurrency), macOS 14, Swift Testing, `modelcontextprotocol/swift-sdk` 0.12.1, Dispatch, Darwin.
 
@@ -12,211 +12,200 @@
 
 **Execution default: superpowers:subagent-driven-development.** Inline execution requires a recorded shared-state reason in this plan.
 
-## Revision history, and the lesson from it
+## Revision history
 
-- **v1** — eight milestones. Fifteen findings, ten High.
-- **v2** — nine milestones. Twelve findings, nine High.
-- **v3** — this. **Four milestones**, because the findings stopped being about mechanisms and became
-  about the decomposition.
+| | Shape | Result |
+|---|---|---|
+| v1 | 8 milestones | 15 findings, 10 High |
+| v2 | 9 milestones | 12 findings, 9 High |
+| v3 | 4 milestones ("it's atomic") | 9 findings, 8 High |
+| **v4** | **5 milestones, dark path then activation** | this |
 
-Round 3's advice, three separate times, was *merge*: M3 cannot compile because `Registry` arrives in
-M5; M6 exposes concurrent launch before M7 makes the state truthful; timeout stays kill-before-claim
-for three milestones after the race becomes reachable. Every slice created a window in which a
-guarantee was broken and no test existed to notice.
+v3 concluded the change was atomic and put the whole cutover in one commit. Round 4 accepted the
+*conclusion* about activation but rejected the *execution*: **"the necessary atomicity is in
+activation, not in placing every implementation file and every test into one enormous commit."** So
+the replacement is now built dark — fully implemented and fully raced against the fakes — while the
+old path stays wired to production, and one final commit switches the routing.
 
-**The conclusion, stated plainly: this change is atomic and pretending otherwise is what kept failing
-review.** You cannot have a Guardian without a Registry, or a non-blocking dispatch without a shutdown
-barrier, or a spawn window without a state that describes it. The two genuinely separable pieces — the
-store, and the syscall seam — come first because everything depends on them. The rest is one cutover.
+Round 4 also found the thing every earlier round had walked past.
+
+## The defect that is already shipped
+
+Several cowork processes run over one record root — that is the stdio topology, and it is ADR 029's
+own motivating measurement. `FileSystemDispatchRecords` serialises with an **`NSLock`**, which is
+instance-local. Two servers can read the same generation, both install the next, and **both be told
+they won**. Atomic rename prevents a torn file; it does not prevent two successful claims.
+
+This is not a defect in the plan. It is in the build today, and ADR 018 clause 5's exactly-one-ending
+rule does not currently hold across processes. Milestone 1 fixes it whether or not `cancelled` is ever
+built.
 
 ## Global Constraints
 
 - **Verify with Xcode MCP only.** Never `swift build` / `swift test`.
 - **~410 existing behavioural tests stay green at every commit.** A reddening test means a decision
   changed by accident — stop; do not adjust the test.
-- **Every new test must DISCRIMINATE.** Before implementing, name the plausible wrong version that
-  would still pass and close that hole. Rounds 2 and 3 found most proposed tests failed this bar,
-  including a forced-pid-reuse test that passes against an implementation which never signals at all.
-- **Never test file contents.** Suite names equal file names; test names short and verb-first.
-- Test payloads conspicuous, never destructive; injection-shaped strings name
-  `/tmp/cowork-must-not-exist` and assert it does not exist.
+- **Every new test must DISCRIMINATE.** Name the plausible wrong version that would still pass, and
+  close that hole. Three rounds found tests that passed against the bug they were written to catch —
+  including a pid-reuse test that passes against an implementation which never signals at all.
+- **Cross-process tests use two real OS processes.** Two tasks against one store instance prove
+  nothing about the failure being fixed.
+- Never test file contents. Suite names equal file names; test names short and verb-first.
+- Payloads conspicuous, never destructive; injection-shaped strings name `/tmp/cowork-must-not-exist`.
 - Commits allowed, **no pushes**. Do not rebuild `.dogfood/cowork-pinned`.
-- Containment is **never** `clean` — `unchecked` until ADR 022 clause 7 discovery exists.
+- Containment is never `clean`; `pending` until the guardian acknowledges, then `unchecked`.
 - Knowingly **non-conformant with ADR 022 clause 2** (a dispatch does not survive client exit).
 
-## Two decisions that are mine, not the reviewer's
+## Decisions, corrected
 
-Round 3 correctly refused to make these, because they are design choices rather than defects.
+**`installedButNotFlushed` authorises termination — but as a trade, not a dominant choice, and the
+uncertainty must be persisted.** My earlier reasoning was wrong: after a directory-flush failure the
+conservative restart outcome is the **previous** record, so the worker is dead while disk says
+`running` — not the tidy "never happened" I claimed. Terminating still wins for the common case (an
+ordinary crash after the rename, where the ending is visible and must be true), but `Stored` carries
+a `persistence` field so a **fresh or foreign reader** can see the uncertainty, and containment is
+`pending` between the claim and the guardian's acknowledgement.
 
-### `installedButNotFlushed` **authorises termination**
+**Owner loss ends `cancelled`, not `failed`.** ADR 018 clause 9 assigns station loss to cancellation.
+`failed` describes a worker or launch outcome; owner loss is an orchestrator event, and in `launching`
+cowork does not even know whether the spawn happened. Recovery preserves that uncertainty.
 
-The record has been renamed into place. Any reader — `status`, `wait`, a later claim — will see
-`cancelled` and act on it. So the worker must die: the visible state has to be true, and leaving a
-live worker behind a readable ending is the exact untruth this whole design exists to prevent.
-
-What is uncertain is only whether that ending survives a power cut, and the honest failure there is
-benign: after a crash the record reads as never-having-happened *and* the worker is also gone, which
-is consistent. The alternative — retain the claim, retry the flush, command afterwards — keeps a live
-worker for as long as the retry takes while disk already says otherwise.
-
-So `Claim.won(generation, durability:)` carries the uncertainty, `status` renders
-`persistence: uncertain`, and the termination proceeds. ADR 018 clause 11 requires the distinction to
-remain visible, and this makes it visible rather than making it decisive.
-
-### `launching` needs an **epoch and a reconciliation rule**, or it is a new untruth
-
-A durable `launching` record read by a *new* process means four incompatible things: nothing spawned,
-a worker is still running, a worker finished, or the spawn failed. Adding the state without recovery
-trades the spawn-window untruth for a restart untruth, and `wait` would block forever on work no one
-owns.
-
-So live records carry the **epoch** of the process that wrote them, and startup reconciles: any
-non-terminal record from a previous epoch settles `failed` with an `owner-lost` diagnostic and
-`containment: unchecked`. ADR 018 clause 1 already permits launch failure to end directly as `failed`.
-
-**This requires amending ADR 018**, whose v1 machine is explicitly nine states. The amendment is
-written before implementation, not filed as an audit note afterwards.
+**The launch contract is the honest weaker one.** Actor isolation does not order a resumed launch
+continuation behind a termination message sent afterwards, so "cancellation while `launching` means
+the spawn never happens" is unachievable without a pre-exec gate. What holds: cancellation *before*
+`authorizeLaunch` commits prevents the spawn; after it, spawn may race and registration must contain
+before any further parent-side I/O. The stronger guarantee needs a bootstrap child and is out of scope.
 
 ---
 
-- [ ] **Milestone 1: The store, and everything that depends on how it commits**
+- [ ] **Milestone 1: One writer at a time, across processes**
 
-**Closes:** round 2's F2, F3, F13, F15; round 3's F2, F3, F11, F12.
+**Closes:** round 4 F1, F6, F7; round 3 F2, F3, F11, F12; round 2 F2, F3, F15.
 
-**Delivered behaviour:** A transaction API whose single result is the linearization point; a
-three-valued durability; a generation; evidence settlement onto an already-terminal record; a
-versioned schema with migration; and a compatibility adapter so the current synchronous `Dispatcher`
-keeps compiling **and handles every durability case exhaustively**.
+**Delivered:** a cross-process advisory lock per dispatch, held across the whole
+read-check-write-rename-fsync; a transaction whose result is the linearization point; three-valued
+durability **persisted** so any reader sees it; generation; evidence settlement; versioned schema with
+migration; and a compatibility adapter with **per-operation** uncertainty policy.
 
-**Demo:** A record written by the *current* build is read by the new one and advanced. Then a
-cancel-shaped sequence: settle `cancelled` with no output, settle evidence afterwards, reopen from
-disk, and show the ending, the transcript, `sawEOF` and `containment` all survived.
-
-**The transaction mechanism, specified rather than implied.** Round 3's sharpest correctness point:
-a store *actor* with an `await` inside its transaction is re-entrant exactly like the Registry was.
+**Demo:** Two real `cowork` processes claim the same running dispatch simultaneously. Exactly one
+wins; the other is told which ending stood. Today that demo produces two winners.
 
 ```swift
 protocol DispatchRecordStore: Sendable {
-    /// Enqueues ONE synchronous, non-suspending read-validate-write-fsync closure
-    /// on a private serial queue. There is no `await` inside it, so this result
-    /// IS the linearization point — which an actor plus a suspension is not.
-    func transact<T: Sendable>(_ body: @Sendable @escaping (inout Transaction) throws -> T) async throws -> T
+    /// ONE synchronous, non-suspending closure, run while holding an exclusive
+    /// advisory lock on this dispatch's own lock file. The lock is what makes it
+    /// global — a serial queue only serialises its own instance, and several
+    /// cowork processes share this root.
+    func transact<T: Sendable>(_ id: DispatchID,
+                               _ body: @Sendable @escaping (inout Transaction) throws -> T)
+        async throws -> T
 }
 ```
 
-The caller awaits; the closure does not suspend. Two claims cannot both read the same generation
-because the second closure does not begin until the first has committed or failed.
+`Transaction` exposes only value types, so a closure cannot smuggle mutable state into a task and
+mutate it after returning. A body that re-enters the same queue hits a `dispatchPrecondition` and
+fails immediately rather than deadlocking.
 
-**Migration is not optional.** `Stored` gains `generation`, `containment`, `sawEOF` and a `version`.
-Synthesised `Codable` with three new non-optional fields makes every existing record fail to decode
-and report `cannotRead` — every pre-upgrade dispatch becomes unreadable. Absent EOF decodes to
-`unknown`, **not** `false`: we did not observe it, and saying we did is the same class of lie as the
-rest of this work.
+**Per-operation uncertainty policy** (round 4 F7 — decision (a) covered only terminal claims):
 
-**Discriminating tests, per round 3's F11:**
-- a **stale** generation is refused and the bytes on disk are unchanged;
-- two evidence writers at the same generation cannot both commit;
-- the verdict's state, diagnostics *and* strength are unchanged by evidence settlement;
-- `sawEOF` round-trips true, false **and** unknown;
-- the returned `Durability` is asserted, not discarded;
-- every durability test **reopens the store** rather than reading through the same instance;
-- fault injection at every write, rename and directory-fsync boundary — for `write`, `start`,
-  `settle` *and* `settleEvidence`;
-- a real fixture record written by the current build.
-
-**The adapter, per round 3's F2.** `Dispatcher` keeps its synchronous shape this milestone, and gains
-an exhaustive `switch` over `Durability` — `.notCommitted` on `write` refuses the dispatch,
-`.notCommitted` on `start` refuses before the worker gets the task, `.notCommitted` on `settle` is a
-fault. Production-path tests for each. The claim that only `Registry` mutates is **not** made here;
-`Registry` does not exist yet, and asserting it would be false.
-
----
-
-- [ ] **Milestone 2: The seams, tested as contracts only**
-
-**Closes:** round 2's F9; round 3's F8.
-
-**Delivered behaviour:** `ProcessControl` over spawn / status-without-reaping / signal / verify / reap,
-**and** `ProcessEventSource` over exit and read notification — because round 3 was right that
-`ProcessControl` alone cannot delay a source callback, so the claim that the fake could was
-unsupported.
-
-**Demo:** The recording fake's own contract — call ordering is captured, reuse can be forced, a
-notification can be withheld and released.
-
-**What this milestone does NOT do.** It does not test the pid-reuse defence. There is no `Guardian`
-yet, so such a test could not prove production uses the seam — and its only assertion would be
-negative, passing against an implementation that never signals at all. That test lives in M3, against
-a real guardian, asserting the **positive** sequence: spawned with this pid · status observed without
-reaping · the intended group signalled · verified gone · reaped exactly once · reuse activated · a
-late termination request produced **no further signal**.
-
----
-
-- [ ] **Milestone 3: The cutover**
-
-**Closes:** round 2's F1, F4, F5, F6, F7, F10, F11, F12; round 3's F1, F4, F5, F6, F7, F9, F10.
-
-**Delivered behaviour, in one commit because every attempt to split it created a window:**
-
-| | |
+| Operation | On `installedButNotFlushed` |
 |---|---|
-| `actor Guardian` | phase machine; exclusive identity, signalling, verification, exactly one reap; a **pre-spawn terminal phase** so a claim that wins before the spawn prevents it |
-| `actor Registry` | sole authority; claim outcomes; `authorizeLaunch` / `registerSpawn` with **exhaustive persistence branches**; `LiveSlot` reserved before the start gate; `wait` registered inside the reading turn |
-| `launching` | durable, epoch-stamped, with startup reconciliation |
-| `Dispatcher` | async; returns an identifier immediately |
-| `main.swift` | async handlers; `+cancel`, `+wait`; two-phase shutdown barrier |
-| cancel | claim → only `.won` commands → the signal-exit loses |
-| **timeout** | **the same protocol, in this same commit** |
-| lifetime | top-level guardian catch, completion monitor, unregistration |
+| `write` | retry the flush; if still uncertain, return the id **with** an uncertain-persistence result — never a plain refusal for a dispatch now visible on disk |
+| `start` / `launching` | **do not spawn.** No task has been delivered yet, so retry or durably restore the prior state |
+| terminal `settle` | proceed and command termination — the ending is visible and must be true |
 
-**Why timeout is here and not later.** The race becomes reachable the moment concurrent claimants
-exist — which is this commit. Shipping the cutover with the guardian still independently killing on a
-deadline means a ceiling can signal, the exit can reach the registry first, and the record commits
-`failed` for work the ceiling stopped.
-
-**Why `Spawner` deletion is here.** It cannot be deleted before `Registry` exists and cannot survive
-after `Dispatcher` goes async. It is one atomic edit.
-
-**A lifecycle transaction, once submitted, is uncancellable from the caller's side** (round 3's F10):
-cancelling the MCP handler task must not let a committed `cancelled` skip its termination command. The
-winning claim's side effect is scheduled from registry-owned work, never from the request task.
+**Discriminating tests:** stale generation refused with bytes unchanged · two evidence writers at one
+generation, one commits · verdict state, diagnostics *and* strength unchanged by evidence · `sawEOF`
+round-trips true/false/**unknown** · durability asserted, never discarded · every durability test
+**reopens the store** · fault injection at every write/rename/dir-fsync boundary for all four
+operations · a real fixture written by the current build · **two OS processes racing one claim**.
 
 ---
 
-- [ ] **Milestone 4: The races, proven**
+- [ ] **Milestone 2: The seams**
 
-**Closes:** every remaining test-quality finding.
+**Closes:** round 2 F9, round 3 F8.
 
-Deterministic barriers and the M2 fakes, not `async let` and hope:
-
-| Test | Defends |
-|---|---|
-| forced pid reuse between exit-observation and reap → no signal after reap, full positive sequence | pid-reuse defence |
-| `terminate()` suspended in grace while `run()` resumes → exactly one reap, no signal after it | guardian re-entrancy |
-| two claims at one barrier inside the store transaction → exactly one `won` | claim atomicity |
-| directory-fsync failure after rename → `won(durability: .uncertain)`, termination **does** run, `status` says `persistence: uncertain` | the decision above |
-| cancel between `posix_spawn` returning and registration → contained before any further I/O | spawn window |
-| cancel while `launching` → the spawn never happens | pre-spawn terminal phase |
-| crash with a `launching` record, restart → reconciled `failed` / `owner-lost`, `wait` returns | epoch recovery |
-| worker exits one microsecond inside its ceiling, exit notice withheld → `succeeded` | deadline linearisation |
-| worker exits *after* its ceiling, exit notice delivered first → `timed_out` | the reverse, which v1 never tested |
-| grandchild keeps writing after the leader exits → settles promptly, tail present, `sawEOF: false` | bounded drain |
-| descriptor reused by a second dispatch after a source is cancelled → no cross-talk | source lifetime |
-| clean client EOF with a live dispatch → claimed, contained, settled before exit | shutdown |
-| a valid backend whose resolved executable does not exist → `failed`, never stranded | guardian catch |
-| MCP handler cancelled between store commit and guardian command → command still happens exactly once | transaction cancellation |
+`ProcessControl` (spawn · status-without-reaping · signal · verify · reap) and `ProcessEventSource`
+(exit and read notification delivery), with recording fakes. **Contract tests only** — there is no
+Guardian yet, so a defence test here could only assert a negative and would pass against an
+implementation that never signals at all.
 
 ---
+
+- [ ] **Milestone 3: A record has exactly one owner**
+
+**Closes:** round 4 F2, F8.
+
+**Delivered:** a process-lifetime ownership lease — a unique epoch file with an exclusive advisory
+lock, acquired before any live record is written and held until exit; the epoch stamped on every live
+record; `ownedElsewhere` refusals; and startup reconciliation that may only touch an epoch whose lock
+it has **successfully acquired**, proving no live owner remains.
+
+**Demo:** Process A runs a long dispatch. Process B starts, sees A's live record, and **leaves it
+alone** — `status` reads it, `cancel` refuses `ownedElsewhere`. Kill A; B acquires the lease and
+reconciles the record as `cancelled` with owner-loss provenance and `containment: unchecked`.
+
+**Why an epoch alone was not enough.** It names a writer; it does not prove that writer is dead. My
+v3 rule would have settled another live server's running dispatches as `failed`, and let a foreign
+process win a `cancel` it held no guardian to carry out.
+
+Tools are not served until reconciliation completes.
+
+---
+
+- [ ] **Milestone 4: The replacement, built dark**
+
+**Closes:** round 2 F1, F4–F7, F10–F12; round 3 F1, F4–F7, F9, F10; round 4 F3, F4, F5, F9.
+
+`actor Registry`, `actor Guardian`, the `launching` state, the launch handshake, `LiveSlot`, `wait`,
+two-phase shutdown, cancel **and timeout** — fully implemented and fully raced against the M2 fakes,
+and **not wired to production**. The old synchronous `Dispatcher` still serves every call.
+
+This is where all the danger lives, so this is where every race test lives — proven *before* the code
+is reachable rather than a milestone later.
+
+- **Provisional slot before the first `await`** (F4), and shutdown counts in-flight admissions.
+- **`wait` resumes on settlement**, not on the claim (F9) — otherwise it returns `cancelled` with no
+  transcript and the record then materially changes.
+- **Lifecycle transactions are uncancellable from the caller's side** — a cancelled MCP handler must
+  not let a committed `cancelled` skip its termination.
+- **Timeout has cancel's protocol here**, not later.
+
+Race tests: forced pid reuse with the full positive sequence · `terminate()` suspended in grace while
+`run()` resumes → exactly one reap, no signal after it · two claims at one barrier → one `won` ·
+dir-fsync failure → `won(uncertain)`, termination runs, a **foreign reader** sees the uncertainty ·
+cancel between spawn and registration → contained before further I/O · cancel before `authorizeLaunch`
+commits → no spawn (**the honest contract**) · admission racing shutdown · worker exiting either side
+of its ceiling with the notice withheld · grandchild holding stdout · descriptor reuse · handler
+cancelled between commit and command.
+
+---
+
+- [ ] **Milestone 5: Activation**
+
+One commit: `Dispatcher` async, `main.swift` async with `+cancel` `+wait` and the shutdown barrier,
+`Spawner` and `ProcessSpawner` deleted, routing switched to the registry.
+
+Nothing new is written here. Everything being switched on was proven in M4.
+
+**Demo:** through the built binary — dispatch a 60-second worker, `cancel` it, `status` shows
+`cancelled` with `containment: unchecked`, `pgrep` finds no survivor, and the partial transcript is
+present.
+
+---
+
+## Before M4 begins
+
+- **Amend ADR 018** for `launching`, the ownership lease and epoch, and owner loss ending `cancelled`.
+- **Update the design document** to carry the store-transaction linearization point and the
+  cross-process lock, rather than the actor-held claim it still describes.
 
 ## Self-review
 
-**Coverage.** Every finding from all three rounds maps to M1, M2, M3 or M4.
+**Coverage.** Every finding from four rounds maps to M1–M5.
 
-**The honest cost.** M3 is large, and that is the point rather than an oversight — three rounds of
-review said the seams between smaller milestones were where the untruths lived. It is testable
-throughout because M1 and M2 give it a store and a fake to build against.
-
-**Open before M3 begins:** ADR 018 must be amended for `launching` and the epoch, and the design
-document must be updated to carry the store-transaction linearization point rather than the
-actor-held claim it currently describes.
+**What changed and why it is better.** v3 said "atomic" and meant one commit; round 4 showed the
+atomicity belongs to *activation*. Building dark means M4 — the milestone containing every race — is
+fully tested while unreachable, and M5 is a routing change with no new logic. That is a smaller
+irreversible step than v3 proposed and a far smaller one than v1's nine.
