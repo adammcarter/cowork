@@ -66,7 +66,7 @@ use_cases:
 
   - id: dispatch.start.the_record_is_durable_before_any_process_exists
     title: The durable record exists before the identifier is returned and before anything is spawned
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -216,7 +216,7 @@ use_cases:
 
   - id: dispatch.start.an_absent_workspace_is_recorded_as_unconfined
     title: A null workspace means cowork applied no directory-changing action — asked for explicitly, never silently defaulted, and never a claim about confinement
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -420,7 +420,7 @@ use_cases:
 
   - id: dispatch.start.the_child_inherits_exactly_the_handles_it_was_given
     title: A spawned child is born holding exactly the declared handles, a clean signal mask, and an explicitly constructed environment
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -617,7 +617,7 @@ use_cases:
 
   - id: dispatch.start.a_dispatch_is_served_from_the_immutable_snapshot
     title: A dispatch is served from the configuration snapshot it was advertised from, not the file as it is now
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare

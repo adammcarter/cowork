@@ -17,7 +17,7 @@ metadata:
 use_cases:
   - id: dispatch.output.what_the_worker_said_survives_its_ending
     title: A worker's output is captured whether it succeeded or failed, and its channels stay apart
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -57,7 +57,7 @@ use_cases:
 
   - id: dispatch.output.the_run_is_over_before_it_is_reported
     title: A run is reported only once the worker has finished, and a killed worker is not called a success
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
@@ -141,7 +141,7 @@ use_cases:
 
   - id: dispatch.output.a_grandchild_holding_the_pipe_does_not_strand_the_run
     title: A run ends when its worker ends, even if a grandchild still holds the pipe open
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -180,7 +180,7 @@ use_cases:
 
   - id: dispatch.output.a_caller_can_read_back_what_the_worker_said
     title: What a worker said survives into the record and is handed back, not discarded once it has been judged
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common

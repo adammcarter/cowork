@@ -19,7 +19,7 @@ metadata:
 use_cases:
   - id: dispatch.verdict.an_exit_status_becomes_a_state
     title: Zero succeeds and anything else fails, with the status the caller can check
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -60,7 +60,7 @@ use_cases:
 
   - id: dispatch.verdict.a_verdict_says_how_much_it_is_worth
     title: A verdict read from an exit status says so, and never passes as the worker's own account
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -100,7 +100,7 @@ use_cases:
 
   - id: dispatch.verdict.a_killed_worker_never_reads_as_success
     title: A worker that was killed is reported as killed, even when its status reads zero
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional

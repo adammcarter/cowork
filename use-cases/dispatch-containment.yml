@@ -63,7 +63,7 @@ use_cases:
 
   - id: dispatch.containment.a_row_cannot_change_what_runs_or_who_it_runs_as
     title: A backend row may add to a worker's environment but never replace the values that decide what runs
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -107,7 +107,7 @@ use_cases:
 
   - id: dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles
     title: A worker gets three handles and its own process group, and does not survive the run that started it
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common

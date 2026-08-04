@@ -18,7 +18,7 @@ metadata:
 use_cases:
   - id: dispatch.durability.a_record_outlives_the_process_that_wrote_it
     title: A dispatch acknowledged by one process is found, whole, by another
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -60,7 +60,7 @@ use_cases:
 
   - id: dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
     title: Each dispatch gets its own directory, and one already there is refused rather than reused
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
@@ -99,7 +99,7 @@ use_cases:
 
   - id: dispatch.durability.the_store_is_private_and_honest_about_failure
     title: The store is readable only by its owner, and a filesystem that refuses is reported rather than papered over
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -142,7 +142,7 @@ use_cases:
 
   - id: dispatch.durability.two_processes_over_one_record_still_produce_one_ending
     title: Two cowork processes racing at one dispatch commit exactly one ending, and the exclusion is what makes that true
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -284,7 +284,7 @@ use_cases:
 
   - id: dispatch.durability.commitment_is_attested_from_outside_the_record
     title: Whether a record survived the flush is proved by a marker beside it, so absent proof reads as uncertain and never as commitment
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional

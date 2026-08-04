@@ -19,7 +19,7 @@ metadata:
 use_cases:
   - id: dispatch.invocation.the_task_replaces_a_whole_argument_or_nothing
     title: The task replaces an argument that is exactly the token, and never one that merely contains it
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -60,7 +60,7 @@ use_cases:
 
   - id: dispatch.invocation.the_task_is_carried_where_the_backend_declares
     title: A backend gets its task where it declared it wants one, and never twice
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
@@ -141,7 +141,7 @@ use_cases:
 
   - id: dispatch.invocation.the_executable_travels_with_the_arguments
     title: An invocation carries the executable it names, so nothing downstream can launch the wrong program
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common

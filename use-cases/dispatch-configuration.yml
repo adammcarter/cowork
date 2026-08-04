@@ -20,7 +20,7 @@ metadata:
 use_cases:
   - id: dispatch.configuration.the_users_own_file_produces_the_worker_they_configured
     title: The real configuration file launches the agent it describes, without cowork recognising any of them
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -112,7 +112,7 @@ use_cases:
 
   - id: dispatch.configuration.a_broken_file_is_refused_rather_than_guessed_at
     title: A configuration cowork cannot read stops it starting, rather than meaning something its author never wrote
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional

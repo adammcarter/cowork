@@ -19,7 +19,7 @@ metadata:
 use_cases:
   - id: dispatch.lifecycle.a_dispatch_is_running_until_it_ends
     title: An accepted dispatch is running, and an identifier nobody wrote down is absent rather than empty
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
@@ -59,7 +59,7 @@ use_cases:
 
   - id: dispatch.lifecycle.the_first_ending_is_the_ending
     title: The first ending committed stands, and a second claimant is refused and told what won
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -102,7 +102,7 @@ use_cases:
 
   - id: dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
     title: Settling keeps the verdict's evidence, leaves the record's own facts alone, and touches no other dispatch
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
@@ -144,7 +144,7 @@ use_cases:
 
   - id: dispatch.lifecycle.the_window_before_a_worker_exists_is_its_own_state
     title: A dispatch that has been written down but not yet handed over says so, rather than claiming to be running
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -334,7 +334,7 @@ use_cases:
 
   - id: dispatch.lifecycle.every_ending_cowork_causes_is_committed_before_it_signals_anything
     title: Cancellation, the ceiling and shutdown share one protocol — write the ending down, and only then kill
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -380,7 +380,7 @@ use_cases:
 
   - id: dispatch.lifecycle.the_launch_window_names_uncertainty_rather_than_progress
     title: The window between authorising a launch and knowing what came of it is its own state, and it means "nobody knows yet"
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -426,7 +426,7 @@ use_cases:
 
   - id: dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently
     title: Evidence has its own state, is written exactly once per ending, and a settlement that failed releases the waiter rather than stranding it
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -473,7 +473,7 @@ use_cases:
 
   - id: dispatch.lifecycle.a_dispatch_whose_owner_disappeared_ends_cancelled_rather_than_failed
     title: Work whose cowork process is gone ends `cancelled` with its provenance, and says what was never checked
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
