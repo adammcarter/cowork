@@ -8,6 +8,14 @@ import Foundation
 /// nothing behind and nothing ran, while one that refuses the SETTLE has a
 /// worker that already did the work and an ending cowork cannot record. Only
 /// the second can leave a record stranded.
+/// The same double under the name the registry's tests spell.
+///
+/// An alias rather than a second type: what those tests need is a store whose
+/// ending cannot be written, which is precisely what this one is. A separate
+/// class refusing the same call would be two places to keep in step for no
+/// difference anybody could read off a failure.
+typealias RefusingStore = SettleRefusingRecords
+
 final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
     enum Fault: Error, Equatable { case cannotWrite }
 

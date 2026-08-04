@@ -13,17 +13,53 @@
 /// `settle` is at-most-once. The first ending to commit is the dispatch's
 /// ending; every later claim is refused with the ending that already stood,
 /// never applied over it (ADR 018 clause 5).
+///
+/// The owner-carrying and settlement forms are requirements rather than
+/// conveniences on one store, because callers hold this protocol rather than a
+/// concrete type. An extension method would bind at compile time and quietly
+/// drop the epoch on the way to a store that does keep it, which is the exact
+/// silence ADR 018 clause 15 cannot afford.
 public protocol DispatchRecords: Sendable {
     @discardableResult
     func write(_ record: DispatchRecord) throws -> Durability
+    /// The same write, naming the epoch answerable for the record
+    /// (ADR 018 clause 15).
+    @discardableResult
+    func write(_ record: DispatchRecord, owner: Epoch?) throws -> Durability
     /// The task has been handed over: `queued` becomes `running`. Separate from
     /// `write` because the two mark different moments — one that a dispatch
     /// exists, one that a worker has it — and a crash between them is a
     /// different situation with a different safe response.
     @discardableResult
     func start(_ id: DispatchID) throws -> Durability
+    /// The same hand-over, naming the epoch answerable for the record.
+    @discardableResult
+    func start(_ id: DispatchID, owner: Epoch?) throws -> Durability
     @discardableResult
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws -> Durability
+    /// The same ending, naming the epoch answerable for the record.
+    @discardableResult
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?,
+                owner: Epoch?) throws -> Durability
+    /// The evidence that arrives after the ending has already been committed.
+    ///
+    /// `expecting` is the generation the caller last saw, so a claimant holding
+    /// a pre-ending snapshot is told it is stale rather than allowed to write
+    /// over the settlement that replaced it.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?) throws -> Durability
+    /// Write down that the evidence for an ending that already stands could not
+    /// be kept.
+    ///
+    /// Its own call rather than a flag on `settleEvidence`, because the two say
+    /// opposite things: one hands over what the worker said, the other admits
+    /// that nobody will. A waiter resumes on the fault instead of hanging on a
+    /// record that will never settle (ADR 018 clause 17).
+    @discardableResult
+    func failSettlement(_ id: DispatchID, expecting generation: Generation,
+                        because reason: String, owner: Epoch?) throws -> Durability
     func record(_ id: DispatchID) throws -> DispatchRecord?
 }
 
@@ -35,5 +71,55 @@ public extension DispatchRecords {
     @discardableResult
     func settle(_ id: DispatchID, as verdict: Verdict) throws -> Durability {
         try settle(id, as: verdict, with: nil)
+    }
+
+    /// A store with no notion of ownership records the write and nothing about
+    /// who is answerable for it.
+    ///
+    /// Safe only because ownership exists to stop one process settling
+    /// another's live work across a restart, and a store that dies with its
+    /// process has no such records to protect: `Ownership` reconciles the
+    /// filesystem store by name and can never reach these. Left unwritten
+    /// rather than filled in, because an owner nobody granted is reconcilable
+    /// by whoever guesses the epoch.
+    @discardableResult
+    func write(_ record: DispatchRecord, owner: Epoch?) throws -> Durability {
+        try write(record)
+    }
+
+    /// See `write(_:owner:)`.
+    @discardableResult
+    func start(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        try start(id)
+    }
+
+    /// See `write(_:owner:)`.
+    @discardableResult
+    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?,
+                owner: Epoch?) throws -> Durability {
+        try settle(id, as: verdict, with: output)
+    }
+
+    /// A store that keeps no settlement apart from the ending installs nothing
+    /// here and says so.
+    ///
+    /// Reported as `notCommitted` rather than thrown: the caller asked for
+    /// something this store does not hold, and nothing on disk changed. A throw
+    /// would say cowork broke, and a success would attest a write nobody made.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no settlement; nothing was installed")
+    }
+
+    /// See `settleEvidence(_:expecting:output:containment:sawEOF:owner:)`.
+    @discardableResult
+    func failSettlement(_ id: DispatchID, expecting generation: Generation,
+                        because reason: String, owner: Epoch?) throws -> Durability {
+        .notCommitted("""
+            \(id.value) is held by a store that keeps no settlement, so the fault \
+            (\(reason)) was not written down
+            """)
     }
 }

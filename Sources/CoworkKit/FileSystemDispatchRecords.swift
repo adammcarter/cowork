@@ -202,6 +202,46 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Write down that the evidence for an ending that already stands could not
+    /// be kept.
+    ///
+    /// Only for a record that has ended. A settlement fault on a live dispatch
+    /// would say the answer is not coming while the worker is still producing
+    /// it, and a later reader could not tell that from a dispatch whose evidence
+    /// really was lost.
+    ///
+    /// `reason` is not written into the record. `Settlement` has no room for
+    /// one, and the obvious place to put it — the verdict's diagnostics — is
+    /// exactly where it must not go: evidence explains an ending and never
+    /// revises one (ADR 018 clause 5). It travels in the refusal instead, for
+    /// whoever is deciding what to do about it.
+    ///
+    /// Generation-checked like `settleEvidence`, so a fault raised over a
+    /// snapshot that has since been settled properly is refused rather than
+    /// installed over the answer that arrived.
+    @discardableResult
+    public func failSettlement(_ id: DispatchID, expecting generation: Generation,
+                               because reason: String, owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard existing.generation == generation else {
+                return .notCommitted("""
+                    \(id.value) has moved on to generation \(existing.generation.value); \
+                    \(generation.value) is stale and the fault (\(reason)) was not written down
+                    """)
+            }
+            guard existing.state.isTerminal else {
+                return .notCommitted("""
+                    \(id.value) is \(existing.state.rawValue) and has no settlement to fault; \
+                    (\(reason)) was not written down
+                    """)
+            }
+            return try install(existing.settlementFailed().owned(by: owner))
+        }
+    }
+
     /// Write what owner loss means for a record whose owner has been PROVEN
     /// gone, under that record's lock and nobody else's.
     ///

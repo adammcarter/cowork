@@ -120,6 +120,19 @@ public struct DispatchRecord: Equatable, Sendable {
         return settling
     }
 
+    /// This record, with the fact that the evidence for its ending will not be
+    /// arriving.
+    ///
+    /// The verdict, and whatever the worker already managed to say, cross
+    /// untouched. A settlement that failed says nothing about the ending that
+    /// won, and blanking the output here would destroy the very evidence this
+    /// state exists to account for (ADR 018 clause 17).
+    func settlementFailed() -> DispatchRecord {
+        var failed = self
+        failed.settlement = .persistenceFault
+        return failed
+    }
+
     /// This record, answerable to the epoch that holds it.
     ///
     /// `nil` leaves the owner exactly as it was, because a caller that said
