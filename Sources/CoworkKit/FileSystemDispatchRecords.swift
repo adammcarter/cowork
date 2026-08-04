@@ -17,6 +17,13 @@ import Foundation
 /// marker written afterwards under `.committed`, and the marker's ABSENCE is
 /// what means uncertain (ADR 018 clause 17).
 ///
+/// Every mutation runs under a per-dispatch lock that holds across PROCESSES,
+/// not merely across the calls this instance happens to see. Several cowork
+/// servers run over one record root, and without that lock two of them read one
+/// generation, both install the next, and both are told they won — which is
+/// ADR 018 clause 5's exactly-one-ending rule failing at the only boundary that
+/// matters (ADR 018 clause 15). Reads take nothing.
+///
 /// It is private to its owner: directories `0700`, records `0600`. A dispatch's
 /// task is the user's and nobody else's to read.
 public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendable {
@@ -24,10 +31,9 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// Whether the dispatch directory's flush is allowed to work. A test seam,
     /// and the only way to reach the case the marker exists for.
     private let directoryFlush: FlushOutcome
-    /// Serialises read-modify-write. The filesystem gives atomic *rename*, not
-    /// at-most-once settlement: without this, two claimants both read a running
-    /// record and both rename an ending over it.
-    private let lock = NSLock()
+    /// Whether mutations take the per-dispatch lock. A test seam, and `.none`
+    /// is the build before this existed.
+    private let locking: Locking
 
     /// Where commitment is attested. It sits beside the dispatch directories
     /// rather than inside them because a reader asking "is this generation
@@ -35,9 +41,11 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// minted with a `d_` prefix, so this name can never collide with one.
     private static let markers = ".committed"
 
-    public init(root: URL, flushingDirectory: FlushOutcome = .succeeding) throws {
+    public init(root: URL, flushingDirectory: FlushOutcome = .succeeding,
+                locking: Locking = .advisory) throws {
         self.root = root
         self.directoryFlush = flushingDirectory
+        self.locking = locking
         do {
             try FileManager.default.createDirectory(
                 at: root, withIntermediateDirectories: true,
@@ -51,31 +59,37 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// The directory first, the lock second — the one place in this store where
+    /// the order is not "lock, then everything".
+    ///
+    /// It is forced, and it costs nothing. The lock file lives INSIDE the
+    /// dispatch directory, so until that directory exists there is nothing to
+    /// open and no inode two claimants could agree on. Exclusive creation is
+    /// already the whole cross-process race for a new identifier: the kernel
+    /// grants the directory to exactly one claimant and every other is refused
+    /// by name rather than adopting it (ADR 021 clause 3). The lock is then
+    /// taken before a single byte of the record is installed, so no other
+    /// process can interleave with an install it did not win.
     @discardableResult
     public func write(_ record: DispatchRecord) throws -> Durability {
-        try lock.withLock {
-            let directory = self.directory(of: record.id)
-            do {
-                // Exclusive creation: this throws if the directory is there, so
-                // an existing dispatch is never adopted as a new one
-                // (ADR 021 clause 3).
-                try FileManager.default.createDirectory(
-                    at: directory, withIntermediateDirectories: false,
-                    attributes: [.posixPermissions: 0o700])
-            } catch let error as NSError
-                where error.domain == NSCocoaErrorDomain
-                && error.code == NSFileWriteFileExistsError {
-                throw DispatchRecordRefusal.identifierAlreadyUsed(record.id)
-            } catch {
-                throw DispatchRecordFault.cannotWrite("reserving \(record.id.value): \(error)")
-            }
-            return try install(record)
+        let directory = self.directory(of: record.id)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain
+            && error.code == NSFileWriteFileExistsError {
+            throw DispatchRecordRefusal.identifierAlreadyUsed(record.id)
+        } catch {
+            throw DispatchRecordFault.cannotWrite("reserving \(record.id.value): \(error)")
         }
+        return try exclusively(record.id) { try install(record) }
     }
 
     @discardableResult
     public func start(_ id: DispatchID) throws -> Durability {
-        try lock.withLock {
+        try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
@@ -97,7 +111,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
-        return try lock.withLock {
+        return try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
@@ -133,7 +147,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
                                output: RetainedOutput?, containment: Containment,
                                sawEOF: SawEOF) throws -> Durability {
-        try lock.withLock {
+        try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
@@ -148,8 +162,16 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Deliberately unlocked, unlike every path that writes.
+    ///
+    /// Installation is an atomic rename, so a reader already sees one whole
+    /// record or the one before it and never half of either — the lock adds no
+    /// truth here. And a status read is not authority: nothing is decided on
+    /// the strength of how fresh it was, so waiting behind a writer holding the
+    /// lock across two `fsync`s would buy a stall and nothing else. A claimant
+    /// that intends to write re-reads under the lock (ADR 018 clause 15).
     public func record(_ id: DispatchID) throws -> DispatchRecord? {
-        try lock.withLock { try read(id) }
+        try read(id)
     }
 
     /// What a later reader — a fresh process, or another cowork sharing this
@@ -171,8 +193,56 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
 
     // MARK: -
 
+    /// Claim this dispatch for one writer — across processes, and across store
+    /// instances inside this one.
+    ///
+    /// It replaces the `NSLock` this store used to serialise on. That lock was
+    /// on one INSTANCE: several cowork servers run over one record root, so two
+    /// of them could read the same generation, both rename an ending over it,
+    /// and both be told they won. Atomic rename stops a torn file; it never
+    /// stopped two successful claims, and ADR 018 clause 5's exactly-one-ending
+    /// rule did not hold across processes. Keeping the instance lock beside
+    /// this one would leave two overlapping mechanisms to reason about for no
+    /// gain — `RecordLock`'s keyed mutex already covers everything it covered.
+    ///
+    /// The whole read-check-install sequence runs inside, and the lock is given
+    /// up only once the durability result is known. Releasing it earlier — say,
+    /// after the rename and before the flush and the marker — would let the
+    /// next claimant read a record whose commitment is still being decided.
+    private func exclusively<T>(_ id: DispatchID, _ body: () throws -> T) throws -> T {
+        guard case .advisory = locking else { return try body() }
+        // A dispatch nobody wrote has no directory, so there is nowhere to put
+        // its lock file and the open fails with ENOENT. Reporting that as a
+        // write fault would say cowork broke, when what happened is that the
+        // caller named something that does not exist — and the difference
+        // between those two is the whole of ADR 016 clause 4. So the absence is
+        // recognised here rather than discovered as an errno.
+        //
+        // Checked, not raced: a directory appearing between this and the open
+        // only means the lock is taken normally, and one disappearing is a
+        // damaged store that the body reports for itself.
+        guard FileManager.default.fileExists(atPath: directory(of: id).path) else {
+            throw DispatchRecordRefusal.noSuchRecord(id)
+        }
+        return try RecordLock(root: root, dispatch: id,
+                              file: lockFile(of: id)).withExclusion(body)
+    }
+
     private func directory(of id: DispatchID) -> URL {
         root.appendingPathComponent(id.value)
+    }
+
+    /// Where this dispatch's exclusion lives: its own file, permanent for as
+    /// long as the dispatch directory is.
+    ///
+    /// Never `record.json`. `replaceItemAt` gives that path a NEW inode while a
+    /// held descriptor stays attached to the old one, so after the very first
+    /// write two claimants would be locking different files and both would win.
+    /// This one is created once, never staged over, never truncated and never
+    /// collected — and `record.` names inside a dispatch directory are this
+    /// store's own, so nothing else can take it.
+    func lockFile(of id: DispatchID) -> URL {
+        directory(of: id).appendingPathComponent("record.lock")
     }
 
     private func file(of id: DispatchID) -> URL {
