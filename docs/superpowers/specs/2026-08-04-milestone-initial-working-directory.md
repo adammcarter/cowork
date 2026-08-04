@@ -91,11 +91,38 @@ child is started by path. This is the third instance in this codebase of a value
 captured, persisted, and read by nobody; the other two were live bugs found and
 fixed on 2026-08-04.
 
-## Spike first
+## Spike — DONE, 2026-08-04. All three questions answered, code discarded.
 
-Whether `posix_spawn_file_actions_addfchdir_np` behaves under
-`POSIX_SPAWN_CLOEXEC_DEFAULT`. `fchdir` runs before `exec` so it should, but the
-whole milestone rests on it. Throwaway, then discarded.
+Run against the real spawn flags cowork uses (`CLOEXEC_DEFAULT | SETPGROUP |
+SETSIGMASK | SETSIGDEF`), with the stdio `adddup2` actions present, child
+`/bin/pwd`:
+
+```
+  target  = /tmp/spike-pnVq9D/real
+  Q1 fd held, O_CLOEXEC : child cwd = /private/tmp/spike-pnVq9D/real
+  Q2 after path swap    : child cwd = /private/tmp/spike-pnVq9D/moved
+  Q3 fd closed early    : spawn FAILED errno 9 (Bad file descriptor)
+```
+
+**Q1 — it works.** The action survives `CLOEXEC_DEFAULT` and coexists with the
+`adddup2` actions. `O_CLOEXEC` on the directory descriptor is fine: the chdir
+happens before `exec`, so close-on-exec does not interfere.
+
+**Q2 — the swap becomes unreachable, which is the whole point.** The directory
+was renamed away and a decoy put at its path between `open` and `posix_spawn`.
+The child landed in the ORIGINAL directory — now at `/moved` — not the decoy
+now answering to the old name. Delivering by descriptor does not detect the
+swap; it makes it irrelevant.
+
+**Q3 — the parent MUST hold the descriptor open until `posix_spawn` returns.**
+Closing it first fails the spawn with `EBADF`. So the descriptor's lifetime is
+owned by whoever performs the spawn, and resolution cannot hand over a path and
+drop the handle. This is a real constraint on where the descriptor lives and it
+was not obvious.
+
+**Also found: `posix_spawn_file_actions_addfchdir_np` is DEPRECATED as of macOS
+26.0**, replaced by `posix_spawn_file_actions_addfchdir` (no `_np`). Use the
+current name; the plan named the deprecated one throughout.
 
 ## Sequence
 
