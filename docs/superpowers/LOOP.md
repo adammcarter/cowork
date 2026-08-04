@@ -9,6 +9,46 @@ the cowork-specific cycle that satisfies it.
 
 ---
 
+## Before the cycle — the plan is judged, once, up to five rounds
+
+```
+╭─ ONCE PER PLAN · BEFORE ANY CODE ─────────────────────────────────────────────╮
+│                                                                                │
+│    ┌──── PLAN ◄─── revise ◄─── findings ◄─── ALBUS, JUDGING ADVERSARIALLY      │
+│    │                                          army_fresh(role: "adversary")    │
+│    └──────────────────────────────────────►   then army_follow_up — ONE chat,  │
+│                     upload the file                so it accumulates the       │
+│                 (context[].path — Albus            argument instead of         │
+│                  cannot see your disk;             re-hearing it each round    │
+│                  a path in prose is just text)                                 │
+│                                                                                │
+│    STOP on WHICHEVER COMES FIRST:                                              │
+│      ◆ a round returns no genuine change ....... the real signal. stop early.  │
+│      ◆ five rounds are spent ................... the hard ceiling. build.      │
+│                                                                                │
+│    Save every round to docs/superpowers/reviews/YYYY-MM-DD-<topic>.md.         │
+│    A finding you decline is recorded WITH the reason — a declined finding      │
+│    that later comes true and was never written down is the expensive kind.     │
+│                                                                                │
+│    ── what this cost and bought, 2026-08-04 ─────────────────────────────────  │
+│       v1 · 8 milestones ............ 15 findings, 10 High                      │
+│       v2 · 9 milestones ............ 12 findings,  9 High                      │
+│       v3 · 4 milestones, "atomic" ... 9 findings,  8 High                      │
+│       v4 · 5, dark-then-activate .... 7 findings — NO-BUILD, one blocker       │
+│       v5 · ......................... build                                     │
+│                                                                                │
+│    THE DECOMPOSITION WAS THE DEFECT THREE ROUNDS RUNNING. No amount of         │
+│    careful implementation would have found that. "No-build as specified,       │
+│    and here is the single first change" is the most useful answer a review     │
+│    can give — treat it as a gift, not a setback.                               │
+╰────────────────────────────────────────────────────────────────────────────────╯
+```
+
+**Scope.** Judge the plan, not each iteration — five rounds *per plan*, not per
+commit. A plan with no architecture in it (a bugfix, a rename) does not need a
+round at all; say so and go. Anything that draws a new boundary, moves a
+responsibility, or decides an ordering gets judged before a line is written.
+
 ## The cycle
 
 ```
@@ -79,23 +119,29 @@ the cowork-specific cycle that satisfies it.
     Never mutate an input or an expectation to make the light go green.
 ```
 
-## The five rules that did the work
+## The six rules that did the work
 
 | | Rule | The failure it prevents |
 |---|---|---|
+| 0 | **Albus judges the plan before code, ≤5 rounds** | Building the wrong decomposition beautifully |
 | 1 | **The baseline never moves** | A decision changing by accident, invisibly, under a green suite |
 | 2 | **I write the tests, subagents implement** | A test written by the same reasoning that wrote the bug |
 | 3 | **Every milestone proven by a real worker** | Components each individually proven, wired to nothing |
 | 4 | **I verify, and read the counts myself** | Accepting "tests pass" as a fact when it is a claim |
 | 5 | **use-cases at both ends, never just the end** | Acceptance becoming paperwork instead of criteria |
 
+Rules 0 and 3 are the two ends of the same idea: **the expensive mistakes are
+not in the code.** One is made before writing it and the other is made between
+the pieces of it, and neither is visible to a passing test suite.
+
 ## What last night got wrong, so this cycle exists
 
-- **use-cases was done at the end**, as a scramble, and turned out to have no
-  verifier harness behind it at all. Station 1 now names the rows before any
+- **use-cases was done at the end**, as a scramble, and turned out to have an
+  always-fail verifier stub behind it. Station 1 now names the rows before any
   code, so that is discovered while it is still cheap.
-- **Five adversarial review rounds preceded the build** and were worth every
-  one — the decomposition was the defect three rounds running. That belongs
-  before station 1 for anything with a design in it, not inside the cycle.
 - **The plan had no rule that a milestone must be proven end to end.** Two bugs
   walked through activation because of it. Station 7 is that rule.
+- **The review rounds were nearly cut short at three.** The ceiling was raised
+  to five mid-run and rounds four and five produced the no-build verdict and
+  the blocker that reshaped the whole plan. Five is the ceiling for a reason;
+  three would have shipped the wrong shape.
