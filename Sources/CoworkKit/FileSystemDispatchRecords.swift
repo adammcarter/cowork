@@ -138,6 +138,66 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// A launch has been authorised: `queued` becomes `launching`
+    /// (ADR 018 clause 14).
+    ///
+    /// The whole read-check-install runs under this dispatch's lock, so an
+    /// ending committed by another cowork over the same root is either already
+    /// on disk when this reads — and refused — or lands after the launching
+    /// record is installed and is answered at registration. There is no third
+    /// ordering in which both an ending and an authorisation believe they won.
+    ///
+    /// A record that has ended is refused BY NAME rather than reported as
+    /// "nothing was installed", because the two are acted on differently: an
+    /// ending that won means never spawn, and a failed write means try to
+    /// understand why. Anything else non-queued is a second authorisation for
+    /// one dispatch, which nothing may have.
+    @discardableResult
+    public func launching(_ id: DispatchID, owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard !existing.state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            guard existing.state == .queued else {
+                return .notCommitted(
+                    "\(id.value) is already \(existing.state.rawValue); nothing was installed")
+            }
+            return try install(existing.launching().owned(by: owner))
+        }
+    }
+
+    /// The spawn has been registered: `launching` becomes `running`.
+    ///
+    /// The other half of the handshake, and the place the launch race is
+    /// settled. An ending that committed while the guardian was inside the
+    /// spawn syscall is read here, under the lock, and refused by name — the
+    /// spawn already happened and cannot be taken back, so learning the ending
+    /// is the most that can be done and the guardian contains on it.
+    @discardableResult
+    public func spawned(_ id: DispatchID, owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard !existing.state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            // Only from `launching`. A registration against a record nobody
+            // authorised is a spawn this store never permitted, and installing
+            // `running` for it would record a worker cowork cannot account for.
+            guard existing.state == .launching else {
+                return .notCommitted("""
+                    \(id.value) is \(existing.state.rawValue) and authorised no launch; \
+                    nothing was installed
+                    """)
+            }
+            return try install(existing.spawned().owned(by: owner))
+        }
+    }
+
     @discardableResult
     public func settle(_ id: DispatchID, as verdict: Verdict,
                        with output: RetainedOutput?) throws -> Durability {
@@ -680,6 +740,12 @@ private struct Stored: Codable {
             // faithfully is one it must refuse to rebuild at all.
             switch state {
             case .queued: return restoring(rebuilt)
+            // Rebuilt as itself and never resolved into `queued` or `running`.
+            // A record caught mid-launch may mean nothing was spawned, a worker
+            // is running, or one has already finished, and reading it as either
+            // neighbour would decide, on no evidence, whether a live process is
+            // being left unmanaged (ADR 018 clause 14).
+            case .launching: return restoring(rebuilt.launching())
             case .running: return restoring(rebuilt.started())
             default:
                 throw DispatchRecordFault.cannotRead(

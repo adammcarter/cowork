@@ -66,6 +66,19 @@ public struct DispatchRecord: Equatable, Sendable {
         self.owner = nil
     }
 
+    /// This record, now that a launch has been authorised and nobody yet knows
+    /// what it produced (ADR 018 clause 14).
+    ///
+    /// Only from `queued`. A second authorisation over a dispatch already
+    /// launching would be a second spawn nobody is holding the identity of, and
+    /// for an argv backend it would disclose the task twice.
+    func launching() -> DispatchRecord {
+        guard state == .queued else { return self }
+        var launching = self
+        launching.state = .launching
+        return launching
+    }
+
     /// This record, now that something has been handed the task.
     ///
     /// One-way, and only from `queued`. A running dispatch that could be
@@ -76,6 +89,20 @@ public struct DispatchRecord: Equatable, Sendable {
         var started = self
         started.state = .running
         return started
+    }
+
+    /// This record, now that the spawn it authorised has been registered.
+    ///
+    /// Only from `launching`, which is what makes it the end of the launch
+    /// window rather than a second way to start a dispatch: cowork now knows a
+    /// process holds the task, so the uncertainty `launching` carried is over.
+    /// From `queued` it does nothing, because a registration nobody authorised
+    /// is a spawn this registry never permitted.
+    func spawned() -> DispatchRecord {
+        guard state == .launching else { return self }
+        var spawned = self
+        spawned.state = .running
+        return spawned
     }
 
     /// This record, ended. Used only by a store that has already established

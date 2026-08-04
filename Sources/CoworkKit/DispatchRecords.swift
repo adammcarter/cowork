@@ -35,6 +35,28 @@ public protocol DispatchRecords: Sendable {
     /// The same hand-over, naming the epoch answerable for the record.
     @discardableResult
     func start(_ id: DispatchID, owner: Epoch?) throws -> Durability
+    /// A launch has been authorised: `queued` becomes `launching`
+    /// (ADR 018 clause 14). Installed BEFORE anything is spawned, because the
+    /// two orderings without it both lie — persist `running` first and status
+    /// reports a worker that does not exist, persist it after and status
+    /// reports `queued` while a process already holds the task.
+    ///
+    /// Refused by name for a record that has already ended, so an authorisation
+    /// racing a committed cancellation learns which ending won rather than
+    /// being told only that nothing was installed.
+    @discardableResult
+    func launching(_ id: DispatchID, owner: Epoch?) throws -> Durability
+    /// The spawn that authorisation permitted has been registered:
+    /// `launching` becomes `running`.
+    ///
+    /// Separate from `start` because it closes a window `start` never opens.
+    /// `start` hands the task to a worker from `queued`; this one ends the
+    /// launch uncertainty, and it must be able to report an ending that
+    /// committed while the guardian was inside the spawn syscall — which
+    /// `start`, answering a second hand-over with "nothing was installed",
+    /// cannot say.
+    @discardableResult
+    func spawned(_ id: DispatchID, owner: Epoch?) throws -> Durability
     @discardableResult
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws -> Durability
     /// The same ending, naming the epoch answerable for the record.
@@ -98,6 +120,28 @@ public extension DispatchRecords {
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?,
                 owner: Epoch?) throws -> Durability {
         try settle(id, as: verdict, with: output)
+    }
+
+    /// A store that keeps no launch window installs nothing here and says so.
+    ///
+    /// Reported as `notCommitted` rather than thrown, and the direction matters:
+    /// an authorisation nobody recorded must refuse the launch, so a store that
+    /// cannot hold `launching` stops the spawn instead of quietly permitting one
+    /// nothing could later account for.
+    @discardableResult
+    func launching(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no launch window; "
+            + "no launch was authorised")
+    }
+
+    /// See `launching(_:owner:)`. A store that never authorised a launch has no
+    /// spawn to register, so nothing is installed and the caller is told — which
+    /// leaves the guardian containing a process this store cannot account for,
+    /// the only safe answer available to it.
+    @discardableResult
+    func spawned(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no launch window; "
+            + "the spawn was not registered")
     }
 
     /// A store that keeps no settlement apart from the ending installs nothing

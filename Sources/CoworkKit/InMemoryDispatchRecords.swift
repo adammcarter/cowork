@@ -73,6 +73,51 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
         }
     }
 
+    /// A launch has been authorised: `queued` becomes `launching`
+    /// (ADR 018 clause 14).
+    ///
+    /// The same guards the durable store applies, so the two stores do not
+    /// disagree about what an authorisation means. An ended record is refused
+    /// by name — an ending that won must prevent the spawn outright — and any
+    /// other non-queued state is a second authorisation for one dispatch.
+    @discardableResult
+    public func launching(_ id: DispatchID, owner: Epoch? = nil) throws -> Durability {
+        try lock.withLock {
+            guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
+            guard !existing.state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            guard existing.state == .queued else {
+                return .notCommitted(
+                    "\(id.value) is already \(existing.state.rawValue); nothing was installed")
+            }
+            return install(existing.launching())
+        }
+    }
+
+    /// The spawn has been registered: `launching` becomes `running`.
+    ///
+    /// Read and write inside one lock, for the reason `settle` is: the ending
+    /// this must learn about can be committed by another claimant, and a check
+    /// made outside the lock would be answered from a record that had already
+    /// moved.
+    @discardableResult
+    public func spawned(_ id: DispatchID, owner: Epoch? = nil) throws -> Durability {
+        try lock.withLock {
+            guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
+            guard !existing.state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            guard existing.state == .launching else {
+                return .notCommitted("""
+                    \(id.value) is \(existing.state.rawValue) and authorised no launch; \
+                    nothing was installed
+                    """)
+            }
+            return install(existing.spawned())
+        }
+    }
+
     /// Hold the record at its next generation, and say it is committed.
     ///
     /// `committed` rather than an uncertainty, because this store's promise is

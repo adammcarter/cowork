@@ -37,6 +37,45 @@ public actor Registry {
         case persistenceFault(String)
     }
 
+    /// What an authorised launch is told.
+    public enum Authorisation: Equatable, Sendable {
+        /// Go. Carries the token the spawn must register with, and how much can
+        /// be PROVEN about the `launching` record behind it — an authorisation
+        /// every reader can see is a different fact from one that survived a
+        /// flush, and the caller is entitled to both (ADR 018 clause 17).
+        case proceed(LaunchToken, durability: Persistence)
+        /// An ending already won, so nothing is ever launched for this
+        /// dispatch. ONLY a terminal state, and permanent: for an argv backend
+        /// the spawn IS the disclosure of the task, and no later kill takes it
+        /// back. This is the half of the launch race that can actually be won.
+        case terminal(DispatchState)
+        /// The authorisation did not reach the disk, so nothing may spawn on it.
+        /// A worker running on an authorisation nobody wrote down is work
+        /// nothing can later account for, and a restart would find a queued
+        /// record with a process already holding its task.
+        case persistenceFault(String)
+    }
+
+    /// What a guardian that has already spawned is told.
+    ///
+    /// Every case is an instruction, because by the time this is answered a
+    /// process may exist and something must be done about it.
+    public enum Registration: Equatable, Sendable {
+        /// The worker is cowork's and the record says so. Carries the
+        /// generation `running` was installed at, and what can be proven about
+        /// it.
+        case `continue`(Generation, durability: Persistence)
+        /// An ending won while the guardian was inside the spawn syscall.
+        /// Carries the ending that stood, and the guardian contains BEFORE any
+        /// further parent-side work — the spawn cannot be un-made, so obeying
+        /// the ending promptly is all that is left.
+        case terminateBecause(DispatchState)
+        /// The registration could not be honoured: no live slot, a token that
+        /// is not this slot's, or a write that did not land. Cowork cannot
+        /// account for whatever was spawned, so it must not be left running.
+        case containBecauseRegistrationFailed(String)
+    }
+
     private let records: any DispatchRecords
     /// The epoch every record this registry writes is answerable to. Without it
     /// a live record is unowned, and an unowned record is one no later process
@@ -52,6 +91,17 @@ public actor Registry {
     /// could be released by somebody else's two hundred milliseconds.
     private var waiting: [DispatchID: [Ticket: CheckedContinuation<Void, Never>]] = [:]
     private var nextTicket: Ticket = 0
+
+    /// Every dispatch this registry is holding a worker for, and the token that
+    /// authorised it.
+    ///
+    /// A slot is taken at AUTHORISATION and given up only once the dispatch has
+    /// genuinely settled — verdict and evidence both. Taking it at registration
+    /// instead would leave a window an immediate-exit worker fits inside: it can
+    /// run, finish and be settled before it was ever recorded, after which the
+    /// registry holds a slot for a dispatch that is already over, and a shutdown
+    /// counts a worker nobody can command.
+    private var live: [DispatchID: LaunchToken] = [:]
 
     /// One waiter's claim on its own continuation. A counter and not a UUID:
     /// it is read only inside this actor, and uniqueness within one process is
@@ -87,6 +137,122 @@ public actor Registry {
     @discardableResult
     public func handedOver(_ id: DispatchID) throws -> Durability {
         try records.start(id, owner: owner)
+    }
+
+    /// Decide whether this dispatch may be launched, and write that decision
+    /// down before anything is spawned.
+    ///
+    /// **Nothing here may suspend**, for the reason `claim` gives and one more.
+    /// The slot is reserved in the same turn as the authorisation, so there is
+    /// no instant in which a launch has been permitted and the registry does not
+    /// know it — which is exactly the instant a worker that exits immediately
+    /// would finish inside.
+    ///
+    /// The `launching` record comes first and the answer second, because the two
+    /// orderings without it both lie: persist `running` before the spawn and
+    /// status reports a worker that does not exist; persist it after and status
+    /// reports `queued` while a process already holds the task, since a CLI
+    /// worker takes its task in argv and the spawn IS the disclosure
+    /// (ADR 018 clause 14).
+    public func authorizeLaunch(_ id: DispatchID) -> Authorisation {
+        do {
+            switch try records.launching(id, owner: owner) {
+            case .committed:
+                return authorised(id, durability: .committed)
+            case .installedButNotFlushed:
+                // Authorised, and deliberately. The record is renamed into
+                // place, so every reader already sees `launching` — refusing now
+                // would strand a visible launch with nothing running behind it
+                // and nobody coming to settle it. What is uncertain is only
+                // whether it survives a power cut, and that travels with the
+                // answer instead of deciding it (ADR 018 clause 17).
+                return authorised(id, durability: .uncertain)
+            case let .notCommitted(because):
+                // Nothing spawns. This also catches a second authorisation for
+                // one dispatch, which the store installs nothing for: both are
+                // reasons the caller must not launch, and the message says
+                // which happened.
+                return .persistenceFault(because)
+            }
+        } catch let refusal as DispatchRecordRefusal {
+            guard case let .alreadyTerminal(_, state) = refusal else {
+                // Every other refusal — an unknown record, a damaged one — is a
+                // launch cowork cannot account for. There is no case here for
+                // it, and the safe direction is the one that spawns nothing.
+                return .persistenceFault("\(refusal)")
+            }
+            // An ending committed before the launch was authorised, so the
+            // spawn is prevented outright. This is the promise that can be
+            // kept, and for an argv backend it is the only one worth anything.
+            return .terminal(state)
+        } catch {
+            return .persistenceFault("\(error)")
+        }
+    }
+
+    /// A guardian has spawned the worker this dispatch authorised, and is
+    /// finding out what happened while it did.
+    ///
+    /// No pid and no pgid, deliberately. The guardian owns the worker's identity
+    /// for its whole life, and a bare number handed to a second component is
+    /// what let a later signal reach a stranger once the identifier had been
+    /// freed. What the registry needs is not the number but the fact.
+    ///
+    /// It does not attempt to PREVENT a spawn that raced an ending. Actor
+    /// isolation cannot order a resumed launch continuation behind a message
+    /// sent later, so a claim landing during the syscall may well arrive after
+    /// the process exists. Registration is where that race is settled instead:
+    /// the ending is learned here and the guardian contains on it.
+    ///
+    /// **Nothing here may suspend**, for the reason `claim` gives: the store
+    /// reads, checks and installs as one step under the dispatch's lock, and
+    /// every call around it is synchronous.
+    public func registerSpawn(_ id: DispatchID, token: LaunchToken) -> Registration {
+        guard live[id] == token else {
+            // The token is what ties this spawn to the authorisation that
+            // permitted it. A guardian left over from an earlier attempt would
+            // otherwise register over a slot it no longer owns, and the registry
+            // would hold the identity of one worker while another ran
+            // unattended.
+            return .containBecauseRegistrationFailed(
+                "\(id.value) has no live launch matching this token; nothing was registered")
+        }
+        do {
+            switch try records.spawned(id, owner: owner) {
+            case let .committed(generation):
+                return .`continue`(generation, durability: .committed)
+            case let .installedButNotFlushed(generation, _):
+                // A worker exists and every reader can see that it does. The
+                // uncertainty is only whether the record survives a power cut,
+                // and containing a live worker over that would throw away work
+                // that is going perfectly well (ADR 018 clause 17).
+                return .`continue`(generation, durability: .uncertain)
+            case let .notCommitted(because):
+                // A process exists that cowork could not write down. Leaving it
+                // running would be a worker nothing can later account for.
+                return .containBecauseRegistrationFailed(because)
+            }
+        } catch let refusal as DispatchRecordRefusal {
+            guard case let .alreadyTerminal(_, state) = refusal else {
+                return .containBecauseRegistrationFailed("\(refusal)")
+            }
+            // The claim landed while the guardian was inside the spawn. The
+            // ending stands and the worker must go.
+            return .terminateBecause(state)
+        } catch {
+            return .containBecauseRegistrationFailed("\(error)")
+        }
+    }
+
+    /// Whether this registry is still holding a worker for this dispatch.
+    ///
+    /// True from the moment a launch is authorised — before the spawn, not
+    /// after it — until the dispatch has genuinely settled. Anything that counts
+    /// live work, shutdown most of all, asks this rather than the record,
+    /// because a record cannot say whether THIS process is the one holding the
+    /// worker.
+    public func isLive(_ id: DispatchID) -> Bool {
+        live[id] != nil
     }
 
     /// Claim this dispatch's ending, and be told whether it stood.
@@ -143,7 +309,10 @@ public actor Registry {
     /// on a record that will never settle is not (ADR 018 clause 17).
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
                                containment: Containment, sawEOF: SawEOF) {
-        defer { release(id) }
+        defer {
+            relinquishIfSettled(id)
+            release(id)
+        }
         do {
             guard let current = try records.record(id) else { return }
             let durability = try records.settleEvidence(
@@ -165,7 +334,10 @@ public actor Registry {
     /// waiter learns that the evidence is not coming; why is the station log's
     /// to carry when there is one.
     public func recordSettlementFault(_ id: DispatchID, because reason: String) {
-        defer { release(id) }
+        defer {
+            relinquishIfSettled(id)
+            release(id)
+        }
         noteSettlementFault(id, because: reason)
     }
 
@@ -221,6 +393,35 @@ public actor Registry {
     }
 
     // MARK: -
+
+    /// Reserve the slot and mint the token that will register against it.
+    ///
+    /// Called only from `authorizeLaunch`, and only once the `launching` record
+    /// is installed: an authorisation that was refused or lost must leave no
+    /// slot behind, or a shutdown would wait on a worker nobody ever spawned.
+    /// It cannot overwrite a live slot, because the store refuses to authorise a
+    /// second launch for a dispatch that is already launching.
+    private func authorised(_ id: DispatchID, durability: Persistence) -> Authorisation {
+        let token = LaunchToken()
+        live[id] = token
+        return .proceed(token, durability: durability)
+    }
+
+    /// Give up the slot, but only once this dispatch is genuinely over.
+    ///
+    /// Over means the ending AND its evidence, which is the same rule `wait`
+    /// keeps: a record whose verdict has won and whose transcript has not
+    /// arrived is incomplete while looking final, and a worker may still be
+    /// draining into it.
+    ///
+    /// A record this store cannot read keeps its slot. The two directions are
+    /// not equally bad: a slot held is a worker shutdown will still try to
+    /// command, while a slot dropped is one nobody can — so an unreadable record
+    /// keeps the answer that leaves the worker reachable.
+    private func relinquishIfSettled(_ id: DispatchID) {
+        guard let current = try? records.record(id), isFinished(current) else { return }
+        live[id] = nil
+    }
 
     /// Whether there is anything left to wait for.
     ///
