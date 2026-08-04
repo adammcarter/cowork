@@ -115,7 +115,7 @@ responsibility, or decides an ordering gets judged before a line is written.
     ▼
     ├──────► back to 0 ── while deliverables remain in this plan
     ▼
- 10 ┃ SIGN-OFF GATE                    ◆ USE-CASES, FULL RUN, VIA SUBAGENT
+ 10 ┃ SIGN-OFF GATE              ◆ USE-CASES, FULL RUN, SUBAGENT, ≤5 ROUNDS
     ┃   ★ NOTHING IS SHOWN TO THE USER AS DONE UNTIL THIS HAS RUN.
     ┃   Dispatch use-cases:use-cases-demo over the WHOLE deliverable —
     ┃   a real showcase against .build/release/cowork, not a walkthrough.
@@ -123,6 +123,19 @@ responsibility, or decides an ordering gets judged before a line is written.
     ┃   ├─ uc matrix validate ..... must stay ok
     ┃   └─ every touched row ...... VERIFIED_LOCAL, or NAMED as unproven
     ┃                               with the reason. Never a silent gap.
+    ┃
+    ┃   ┌─ AND RUN IT AGAIN ─────────────────────────────────────────────┐
+    ┃   │ One sweep does not see everything. Each round starts from the  │
+    ┃   │ last round's findings and asks what it did NOT cover — a       │
+    ┃   │ modality not driven, a claim not verified, a row waved past.   │
+    ┃   │                                                                 │
+    ┃   │ STOP on whichever comes first:                                  │
+    ┃   │   ◆ a round surfaces nothing new ..... the real signal          │
+    ┃   │   ◆ five rounds are spent ............ the hard ceiling         │
+    ┃   │                                                                 │
+    ┃   │ Same shape as station 0, and for the same reason: the thing     │
+    ┃   │ you are looking for is the thing the last pass could not see.   │
+    ┃   └─────────────────────────────────────────────────────────────────┘
     ▼
     └──► hand to the user with the evidence ─ COMPLETE, BLOCKED or NEEDS INPUT
 
