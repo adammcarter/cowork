@@ -173,7 +173,7 @@ verdict = "exit_code"
 # What `capabilities` then says about this row, and why each part is separate:
 #   standing=true                  the mechanism is present — `standing_file`,
 #                                  with or without `standing_args`
-#   cli.standing-needs-workspace   {workspace} anchored, so an unconfined dispatch
+#   cli.standing-needs-workspace   {workspace} anchored, so a dispatch granted no directory
 #                                  is refused before an id exists
 #   cli.standing-unverified        cowork writes the file and can never watch the
 #                                  agent load it; prose an agent never read looks

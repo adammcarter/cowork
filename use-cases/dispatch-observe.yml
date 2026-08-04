@@ -58,7 +58,7 @@ use_cases:
       - The rendered lines carry those same words, because a field corrected behind a renderer still printing a constant is a fix nobody receives.
       - The backend the work was sent to is reported.
       - The workspace line reports where cowork put the worker before `exec` — the name the granted directory answered to when cowork opened it — and nothing about where it is now.
-      - "Not covered in this build, and stated rather than implied — an absent grant is still SPELT `unconfined` on the rendered status line. The word overclaims: cowork established no boundary, only that it applied no directory-changing action. The caller-facing spelling changes with the rename to `initial-cwd-at-exec`, which has not landed."
+      - "An absent grant is spelt `none applied`, never `unconfined`. The distinction is the whole rule: `unconfined` describes the worker's AUTHORITY, which cowork established nothing about; `none applied` describes what cowork did, which is all it may say."
     host_applicability:
       - host_surface: claude.cli
         supported: true

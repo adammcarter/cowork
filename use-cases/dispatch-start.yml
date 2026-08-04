@@ -246,7 +246,7 @@ use_cases:
       - The dispatch starts, and nothing is recorded as granted — no default directory is silently substituted, and no directory-changing action is applied to the child.
       - Omitting the argument is refused rather than read as null, because the fallback here is the widest choice there is and nobody should reach it by accident.
       - "The words a caller is given describe an ACTION cowork did not take, not an authority the worker has. The schema calls it starting the worker wherever cowork is, and says plainly that it neither bounds what the worker may reach nor says where it goes next."
-      - "Not covered in this build, and stated rather than implied — the rendered status line for an absent grant still literally reads `workspace: unconfined`. That word survives at the one surface a caller reads most; the source acknowledges it overclaims and defers it to the `initial-cwd-at-exec` rename, which has not landed. Until it does, this row's claim holds for the record, the schema and the refusal, and NOT for the rendered line."
+      - "The rendered status line spells it `workspace: none applied` — an action cowork did not take, not an authority the worker holds. The word `unconfined` appears on no caller-facing surface: not the rendered line, not the served schema, not any refusal."
     host_applicability:
       - host_surface: claude.cli
         supported: true

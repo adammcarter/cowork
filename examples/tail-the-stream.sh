@@ -37,7 +37,7 @@
 #   detail     optional, free text. Truncated (and it says so) if the whole line
 #              would exceed PIPE_BUF, because a line over 4096 bytes loses the
 #              atomicity that lets every orchestrator share one file with no lock.
-#   workspace  optional; "unconfined" when the dispatch was granted no directory.
+#   workspace  optional; "none applied" when the dispatch was granted no directory.
 #   log        optional; where that dispatch's LIVE transcript is. Follow it to see
 #              what a worker is doing while it runs. It is a POINTER so you never
 #              have to know cowork's store layout.
