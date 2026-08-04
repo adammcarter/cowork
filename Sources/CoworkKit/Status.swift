@@ -71,10 +71,15 @@ public extension DispatchStatus {
                      "state: \(state.rawValue)",
                      // Said, not omitted: an absent line reads as a workspace
                      // nobody recorded, and applying no directory action is a
-                     // choice somebody made. The word here still overclaims —
-                     // it is the caller-facing spelling and changes with the
-                     // rename to `initial-cwd-at-exec`, not with this.
-                     "workspace: \(workspace?.path ?? "unconfined")"]
+                     // choice somebody made.
+                     //
+                     // NOT "unconfined". That word describes the worker's
+                     // AUTHORITY — that it is loose on the machine by grant —
+                     // and cowork established nothing of the kind. What it did
+                     // is narrower and duller, and it is all it may say: it
+                     // applied no directory-changing action, and whatever the
+                     // worker can reach it could reach anyway.
+                     "workspace: \(workspace?.path ?? "none applied")"]
         if let verdict {
             lines.append("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
             // One diagnostic per line: they are separate observations, and

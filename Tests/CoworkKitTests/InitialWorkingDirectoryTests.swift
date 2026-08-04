@@ -146,6 +146,16 @@ struct InitialWorkingDirectoryTests {
 
         #expect(record?.state == .succeeded)
         #expect(record?.workspace == nil, "nothing was granted, so nothing is recorded as granted")
+
+        // And the line a caller actually reads. The MCP schema description and
+        // the refusal message dropped this word; the rendered status did not,
+        // which left the claim alive on the one surface most people see.
+        // "Unconfined" says something about the worker's AUTHORITY — that it is
+        // loose on the machine by grant. Cowork established nothing of the kind.
+        // It applied no directory-changing action, and whatever the worker can
+        // reach it could reach anyway.
+        let rendered = try Status(records: FileSystemDispatchRecords(root: root)).of(id).rendered
+        #expect(!rendered.contains("unconfined"))
     }
 }
 //: @use-case:end dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
