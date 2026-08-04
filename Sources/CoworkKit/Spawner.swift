@@ -20,25 +20,16 @@ public protocol Spawner: Sendable {
 /// The real one: a child process, the task on its stdin, and what it said read
 /// back off its pipes.
 public struct ProcessSpawner: Spawner {
-    /// Cowork could not start the worker at all. A fault: nothing ran, and the
-    /// caller's request was not wrong.
-    public enum SpawnFailure: Error, Equatable {
-        case couldNotStart(String, errno: Int32)
-        /// Cowork could not set up the containment the spawn depends on. Its
-        /// own fault, and fatal to the run on purpose: these calls return an
-        /// error number rather than setting `errno`, so ignoring them would
-        /// spawn a worker with no process group, no descriptor containment, or
-        /// the wrong stdio — every containment promise silently absent while
-        /// the run reported success (ADR 022).
-        case couldNotContain(String, errno: Int32)
-    }
+    /// The failure kept its old spelling when it moved out to the seam that
+    /// raises it. Callers name it after the type that throws it, and the throw
+    /// still comes from here.
+    public typealias SpawnFailure = CoworkKit.SpawnFailure
 
-    /// Fail the spawn when a setup call did. Nothing downstream can detect a
-    /// missing file action or attribute, so an unchecked one becomes a worker
-    /// running outside every boundary this type exists to draw.
-    private func demand(_ what: String, _ result: Int32) throws {
-        guard result == 0 else { throw SpawnFailure.couldNotContain(what, errno: result) }
-    }
+    /// The syscalls, which are no longer written out below. What stayed here is
+    /// the ORDER they are made in — kill the group before the leader is reaped,
+    /// never after — because that order is this type's whole subject and the
+    /// seam holds no policy at all.
+    private let control: any ProcessControl = RealProcessControl()
 
     public init() {}
 
@@ -52,63 +43,8 @@ public struct ProcessSpawner: Spawner {
         let environment = ChildEnvironment.built(declaring: invocation.environment,
                                                  marking: dispatch, offering: channel)
 
-        // `posix_spawn` rather than `Process`, because the three things this
-        // scope is about are not expressible through `Process` at all: which
-        // descriptors the child inherits, what its signal mask is, and which
-        // process group it leads.
-        var actions = posix_spawn_file_actions_t?(nil)
-        try demand("file actions", posix_spawn_file_actions_init(&actions))
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        try demand("stdin", posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0))
-        try demand("stdout", posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1))
-        try demand("stderr", posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor, 2))
-        // The grant, made real: a confined dispatch starts inside the directory
-        // it was given. Unconfined is a deliberate absence, so nothing is set.
-        if let workspace {
-            try demand("workspace", posix_spawn_file_actions_addchdir_np(&actions, workspace.path))
-        }
-
-        var attributes = posix_spawnattr_t?(nil)
-        try demand("spawn attributes", posix_spawnattr_init(&attributes))
-        defer { posix_spawnattr_destroy(&attributes) }
-
-        // CLOEXEC_DEFAULT: the child gets the three handles named above and
-        // nothing else. Without it `posix_spawn` hands over every descriptor
-        // this process holds, so one dispatch captures whatever another had
-        // open and keeps it for the captor's whole life — a captured write end
-        // means a pipe that never reaches EOF, and a dispatch whose worker is
-        // long gone reads silence instead of finishing (ADR 022 clause 4).
-        //
-        // SETPGROUP with group 0: the worker LEADS its own group, so the group
-        // is a thing that can be signalled without signalling cowork.
-        //
-        // SETSIGMASK/SETSIGDEF: a worker born with a signal blocked or handled
-        // is a worker that cannot be stopped by that signal — which would make
-        // containment depend on whatever cowork's own mask happened to be.
-        var empty = sigset_t()
-        var every = sigset_t()
-        sigemptyset(&empty)
-        sigfillset(&every)
-        try demand("signal mask", posix_spawnattr_setsigmask(&attributes, &empty))
-        try demand("signal dispositions", posix_spawnattr_setsigdefault(&attributes, &every))
-        try demand("spawn flags", posix_spawnattr_setflags(&attributes,
-            Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP
-                | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF)))
-        try demand("process group", posix_spawnattr_setpgroup(&attributes, 0))
-
-        let argv = ([invocation.executable] + invocation.arguments)
-            .map { strdup($0) } + [nil]
-        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
-        defer {
-            argv.forEach { $0.map { free($0) } }
-            envp.forEach { $0.map { free($0) } }
-        }
-
-        var pid: pid_t = 0
-        let spawned = posix_spawn(&pid, invocation.executable, &actions, &attributes, argv, envp)
-        guard spawned == 0 else {
-            throw SpawnFailure.couldNotStart(invocation.executable, errno: spawned)
-        }
+        let pid = try control.spawn(invocation, in: workspace, environment: environment,
+                                    stdio: (input, output, errors))
 
         // The child owns these now. Holding the parent's copies open would
         // mean stdin never reaches EOF for the worker and the output pipes
@@ -136,9 +72,11 @@ public struct ProcessSpawner: Spawner {
         var reaped = false
         defer {
             if !reaped {
-                killpg(pid, SIGKILL)
-                var discarded: Int32 = 0
-                while waitpid(pid, &discarded, 0) < 0 && errno == EINTR { continue }
+                _ = control.signalGroup(pid, SIGKILL)
+                // Whatever the reap says is unusable on this path: the run is
+                // already leaving by another door, and the only thing that
+                // matters is that the leader stops being a zombie.
+                _ = try? control.reap(pid)
             }
         }
 
@@ -201,25 +139,14 @@ public struct ProcessSpawner: Spawner {
         // Polled rather than blocking, because the wait has a ceiling now: a
         // worker that never finishes would otherwise hold this call, and this
         // call is the MCP handler (ADR 019 clause 4).
-        var exited = siginfo_t()
         let deadline = ContinuousClock.now + bound.total
         var reachedDeadline = false
         while true {
-            exited = siginfo_t()
-            let waited = waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT | WNOHANG)
-            if waited < 0 {
-                if errno == EINTR { continue }
-                // Anything else means cowork cannot find out how this ended —
-                // most plainly ECHILD, a child that is not ours to wait for.
-                // Reading that as "still running" would spin until the ceiling
-                // and report a timeout that never happened, which is worse than
-                // admitting the run is unaccounted for (ADR 001 clause 8).
-                throw SpawnFailure.couldNotContain("waiting for \(pid)", errno: errno)
-            }
-            // si_pid stays zero while nothing has been reported — WNOHANG
-            // returns success either way, so the return value alone cannot
-            // tell "it exited" from "it has not yet".
-            if exited.si_pid != 0 { break }
+            // Nothing reported is the only case that keeps waiting. A wait that
+            // cannot answer is thrown by the seam rather than read as "still
+            // running", which would spin until the ceiling and report a timeout
+            // that never happened (ADR 001 clause 8).
+            if try control.statusWithoutReaping(pid, blocking: false) != nil { break }
             if ContinuousClock.now >= deadline {
                 reachedDeadline = true
                 break
@@ -245,32 +172,36 @@ public struct ProcessSpawner: Spawner {
             // The grace is bounded and then SIGKILL follows regardless, because
             // a worker that traps the asking and ignores it must not become
             // unkillable by doing so.
-            killpg(pid, SIGTERM)
+            _ = control.signalGroup(pid, SIGTERM)
             let civil = ContinuousClock.now + bound.grace
-            while ContinuousClock.now < civil {
-                exited = siginfo_t()
-                let waited = waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT | WNOHANG)
-                if waited < 0 && errno == EINTR { continue }
-                if waited < 0 || exited.si_pid != 0 { break }
+            grace: while ContinuousClock.now < civil {
+                do {
+                    if try control.statusWithoutReaping(pid, blocking: false) != nil { break grace }
+                } catch {
+                    // A wait that cannot answer ends the GRACE, not the run.
+                    // The SIGKILL below is unconditional, so all an
+                    // unanswerable wait costs the worker is the courtesy it was
+                    // being given — and the run is still judged by the reap.
+                    break grace
+                }
                 usleep(20_000)
             }
-            killpg(pid, SIGKILL)
-            while waitid(P_PID, id_t(pid), &exited, WEXITED | WNOWAIT) < 0 {
-                if errno == EINTR { continue }
-                throw SpawnFailure.couldNotContain("reaping \(pid) after its deadline", errno: errno)
+            _ = control.signalGroup(pid, SIGKILL)
+            do {
+                _ = try control.statusWithoutReaping(pid, blocking: true)
+            } catch SpawnFailure.couldNotContain(_, errno: let refusal) {
+                // Renamed for the report. Two waits can fail with the same
+                // number, and "after its deadline" is the only thing that says
+                // which one the run died at.
+                throw SpawnFailure.couldNotContain("reaping \(pid) after its deadline",
+                                                   errno: refusal)
             }
         }
 
         // Everything the worker started goes now, while the un-reaped leader
         // still reserves the number being signalled. Then the leader itself.
-        killpg(pid, SIGKILL)
-        var status: Int32 = 0
-        // A failed wait leaves `status` zero, which would be reported as a
-        // clean success — a verdict cowork invented rather than observed.
-        while waitpid(pid, &status, 0) < 0 {
-            if errno == EINTR { continue }
-            throw SpawnFailure.couldNotContain("reaping \(pid)", errno: errno)
-        }
+        _ = control.signalGroup(pid, SIGKILL)
+        let status = try control.reap(pid)
         reaped = true
 
         // The child is gone, but EOF may never arrive: its own helper can
