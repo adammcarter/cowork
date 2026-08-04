@@ -39,6 +39,10 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     private var live: Set<pid_t> = []
     private var freed: Set<pid_t> = []
     private var reusesIdentifiers = false
+    /// Endings a test has decided, by identifier. Held apart from `live`
+    /// because they are different facts: a marked child has ENDED and is still
+    /// un-reaped, which is exactly the window the ordering under test lives in.
+    private var endings: [pid_t: Int32] = [:]
     /// Minted high and never handed to the kernel. It only has to be unique
     /// within one test.
     private var nextIdentifier: pid_t = 90_001
@@ -82,6 +86,18 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
         lock.withLock { reusesIdentifiers = true }
     }
 
+    /// This identifier has already ended, with this status, and nobody has
+    /// reaped it.
+    ///
+    /// The one ending this fake will script, and only when a test says so. It
+    /// exists for the case that cannot be staged any other way: the worker is
+    /// GONE and only the notice is late, which is the difference between asking
+    /// which event happened and asking which continuation the scheduler
+    /// resumed.
+    func markExited(_ pid: pid_t, status: Int32) {
+        lock.withLock { endings[pid] = status }
+    }
+
     /// Who holds this group now.
     func groupOwner(of identifier: pid_t) -> Owner {
         lock.withLock {
@@ -110,16 +126,25 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
         }
     }
 
-    /// Recorded, and answered with nothing.
+    /// Recorded, and answered with nothing unless a test scripted an ending.
     ///
-    /// No ending has been scripted because nothing in this milestone reads one:
-    /// there is no guardian yet to decide between an exit and a ceiling, and an
-    /// ending invented here would be a decision made by the fake rather than by
-    /// the code under test.
+    /// Nothing is invented here. An unmarked identifier reports nothing at all —
+    /// which is what a running worker looks like — because an ending this fake
+    /// made up would be a decision taken by the fake rather than by the code
+    /// under test.
     func statusWithoutReaping(_ pid: pid_t, blocking: Bool) throws -> siginfo_t? {
         lock.withLock {
             events.append(Event(call: .statusWithoutReaping, identifier: pid))
-            return nil
+            guard let status = endings[pid] else { return nil }
+            // Assembled by hand because nothing here has waited on a real
+            // child. `si_pid` is filled in for the same reason the real seam
+            // reads it: a zero there is how "nothing reported yet" is told
+            // apart from an ending.
+            var reported = siginfo_t()
+            reported.si_pid = pid
+            reported.si_code = CLD_EXITED
+            reported.si_status = status
+            return reported
         }
     }
 
@@ -137,12 +162,23 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     /// The identifier is freed here, which is the whole point of recording it:
     /// everything that happens afterwards is happening to a number this fake no
     /// longer owns.
+    ///
+    /// The scripted ending goes with it. A reaped child answers nothing, and a
+    /// fake that kept answering would let a wait made after the reap look like
+    /// a successful one.
+    ///
+    /// The exit code is shifted into the wait status the kernel would return,
+    /// rather than handed back as it stands. The two encodings are not the same
+    /// — the low bits of a wait status are the signal that stopped the child —
+    /// so a fake that answered both waits with one number would report an
+    /// ordinary exit code as a killed worker.
     func reap(_ pid: pid_t) throws -> Int32 {
         lock.withLock {
             events.append(Event(call: .reap, identifier: pid))
             live.remove(pid)
             freed.insert(pid)
-            return 0
+            guard let code = endings.removeValue(forKey: pid) else { return 0 }
+            return (code & 0xff) << 8
         }
     }
 }
