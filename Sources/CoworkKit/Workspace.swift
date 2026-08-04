@@ -1,22 +1,115 @@
-/// The authority a dispatch is given over the filesystem (ADR 014). Every
-/// dispatch makes this choice explicitly: there is no way to omit it, so
-/// unconfined execution can never be an accidental default.
+import Darwin
+import Foundation
+
+/// Which directory, if any, cowork puts a worker in before `exec` (ADR 014).
+/// Every dispatch makes this choice explicitly: there is no way to omit it, so
+/// the choice to apply no directory action can never be an accidental default.
 public enum Workspace: Equatable, Sendable {
+    /// Cowork applies no directory-changing action. It says nothing about what
+    /// the worker may reach — cowork never established that, and reading this
+    /// as a grant of authority would credit it with a boundary it never drew.
     case unconfined
     case granted(path: String)
 }
 
-/// A grant that has been resolved: the canonical path, plus the identity of
-/// the filesystem object itself. Whoever launches the worker re-verifies that
-/// identity, so a directory swapped after resolution is caught rather than
-/// trusted by path.
+/// A grant that has been resolved: the directory itself, held open, plus the
+/// two weaker facts about it that a record can carry.
+///
+/// The directory is what the worker is put into, by descriptor. The path is
+/// only the name that directory answered to at the moment it was opened, and
+/// the identity is what `fstat` on that same descriptor said it was — neither
+/// is consulted at the spawn, because a name resolved twice is a name that can
+/// point somewhere else the second time.
 public struct ResolvedWorkspace: Equatable, Sendable {
+    /// The name the directory answered to when it was opened. A weaker fact
+    /// than the descriptor beside it, and reported rather than acted on.
     public let path: String
+    /// Read from the open descriptor, never from the name. Taken from the name
+    /// it would be a claim about whatever answers to that string now, which is
+    /// exactly the thing the descriptor exists to stop mattering.
     public let identity: FileIdentity
+    /// The directory this grant IS, for as long as whoever resolved it holds
+    /// it open. Absent on a grant rebuilt from a record, because a record
+    /// stores names and numbers and no run of cowork can reopen another's
+    /// descriptor.
+    let directory: OpenDirectory?
 
     public init(path: String, identity: FileIdentity) {
+        self.init(path: path, identity: identity, directory: nil)
+    }
+
+    init(path: String, identity: FileIdentity, directory: OpenDirectory?) {
         self.path = path
         self.identity = identity
+        self.directory = directory
+    }
+
+    /// Two grants are the same grant when they name the same directory object.
+    /// The open handle is deliberately out of it: it is a resource one process
+    /// happens to be holding, not part of what this value says, and comparing
+    /// it would make two resolutions of one directory unequal.
+    public static func == (lhs: ResolvedWorkspace, rhs: ResolvedWorkspace) -> Bool {
+        lhs.path == rhs.path && lhs.identity == rhs.identity
+    }
+}
+
+/// One open directory, and the only thing allowed to close it.
+///
+/// It exists because the descriptor cannot be released at resolution: the
+/// kernel reads it while `posix_spawn` runs, and a spawn handed a descriptor
+/// that has already been closed fails with `EBADF`. So the handle has to
+/// survive from the `open` to the return of the spawn, which is a lifetime no
+/// value type can express — hence a reference, closed exactly once by whoever
+/// resolved it.
+///
+/// Closing twice would abort the process, and never closing would spend a
+/// descriptor per dispatch on a server that is meant to run for weeks. Both are
+/// prevented here rather than remembered at each call site.
+final class OpenDirectory: @unchecked Sendable {
+    /// A lock rather than actor isolation, because this is read from inside a
+    /// synchronous spawn on whatever thread performs it, and taking that off to
+    /// an actor would put a suspension between authorising a launch and making
+    /// it.
+    private let lock = NSLock()
+    /// Negative once given up, which is what makes a second close harmless and
+    /// a use-after-close visible instead of aimed at a stranger's file.
+    private var descriptor: Int32
+
+    init(_ descriptor: Int32) {
+        self.descriptor = descriptor
+    }
+
+    /// Do something with the directory, with it held open for the whole of it.
+    ///
+    /// The lock is held across the body on purpose: the body is the spawn, and
+    /// a close landing in the middle of it is precisely the `EBADF` this type
+    /// exists to prevent. `nil` says the handle has already been given up,
+    /// which the caller must treat as a grant it cannot deliver rather than as
+    /// no grant at all.
+    func whileOpen<T>(_ use: (Int32) throws -> T) rethrows -> T? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard descriptor >= 0 else { return nil }
+        return try use(descriptor)
+    }
+
+    /// Give the directory up. Idempotent, because the alternative to counting
+    /// on one caller is closing a descriptor whose number the kernel has since
+    /// handed to somebody else.
+    func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard descriptor >= 0 else { return }
+        Darwin.close(descriptor)
+        descriptor = -1
+    }
+
+    /// The backstop, for a grant resolved outside a dispatch. Nothing in the
+    /// product relies on it — the dispatch closes its own — but a resolution
+    /// that is never dispatched would otherwise hold a directory for the life
+    /// of the process.
+    deinit {
+        close()
     }
 }
 

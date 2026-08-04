@@ -98,12 +98,14 @@ await server.withMethodHandler(ListTools.self) { _ in
                      "workspace": .object([
                          "type": .array([.string("string"), .string("null")]),
                          "description": .string(
-                             "A directory the worker may work in, or null for unconfined."),
+                             "A directory to start the worker in, or null to start it "
+                             + "wherever cowork is. Neither bounds what the worker may "
+                             + "reach, and neither says where it goes next."),
                      ]),
                  ]),
                  // ADR 016 clause 2: `workspace` is REQUIRED and may be null.
-                 // Unconfined has to be asked for. Letting it be omitted would
-                 // make the widest grant the one you get by saying nothing.
+                 // Null has to be asked for. Letting it be omitted would make
+                 // the widest grant the one you get by saying nothing.
                  "required": .array([.string("task"), .string("backend"),
                                      .string("workspace")]),
                  "additionalProperties": .bool(false),
@@ -202,7 +204,7 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(backend)? = arguments["backend"] else {
         return failed("refused", "dispatch needs a backend, as a string")
     }
-    // Required and nullable (ADR 016 clause 2). Unconfined must be ASKED for:
+    // Required and nullable (ADR 016 clause 2). Null must be ASKED for:
     // anything else — absent, a number, an object — is refused rather than
     // read as one, because the fallback here is the widest grant there is and
     // nobody should reach it by accident.
@@ -212,7 +214,8 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     case .null?: workspace = .unconfined
     default:
         return failed("refused",
-                      "dispatch needs a workspace: a path, or null for unconfined")
+                      "dispatch needs a workspace: a path, or null to apply no "
+                      + "directory action")
     }
 
     do {

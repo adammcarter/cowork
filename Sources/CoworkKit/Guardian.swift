@@ -172,6 +172,10 @@ public actor Guardian {
     }
 
     private let invocation: Invocation
+    /// The grant this worker is started in, BORROWED for the length of the
+    /// spawn. Its open directory belongs to whoever resolved it and is closed
+    /// there; a guardian that closed it would take the handle away from a
+    /// dispatch that had not finished failing yet.
     private let workspace: ResolvedWorkspace?
     private let bound: ExecutionBound
     private let mark: DispatchID?

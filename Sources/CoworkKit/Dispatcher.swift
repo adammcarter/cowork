@@ -168,14 +168,23 @@ public struct Dispatcher: Sendable {
         guard let backend = configuration.backends[name] else {
             throw .refused(.noSuchBackend(named: name, configured: offered))
         }
-        // Resolved before the task is disclosed to anything: an unusable grant
-        // ends the dispatch rather than handing out authority nobody checked.
+        // Resolved before the task is disclosed to anything: a grant cowork
+        // cannot open ends the dispatch rather than starting a worker somewhere
+        // nobody named.
         let granted: ResolvedWorkspace?
         do {
             granted = try workspaces.resolve(workspace)
         } catch {
             throw .refused(.unusableWorkspace(because: "\(error)"))
         }
+        // The grant holds a directory open from here, and this call is what
+        // gives it up — on every way out, including the ones that never reach a
+        // spawn. It cannot be released any earlier: `posix_spawn` reads the
+        // descriptor as it runs and fails with `EBADF` on one already closed.
+        // It must not be released any later either: a resident server that let
+        // one directory go per dispatch runs out of descriptors and then
+        // refuses every dispatch, for a reason nothing in the record explains.
+        defer { granted?.directory?.close() }
 
         // Then the record, before the identifier is returned and before
         // anything is spawned. An identifier published on the strength of a

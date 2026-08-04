@@ -32,6 +32,10 @@ public protocol ProcessControl: Sendable {
     /// identifier. The three handles are the caller's to close: the child owns
     /// its ends from this instant, and a parent still holding them is a pipe
     /// that never reaches EOF.
+    ///
+    /// A grant must still be holding its directory open when this is called.
+    /// The kernel reads the descriptor while the spawn runs, so a caller that
+    /// released it first hands over a grant that cannot be delivered.
     func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                environment: [String: String],
                stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t
@@ -67,9 +71,52 @@ public struct RealProcessControl: ProcessControl {
         guard result == 0 else { throw SpawnFailure.couldNotContain(what, errno: result) }
     }
 
+    /// Put the child into an already-open directory before it execs.
+    ///
+    /// Two spellings for one action, because this build runs on releases either
+    /// side of the rename: `posix_spawn_file_actions_addfchdir` arrived in
+    /// macOS 26 and the `_np` form it replaced is deprecated there. Calling the
+    /// old one unconditionally would warn on every current machine; calling the
+    /// new one unconditionally would not build against this deployment target.
+    private static func addDirectory(_ descriptor: Int32,
+                                     to actions: inout posix_spawn_file_actions_t?) -> Int32 {
+        if #available(macOS 26.0, *) {
+            posix_spawn_file_actions_addfchdir(&actions, descriptor)
+        } else {
+            posix_spawn_file_actions_addfchdir_np(&actions, descriptor)
+        }
+    }
+
     public func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                       environment: [String: String],
                       stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
+        guard let workspace else {
+            return try start(invocation, movingInto: nil, environment: environment, stdio: stdio)
+        }
+        // A grant is delivered as the directory that was opened, or not at all.
+        // Falling back to the path would put the worker wherever that name
+        // leads NOW, which is the defect this route exists to remove; starting
+        // it with no directory action at all would drop a grant somebody made
+        // and say nothing about having dropped it. Refusing is the only answer
+        // that leaves the caller able to tell what happened.
+        let started = try workspace.directory.flatMap { directory in
+            // Held open across the syscall by the handle itself. `posix_spawn`
+            // reads the descriptor as it runs, so one closed mid-call fails the
+            // spawn with `EBADF`.
+            try directory.whileOpen { descriptor in
+                try start(invocation, movingInto: descriptor,
+                          environment: environment, stdio: stdio)
+            }
+        }
+        guard let started else {
+            throw SpawnFailure.couldNotContain("the granted directory", errno: EBADF)
+        }
+        return started
+    }
+
+    private func start(_ invocation: Invocation, movingInto directory: Int32?,
+                       environment: [String: String],
+                       stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
         let (input, output, errors) = stdio
 
         // `posix_spawn` rather than `Process`, because the three things this
@@ -82,10 +129,17 @@ public struct RealProcessControl: ProcessControl {
         try demand("stdin", posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0))
         try demand("stdout", posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1))
         try demand("stderr", posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor, 2))
-        // The grant, made real: a confined dispatch starts inside the directory
-        // it was given. Unconfined is a deliberate absence, so nothing is set.
-        if let workspace {
-            try demand("workspace", posix_spawn_file_actions_addchdir_np(&actions, workspace.path))
+        // The grant, made real. By DESCRIPTOR and never by name: the directory
+        // was opened once at resolution and the child is put into that object,
+        // so a directory renamed away in between takes the worker with it and
+        // the decoy left answering to the old name gets nothing. Resolving the
+        // name a second time here is what made the recorded identity
+        // decorative — it was checked against nothing.
+        //
+        // No action at all when there is no grant, which is a deliberate
+        // absence rather than a default directory quietly substituted.
+        if let directory {
+            try demand("workspace", Self.addDirectory(directory, to: &actions))
         }
 
         var attributes = posix_spawnattr_t?(nil)

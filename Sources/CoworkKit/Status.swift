@@ -7,6 +7,8 @@
 public struct DispatchStatus: Equatable, Sendable {
     public let id: DispatchID
     public let backend: String
+    /// Where the worker was put before `exec`. Not where it is: cowork's reach
+    /// ends at `exec` and the executable may `chdir` immediately after.
     public let workspace: ResolvedWorkspace?
     public let state: DispatchState
     /// How it ended, with the strength of that judgement. `nil` while running.
@@ -68,7 +70,10 @@ public extension DispatchStatus {
                      "backend: \(backend)",
                      "state: \(state.rawValue)",
                      // Said, not omitted: an absent line reads as a workspace
-                     // nobody recorded, and unconfined is a grant somebody made.
+                     // nobody recorded, and applying no directory action is a
+                     // choice somebody made. The word here still overclaims —
+                     // it is the caller-facing spelling and changes with the
+                     // rename to `initial-cwd-at-exec`, not with this.
                      "workspace: \(workspace?.path ?? "unconfined")"]
         if let verdict {
             lines.append("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")

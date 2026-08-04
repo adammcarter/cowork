@@ -6,7 +6,10 @@ public struct DispatchRecord: Equatable, Sendable {
     public let id: DispatchID
     public let backend: String
     public let task: String
-    /// `nil` is unconfined — recorded as a choice, never as an absence.
+    /// Where the worker was put before `exec`, and nothing further: the
+    /// executable may `chdir` afterwards and cowork has no reach past `exec`.
+    /// `nil` says cowork applied no directory-changing action — a choice
+    /// somebody made, never an absence.
     public let workspace: ResolvedWorkspace?
     public private(set) var state: DispatchState
     /// How it ended, once it has. `nil` while it is still running.
