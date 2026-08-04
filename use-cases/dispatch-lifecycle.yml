@@ -283,3 +283,327 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending
+    title: A dispatch can be stopped on request, and what comes back is `cancelled` rather than the exit cowork's own signal produced
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 1 — there are six terminal states, and `cancelled` is one of them"}
+          - {kind: adr, ref: "ADR 018 clause 7 — cancellation claims before it kills; an exit caused by cowork's own cancellation cannot later be published as worker failure"}
+          - {kind: adr, ref: "ADR 020 clause 6 — worker outcome and output completeness remain independent"}
+    actor: An orchestrating agent that has changed its mind, or a user who wants their machine back
+    intent: Stop work that is no longer wanted, and be told plainly that cowork stopped it rather than that the work failed.
+    preconditions:
+      - A dispatch is running a worker that would otherwise keep going.
+    trigger: The agent asks for that dispatch to be stopped, by identifier.
+    scenarios:
+      - id: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending.main
+        kind: steps
+        steps:
+          - Start a long-running worker that says something before it is stopped, then ask for it to be stopped.
+          - Read the ending, the diagnostics and whatever the worker managed to say.
+          - Look for anything the run started that is still alive.
+          - Ask for a dispatch that already ended to be stopped, and read it again.
+          - Ask for an identifier nobody issued to be stopped.
+    observable_outcomes:
+      - The dispatch ends `cancelled`, never `failed` — cowork killed it, and a caller responds to its own cancellation differently from a worker that broke.
+      - The diagnostics say a cancellation was REQUESTED, which is what separates this from a shutdown, a ceiling, or a lost owner.
+      - What the worker had already said is still there afterwards; stopping a run does not throw away the part of the answer that arrived.
+      - Nothing the run started is still going once the stop has been answered.
+      - Stopping a dispatch that has already ended is not an error — the ending that stood is what comes back, unchanged.
+      - An identifier nobody issued is refused by name rather than answered as though something had been stopped.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.every_ending_cowork_causes_is_committed_before_it_signals_anything
+    title: Cancellation, the ceiling and shutdown share one protocol — write the ending down, and only then kill
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-019, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 7 — cancellation claims before it kills"}
+          - {kind: adr, ref: "ADR 018 clause 8 — a timeout claims before it kills"}
+          - {kind: adr, ref: "ADR 022 clause 9 — ending is claimed before cowork kills anything"}
+          - {kind: defect, ref: "an earlier shape gave the ordering to cancellation alone and left the deadline killing on its own authority, so the exit its own signal produced was published as the worker's failure"}
+    actor: A user reading back a dispatch cowork itself stopped
+    intent: Never be shown cowork's own action dressed up as something the worker did.
+    preconditions:
+      - A dispatch is running a worker that will exit the moment it is signalled.
+    trigger: A cancellation, a total ceiling, or cowork leaving reaches that dispatch.
+    scenarios:
+      - id: dispatch.lifecycle.every_ending_cowork_causes_is_committed_before_it_signals_anything.main
+        kind: steps
+        steps:
+          - Stop a worker on request, and read what the record says about how it ended.
+          - Let a worker run past its ceiling, and read the same.
+          - Take cowork away while a worker is running, and read the same again.
+          - Make the ending impossible to write down, then ask for each of the three.
+    observable_outcomes:
+      - All three routes end the dispatch cowork's way — `cancelled` for a request or a departure, `timed_out` for a ceiling — and never as the worker's own failure.
+      - The exit produced by cowork's own signal arrives at a record that was already decided, and loses to it by construction rather than by timing.
+      - An ending that could not be written down kills nothing at all — a worker stopped on an ending nobody can read back is the same untruth inverted.
+      - A worker that finished on its own account a moment inside its ceiling keeps its real outcome rather than being recorded as having overrun.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.the_launch_window_names_uncertainty_rather_than_progress
+    title: The window between authorising a launch and knowing what came of it is its own state, and it means "nobody knows yet"
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 14 — `launching` is a state, it is not terminal, and it names launch uncertainty rather than progress"}
+          - {kind: adr, ref: "ADR 018 clause 16 — for a `launching` record cowork does not know whether the spawn happened, so publishing a launch failure would state something nobody saw"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+    actor: Whoever has to account for a dispatch after cowork died mid-launch
+    intent: Never be told a worker exists when nobody knows, and never be told none does.
+    preconditions:
+      - A CLI backend takes its task in argv, so the task is delivered BY the spawn.
+    trigger: A launch is authorised, and the record is read before the spawn has reported back.
+    scenarios:
+      - id: dispatch.lifecycle.the_launch_window_names_uncertainty_rather_than_progress.main
+        kind: steps
+        steps:
+          - Authorise a launch and read the record before anything has been spawned.
+          - Read it again once the spawn has been registered.
+          - Authorise a second launch for the same dispatch.
+          - Try to end a record caught in that window each of the six ways a dispatch can end.
+    observable_outcomes:
+      - The record says `launching` in that window — not `queued`, which would claim nobody holds the task, and not `running`, which would claim somebody does.
+      - It becomes `running` exactly when a spawn has been registered, and by no other route.
+      - A second authorisation for one dispatch installs nothing, because that would be a second spawn nobody holds the identity of and, for an argv backend, the task disclosed twice.
+      - From that window a dispatch may end `failed`, `cancelled` or `timed_out`, and may NOT end `succeeded`, `needs_input` or `blocked` — the three that would attest a worker cowork never registered.
+      - A crash inside the window leaves the uncertainty intact rather than resolved by a guess, because the guess decides whether a live process is left unmanaged.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently
+    title: Evidence has its own state, is written exactly once per ending, and a settlement that failed releases the waiter rather than stranding it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-020, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 17 — settlement is a separate fact with its own state, and a settlement failure is reported through it so a waiter resumes with the fault"}
+          - {kind: adr, ref: "ADR 018 clause 11 — terminal and durable are separate facts"}
+          - {kind: adr, ref: "ADR 020 clause 11 — terminal completeness waits for final drain and flush"}
+          - {kind: defect, ref: "two paths can reach one ending, and the second arriving with nothing to say would replace a real transcript with nothing and a fault containment with unchecked, after the waiters the first released had gone"}
+    actor: An orchestrating agent collecting the result of work it started
+    intent: Read a finished dispatch once and get the whole of it, rather than a verdict that is about to change underneath.
+    preconditions:
+      - A dispatch has ended and its worker's final output has not yet been written down.
+    trigger: The evidence arrives, or fails to.
+    scenarios:
+      - id: dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently.main
+        kind: steps
+        steps:
+          - End a dispatch, then let the evidence for it arrive.
+          - Drive two different paths at one ending and count the settlements.
+          - Make the settlement write fail, and read the record and any waiter.
+          - Read a terminal record whose evidence has not arrived at all.
+    observable_outcomes:
+      - Settlement is its own fact — `pending`, `complete`, or a persistence fault — and never read off the terminal verdict.
+      - Exactly one settlement is written per ending; a second arrival changes nothing, so a real transcript is never replaced by an empty one after the waiters it released have gone.
+      - Settling evidence never rewrites the ending that won; evidence explains an ending and does not revise one.
+      - A settlement that could not be written says so, and everyone waiting is released with that fault rather than held on a record that will never settle.
+      - A terminal record whose evidence has not arrived is visibly unsettled rather than looking final while being incomplete.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.a_dispatch_whose_owner_disappeared_ends_cancelled_rather_than_failed
+    title: Work whose cowork process is gone ends `cancelled` with its provenance, and says what was never checked
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-018, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 16 — owner loss ends `cancelled`, not `failed`, carrying its provenance, `containment: unchecked` and `sawEOF: unknown`"}
+          - {kind: adr, ref: "ADR 018 clause 9 — station loss is cancellation, not backend failure"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+    actor: A user whose cowork was killed outright, coming back to find out what happened
+    intent: Find out what became of work nobody was left to watch, without being told a story nobody witnessed.
+    preconditions:
+      - A dispatch was left live, or left terminal with its evidence never written, by a cowork process that is now gone.
+    trigger: A later cowork process starts and takes responsibility for those records.
+    scenarios:
+      - id: dispatch.lifecycle.a_dispatch_whose_owner_disappeared_ends_cancelled_rather_than_failed.main
+        kind: steps
+        steps:
+          - Leave a live dispatch behind with its owner gone, start again, and read it.
+          - Leave a terminal dispatch whose evidence never settled, start again, and read that too.
+          - Read a record whose owner is still alive from a second process.
+    observable_outcomes:
+      - A live dispatch whose owner is gone ends `cancelled`, never `failed` — no worker outcome was observed at all, and `failed` describes what a worker or a launch did.
+      - The ending carries which process was lost, so the record says what happened TO it rather than implying somebody watched it end.
+      - Containment reads as unchecked and the stream's end as unknown, because both are things nobody looked at.
+      - A terminal dispatch whose evidence never arrived is settled too, so a caller waiting on it resumes instead of waiting for ever on an owner that is not coming back.
+      - Whatever the worker had already said survives the reconciliation; settling an abandoned record does not destroy the evidence it exists to preserve.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it
+    title: Cowork's own departure ends every dispatch it is holding, claims each before commanding any, and admits it has no detach
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-018, adr-022, lifecycle, containment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 7 — a clean shutdown claims `cancelled` before signalling local processes"}
+          - {kind: adr, ref: "ADR 022 clause 5 — on clean shutdown the station requests cancellation explicitly rather than waiting for pipe EOF"}
+          - {kind: defect, ref: "shutdown walked straight past a dispatch that was past authorisation and not yet attached, so cowork exited reporting a clean drain with its worker still running"}
+          - {kind: defect, ref: "claiming one dispatch and awaiting its termination before claiming the next let a short-lived worker settle in between, so which dispatches the drain accounted for became a matter of dictionary order"}
+    actor: A user closing the tool, and everyone who has to live with what it leaves behind
+    intent: Stop cowork and have the work it started stop with it, rather than discovering it later.
+    preconditions:
+      - Several dispatches are live, at least one of them still inside its launch window.
+    trigger: Cowork's transport reaches its end and it begins to leave.
+    scenarios:
+      - id: dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it.main
+        kind: steps
+        steps:
+          - Run more than one dispatch, close cowork cleanly, and look for survivors.
+          - Read each record afterwards.
+          - Ask for a new dispatch once the departure has begun.
+          - Close cowork while one dispatch is between authorisation and hand-over.
+    observable_outcomes:
+      - Every dispatch cowork was holding ends `cancelled`, and the diagnostics say it was a shutdown rather than somebody's request.
+      - Every eligible ending is claimed before any worker is commanded, so which dispatches the departure accounts for is not decided by scheduling.
+      - Nothing cowork started is still running once it has gone.
+      - A dispatch offered after the departure has begun is refused rather than accepted into a process that is leaving — accepting it would hand a live worker to nobody.
+      - A dispatch caught between authorisation and hand-over is ended too, and the launch that follows contains its worker on the way out rather than being walked past.
+      - "Not covered in this build, and stated rather than implied: a dispatch does NOT survive its client exiting. A clean departure drains every worker on purpose, and there is no detach — ADR 022 clause 2's surviving dispatch is deliberately unbuilt, not quietly satisfied."
+      - "Not covered either: a cowork killed outright runs none of this. What a later process can put right is the RECORDS, not the processes, which are already out of reach."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.a_ceiling_with_nothing_left_to_enforce_is_called_off
+    title: The deadline watching one dispatch is dropped the moment that dispatch is over, and a resident cowork does not accumulate them
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-019, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling applying to every dispatch"}
+          - {kind: defect, ref: "the deadline supervision task leaked: an ordinary worker finishes in seconds and its supervisor went on sleeping the whole hour it was given, one per dispatch, for as long as the process lived, and nothing about it was visible in any record"}
+    actor: A user whose cowork stays up all day
+    intent: Have a ceiling that still bounds a runaway worker without paying for one per dispatch that finished in seconds.
+    preconditions:
+      - Cowork is resident, and dispatches come and go under it.
+    trigger: A dispatch finishes early, or keeps running.
+    scenarios:
+      - id: dispatch.lifecycle.a_ceiling_with_nothing_left_to_enforce_is_called_off.main
+        kind: steps
+        steps:
+          - Run a worker that finishes well inside a generous ceiling, and ask afterwards whether it is still being watched.
+          - Run one that is still going, and ask the same.
+          - Close cowork with a ceiling still outstanding.
+    observable_outcomes:
+      - A dispatch that has genuinely settled is no longer watched, and the watching is dropped where the worker and the slot are dropped rather than somewhere of its own.
+      - A dispatch still running is still watched — the ceiling is given up because it has nothing left to enforce, never merely because time passed.
+      - Whether cowork is still watching is a question about cowork and not about the record, so it is answerable directly rather than inferred from an ending.
+      - A departure takes the outstanding ceilings with it, so none outlives the drain it was meant to protect.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

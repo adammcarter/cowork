@@ -14,6 +14,7 @@ import Testing
 /// Cancellation and the ceiling share this. An earlier version gave the
 /// protocol to cancellation alone and left the ceiling killing on its own
 /// authority — which is the same untruth wearing a different name.
+//: @use-case:dispatch.lifecycle.every_ending_cowork_causes_is_committed_before_it_signals_anything
 @Suite
 struct CancellationProtocolTests {
     private let root: URL
@@ -193,3 +194,4 @@ struct CancellationProtocolTests {
         #expect(admitted == nil, "refused, rather than accepted into a registry that is leaving")
     }
 }
+//: @use-case:end dispatch.lifecycle.every_ending_cowork_causes_is_committed_before_it_signals_anything

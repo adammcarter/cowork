@@ -401,6 +401,7 @@ public actor Registry {
     /// and cowork would have published its own action as the worker's fault.
     /// Claiming first makes the exit observation lose by construction rather
     /// than by timing.
+//: @use-case:dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending
     public func cancel(_ id: DispatchID) async -> Claim {
         await end(id, Self.cancelled, causing: .cancelled)
     }
@@ -554,6 +555,7 @@ public actor Registry {
     /// be written authorises nothing: killing on an ending nobody recorded
     /// leaves a caller reading the pre-shutdown state for work that is already
     /// dead (ADR 018 clause 7, inverted).
+//: @use-case:dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it
     public func shutdown() async {
         stopping = true
         // The ceilings go with the door, in the same turn and before anything
@@ -650,6 +652,7 @@ public actor Registry {
     /// `unchecked`, after the waiters the first released had already gone. The
     /// record's own settlement is what closes the door, because whether this is
     /// the second call is a fact about the record and not about the caller.
+//: @use-case:dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
                                containment: Containment, sawEOF: SawEOF) {
         defer {
@@ -699,6 +702,7 @@ public actor Registry {
     ///
     /// `nil` means there is nothing here to wait for: no such dispatch, or a
     /// record this store cannot read.
+//: @use-case:dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     public func wait(_ id: DispatchID, for limit: Duration) async -> DispatchRecord? {
         guard let current = try? records.record(id) else { return nil }
         guard !isFinished(current) else { return current }

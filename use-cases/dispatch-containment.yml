@@ -150,3 +150,50 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.containment.an_ending_landing_in_the_launch_window_still_contains_the_worker
+    title: An ending claimed between authorising a launch and being handed the worker still stops it, and still reports what stopping it produced
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-018, adr-022, containment, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 14 — `launching` names the window between authorising a launch and registering the resulting process"}
+          - {kind: adr, ref: "ADR 018 clause 7 — an exit caused by cowork's own cancellation cannot later be published as worker failure"}
+          - {kind: defect, ref: "a worker existed and the registry could not see one: a shutdown walked straight past live dispatches, so cowork exited reporting a clean drain with its worker still running"}
+          - {kind: defect, ref: "a cancel arriving in the window released the live slot, so the registration that followed reported the caller's own cancellation back to them as a SPAWN FAULT, killed the worker itself, and threw the containment and the transcript away"}
+          - {kind: defect, ref: "the low-level claim path passed throughout, because it does not release the slot — only an end-to-end run through the real handshake reddened"}
+    actor: A user whose cancellation, or whose closing of the tool, happened to land at the worst possible instant
+    intent: Have unlucky timing cost nothing — neither a worker left running nor an ending that blames the wrong thing.
+    preconditions:
+      - A dispatch has been authorised to launch and cowork has not yet been handed the worker it permitted.
+    trigger: A cancellation or a shutdown claims that dispatch inside exactly that window.
+    scenarios:
+      - id: dispatch.containment.an_ending_landing_in_the_launch_window_still_contains_the_worker.main
+        kind: steps
+        steps:
+          - Cancel a dispatch after its launch has been authorised and before cowork holds the worker, then read the ending, the diagnostics and the evidence.
+          - Close cowork at the same instant, and look for survivors.
+          - Check whether the worker was reported to the caller as a failure to start.
+    observable_outcomes:
+      - The dispatch ends the way it was claimed — cancelled by request, or cancelled by the departure — and never as a spawn that failed, because the caller's own cancellation is not a fault in cowork.
+      - The worker is stopped, and what stopping it produced is written down as that ending's evidence rather than discarded with the guardian.
+      - Nothing is left running once the window has closed, whichever of the two arrived.
+      - Whoever holds the worker performs the stopping exactly once, so one ending never terminates one worker twice or writes a second settlement over the first.
+      - "The field that says whether cowork watched this worker is the stream's end, not containment — a run through this window can be perfectly well contained and still record `unchecked`, because no discovery was performed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

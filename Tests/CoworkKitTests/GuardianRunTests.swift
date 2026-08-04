@@ -36,6 +36,7 @@ struct GuardianRunTests {
         }
     }
 
+//: @use-case:dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles
     // MARK: What the child is born with — ADR 006, ADR 022
 
     @Test func `spawns the child with exactly the declared handles and a clean signal mask`() async throws {
@@ -99,6 +100,7 @@ struct GuardianRunTests {
         #expect(survivors(matching: marker) == "0",
                 "the run returned, so nothing it started may still be going")
     }
+//: @use-case:end dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles
 
     @Test func `builds the child environment explicitly, inheriting nothing wholesale`() async throws {
         // The unit test above decides the allow-list; this proves it actually

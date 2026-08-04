@@ -128,6 +128,7 @@ public struct Dispatcher: Sendable {
     /// identifier for live work, reads it with `status`, waits for it with
     /// `wait` and stops it with `cancel` — none of which was reachable while
     /// this call blocked for the worker's whole life.
+//: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere
     public func dispatch(
         task: String,
         backend name: String,

@@ -14,6 +14,7 @@ import Testing
 /// This is about a resident server rather than a test run. Nothing here fails
 /// visibly: the record is right, the worker is gone, and the only symptom is a
 /// process that grows all day.
+//: @use-case:dispatch.lifecycle.a_ceiling_with_nothing_left_to_enforce_is_called_off
 @Suite
 struct DeadlineSupervisionTests {
     private let root: URL
@@ -66,3 +67,4 @@ struct DeadlineSupervisionTests {
         #expect(await registry.isSupervising(id) == false, "and the drain takes it with everything else")
     }
 }
+//: @use-case:end dispatch.lifecycle.a_ceiling_with_nothing_left_to_enforce_is_called_off

@@ -19,7 +19,6 @@
 # stdin; the answer and the verdict come from the final `result` object; the
 # session is the same wire kept warm.
 # ---------------------------------------------------------------------------
-#: @use-case:cli.claude.dispatch_is_contained_and_collected#claude_config_wire
 [cli.claude]
 executable = "~/.local/bin/claude"
 args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "--strict-mcp-config"]
@@ -35,7 +34,6 @@ verdict = "declared_result"
 # none of the host's. A row that omits this key keeps the two-state vocabulary and says
 # so (`cli.declare-not-wired`) rather than reporting a capability it never had.
 declare_args = ["--mcp-config", "{declare_config}"]
-#: @use-case:end cli.claude.dispatch_is_contained_and_collected#claude_config_wire
 
   [cli.claude.session]
   protocol = "stream_json"
@@ -85,7 +83,6 @@ stop_reason_field = "stopReason"
 # honest only because this agent declares nothing cowork could read instead. The
 # live session speaks MCP, so the two tool names are config values.
 # ---------------------------------------------------------------------------
-#: @use-case:cli.codex.dispatch_is_contained_and_collected#codex_config_wire
 [cli.codex]
 executable = "~/.local/bin/codex"
 args = ["exec", "--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
@@ -93,7 +90,6 @@ task_delivery = "stdin_raw"
 workspace_args = ["-C", "{workspace}"]
 output = "raw"
 verdict = "exit_code"
-#: @use-case:end cli.codex.dispatch_is_contained_and_collected#codex_config_wire
 
   # An explicit, user-authored credential seed. Cowork never copies a credential
   # on its own initiative: this line is the only reason the worker's throwaway

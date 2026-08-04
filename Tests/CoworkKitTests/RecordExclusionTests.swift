@@ -14,6 +14,7 @@ import Testing
 /// Proving that needs a genuinely separate process, so these tests hold the
 /// advisory lock from `python3` and watch what a store does about it. Two Swift
 /// tasks against one store would only re-prove the `NSLock`.
+//: @use-case:dispatch.durability.two_processes_over_one_record_still_produce_one_ending
 @Suite
 struct RecordExclusionTests {
     private let root: URL
@@ -154,3 +155,4 @@ struct RecordExclusionTests {
 private extension Duration {
     var milliseconds: Int { Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000) }
 }
+//: @use-case:end dispatch.durability.two_processes_over_one_record_still_produce_one_ending

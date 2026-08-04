@@ -11,6 +11,7 @@
 /// `blocked` need machinery this rewrite has not built — they are named here so
 /// nothing later has to widen the type, and so a `switch` is honest about what
 /// it is not handling.
+//: @use-case:dispatch.lifecycle.the_launch_window_names_uncertainty_rather_than_progress
 public enum DispatchState: String, Codable, Sendable, CaseIterable {
     /// The durable record exists and nothing has been handed the task yet
     /// (ADR 018 clause 1). Its own state rather than an early `running`,
@@ -74,3 +75,4 @@ public enum DispatchState: String, Codable, Sendable, CaseIterable {
         }
     }
 }
+//: @use-case:end dispatch.lifecycle.the_launch_window_names_uncertainty_rather_than_progress

@@ -53,6 +53,7 @@ public enum RecordOwnershipRefusal: Error, Equatable, Sendable {
 ///
 /// The composition root takes this process's lease before it serves a single
 /// tool, and sweeps for records whose owners are gone while it holds it.
+//: @use-case:dispatch.durability.a_record_whose_owner_is_alive_is_nobody_elses_to_settle
 public final class Ownership: Sendable {
     /// The epoch this process holds. Every record it writes carries it, and no
     /// other process may settle those records while this one is alive.
@@ -226,6 +227,7 @@ public final class Ownership: Sendable {
                 strength: .exitCodeOnly)
     }
 }
+//: @use-case:end dispatch.durability.a_record_whose_owner_is_alive_is_nobody_elses_to_settle
 
 /// Where an epoch's lease lives.
 ///

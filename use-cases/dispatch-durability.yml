@@ -138,3 +138,142 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.durability.two_processes_over_one_record_still_produce_one_ending
+    title: Two cowork processes racing at one dispatch commit exactly one ending, and the exclusion is what makes that true
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-018, adr-021, durability, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 5 — exactly one terminal claim wins, committed generation-checked from the current non-terminal record"}
+          - {kind: adr, ref: "ADR 018 clause 15 — several cowork processes may run over one record root"}
+          - {kind: adr, ref: "ADR 021 clause 6 — every version carries a monotonic generation, and a writer installs a complete replacement"}
+          - {kind: defect, ref: "a decision serialised only in one process's memory let two of them read the same generation and both install an ending"}
+    actor: A user who has two cowork processes over one record root — mid-upgrade, after a restart, or because they started one by hand
+    intent: Never see one dispatch that ended twice, or ended two different ways, however many processes were looking at it.
+    preconditions:
+      - Two processes share one record root and one live dispatch.
+    trigger: Both try to end that dispatch at the same instant.
+    scenarios:
+      - id: dispatch.durability.two_processes_over_one_record_still_produce_one_ending.main
+        kind: steps
+        steps:
+          - Hold two real processes at a barrier on one record, release them together, and count the endings.
+          - Run the same race with the exclusion deliberately removed, and count again.
+          - Replace the record underneath a held exclusion, and see whether the hold survives it.
+    observable_outcomes:
+      - Exactly one ending is committed, and the loser is told which ending stood rather than that nothing happened.
+      - The same race without the exclusion produces two winners — which is what makes the first result evidence of the mechanism rather than of the timing.
+      - The check and the install are one step, so no second claimant can read the state in between and win as well.
+      - Replacing the record while an exclusion is held does not release it; a hold that a rename could break would exclude nobody at the moment it mattered.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.durability.a_record_whose_owner_is_alive_is_nobody_elses_to_settle
+    title: Ownership is a lease that is held, not a name written down — and taking it is the only proof the owner has gone
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-018, durability, security, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 15 — ownership is a lease, not an epoch stamp; acquisition is the liveness proof and a probe that acquires and releases proves nothing"}
+          - {kind: adr, ref: "ADR 018 clause 15 — a record whose owner is alive is read-only to everyone else; settlement is refused by name rather than silently ignored"}
+          - {kind: adr, ref: "ADR 021 clause 8 — the station is the only mutation owner"}
+    actor: A user starting a second cowork while the first is still running their work
+    intent: Have a new process leave live work alone, and take responsibility only for work whose owner is genuinely gone.
+    preconditions:
+      - One process holds a lease and owns live records; a second process starts over the same root.
+    trigger: The second process reads, or tries to settle, the first one's records.
+    scenarios:
+      - id: dispatch.durability.a_record_whose_owner_is_alive_is_nobody_elses_to_settle.main
+        kind: steps
+        steps:
+          - Try to settle a record whose owner still holds its lease.
+          - Read that same record instead.
+          - Take the owner away and try again.
+          - Sweep for unclaimed work with a live owner present, and with one gone.
+          - Read a record that carries no owner at all.
+    observable_outcomes:
+      - A record whose owner is alive is refused by name, and nothing on disk is read for authority, written, or touched — the caller learns whose record it was rather than that nothing happened.
+      - Reading it is still allowed; refusing that would make another process's work invisible rather than merely unmanageable.
+      - Only once the owner's lease can actually be TAKEN is its work reconcilable, and the lease is held for the whole reconciliation rather than probed and let go.
+      - A process cannot write records under an epoch it does not hold — construction fails rather than proceeding unleased, because unleased records advertise themselves as anybody's to settle.
+      - A sweep passes over a live owner as an ordinary answer, and passes over one damaged record rather than abandoning every other owner's work.
+      - A record carrying no owner at all is left alone; inventing an owner for it would let a new build settle the live work of an older one still running.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.durability.commitment_is_attested_from_outside_the_record
+    title: Whether a record survived the flush is proved by a marker beside it, so absent proof reads as uncertain and never as commitment
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-018, adr-021, durability, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 17 — a record cannot attest to the durability of its own installation, so commitment is attested from outside by a generation-specific marker written only after the flush"}
+          - {kind: adr, ref: "ADR 021 clause 11 — a permanent write failure remains visible and is never claimed as durable"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+    actor: A later reader — a restarted cowork, or a second one — deciding how much to trust a record it did not write
+    intent: Tell "this survived the power cut" apart from "this is merely visible", without having to take the record's own word for it.
+    preconditions:
+      - A record has been installed, and its directory flush may or may not have completed.
+    trigger: A reader asks what can be proved about it.
+    scenarios:
+      - id: dispatch.durability.commitment_is_attested_from_outside_the_record.main
+        kind: steps
+        steps:
+          - Write a record with the flush succeeding, and ask a later reader what it can prove.
+          - Write one with the flush failing, and ask again.
+          - Leave a marker for a different write of the same record, and ask again.
+          - Read back an ending that is visible but unflushed, and see what it authorises.
+    observable_outcomes:
+      - A flush that succeeded is provable by a later reader that holds none of the writer's memory.
+      - A flush that failed leaves no proof behind, so the reader sees uncertainty — every error points toward false uncertainty and never toward a false claim of commitment.
+      - A proof minted for one write does not vouch for another, so which bytes are attested is never a guess.
+      - "Installed and durable stay separate answers: an ending that is visible but unproven still authorises everything a visible ending must, because every reader can already see it."
+      - A claimant holding an older view of a record is told it is stale rather than allowed to write over what replaced it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

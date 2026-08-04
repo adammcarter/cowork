@@ -13,6 +13,7 @@ import Testing
 /// So ownership is a LEASE: an exclusive advisory lock held for the owner's
 /// whole life. Acquisition is the liveness proof — a probe that acquires and
 /// releases proves nothing, because the owner may return the moment after.
+//: @use-case:dispatch.lifecycle.a_dispatch_whose_owner_disappeared_ends_cancelled_rather_than_failed
 @Suite
 struct RecordOwnershipTests {
     private let root: URL
@@ -175,3 +176,4 @@ struct RecordOwnershipTests {
         #expect(store.lockOrder.contains(.dispatch(id)))
     }
 }
+//: @use-case:end dispatch.lifecycle.a_dispatch_whose_owner_disappeared_ends_cancelled_rather_than_failed

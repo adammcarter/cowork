@@ -10,6 +10,7 @@ import Testing
 ///
 /// Nothing here is wired into the running product. The registry is built and
 /// raced first, and switched on afterwards.
+//: @use-case:dispatch.lifecycle.the_first_ending_is_the_ending
 @Suite
 struct RegistryClaimTests {
     private let root: URL
@@ -196,3 +197,4 @@ struct RegistryClaimTests {
         #expect(record.sawEOF == .yes)
     }
 }
+//: @use-case:end dispatch.lifecycle.the_first_ending_is_the_ending

@@ -13,6 +13,7 @@ import Testing
 /// was indistinguishable from a crash mid-run, and the two want opposite
 /// responses: nothing was disclosed and nothing ran, so one is safe to retry —
 /// the other may already have done half the work.
+//: @use-case:dispatch.lifecycle.the_window_before_a_worker_exists_is_its_own_state
 @Suite
 struct QueuedStateTests {
 
@@ -199,3 +200,4 @@ struct QueuedStateTests {
         #expect(throws: DispatchRecordFault.self) { _ = try store.record(record.id) }
     }
 }
+//: @use-case:end dispatch.lifecycle.the_window_before_a_worker_exists_is_its_own_state

@@ -77,18 +77,36 @@ each individually proven can be wired to nothing at all.**
 - ~~The deadline supervision task leaks.~~ **Fixed in `56519a6`.** The registry
   now owns the supervisor and drops it where it drops the live slot and the
   guardian; `Registry.isSupervising` is the fact no record can answer.
-- **Acceptance evidence does not exist yet.** `uc matrix validate` is `ok:
-  true`, but every row requires a `journey` verifier and `.use-cases/verifiers/`
-  does not exist at all — 0 of 58 behaviours verified, which is this greenfield
-  repo's stated design ("every row is `planned` until a performed journey
-  against the built executable verifies it"). Two rows were bound to the tests
-  written tonight
-  (`dispatch.lifecycle.a_worker_says_why_it_stopped_early` →
-  `DeclaredEndingTests`,
-  `dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles`
-  → `LaunchWindowTests`); their `uc verify` runs are recorded as FAILING,
-  because the harness they require has not been built. That failure is honest
-  and was left in the ledger rather than cleaned up.
+- **Acceptance evidence does not exist yet, and the reason is deliberate.**
+  `uc matrix validate` is `ok: true` and `uc scan` exits 0 across **68 rows,
+  0 invalid, 18 bound** — but `verified_local` is **0 and cannot rise**.
+  `use-cases/verifiers/run.sh` is an intentional always-fail stub: it exits 1
+  for every slug, so no row can pass merely by existing. Every one of the 18
+  bound rows therefore reads `STALE_LOCAL` with a recorded FAILING
+  verification, left in the ledger rather than tidied away.
+
+  > An earlier draft of this handoff said `.use-cases/verifiers/` "does not
+  > exist at all". That was wrong — the verifier is present and is a stub. The
+  > net effect is the same, but the fix is different: **replace a placeholder**
+  > with a harness that drives a real journey against `.build/release/cowork`,
+  > rather than build a directory from nothing.
+
+  Until that lands, "acceptance" is a word with nothing behind it, and no row
+  in this repo may leave `planned` — which is the repo's own stated rule, not
+  an oversight.
+- **`status` throws away the containment it is handed.** `Status.of`
+  (`Sources/CoworkKit/Status.swift:123`) hardcodes `containment: .unchecked`
+  and never reads `record.containment` — so the `fault` that `7e899c8` made
+  reachable **is invisible to every caller**. A worker that may have survived
+  reads identically to one nobody looked at, which is the exact confusion that
+  fix existed to remove. The comment beside it ("nothing in this rewrite
+  performs either check yet") was true before the guardian started recording
+  reap failures and is now stale. `DispatchStatus.OutputSettlement` has the
+  same shape of bug: it is derived from `record.output == nil` and ignores
+  `record.settlement` entirely, so a `persistence_fault` renders as an
+  ordinary `pending`. Both types carry a `.fault` case nothing can produce.
+  **This is the first thing to fix** — it is the tail of last night's work, not
+  a new feature.
 - **`Registry.handedOver` and `Guardian.preventLaunch` are production-dead.**
   Reachable only from tests since activation. Vestigial rather than wrong, but
   `Guardian.supervise` was exactly this and became a second copy of a wire that
@@ -98,9 +116,9 @@ each individually proven can be wired to nothing at all.**
 
 1. Run the suite. If it is not 485/470/15, find out what changed before doing
    anything else.
-2. Build the `journey` verifier harness. Until it exists, no row in this repo
-   can be anything but `planned`, and "acceptance" is a word with nothing
-   behind it.
+2. Fix `Status.of` — the containment fault reaches the record and dies there.
+3. Replace the `journey` verifier stub with a harness that drives
+   `.build/release/cowork`. Until it does, no row can leave `planned`.
 
 ## The shape, for whoever picks this up
 

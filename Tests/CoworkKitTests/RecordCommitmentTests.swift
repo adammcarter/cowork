@@ -9,6 +9,7 @@ import Testing
 /// directory flush has happened — so commitment is attested from outside it. And
 /// a cancelled worker has usually said something before it was stopped, which
 /// arrives after the ending has already been committed.
+//: @use-case:dispatch.durability.commitment_is_attested_from_outside_the_record
 @Suite
 struct RecordCommitmentTests {
     private let root: URL
@@ -177,3 +178,4 @@ struct RecordCommitmentTests {
         #expect(try FileSystemDispatchRecords(root: root).record(id)?.sawEOF == observed)
     }
 }
+//: @use-case:end dispatch.durability.commitment_is_attested_from_outside_the_record

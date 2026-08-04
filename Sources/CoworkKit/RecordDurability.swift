@@ -33,6 +33,7 @@ public enum Durability: Equatable, Sendable {
     case notCommitted(String)
 }
 
+//: @use-case:dispatch.observe.what_cowork_has_not_looked_at_says_so
 /// Whether a worker's stream was seen to end.
 ///
 /// Three cases, because two would lie. A record written before cowork watched
@@ -63,6 +64,7 @@ public enum Settlement: String, Codable, Sendable {
     case pending, complete, persistenceUncertain = "persistence_uncertain",
          persistenceFault = "persistence_fault"
 }
+//: @use-case:end dispatch.observe.what_cowork_has_not_looked_at_says_so
 
 /// What a later reader can prove about a record it did not write.
 ///

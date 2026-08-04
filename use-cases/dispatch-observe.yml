@@ -47,6 +47,7 @@ use_cases:
       - An ended dispatch reports its state together with the verdict's diagnostics — a failure that says nothing is useless.
       - The workspace reads as the canonical grant, or as unconfined where that was the recorded choice.
       - The backend the work was sent to is reported.
+      - "Not covered in this build, and stated rather than implied — two faults cowork DID observe never reach the caller. A containment fault recorded against a dispatch is reported as `unchecked`, and a settlement that failed is reported as though the output were merely pending or complete. Both are the opposite failure to the one this feature guards: not an unknown dressed as a success, but a known fault dressed as an ordinary absence. The reader has a word for each and produces neither."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -74,6 +75,8 @@ use_cases:
           - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown: unchecked not clean, pending not complete"}
           - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
           - {kind: adr, ref: "ADR 018 clause 10 — containment is orthogonal to terminal state"}
+          - {kind: adr, ref: "ADR 022 clauses 10 and 11 — `clean` is intentionally narrow, and an incomplete check must produce `unchecked`, never `clean`"}
+          - {kind: defect, ref: "a first draft of the launch-window tests read `containment` as the field saying whether cowork watched a worker; it is not, and the correction is recorded in the test"}
     actor: A user deciding how much to trust a reported success
     intent: Tell what cowork observed apart from what it merely did not check.
     preconditions:
@@ -85,10 +88,15 @@ use_cases:
         steps:
           - Read the status of a succeeded dispatch and inspect its containment and output settlement.
           - Inspect where its verdict came from.
+          - Read whether the worker's streams were seen to end, on a dispatch cowork watched and on one it did not.
     observable_outcomes:
       - Containment reads as unchecked, because nobody looked — `clean` would be a claim cowork cannot make.
+      - "There is no `clean` in this build's containment vocabulary at all. It is `pending`, `unchecked` or `fault`, because nothing here performs the discovery a clean result would have to rest on, and a value that can never be earned is a value waiting to be misread."
+      - Whether the worker's streams were seen to end is its own field, with its own third answer — and IT, not containment, is what says whether cowork watched this worker or nobody looked.
+      - A record written before anything watched for the end of a stream reads as unknown, never as a stream seen to stop short; those are different observations and only one of them was made.
       - Output settlement reads as pending, because a terminal dispatch does not mean its output has drained.
       - The verdict carries its own provenance, so a caller reads how much it is worth rather than inferring confidence from prose.
+      - "Not covered in this build, and stated rather than implied — a containment FAULT recorded against a dispatch does not reach what a caller is shown: the reader answers `unchecked` for every dispatch, whatever the record holds. ADR 018 clause 10's visibly orthogonal fault is unbuilt, and nothing here should be read as satisfying it."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -131,6 +139,56 @@ use_cases:
       - An unknown identifier is refused by name, never answered with an empty record that might mean something.
       - Reading twice gives the same answer, and a running dispatch is still running afterwards.
       - A record cowork cannot read is a fault, not an absent dispatch — the two are different answers and only one is true.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
+    title: A caller can hold for a dispatch to be finished with, under a limit that bounds the call and never the work
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-019, adr-018, observe]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 7 — `wait(id, timeout)` is not a worker limit; expiry returns the current live state and never cancels the dispatch"}
+          - {kind: adr, ref: "ADR 018 clause 17 — a waiter resumes with a settlement fault rather than hanging on a record that will never settle"}
+          - {kind: adr, ref: "ADR 020 clause 11 — terminal completeness waits for final drain and flush"}
+    actor: An orchestrating agent that wants the answer, not a polling loop
+    intent: Collect a result when it is genuinely ready, and give up on the waiting without giving up on the work.
+    preconditions:
+      - A dispatch has been accepted and is still going.
+    trigger: The agent asks to be held until that dispatch is finished with, naming a limit or naming none.
+    scenarios:
+      - id: dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing.main
+        kind: steps
+        steps:
+          - Wait on a dispatch that finishes inside the limit, and read what comes back.
+          - Wait on one that does not, then check the dispatch afterwards.
+          - Wait with no limit named at all.
+          - Have several callers wait on one dispatch with different limits, and let the shortest expire.
+          - Wait on a dispatch that settles between the record being read and the wait being registered.
+          - Wait on an identifier nobody issued.
+    observable_outcomes:
+      - The wait returns when the dispatch is FINISHED WITH — the ending and the worker's own words both — rather than the moment the ending won, so what comes back does not materially change afterwards.
+      - A limit that runs out answers with the dispatch exactly as it is right now, never with an invented ending.
+      - "A caller that gave up has stopped nothing: the worker is still running afterwards and reaches its own ending."
+      - A caller that named no limit is still not held indefinitely; a wait with no end is a caller cowork has taken hostage.
+      - One caller's limit expiring releases only that caller, never somebody else who asked for longer.
+      - A dispatch that settles in the instant before the wait is registered does not leave that caller waiting out its whole limit on work that has finished.
+      - An identifier nobody issued is refused by name rather than waited on.
     host_applicability:
       - host_surface: claude.cli
         supported: true
