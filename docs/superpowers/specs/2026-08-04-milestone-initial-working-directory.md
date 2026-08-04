@@ -26,8 +26,54 @@ What already exists:
 - Workspace resolution that expands `~`, canonicalises, resolves symlinks,
   proves the target is a directory, and records device+inode.
 
+## LOCKED — round 5 outcome and the owner's decision
+
+Round 5 checked the claims against the source. Most held: `launching` is
+installed under the cross-process record lock before authorisation, `spawned`
+accepts only a `launching` record, registration orders containment when an
+ending wins, the commitment marker is genuinely external and
+generation-specific, and owner-loss is an honest `indeterminate` because it
+surfaces the whole tuple and never claims a worker was observed exiting.
+
+**One claim was destroyed, and it is load-bearing: "durable" is unearned.**
+
+1. `Registry.authorizeLaunch` converts `.installedButNotFlushed` into
+   `.proceed(durability: .uncertain)`, so a task can be disclosed to a worker
+   from a record whose flush FAILED. Written on 2026-08-04 reasoning about
+   visibility — the record is renamed into place so a reader already sees
+   `launching`. The right frame is irreversibility: disclosure cannot be taken
+   back, so it must not rest on a weaker proof than the record itself.
+   **`.installedButNotFlushed` must never mint a launch token.**
+2. The flush primitive is plain `fsync` (`FileSystemDispatchRecords.swift:620`),
+   with no `F_FULLFSYNC` anywhere, while the surrounding comments describe
+   surviving a power cut. On macOS `fsync` does not guarantee the drive
+   physically wrote.
+
+**Measured on the owner's machine before deciding**, 200 iterations, record
+write plus directory flush:
+
+```
+  fsync       median 0.122 ms   p95 0.179 ms
+  fullfsync   median 7.827 ms   p95 8.279 ms      64x slower
+```
+
+About five record writes per dispatch, so **~40 ms added per dispatch** — 0.1%
+of a thirty-second job. **Owner's decision: take the slower one.** The cost is
+unnoticeable and it is the difference between "we wrote it down" and "we think
+we wrote it down".
+
+Two further guards named for the descriptor work, both in scope:
+
+- device and inode must come from `fstat` on the **exact retained descriptor**,
+  not from a path — otherwise the identity is still about a name;
+- the spike must cover **descriptor lifetime and file-action ordering**, not
+  only `POSIX_SPAWN_CLOEXEC_DEFAULT`.
+
 ## What is actually new
 
+0. **`F_FULLFSYNC` replaces `fsync`**, and `.installedButNotFlushed` stops
+   authorising a launch. This lands FIRST and on its own — it changes shipped
+   behaviour and is not part of the descriptor work.
 1. **Deliver by descriptor, not by path.** Resolution opens the directory
    `O_DIRECTORY` and holds the descriptor; the spawn uses
    `posix_spawn_file_actions_addfchdir_np` instead of `addchdir_np`.
@@ -53,7 +99,8 @@ whole milestone rests on it. Throwaway, then discarded.
 
 ## Sequence
 
-0. Spike.
+0. Land the flush fix and the authorisation change, with their own tests.
+   Then spike.
 1. Tests, written by the owner, driving a REAL worker: the child starts in the
    granted directory; a directory replaced between resolution and spawn does not
    redirect it; `null` produces no directory action and says so; the record
