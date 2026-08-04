@@ -15,6 +15,7 @@ import Testing
 ///
 /// `LaunchHandshakeTests` covers the same window's claims. This covers what the
 /// claims then produce, which is the part a caller acts on.
+//: @use-case:dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles
 @Suite
 struct LaunchWindowTests {
     private let root: URL
@@ -142,3 +143,4 @@ struct LaunchWindowTests {
                 "its worker outlived the shutdown that was supposed to stop it")
     }
 }
+//: @use-case:end dispatch.containment.a_worker_does_not_outlive_the_dispatch_or_reach_past_its_own_handles

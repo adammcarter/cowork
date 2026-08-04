@@ -12,6 +12,34 @@
 
 **Execution default: superpowers:subagent-driven-development.**
 
+---
+
+## SHIPPED — read `docs/superpowers/HANDOFF-2026-08-04-cancelled.md` first
+
+All five milestones landed on 2026-08-04. **483 tests, 468 passing, 15 failing**
+(the `unimplemented()` placeholders, unchanged throughout).
+
+| | Commit | |
+|---|---|---|
+| M1 | `0f77f61`, `8eba1d3` | store: cross-process lock, commitment marker, evidence settlement |
+| M2 | `2b99446` | `ProcessControl` / `ProcessEventSource` seams |
+| M3 | `6de8b60` | ownership lease |
+| M4 | `810332f`, `afa7898`, `035e9a1`, `401c641` | registry, guardian, `launching`, the one cancel/timeout/shutdown protocol |
+| M5 | `54e9fca` | activation — one composition-point switch |
+
+**Two defects were found after M5 that the plan did not anticipate, and neither
+reddened a test.** Worker declarations went dark (`880f30d`) and the launch
+window orphaned workers (`7e899c8`). Both are written up in the handoff. The
+plan's decomposition was sound; what it did not carry was a rule that every
+milestone must be proven by something that runs a real worker end to end. Add
+that before writing the next one.
+
+The handoff also names what is knowingly **not** done — the deadline-supervision
+task leak, `containment` never being `clean`, no `journey` verifier harness, and
+ADR 022 clause 2 non-conformance.
+
+---
+
 ## Review history — five rounds, and what each cost
 
 | | Shape | Result |

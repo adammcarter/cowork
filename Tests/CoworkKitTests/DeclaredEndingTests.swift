@@ -12,6 +12,7 @@ import Testing
 ///
 /// That is the shape of gap a unit test cannot see, so this suite runs a real
 /// worker and reads the real record.
+//: @use-case:dispatch.lifecycle.a_worker_says_why_it_stopped_early
 @Suite
 struct DeclaredEndingTests {
     private let root: URL
@@ -95,3 +96,4 @@ struct DeclaredEndingTests {
         #expect(record?.verdict?.strength == .exitCodeOnly)
     }
 }
+//: @use-case:end dispatch.lifecycle.a_worker_says_why_it_stopped_early
