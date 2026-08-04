@@ -87,6 +87,14 @@ public struct FinalStatus: Equatable, Sendable {
     /// stopped listening (ADR 020 clause 5). `unknown` is for a run that had no
     /// streams to watch at all.
     public let sawEOF: SawEOF
+    /// What the worker left in the channel it was handed.
+    ///
+    /// Carried out with the reap rather than fetched later by whoever settles
+    /// the record, because the channel is readable exactly once: it is removed
+    /// with the run, so a reader arriving afterwards finds nothing and would
+    /// report every declaring worker as one that said nothing at all. `none`
+    /// on a run that was offered no channel, which is the same fact.
+    public let declaration: DeclarationChannel.Read
 }
 
 /// One worker, one owner, one reap.
@@ -651,6 +659,12 @@ public actor Guardian {
             containment = .fault
         }
 
+        // Read here, and only here. The worker has gone, so a statement it
+        // wrote mid-run and then withdrew cannot be caught half-written — a
+        // read taken while it was still going would have no way to tell a
+        // finished statement from one being replaced (ADR 026 clause 4).
+        let declared: DeclarationChannel.Read = channel?.read() ?? .none
+
         // The cutoff, and then the backlog. The worker has gone, so everything
         // it ever wrote is readable now — leaving without taking it is the
         // difference between stopping a transcript and losing the end of one,
@@ -658,7 +672,8 @@ public actor Guardian {
         // themselves are stopped by the caller, which can await them; this scope
         // may not suspend.
         let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
-                                containment: containment, sawEOF: harvest())
+                                containment: containment, sawEOF: harvest(),
+                                declaration: declared)
         phase = .reaped(final)
         wakeEveryone()
         return final

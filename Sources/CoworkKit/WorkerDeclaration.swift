@@ -59,7 +59,13 @@ public struct DeclarationChannel: Sendable, Equatable {
     }
 
     /// What cowork found in the channel when the dispatch ended.
-    public enum Read: Equatable {
+    ///
+    /// `Sendable` because it is read inside the guardian's actor and decided on
+    /// inside the registry's. A result that could not cross that boundary would
+    /// have to be re-read by whoever settles the record, and a second read is a
+    /// second answer — taken after the run, from a door the dispatcher may
+    /// already have shut behind it.
+    public enum Read: Equatable, Sendable {
         case none
         case declared(WorkerDeclaration)
         /// A statement cowork cannot attribute or cannot use. A third case

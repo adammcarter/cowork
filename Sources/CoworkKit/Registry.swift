@@ -389,14 +389,20 @@ public actor Registry {
         let run = await guardian?.settled()
             ?? CompletedRun(exitStatus: exit.code, standardOutput: Transcript(text: ""),
                             terminatedBySignal: exit.wasSignalled)
-        guard case .won = claim(id, Verdict.of(run)) else {
+        // Read BEFORE the claim, because what the worker said about its own
+        // ending is part of what this observation means. Without it every
+        // dispatch is judged by its exit status alone, and `needs_input` and
+        // `blocked` are named in the vocabulary and reachable by nothing
+        // (ADR 026 clause 2).
+        let final = await guardian?.completion
+        let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none)
+        guard case .won = claim(id, verdict) else {
             // Somebody else's ending stands, and whoever claimed it settles its
             // own evidence from this same guardian. Settling here as well would
             // be a second settlement written over the first, and the waiters it
             // released have already gone.
             return
         }
-        let final = await guardian?.completion
         settleEvidence(id,
                        output: RetainedOutput(standardOutput: run.standardOutput,
                                               standardError: run.standardError),
@@ -655,6 +661,33 @@ public actor Registry {
     /// they say what was never checked instead of implying it was.
     private func settleWithoutAWorker(_ id: DispatchID) {
         settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown)
+    }
+
+    /// What a worker's ending amounted to, weighed against its own account of it.
+    ///
+    /// A refusal reaches the DIAGNOSTICS and never the state. Cowork cannot act
+    /// on a statement it could not attribute, so the exit status still decides;
+    /// but dropping the refusal would present a contested or broken channel as a
+    /// worker that simply did not use one, and the run whose channel broke is
+    /// the run that needed it (ADR 026 clause 9).
+    ///
+    /// The ordering stays `Verdict.of`'s throughout: the deadline is settled
+    /// there, before any of this, so a worker that declared and then hung past
+    /// its ceiling is still `timed_out` rather than its own tidy question
+    /// (ADR 026 clause 8).
+    private static func verdict(of run: CompletedRun,
+                                declaring declared: DeclarationChannel.Read) -> Verdict {
+        switch declared {
+        case .none:
+            return Verdict.of(run)
+        case let .declared(statement):
+            return Verdict.of(run, declaring: statement)
+        case let .refused(why):
+            let judged = Verdict.of(run, declaring: nil)
+            return Verdict(state: judged.state,
+                           diagnostics: judged.diagnostics + [why],
+                           strength: judged.strength)
+        }
     }
 
     /// The ending a cancellation commits. `cancelled.requested` says who asked,
