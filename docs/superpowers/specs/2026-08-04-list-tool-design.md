@@ -226,10 +226,13 @@ defeating the bound through the one field the row table declares fixed. A name
 that is not `d_` + UUID is not a dispatch, and is skipped exactly as a hidden
 name is.
 
-**4 · One grammar between `list` and `status`.** `Status.rendered` already
-spells the output settlement `output:`. A list row spells the same fact the
-same way. A caller reading one after the other should not have to learn two
-words for one thing.
+**4 · The row spells it `settlement:`, and `status` is the one that moves.**
+The review asked for one grammar between the two surfaces, and it is right —
+but `Status.rendered`'s spelling (`output:`) is the wrong one to standardise
+on: a list row also carries `persistence`, and `output:` beside it reads as a
+transcript field rather than the settlement fact it is. The row uses the
+accurate word. Renaming the line in `status` is deliberately NOT this slice —
+it moves an existing tested surface — and is queued behind it.
 
 ## The tests this design owes
 

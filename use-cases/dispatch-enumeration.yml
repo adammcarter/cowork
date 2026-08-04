@@ -54,7 +54,9 @@ use_cases:
       - A dispatch written by a cowork process that has since died is listed by its replacement. Without this the tool has no crash-recovery value at all.
       - Every dispatch in the records root is a candidate, live or ended; the default scope and the station-wide scope coincide in this deployment and the tool says so rather than implying a distinction that is not there.
       - A row carries enough to recognise the work — the identifier, the backend it went to, where it has got to, a bounded preview of the task, and where the worker was put.
-      - The rows are ordered lexically over opaque identifiers. The order is deterministic and it is not chronological, and nothing about it may be read as one.
+      - The rows are ordered lexically over opaque identifiers. The order is deterministic and it is not chronological, and nothing about it may be read as one. The order is over the identifier's BYTES, which is not the order a locale's alphabet, a case-insensitive comparison or the hexadecimal value would put them in.
+      - A name in the records root that cowork could never have minted is not a dispatch and is not a row. It is skipped exactly as a hidden name is, so a directory name can never be carried into the one field the row declares fixed.
+      - A dispatch cowork applied no directory-changing action for says so in the row, in the same words `status` uses, rather than leaving the field out or calling it unconfined.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -99,8 +101,13 @@ use_cases:
       - Every one of those rows is returned. None is skipped, and none makes the page it lands in unreachable.
       - The cursor advances past each of them; no page repeats a row an earlier page already returned, and the traversal terminates.
       - A page stays small however large the records behind it are. The task appears as a bounded preview with the true byte length said plainly beside it and truncation marked.
-      - A damaged record is a tagged row carrying a fixed error code and a bounded detail preview — never a raw `localizedDescription`, never a fragment of the offending bytes.
-      - A damaged record is never fatal to the traversal and never a silent success.
+      - A damaged record is a tagged row carrying a fixed error code and a bounded detail preview — never a raw `localizedDescription`, never a fragment of the offending bytes. The detail is present as well as bounded, because a code with nothing beside it tells a caller a record is damaged and nothing at all about which damage.
+      - A damaged record is never fatal to the traversal and never a silent success. A root holding nothing BUT damaged records still advances page by page and still ends.
+      - A page is bounded by BYTES and not only by the row count a caller asked for. With a large row cap or none at all, the page comes back inside its budget and carries a cursor, so nothing after the cut is lost.
+      - The preview is bounded in bytes and is the opening of the task rather than a summary of it. A task of multi-byte characters is cut on a character boundary, and the true length reported beside it is bytes rather than characters.
+      - A record cowork cannot OPEN is tagged `unreadable`, which a person fixes with a permission — distinct from `undecodable`, which sends them looking for damage.
+      - A record far past the defensive pre-decode limit is `unreadable` with a detail saying so, never silently skipped and never reported as damaged when nothing about it is malformed.
+      - A workspace path says whether the field is the whole of it, and the flag agrees with the path beside it. A path no bound could carry whole is reported as truncated rather than as complete.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -149,6 +156,11 @@ use_cases:
       - A reserved directory whose record is not installed yet comes back as an `initialising` row carrying whatever is established. It is never suppressed — suppressing it would let the dispatch vanish behind the cursor entirely.
       - A generation installed after the cursor has passed does not reappear in that traversal; reading it needs `status` or a fresh traversal, and the tool says so rather than implying otherwise.
       - The server can be killed and restarted between every pair of pages and the traversal still completes, because the cursor is a value and not a memory address.
+      - A record inserted AHEAD of the cursor is returned by the page that reaches its position. That is the difference between the stateless traversal this build chose and the snapshot it turned down.
+      - The same cursor presented twice over an unchanged root answers with the same page, which is the first thing a caller does after a dropped response.
+      - A cursor pointing past every remaining record answers with an empty final page. It is neither refused as invalid nor answered by starting again at the beginning.
+      - An empty records root answers with no rows and NO cursor. A cursor offered here is a traversal that never ends.
+      - The smallest page a caller can ask for still advances. A page size that could not make progress at all is refused rather than answered with an empty page and a cursor.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -278,7 +290,8 @@ use_cases:
       - Containment `fault` — the only value meaning a worker may still be running — reaches the row rather than stopping at the store.
       - The row never contains `clean`. Nothing in this build performs the discovery a clean result would rest on, and a value that can never be earned is one a reader eventually believes.
       - Persistence is its own field, so a record every reader can see and nothing can vouch for is not reported as durable.
-      - The generation is in the row, so a caller can tell that `list` and `status` observed different generations rather than that they disagree.
+      - The generation is in the row, so a caller can tell that `list` and `status` observed different generations rather than that they disagree. It is the generation the record was installed at, and two records installed at different generations do not read alike.
+      - Settlement carries its own words in the row — `pending`, `complete`, `persistence_uncertain` or `persistence_fault` — and never disappears behind the terminal verdict, so a waiter resumes with the fault instead of hanging on a record that will never settle.
       - A verdict carries its value and its strength together, so a `succeeded` read off an exit status is never mistaken for a worker declaring itself finished.
     host_applicability:
       - host_surface: claude.cli
@@ -323,6 +336,138 @@ use_cases:
       - Nothing in the answer selects one of them, ranks them, or marks either as the caller's.
       - The rows are genuinely indistinguishable apart from their identifiers — the preview, the true byte length, the truncation flag, the backend and the workspace are all equal — which is the honest shape of the ambiguity rather than a defect in the row.
       - Truncation is marked, so a caller can see that recognition is incomplete and that the exact text is behind `status`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.listing_a_live_owners_work_disturbs_nothing
+    title: Listing while another cowork is alive over the same root reads its live work and changes nothing
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-018, enumeration, ownership]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
+          - {kind: adr, ref: "ADR 018 clause 15 — a record whose owner is alive is read-only to everyone else; acquiring the owner's lease is the liveness proof, and a name written on a record is not"}
+          - {kind: defect, ref: "coverage review of the red round — every enumeration journey terminated the writer before listing, and every planted fixture left `owner` unwritten so the startup sweep stepped over it. Nothing had ever run `list` while a second cowork was alive over the same root, which is the only arrangement in which either clause can fail"}
+    actor: An orchestrating agent whose cowork shares a records root with another live one
+    intent: See everything in the root without touching work that is not this process's to touch.
+    preconditions:
+      - One cowork process holds a running dispatch; a second cowork is started over the same records root.
+    trigger: The second process answers `list` while the first is still running its worker.
+    scenarios:
+      - id: dispatch.enumeration.listing_a_live_owners_work_disturbs_nothing.main
+        kind: steps
+        steps:
+          - Start a long-running dispatch in one cowork process and leave it running.
+          - Call `list` from a second cowork process over the same records root.
+          - Read the row, the owner's own view, the worker, and the record on disk.
+    observable_outcomes:
+      - The live owner's dispatch is listed, and it is listed as running. Suppressing it would make another process's work invisible; reporting it as ended would publish an ending for a worker nothing stopped.
+      - The listing writes nothing. The record's generation and its owner are exactly what they were, so the read-only claim is proven from the store and not only from the row.
+      - The owner's own view of its work is unchanged, and its worker is still running.
+      - Once the owner has gone and its lease can genuinely be taken, the same dispatch reads `cancelled` with containment `unchecked`. What changed is the lease becoming available, not time passing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_task_cannot_forge_a_row
+    title: A task carrying line endings and control characters cannot invent a row of its own
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, adr-016, enumeration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "coverage review of the red round — the design defers ESCAPING to a later slice, but the rendering is line-oriented and `id` is one of the keys a row is made of, so a task containing a newline and `id:` invents a phantom row in output an orchestrating model reads and acts on"}
+          - {kind: adr, ref: "ADR 016 clause 2 — list returns records; the rows are cowork's answer and not the caller's"}
+          - {kind: adr, ref: "ADR 002 — the task is another caller's data, and data is never an instruction"}
+    actor: An orchestrating model reading a listing
+    intent: Trust that the rows in a listing are dispatches cowork wrote down.
+    preconditions:
+      - A dispatch exists whose task contains newlines, a carriage return, an escape sequence and a bidi control.
+    trigger: The agent calls `list`.
+    scenarios:
+      - id: dispatch.enumeration.a_task_cannot_forge_a_row.main
+        kind: steps
+        steps:
+          - Record a dispatch whose task is written to look like a listing, complete with an identifier of its own.
+          - Dispatch the same payload for real, since a task is one argv argument and a newline in it is ordinary.
+          - Call `list` and count the rows.
+    observable_outcomes:
+      - One record is one row. A task carrying line endings and control characters does not change how many rows a caller reads.
+      - No identifier appears that cowork never minted. A task cannot choose which dispatches a caller can see.
+      - The claim is the minimum one — a build that strips, escapes or replaces the controls satisfies it, and only one that renders the payload straight into the page does not. Escaping at every render site remains a later slice and is not claimed here.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.every_recorded_lifecycle_state_reaches_a_row
+    title: Every lifecycle state a record can hold reaches the row in its own word, including launching
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-018, enumeration, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 14 — `launching` means launch UNCERTAINTY rather than progress, and recovery preserves that uncertainty instead of resolving it by guessing, because a guess decides whether a live process is left unmanaged"}
+          - {kind: adr, ref: "ADR 018 clause 1 — the lifecycle states, and the six terminal ones"}
+          - {kind: adr, ref: "ADR 018 clause 12 — needs_input and blocked are reached only by a structured worker declaration; no natural-language inference adds states"}
+          - {kind: defect, ref: "coverage review of the red round — only running, succeeded, failed and cancelled appear in any row, so a build answering queued, launching, timed_out, needs_input and blocked with the nearest word it did handle would pass the whole deliverable"}
+    actor: An orchestrating agent reading a listing of work it did not start
+    intent: Know where each dispatch actually is, including the ones cowork cannot resolve.
+    preconditions:
+      - Records exist in each of the lifecycle states, including the two windows a caller cannot observe by asking twice.
+    trigger: The agent calls `list`.
+    scenarios:
+      - id: dispatch.enumeration.every_recorded_lifecycle_state_reaches_a_row.main
+        kind: steps
+        steps:
+          - Record one dispatch in each lifecycle state.
+          - Call `list` and read the state in each row.
+          - Read a queued, a launching and a running record in one listing.
+    observable_outcomes:
+      - Each row says the state its record is in, and never the nearest state the reader happens to handle.
+      - A `launching` record reads `launching`. Read as `running` the row claims a worker exists; read as `queued` it claims nothing holds the task, and both decide on no evidence whether a live process is being left unmanaged.
+      - A state a record may be in is never reported as damage.
+      - An ending only a worker can declare carries the `declared` strength, so it is never mistaken for one read off an exit status.
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -86,6 +86,48 @@ struct DispatchToolTests {
             == ["id", "timeout_seconds"])
     }
 
+    @Test func `list declares a schema a caller can read, and no required argument`() throws {
+        // The tool the enumeration journeys are written against had no schema
+        // pinned anywhere: every one of them CALLS it, and none of them says
+        // what it accepts. `dispatch`, `status`, `cancel` and `wait` are all
+        // pinned above, and this one is the only tool a caller may call holding
+        // nothing at all — which is the point of it.
+        let replies = try ask([.initialize, .initialized,
+                               .request(id: 2, method: "tools/list")],
+                              environment: try sandbox(twoBackends))
+
+        let tools = try #require(replies[2])
+        let list = try #require(tools.tool("list"))
+        let schema = try #require(list["inputSchema"] as? [String: Any])
+        #expect((schema["required"] as? [String] ?? []).isEmpty,
+                "a caller that holds no identifier is exactly who calls `list`")
+        #expect(schema["additionalProperties"] as? Bool == false,
+                "a key nobody declared is a key nobody reads")
+
+        let properties = try #require(schema["properties"] as? [String: Any])
+        #expect((properties["cursor"] as? [String: Any])?["type"] as? String == "string",
+                "the continuation is a value the caller hands back exactly as it was given")
+        #expect((properties["max_rows"] as? [String: Any])?["type"] as? String == "integer",
+                "and a page size is a count")
+        #expect(list["description"] != nil, "a tool nobody can read is a tool nobody calls")
+    }
+
+    @Test(arguments: ["scapegoat", "scope_", "limit"])
+    func `list refuses an argument nobody declared rather than ignoring it`(key: String) throws {
+        // ADR 016 clause 4: cowork never silently degrades an operation. A
+        // caller that asked for a narrowing cowork does not offer, or spelt
+        // `max_rows` the way another tool spells it, must be told — accepting
+        // the call and enumerating the whole root instead is the failure that
+        // matters here, because the answer looks entirely reasonable.
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "list", [key: "1"])],
+                              environment: try sandbox(twoBackends))
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError, "`\(key)` was accepted and quietly ignored")
+        #expect(refused.text.hasPrefix("refused: "),
+                "a caller can branch on this without reading English: \(refused.text)")
+    }
+
     @Test(arguments: ["number", "object", "array", "boolean", "absent"])
     func `a workspace that is neither a path nor null is refused, never read as unconfined`(
         shape: String

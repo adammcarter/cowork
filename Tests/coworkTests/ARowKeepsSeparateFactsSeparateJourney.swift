@@ -125,6 +125,53 @@ struct ARowKeepsSeparateFactsSeparateJourney {
                     """)
     }
 
+    @Test func `a row carries the generation the record was installed at`() throws {
+        // `generation != nil` was the old check, and a row emitting a constant
+        // passed it. The number is the whole point of the field: it is what
+        // lets a caller see that `list` and `status` observed DIFFERENT
+        // generations rather than that the two disagree.
+        try plant(PlantedRecord(id: plantedIdentifier(7), task: "LIST JOURNEY: written once",
+                                generation: 3), under: records)
+        try plant(PlantedRecord(id: plantedIdentifier(8), task: "LIST JOURNEY: written again",
+                                generation: 7), under: records)
+
+        let page = try listedPage(from: try stagedEnvironment())
+
+        #expect(page.row(plantedIdentifier(7))?["generation"] == "3", "\(page.raw)")
+        #expect(page.row(plantedIdentifier(8))?["generation"] == "7",
+                "two records at different generations read the same in the row: \(page.raw)")
+    }
+
+    @Test(arguments: ["persistence_uncertain", "persistence_fault"])
+    func `a settlement that is not complete reaches the row in its own words`(settlement: String)
+        throws
+    {
+        // ADR 018 clause 17's whole purpose: settlement carries `pending`,
+        // `complete`, `persistence_uncertain` or `persistence_fault` and never
+        // disappears behind the terminal verdict, so a waiter resumes with the
+        // fault instead of hanging on a record that will never settle. Neither
+        // of the two values that say so had ever appeared in a row.
+        try plant(PlantedRecord(id: plantedIdentifier(9),
+                                task: "LIST JOURNEY: ended, and the evidence did not follow",
+                                settlement: settlement), under: records)
+
+        let page = try listedPage(from: try stagedEnvironment())
+        let row = try #require(page.row(plantedIdentifier(9)), "\(page.raw)")
+
+        #expect(row["settlement"] == settlement,
+                """
+                    a settlement a caller must stop waiting on came back as \
+                    \(row["settlement"] ?? "nothing at all")
+                    """)
+        #expect(row["state"] == "succeeded",
+                "and the ending that won is untouched by the evidence that never arrived")
+        #expect(row["persistence"] == "committed",
+                """
+                    while what a marker can prove about the write is a separate fact again — \
+                    an unsettled record whose bytes are provably on the device
+                    """)
+    }
+
     @Test func `a verdict in a row carries the strength of the judgement`() throws {
         try plant(PlantedRecord(id: plantedIdentifier(6), task: "LIST JOURNEY: exited zero"),
                   under: records)

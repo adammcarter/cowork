@@ -209,8 +209,25 @@ struct PlantedRecord {
 /// sorts exactly by `rank`. Position in the order is the whole point of the
 /// bounds fixtures — an oversized row has to be provable first, in the middle
 /// and last.
+///
+/// It cannot tell one ORDER from another, and nothing that uses it should
+/// pretend otherwise: zero-padded hexadecimal of a fixed width sorts the same
+/// way by bytes, by value and by any locale's rules, so a fixture built from
+/// ranks alone is green for anything monotonic. `plantedIdentifier(body:)` is
+/// what discriminates.
 func plantedIdentifier(_ rank: Int) -> String {
     String(format: "d_%08x-0000-4000-8000-000000000000", rank)
+}
+
+/// The same shape with the first UUID group written out by hand.
+///
+/// For the orders only the BYTES can tell apart. `B` is `0x42` and `a` is
+/// `0x61`, so a byte order puts `B` first while every case-insensitive,
+/// localized or numeric order puts `a` first — and a root really does hold
+/// both, because cowork mints its own identifiers from `UUID().uuidString`,
+/// which is uppercase, while every fixture here is lower.
+func plantedIdentifier(body: String) -> String {
+    "d_\(body)-0000-4000-8000-000000000000"
 }
 
 /// Write a record where the store would have written it, and the marker that
@@ -277,6 +294,84 @@ func plantUndecodable(_ id: String, under records: URL, errorBytes size: Int) th
         atPath: recordFile(of: id, under: records).path, contents: encoded,
         attributes: [.posixPermissions: 0o600]) else {
         throw PlantingFault.couldNotWrite(id)
+    }
+}
+
+/// A record present, `0600` to nobody: the case the `unreadable` code exists
+/// for, and the one no journey had a fixture for.
+///
+/// Planted whole and then closed, so what fails is the OPEN and not the decode
+/// — a reader that reports this as `undecodable` has told a caller to look for
+/// a damaged record when what it has is a permission it can fix.
+func plantUnreadable(_ id: String, under records: URL) throws {
+    try plant(PlantedRecord(id: id, task: "LIST JOURNEY: a record nothing may open"),
+              under: records)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000],
+                                          ofItemAtPath: recordFile(of: id, under: records).path)
+}
+
+/// A record that is valid JSON from end to end and far too large to project.
+///
+/// The other half of the pre-decode limit: a record UNDER it with a huge task
+/// is an ordinary row that says it was truncated, and one OVER it is
+/// `unreadable` with a detail saying why. Nothing about this file is malformed,
+/// so a reader that answers `undecodable` is describing damage that is not
+/// there.
+///
+/// Written in chunks rather than assembled in memory, so the fixture costs a
+/// file rather than a resident copy of itself.
+func plantEnormousRecord(_ id: String, under records: URL, taskBytes: Int) throws {
+    try reserve(id, under: records)
+    let file = recordFile(of: id, under: records)
+    guard FileManager.default.createFile(atPath: file.path, contents: Data(),
+                                         attributes: [.posixPermissions: 0o600]) else {
+        throw PlantingFault.couldNotWrite(id)
+    }
+    let handle = try FileHandle(forWritingTo: file)
+    defer { try? handle.close() }
+    let head = "{\"version\":3,\"id\":\"\(id)\",\"backend\":\"list_journey_planted\","
+        + "\"state\":\"succeeded\",\"verdictState\":\"succeeded\","
+        + "\"verdictStrength\":\"exit_code_only\",\"generation\":1,"
+        + "\"containment\":\"unchecked\",\"sawEOF\":\"unknown\","
+        + "\"settlement\":\"complete\",\"task\":\""
+    try handle.write(contentsOf: Data(head.utf8))
+    let chunk = Data(String(repeating: "H", count: 1024 * 1024).utf8)
+    var written = 0
+    while written < taskBytes {
+        let room = min(chunk.count, taskBytes - written)
+        try handle.write(contentsOf: chunk.prefix(room))
+        written += room
+    }
+    try handle.write(contentsOf: Data("\"}".utf8))
+}
+
+// MARK: Names in the root that are not dispatches at all
+
+/// The longest single path component this filesystem will accept.
+///
+/// `NAME_MAX` is 255 bytes, so the four-kilobyte directory name this fixture
+/// stands in for cannot be created on the machine at all — and 255 is still
+/// nearly seven times the 38 bytes the row table declares `id` to be, which is
+/// the whole of the defect: the one field said to be fixed carrying whatever a
+/// directory happens to be called.
+let longestNameThisFilesystemAllows = String(repeating: "z", count: 255)
+
+/// A directory in the records root that no cowork could have minted.
+func plantStrayDirectory(named name: String, under records: URL) throws {
+    try FileManager.default.createDirectory(
+        at: records.appendingPathComponent(name), withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+}
+
+/// A plain file sitting where dispatch directories live.
+func plantStrayFile(named name: String, under records: URL) throws {
+    try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+    guard FileManager.default.createFile(
+        atPath: records.appendingPathComponent(name).path,
+        contents: Data("LIST JOURNEY: not a dispatch".utf8),
+        attributes: [.posixPermissions: 0o600]) else {
+        throw PlantingFault.couldNotWrite(name)
     }
 }
 

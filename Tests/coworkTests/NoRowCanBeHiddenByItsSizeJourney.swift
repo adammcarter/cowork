@@ -41,12 +41,39 @@ struct NoRowCanBeHiddenByItsSizeJourney {
     /// What one page may never exceed, whatever is behind it.
     ///
     /// Generous on purpose. It is not a claim about the real budget — the point
-    /// is that nine rows over eight megabytes of records must be measured in
+    /// is that ten rows over eight megabytes of records must be measured in
     /// kilobytes, and any implementation that carries a payload through into
     /// the page blows this by orders of magnitude rather than by a little.
     private static let pageCeiling = 64 * 1024
 
-    /// Nine records, in lexical positions 1 to 9.
+    /// What one PREVIEW may never exceed.
+    ///
+    /// Generous for the same reason, and already implied by the suite next
+    /// door: two tasks sharing four kilobytes of opening are both marked
+    /// truncated there, so the real bound is below that and this is an outer
+    /// wall rather than the bound itself. It is here because the bound had no
+    /// direct assertion anywhere — every existing check reads the preview by
+    /// substring, and a row echoing a whole four-kilobyte task passes every one
+    /// of them.
+    private static let previewCeiling = 4 * 1024
+
+    /// What the detail on a damaged row may never exceed.
+    ///
+    /// A fixed error code PLUS a bounded detail: the detail has to BE there, or
+    /// a caller is told a record is undecodable and nothing about which one or
+    /// why, and it has to be bounded, or the dead end round 4 closed reopens
+    /// through the error path.
+    private static let detailCeiling = 1024
+
+    /// Larger than any pre-decode limit a build could defensibly choose.
+    ///
+    /// The limit defends against a pathological file and never against a large
+    /// but legitimate task — a real record is measured in kilobytes, and the
+    /// two-megabyte tasks above are still ordinary rows. Sixty-four megabytes
+    /// is not a record anything wrote.
+    private static let pathologicalRecordBytes = 64 * 1024 * 1024
+
+    /// Ten records, in lexical positions 1 to 10.
     ///
     /// The oversized tasks sit FIRST, in the MIDDLE and LAST because position in
     /// the order is the whole question: a row that cannot be returned takes out
@@ -70,11 +97,27 @@ struct NoRowCanBeHiddenByItsSizeJourney {
         // A path at the platform limit. `PATH_MAX` is 1024 including the
         // terminator, so this is as long as a real one can be.
         try plant(PlantedRecord(id: plantedIdentifier(7),
-                                workspacePath: "/" + String(repeating: "w", count: 1022)),
+                                workspacePath: Self.pathAtThePlatformLimit),
                   under: records)
         try plantUndecodable(plantedIdentifier(6), under: records,
                              errorBytes: Self.oversizedTaskBytes)
+        // Past the platform limit, which only a record can carry: no real
+        // workspace resolves to this, and that is what makes it the one path a
+        // row MUST report as cut. At the limit above, whether the bound was
+        // reached is the build's business; here there is no bound it could have
+        // chosen that fits.
+        try plant(PlantedRecord(id: plantedIdentifier(10),
+                                workspacePath: Self.pathPastAnyBound),
+                  under: records)
     }
+
+    /// As long as a real path can be — `PATH_MAX` is 1024 including the
+    /// terminator.
+    private static let pathAtThePlatformLimit = "/" + String(repeating: "w", count: 1022)
+
+    /// Four kilobytes, which no filesystem here would have produced and no row
+    /// bound can defensibly carry whole.
+    private static let pathPastAnyBound = "/" + String(repeating: "p", count: 4095)
 
     private func stagedEnvironment() throws -> [String: String] {
         try stage.configured(
@@ -82,7 +125,7 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                           running: try stage.script("talker", "printf 'LIST JOURNEY: spoke\\n'")))
     }
 
-    private var everyPlantedIdentifier: [String] { (1...9).map(plantedIdentifier) }
+    private var everyPlantedIdentifier: [String] { (1...10).map(plantedIdentifier) }
 
     @Test func `an oversized row is returned wherever it falls in the order`() throws {
         try plantTheAwkwardOnes()
@@ -100,6 +143,16 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                     "a preview standing in for two megabytes must say it is standing in")
             #expect(row["task-bytes"] == "\(Self.oversizedTaskBytes)",
                     "and the true length is said plainly rather than left to be guessed")
+            let preview = row["task"] ?? ""
+            #expect(!preview.isEmpty,
+                    "a preview of nothing is a row nobody can recognise their work in")
+            #expect(preview.utf8.count <= Self.previewCeiling,
+                    """
+                        the preview is the bound the whole design rests on, and it came back \
+                        \(preview.utf8.count) bytes
+                        """)
+            #expect(String(repeating: "L", count: Self.oversizedTaskBytes).hasPrefix(preview),
+                    "and it is the opening of the task rather than something made up about it")
         }
     }
 
@@ -131,11 +184,170 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                                    "the damaged record vanished instead of being tagged")
         #expect(damaged["error"] == "undecodable",
                 "a fixed code a caller can branch on, not a sentence it has to read")
-        #expect(damaged["detail"]?.contains(String(repeating: "X", count: 1024)) != true,
-                "the offending bytes were carried into the row: \(damaged["detail"]?.prefix(200) ?? "")")
+        // Required rather than read through an optional: `detail == nil` made
+        // the old check pass, and a row carrying a code and NOTHING else is not
+        // the "fixed code plus a bounded detail" the design owes — it tells a
+        // caller a record is damaged and nothing about which damage.
+        let detail = try #require(damaged["detail"],
+                                  "a tagged row with no detail at all: \(damaged.fields)")
+        #expect(!detail.isEmpty)
+        #expect(detail.utf8.count <= Self.detailCeiling,
+                "the detail is bounded too, or the dead end reopens through the error path")
+        #expect(!detail.contains(String(repeating: "X", count: 1024)),
+                "the offending bytes were carried into the row: \(detail.prefix(200))")
         #expect(page.row(plantedIdentifier(7)) != nil,
                 "and a damaged record did not take the rest of the traversal down with it")
     }
+
+    @Test func `a record nothing may open is tagged unreadable rather than undecodable`() throws {
+        try plant(PlantedRecord(id: plantedIdentifier(1), task: "LIST JOURNEY: readable"),
+                  under: records)
+        try plantUnreadable(plantedIdentifier(2), under: records)
+        let closed = recordFile(of: plantedIdentifier(2), under: records).path
+        #expect(!FileManager.default.isReadableFile(atPath: closed),
+                """
+                    the fixture is not one: this account can still read a record it closed to \
+                    everybody, so there is nothing here to be refused by
+                    """)
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: 20)
+        let row = try #require(page.row(plantedIdentifier(2)),
+                               "a record cowork could not open simply vanished: \(page.raw)")
+
+        #expect(row["error"] == "unreadable",
+                """
+                    cowork could not OPEN this one, which a person fixes with a permission — \
+                    calling it undecodable sends them looking for damage that is not there
+                    """)
+        let detail = try #require(row["detail"], "a tagged row with no detail: \(row.fields)")
+        #expect(detail.utf8.count <= Self.detailCeiling)
+        #expect(page.row(plantedIdentifier(1))?["state"] == "succeeded",
+                "and the readable record beside it is untouched")
+    }
+
+    @Test func `a record too large to project is unreadable rather than silently skipped`() throws {
+        try plant(PlantedRecord(id: plantedIdentifier(1), task: "LIST JOURNEY: an ordinary record"),
+                  under: records)
+        // Valid JSON from end to end. The limit in front of it is a defence
+        // against a pathological file, so what it produces is "too large to
+        // project" — never `undecodable`, which would describe damage that is
+        // not there, and never an absence, which would hide a dispatch.
+        try plantEnormousRecord(plantedIdentifier(2), under: records,
+                                taskBytes: Self.pathologicalRecordBytes)
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: 20)
+
+        let row = try #require(page.row(plantedIdentifier(2)),
+                               """
+                                   a record too large to read is not a record that never \
+                                   existed, and skipping it hides a dispatch: \(page.raw)
+                                   """)
+        #expect(row["error"] == "unreadable")
+        let detail = try #require(row["detail"], "a tagged row with no detail: \(row.fields)")
+        #expect(detail.utf8.count <= Self.detailCeiling)
+        #expect(page.raw.utf8.count <= Self.pageCeiling,
+                "a sixty-four megabyte record produced a \(page.raw.utf8.count) byte page")
+        #expect(page.row(plantedIdentifier(1))?["state"] == "succeeded",
+                "and the record beside it still came back")
+    }
+
+    @Test func `a root of nothing but damaged records still advances and ends`() throws {
+        // Every existing damage fixture keeps a healthy row beside it, so
+        // "the damage did not take the traversal down" has only ever been
+        // proven with a survivor to point at. Here there is none: if a damaged
+        // row cannot carry the cursor, this stalls or ends early and nothing
+        // else is around to disguise it.
+        for rank in 1...4 {
+            try plantUndecodable(plantedIdentifier(rank), under: records, errorBytes: 64)
+        }
+        try reserve(plantedIdentifier(5), under: records)
+        try plantUnreadable(plantedIdentifier(6), under: records)
+
+        let pages = try everyListedPage(from: try stagedEnvironment(), maxRows: 2)
+        let returned = everyListedIdentifier(pages)
+
+        #expect(pages.count == 3, "six damaged records, two a page, three pages: \(pages.count)")
+        #expect(returned == (1...6).map(plantedIdentifier),
+                "the traversal walked a root it could read nothing in: \(returned)")
+        #expect(pages.last?.cursor == nil, "and it ended rather than asking to be continued")
+        #expect(pages.allSatisfy { !$0.isError },
+                "a page of damaged rows is a page, not a fault: \(pages.map(\.raw))")
+        #expect(pages.allSatisfy { page in page.rows.allSatisfy { $0["error"] != nil } },
+                "every row here is a tagged one, and none is a silent success")
+    }
+
+    @Test func `a preview of multi-byte characters is cut on a character boundary`() throws {
+        // Every fixture in this deliverable was ASCII until this one, so a
+        // preview cut in the middle of a UTF-8 sequence — the classic bug at
+        // this exact boundary — could not be caught by any of them.
+        let unit = "日本語🌍"
+        let task = String(repeating: unit, count: 4096)
+        try plant(PlantedRecord(id: plantedIdentifier(1), task: task), under: records)
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: 20)
+        let row = try #require(page.row(plantedIdentifier(1)), "\(page.raw)")
+
+        #expect(row["task-bytes"] == "\(task.utf8.count)",
+                """
+                    the true length is BYTES: this task is \(task.count) characters and \
+                    \(task.utf8.count) bytes, and the two are not interchangeable
+                    """)
+        #expect(row["task-truncated"] == "true")
+        let preview = try #require(row["task"])
+        #expect(!preview.isEmpty)
+        #expect(preview.utf8.count <= Self.previewCeiling)
+        #expect(!preview.contains("\u{FFFD}"),
+                "a sequence was cut in half and rendered as a replacement character")
+        #expect(task.hasPrefix(preview),
+                "the preview is the opening of the task, whole characters and nothing added")
+    }
+
+    @Test func `a page is cut short by its bytes when the row cap is large or absent`() throws {
+        // Every bounds case above passes `maxRows: 2`, so the row cap does all
+        // the bounding and a build with no byte budget at all passes them.
+        // Nothing here names a small cap, so the only thing that can end a page
+        // is the budget.
+        let task = String(repeating: "M", count: 16 * 1024)
+        for rank in 1...Self.manyRecords {
+            try plant(PlantedRecord(id: plantedIdentifier(rank), task: task, proven: false),
+                      under: records)
+        }
+        let environment = try stagedEnvironment()
+
+        for cap in [nil, Self.manyRecords] as [Int?] {
+            let page = try listedPage(from: environment, maxRows: cap)
+
+            #expect(!page.isError, "\(page.raw)")
+            #expect(page.raw.utf8.count <= Self.pageCeiling,
+                    """
+                        a page with no row cap to stop it came back \(page.raw.utf8.count) \
+                        bytes: the budget is the only thing standing between a caller and \
+                        every record in the root at once
+                        """)
+            #expect(!page.rows.isEmpty,
+                    "a budget that returns nothing is the stall, not the bound")
+            #expect(page.rows.count < Self.manyRecords,
+                    "the page was not cut short at all: \(page.rows.count) rows")
+            #expect(page.cursor != nil,
+                    """
+                        a page cut short without a cursor loses every record after it — the \
+                        one move round 4 ruled out that leaves no trace
+                        """)
+        }
+
+        // And the cut is a pause rather than an ending: the next page carries on
+        // from where it stopped.
+        let first = try listedPage(from: environment)
+        let second = try listedPage(from: environment,
+                                    after: try #require(first.cursor), maxRows: 2)
+        #expect(!second.rows.isEmpty)
+        #expect(Set(second.identifiers).isDisjoint(with: Set(first.identifiers)),
+                "the page after the budget cut repeated ground the first one covered")
+    }
+
+    /// Enough maximum-sized rows that no page budget worth the name can hold
+    /// them, whatever the row bound turns out to be.
+    private static let manyRecords = 1000
 
     @Test func `a page stays small however large the records behind it are`() throws {
         try plantTheAwkwardOnes()
@@ -148,8 +360,29 @@ struct NoRowCanBeHiddenByItsSizeJourney {
         let page = ListedPage(text: pages.map(\.raw).joined(separator: "\n"), isError: false)
         #expect(page.row(plantedIdentifier(3)) != nil,
                 "the row with a four-kilobyte backend name is still returned")
-        #expect(page.row(plantedIdentifier(7))?["workspace-truncated"] != nil,
-                "and a path at the platform limit says whether it is the whole of it")
+
+        // Existence was the old check here, and `false` on a 1023-byte path
+        // passed it. What the flag has to be is TRUE — it says whether the
+        // field is the whole of the path, so it is read against the path
+        // beside it rather than merely found.
+        let atTheLimit = try #require(page.row(plantedIdentifier(7)))
+        let limitPath = try #require(atTheLimit["workspace"])
+        #expect(Self.pathAtThePlatformLimit.hasPrefix(limitPath),
+                "the path in the row is the opening of the one that was recorded")
+        #expect(atTheLimit["workspace-truncated"]
+            == (limitPath == Self.pathAtThePlatformLimit ? "false" : "true"),
+                """
+                    the flag disagrees with the field beside it: \(limitPath.utf8.count) of \
+                    \(Self.pathAtThePlatformLimit.utf8.count) bytes came back
+                    """)
+
+        // And one no bound could have carried whole, so there is a case where
+        // the answer cannot be `false` for either reason.
+        let pastAnyBound = try #require(page.row(plantedIdentifier(10)))
+        #expect(pastAnyBound["workspace-truncated"] == "true",
+                "four kilobytes of path came back as though it were the whole of it")
+        #expect(try #require(pastAnyBound["workspace"]).utf8.count <= 1024,
+                "and what did come back is bounded, at no more than a path can be")
     }
 }
 //: @use-case:end dispatch.enumeration.no_row_can_be_hidden_by_its_own_size

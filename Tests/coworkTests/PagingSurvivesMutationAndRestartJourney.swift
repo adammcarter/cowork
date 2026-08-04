@@ -75,6 +75,129 @@ struct PagingSurvivesMutationAndRestartJourney {
                     """)
     }
 
+    @Test func `a record inserted ahead of the cursor is returned by the page that reaches it`()
+        throws
+    {
+        // The one case that tells the model this build CHOSE from the one it
+        // turned down. A snapshot traversal enumerated once at the start and
+        // cannot see this record at all; a stateless keyset traversal
+        // re-enumerates and must. Insertion BEHIND the cursor is tested above
+        // and is the same for both, so it distinguishes nothing on its own.
+        try plantTheTraversal()
+        let environment = try stagedEnvironment()
+
+        let first = try listedPage(from: environment, maxRows: 2)
+        let cursor = try #require(first.cursor, "the traversal ended after one page")
+
+        try plant(PlantedRecord(id: plantedIdentifier(35),
+                                task: "LIST JOURNEY: arrived in front of the cursor"),
+                  under: records)
+
+        let rest = everyListedIdentifier(
+            try remainingListedPages(from: environment, after: cursor, maxRows: 2))
+
+        #expect(rest == [30, 35, 40, 50, 60].map(plantedIdentifier),
+                """
+                    a record that appeared ahead of the cursor was not there when the page \
+                    reached its position, which is the snapshot this build did not build: \(rest)
+                    """)
+    }
+
+    @Test func `the same cursor presented twice answers with the same page`() throws {
+        // The first thing a caller does after a dropped response, and the whole
+        // motivation for the tool: ADR 016 clause 9 sends a caller who lost a
+        // write to `list`, and a caller who then loses the LIST response has to
+        // be able to ask again without the traversal having moved under them.
+        try plantTheTraversal()
+        let environment = try stagedEnvironment()
+
+        let first = try listedPage(from: environment, maxRows: 2)
+        let cursor = try #require(first.cursor, "the traversal ended after one page")
+
+        let once = try listedPage(from: environment, after: cursor, maxRows: 2)
+        let again = try listedPage(from: environment, after: cursor, maxRows: 2)
+
+        #expect(once.identifiers == [30, 40].map(plantedIdentifier), "\(once.raw)")
+        #expect(again.identifiers == once.identifiers,
+                """
+                    the same cursor over an unchanged root answered differently, so a caller \
+                    that lost a page cannot ask for it again: \(again.raw)
+                    """)
+        #expect(again.cursor == once.cursor,
+                "and the continuation is the same one, so the retry rejoins the same traversal")
+    }
+
+    @Test func `a cursor past every remaining record ends the traversal rather than restarting it`()
+        throws
+    {
+        try plantTheTraversal()
+        let environment = try stagedEnvironment()
+
+        let first = try listedPage(from: environment, maxRows: 2)
+        let cursor = try #require(first.cursor, "the traversal ended after one page")
+        for rank in [30, 40, 50, 60] { try uproot(plantedIdentifier(rank), under: records) }
+
+        let page = try listedPage(from: environment, after: cursor, maxRows: 2)
+
+        #expect(!page.isError,
+                """
+                    a cursor this root minted is still a valid cursor when everything after \
+                    it has gone — refusing it as `cursorInvalid` would tell a caller its token \
+                    was forged: \(page.raw)
+                    """)
+        #expect(page.rows.isEmpty, "there is nothing after the cursor: \(page.raw)")
+        #expect(page.cursor == nil,
+                "and the traversal ends rather than offering to continue past the end")
+        #expect(!page.identifiers.contains(plantedIdentifier(10)),
+                "and it did not start again at the beginning")
+    }
+
+    @Test func `an empty records root answers with nothing and offers no continuation`() throws {
+        // Nothing is planted. A cursor here is a traversal that never ends —
+        // and `everyListedPage`'s cap would report that as forty pages rather
+        // than as the stall it is, which is exactly why this is asserted on the
+        // page itself as well.
+        let pages = try everyListedPage(from: try stagedEnvironment(), maxRows: 2)
+
+        #expect(pages.count == 1, "an empty root took \(pages.count) pages to say so")
+        let only = try #require(pages.first)
+        #expect(!only.isError, "an empty root is not a fault: \(only.raw)")
+        #expect(only.rows.isEmpty, "\(only.raw)")
+        #expect(only.cursor == nil,
+                "a cursor offered over an empty root is a loop with nothing to break it")
+    }
+
+    @Test func `a page of one row still advances`() throws {
+        try plantTheTraversal()
+        let environment = try stagedEnvironment()
+
+        let first = try listedPage(from: environment, maxRows: 1)
+
+        #expect(first.identifiers == [plantedIdentifier(10)], "\(first.raw)")
+        let cursor = try #require(first.cursor,
+                                  "one row and no cursor leaves five records unreachable")
+        let second = try listedPage(from: environment, after: cursor, maxRows: 1)
+        #expect(second.identifiers == [plantedIdentifier(20)],
+                "the smallest page a caller can ask for still moves forward: \(second.raw)")
+    }
+
+    @Test(arguments: [0, -1])
+    func `a page size that cannot make progress is refused rather than answered`(rows: Int) throws {
+        // Zero is the interesting one. Answered literally it returns no rows
+        // and a cursor, which is the non-progressing stall the design ruled
+        // out; answered leniently it returns a page the caller did not ask for,
+        // which is the silent degradation ADR 016 clause 4 forbids. There is no
+        // third answer, so it is refused.
+        try plantTheTraversal()
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: rows)
+
+        #expect(page.isError, "a page of \(rows) rows was answered rather than refused: \(page.raw)")
+        #expect(page.rows.isEmpty)
+        #expect(page.cursor == nil,
+                "a refusal that hands out a cursor invites the caller to loop on it")
+    }
+
     @Test func `a record removed ahead of the cursor is simply absent`() throws {
         try plantTheTraversal()
         let environment = try stagedEnvironment()
