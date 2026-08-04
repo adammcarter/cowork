@@ -54,8 +54,8 @@ responsibility, or decides an ordering gets judged before a line is written.
 ```
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║  BASELINE RAIL — carried into every step, re-checked at every gate            ║
-║  485 tests · 470 passing · 15 failing  (the unimplemented() placeholders)     ║
-║  THE 15 NEVER MOVE. A change in the count is a decision that moved by         ║
+║  499 tests · 485 passing · 14 failing  (the unimplemented() placeholders)     ║
+║  THE 14 NEVER MOVE. A change in the count is a decision that moved by         ║
 ║  accident — stop and find it. Never adjust the test to restore the number.    ║
 ╚═══════════════════════════════════════════════════════════════════════════════╝
 

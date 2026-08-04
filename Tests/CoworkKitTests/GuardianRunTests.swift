@@ -261,7 +261,16 @@ struct GuardianRunTests {
 
     @Test func `fails only the dispatch whose oversized task went unread`() { unimplemented() }
 
-    @Test func `catches a workspace swapped after resolution`() { unimplemented() }
+    // `catches a workspace swapped after resolution` stood here and is deleted
+    // rather than built. It reserved DETECTION of a directory replaced between
+    // resolution and the spawn — but the worker is now put into the directory
+    // OBJECT rather than sent to its name, so there is no swap to catch and no
+    // detection event to assert on. `InitialWorkingDirectoryTests` performs
+    // exactly that swap and watches a real worker land in the original.
+    //
+    // Recorded rather than silently removed, because the placeholder count is
+    // this repo's alarm bell for a decision moving by accident. This one moved
+    // on purpose.
 
     private func contentsOfReceived(within timeout: Duration) -> String? {
         let deadline = ContinuousClock.now + timeout
