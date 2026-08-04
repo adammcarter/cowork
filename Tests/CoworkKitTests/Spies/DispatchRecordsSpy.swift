@@ -53,6 +53,13 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
             guard let index = written.firstIndex(where: { $0.id == id }) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
+            // At-most-once, as the real store is. A spy that let a second
+            // ending overwrite the first would hide exactly the defect ADR 018
+            // clause 5 exists to prevent — and the registry decides what an
+            // ending MEANS by asking this call which one already stood.
+            guard !written[index].state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: written[index].state)
+            }
             written[index] = written[index].settled(as: verdict, with: output)
             return held
         }
@@ -73,4 +80,63 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
         }
     }
 
+    /// The launch window, kept because the registry will not authorise a launch
+    /// a store cannot hold. Without it every dispatch through this spy would be
+    /// refused before anything spawned, and the tests above would be measuring
+    /// the spy rather than the dispatcher.
+    @discardableResult
+    func launching(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        try lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard !written[index].state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: written[index].state)
+            }
+            written[index] = written[index].launching()
+            return held
+        }
+    }
+
+    /// See `launching(_:owner:)`. Refused by name for a record that already
+    /// ended, because a guardian registering a spawn is entitled to learn that
+    /// an ending won while it was inside the syscall.
+    @discardableResult
+    func spawned(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        try lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard !written[index].state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: written[index].state)
+            }
+            written[index] = written[index].spawned()
+            return held
+        }
+    }
+
+    /// The evidence that arrives after the ending. Held because `wait` is not
+    /// finished with a dispatch until both are in, and a spy that dropped this
+    /// would leave every waiter hanging on a record that looked final.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?) throws -> Durability {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
+            written[index] = written[index].settling(output ?? written[index].output,
+                                                     containment: containment, sawEOF: sawEOF)
+            return held
+        }
+    }
+
+    @discardableResult
+    func failSettlement(_ id: DispatchID, expecting generation: Generation,
+                        because reason: String, owner: Epoch?) throws -> Durability {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
+            written[index] = written[index].settlementFailed()
+            return held
+        }
+    }
 }

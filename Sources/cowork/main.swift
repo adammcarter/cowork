@@ -34,7 +34,39 @@ do {
     FileHandle.standardError.write(Data("cowork: \(recordsPath): \(error)\n".utf8))
     exit(73)   // EX_CANTCREAT
 }
-let dispatcher = Dispatcher(configuration: configuration, records: records)
+
+/// This process's lease, taken before anything else and held until it exits.
+///
+/// Constructing it IS taking the lease, which is why it happens here and not on
+/// the first call: a process that wrote records under an epoch it does not hold
+/// would advertise every one of them as reconcilable by anybody
+/// (ADR 018 clause 15).
+let ownership: Ownership
+do {
+    ownership = try Ownership(root: URL(fileURLWithPath: recordsPath), epoch: .minted())
+} catch {
+    FileHandle.standardError.write(Data("cowork: \(recordsPath): \(error)\n".utf8))
+    exit(73)   // EX_CANTCREAT
+}
+
+/// Reconciliation runs BEFORE the first tool is served, and serving waits for
+/// it. A dispatch admitted while a dead owner's records were still unswept
+/// could be answered from a store that is about to change underneath it — and a
+/// caller reading `running` for work whose owner died would be reading a claim
+/// nobody is behind.
+///
+/// A sweep that cannot run stops the server rather than narrowing it. One
+/// damaged record is passed over inside the sweep; a sweep that throws is the
+/// store itself being unreadable, which is not a thing to serve on top of.
+do {
+    try ownership.sweep(records)
+} catch {
+    FileHandle.standardError.write(Data("cowork: \(recordsPath): \(error)\n".utf8))
+    exit(73)   // EX_CANTCREAT
+}
+
+let registry = Registry(records: records, owner: ownership.epoch)
+let dispatcher = Dispatcher(configuration: configuration, registry: registry)
 let status = Status(records: records)
 
 let server = Server(
@@ -49,7 +81,8 @@ await server.withMethodHandler(ListTools.self) { _ in
              description: """
              Give a task to a configured backend and get an identifier back. \
              The identifier names the dispatch; what it came to is read with \
-             `status`.
+             `status`. It returns while the worker is still going — use `wait` \
+             to hold for an ending, and `cancel` to stop one.
              """,
              inputSchema: .object([
                  "type": .string("object"),
@@ -91,6 +124,49 @@ await server.withMethodHandler(ListTools.self) { _ in
                  "required": .array([.string("id")]),
                  "additionalProperties": .bool(false),
              ])),
+        Tool(name: "cancel",
+             description: """
+             Stop one dispatch. The ending is written down before the worker is \
+             signalled, so what comes back is the ending cowork committed and \
+             never the exit its own signal produced.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("A dispatch identifier."),
+                     ]),
+                 ]),
+                 "required": .array([.string("id")]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "wait",
+             description: """
+             Hold until one dispatch is finished with — its ending AND what the \
+             worker said — or until the limit runs out. The limit bounds this \
+             call and never the dispatch: expiry answers with the record as it \
+             is right now and cancels nothing.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("A dispatch identifier."),
+                     ]),
+                     "timeout_seconds": .object([
+                         "type": .string("number"),
+                         "description": .string(
+                             "How long to hold this call. The dispatch is unaffected."),
+                     ]),
+                 ]),
+                 // Only the identifier. A caller that says nothing about a limit
+                 // gets the standing one rather than an unbounded hold, because
+                 // a wait with no end is a caller cowork has taken hostage.
+                 "required": .array([.string("id")]),
+                 "additionalProperties": .bool(false),
+             ])),
     ])
 }
 
@@ -112,7 +188,14 @@ func succeeded(_ message: String) -> CallTool.Result {
     CallTool.Result(content: [.text(text: message, annotations: nil, _meta: nil)], isError: false)
 }
 
-func dispatched(_ arguments: [String: Value]) -> CallTool.Result {
+/// How long `wait` holds when the caller named no limit.
+///
+/// A number rather than no limit at all: a caller that said nothing has not
+/// asked to be held for the worker's whole life, and the ceiling a dispatch
+/// runs under is measured in hours (ADR 019 clause 7).
+let standingWait = Duration.seconds(60)
+
+func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "dispatch needs a task, as a string")
     }
@@ -133,8 +216,8 @@ func dispatched(_ arguments: [String: Value]) -> CallTool.Result {
     }
 
     do {
-        return succeeded(try dispatcher.dispatch(task: task, backend: backend,
-                                                 workspace: workspace).value)
+        return succeeded(try await dispatcher.dispatch(task: task, backend: backend,
+                                                       workspace: workspace).value)
     } catch {
         return failed(error.kind, error.message)
     }
@@ -157,10 +240,57 @@ func reported(_ arguments: [String: Value]) -> CallTool.Result {
     }
 }
 
+func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
+    guard case let .string(value)? = arguments["id"] else {
+        return failed("refused", "cancel needs an id, as a string")
+    }
+    let id = DispatchID(value: value)
+    switch await registry.cancel(id) {
+    case .won, .lost:
+        // A dispatch that had already ended is not an error. The caller asked
+        // for it to be stopped and it is stopped; which ending stood is what
+        // the record says, and the record is what comes back.
+        return reported(arguments)
+    case let .refused(refusal):
+        switch refusal {
+        case let .noSuchRecord(id): return failed("refused", "no such dispatch: \(id.value)")
+        default: return failed("refused", "\(refusal)")
+        }
+    case let .persistenceFault(because):
+        // Nothing was signalled. An ending nobody could write authorises no
+        // kill, so reporting success here would tell a caller a worker is gone
+        // while it is still running.
+        return failed("fault", "the cancellation could not be recorded: \(because)")
+    }
+}
+
+func waited(_ arguments: [String: Value]) async -> CallTool.Result {
+    guard case let .string(value)? = arguments["id"] else {
+        return failed("refused", "wait needs an id, as a string")
+    }
+    let limit: Duration
+    switch arguments["timeout_seconds"] {
+    case let .int(seconds)?: limit = .seconds(seconds)
+    case let .double(seconds)?: limit = .seconds(seconds)
+    case .none: limit = standingWait
+    default:
+        return failed("refused", "wait needs timeout_seconds as a number of seconds")
+    }
+    guard await registry.wait(DispatchID(value: value), for: limit) != nil else {
+        return failed("refused", "no such dispatch: \(value)")
+    }
+    // Rendered from the store rather than from the record the wait returned, so
+    // one reader decides what a dispatch looks like. A second rendering here
+    // would be this file deciding something.
+    return reported(arguments)
+}
+
 await server.withMethodHandler(CallTool.self) { request in
     switch request.name {
-    case "dispatch": dispatched(request.arguments ?? [:])
+    case "dispatch": await dispatched(request.arguments ?? [:])
     case "status": reported(request.arguments ?? [:])
+    case "cancel": await cancelled(request.arguments ?? [:])
+    case "wait": await waited(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare
     // "unknown method" from the transport.
     default: failed("refused", "no such tool: \(request.name)")
@@ -169,3 +299,11 @@ await server.withMethodHandler(CallTool.self) { request in
 
 try await server.start(transport: StdioTransport())
 await server.waitUntilCompleted()
+
+// The barrier, and the reason `main` does not simply return. Cowork's workers
+// are its own children: leaving without ending them would hand every live
+// dispatch to nobody, and a record left `running` with its owner gone is work
+// no later reader can account for. The drain claims each ending before it
+// signals anything, so what a caller reads afterwards is the ending cowork
+// committed rather than the exit its own kill produced (ADR 018 clause 7).
+await registry.shutdown()

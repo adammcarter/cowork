@@ -57,4 +57,47 @@ final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
         }
     }
 
+    /// The launch window, held happily. It has to be: this double exists to
+    /// stage a worker that ran and an ending nobody could write, and a store
+    /// that also refused the launch would stop the dispatch long before it got
+    /// anywhere near the ending.
+    @discardableResult
+    func launching(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        // An identifier this double never wrote is refused by name, exactly as
+        // the real store refuses it. Answering happily would authorise a launch
+        // for a dispatch nothing has a record of.
+        try lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            written[index] = written[index].launching()
+            return held
+        }
+    }
+
+    @discardableResult
+    func spawned(_ id: DispatchID, owner: Epoch?) throws -> Durability {
+        try lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            written[index] = written[index].spawned()
+            return held
+        }
+    }
+
+    /// Evidence is kept, because it is the ENDING this double cannot write.
+    /// Refusing both would make a failure here ambiguous about which write was
+    /// the one that did not land.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?) throws -> Durability {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
+            written[index] = written[index].settling(output, containment: containment,
+                                                     sawEOF: sawEOF)
+            return held
+        }
+    }
 }

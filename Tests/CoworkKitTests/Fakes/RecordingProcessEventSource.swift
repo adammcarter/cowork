@@ -23,6 +23,16 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
     /// assembled that way is not the one the worker wrote.
     private var held: [() -> Void] = []
     private var readers: [Int32: (Data) -> Void] = [:]
+    /// The descriptors somebody armed a reader on, in the order they were
+    /// armed. Kept because a test that wants to offer a worker's output has no
+    /// other way to name the pipe: the handles belong to whoever spawned, and
+    /// arming order is the only thing that says which channel is which.
+    private var armed: [Int32] = []
+
+    /// Where output can be offered, oldest arming first. A worker's own stdout
+    /// is armed before its stderr, so the first is its answer and the second is
+    /// what it said on the way.
+    var armedDescriptors: [Int32] { lock.withLock { armed } }
 
     /// Arm an exit notice. It waits for `release()` — see the note above about
     /// arming not being the event.
@@ -35,7 +45,10 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
     /// local and read it straight afterwards — which is the only way to assert
     /// ORDER without a semaphore standing between the assertion and the answer.
     func onReadable(descriptor: Int32, _ deliver: @escaping (Data) -> Void) {
-        lock.withLock { readers[descriptor] = deliver }
+        lock.withLock {
+            readers[descriptor] = deliver
+            armed.append(descriptor)
+        }
     }
 
     /// Hold everything from here. Nothing already delivered comes back, and

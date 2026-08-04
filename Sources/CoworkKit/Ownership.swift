@@ -51,8 +51,8 @@ public enum RecordOwnershipRefusal: Error, Equatable, Sendable {
 /// it — refusing that would make another server's work invisible rather than
 /// merely unmanageable — while settling it is refused by name.
 ///
-/// Nothing in this build constructs one from the production composition root.
-/// It is built and tested, not activated.
+/// The composition root takes this process's lease before it serves a single
+/// tool, and sweeps for records whose owners are gone while it holds it.
 public final class Ownership: Sendable {
     /// The epoch this process holds. Every record it writes carries it, and no
     /// other process may settle those records while this one is alive.

@@ -105,8 +105,8 @@ public struct FinalStatus: Equatable, Sendable {
 /// that transition is the only path that reaps. Everything else reads the phase
 /// and defers to what it finds.
 ///
-/// Nothing in this build constructs one from the production composition root.
-/// It is built and raced first, and switched on afterwards.
+/// One is built per dispatch, by the dispatcher, and handed to the registry the
+/// moment its worker is registered.
 public actor Guardian {
     /// The worker, as the two numbers that must not be confused.
     ///

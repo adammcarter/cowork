@@ -52,10 +52,9 @@ public extension ProcessEventSource {
 
 /// The real one, backed by `DispatchSource`.
 ///
-/// NOTHING CONSTRUCTS THIS YET. It exists so that milestone 4 has a delivery to
-/// swap the recording fake for; the code that will use it — the guardian — does
-/// not exist in this build, and wiring it in ahead of that owner would mean
-/// handlers firing with nobody to receive them.
+/// One per dispatch, never one shared. `stop()` cancels every source this
+/// instance holds, and a guardian calls it when its own run ends — so a shared
+/// instance would have one worker finishing silence every other live dispatch.
 public struct RealProcessEventSource: ProcessEventSource {
     /// The sources, held for their whole lives. A `DispatchSource` nobody
     /// retains is cancelled when the last reference goes, so a source stored

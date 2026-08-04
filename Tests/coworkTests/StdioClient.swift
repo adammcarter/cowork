@@ -105,6 +105,79 @@ func ask(
     try run(messages, environment: environment).replies
 }
 
+/// Runs the built `cowork`, sending each step only once every earlier request
+/// has been answered, and hands each step the replies so far.
+///
+/// It exists because `dispatch` answers while the worker is still going: the
+/// identifier it returns is what the NEXT call has to name, and a client that
+/// wrote every message up front could not use it. One session throughout, so
+/// the process that started the worker is the one that supervises it — asking
+/// a second process about a dispatch the first was still running would be
+/// asking about work whose owner had just been taken away.
+func converse(
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String] = [:]
+) throws -> [Int: [String: Any]] {
+    let cowork = Process()
+    cowork.executableURL = try coworkBinary()
+    cowork.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+
+    let stdin = Pipe(), stdout = Pipe()
+    cowork.standardInput = stdin
+    cowork.standardOutput = stdout
+    cowork.standardError = FileHandle.nullDevice
+    try cowork.run()
+
+    // Read on another thread, for the reason `run` gives: `availableData`
+    // blocks, so a deadline checked around it could never fire.
+    let received = Received()
+    let reader = Thread {
+        while true {
+            let chunk = stdout.fileHandleForReading.availableData
+            if chunk.isEmpty { received.finish(); return }
+            received.append(chunk)
+        }
+    }
+    reader.start()
+
+    var replies: [Int: [String: Any]] = [:]
+    var buffer = Data()
+    for step in steps {
+        let message = step(replies)
+        var line = try JSONSerialization.data(withJSONObject: message.line)
+        line.append(0x0A)
+        stdin.fileHandleForWriting.write(line)
+        // A notification is answered by nothing, so there is nothing to wait
+        // for. Waiting anyway would spend the whole deadline on every one.
+        guard case let .request(id, _, _) = message else { continue }
+
+        let deadline = Date().addingTimeInterval(30)
+        while replies[id] == nil, Date() < deadline {
+            let (chunk, ended) = received.take()
+            if chunk.isEmpty {
+                if ended { break }
+                usleep(2000)
+                continue
+            }
+            buffer.append(chunk)
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let reply = buffer[buffer.startIndex..<newline]
+                buffer.removeSubrange(buffer.startIndex...newline)
+                guard !reply.isEmpty else { continue }
+                guard let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
+                      let answered = object["id"] as? Int
+                else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
+                replies[answered] = object["result"] as? [String: Any]
+                    ?? object["error"] as? [String: Any]
+            }
+        }
+    }
+
+    if cowork.isRunning { cowork.terminate() }
+    cowork.waitUntilExit()
+    return replies
+}
+
 /// Runs the built `cowork`, sends `messages`, and reports what came back and
 /// how it ended.
 func run(

@@ -8,43 +8,75 @@ import Testing
 ///
 /// A dispatch is a decision, so these tests stop where the decision does: at
 /// the spawn the dispatcher asked for. Whether a real process comes to life is
-/// ProcessSpawnerTests' subject, not this suite's.
+/// GuardianRunTests' subject, not this suite's.
 @Suite
 struct DispatcherTests {
     /// One CLI backend that takes its task on stdin — the smallest real row.
     static let helper = Descriptor(executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw)
     static let configuration = Configuration(backends: ["helper": helper])
 
-    let spawner = SpawnerSpy()
+    /// The syscalls, replaced by a ledger. A dispatch test's subject is what
+    /// the dispatcher asked for, so the spawn is where the test stops — and
+    /// what a worker is started WITH is read off this rather than off a
+    /// process nobody wanted to run.
+    let control = RecordingProcessControl()
+    /// Deliveries the test decides. Nothing this worker does arrives until a
+    /// test says it did, so a dispatch that has returned stays live until the
+    /// test ends it — which is what makes "returns while the work is still
+    /// running" assertable at all.
+    let events = RecordingProcessEventSource()
     let records = DispatchRecordsSpy()
+    let registry: Registry
     let dispatcher: Dispatcher
 
     init() {
-        dispatcher = Dispatcher(configuration: Self.configuration, records: records,
-                                spawner: spawner, workspaces: WorkspacesStub())
+        registry = Registry(records: records, owner: Epoch.minted())
+        dispatcher = Dispatcher(configuration: Self.configuration, registry: registry,
+                                control: control, events: { [events] in events },
+                                workspaces: WorkspacesStub())
     }
 
     /// A dispatcher whose workspace resolution refuses everything it is given.
     private var dispatcherWithUnusableWorkspaces: Dispatcher {
-        Dispatcher(configuration: Self.configuration, records: records,
-                   spawner: spawner, workspaces: WorkspacesStub(resolvesTo: nil))
+        Dispatcher(configuration: Self.configuration, registry: registry,
+                   control: control, events: { [events] in events },
+                   workspaces: WorkspacesStub(resolvesTo: nil))
+    }
+
+    /// End every worker this test started, and wait until each dispatch is
+    /// genuinely finished with.
+    ///
+    /// The exit notice is armed by the spawn and withheld until here, so every
+    /// dispatch that returned is still live until a test asks for its ending.
+    private func endEveryWorker(_ ids: [DispatchID], as status: Int32 = 0) async {
+        for identifier in control.spawnedIdentifiers {
+            control.markExited(identifier, status: status)
+        }
+        events.release()
+        for id in ids {
+            _ = await registry.wait(id, for: .seconds(5))
+        }
     }
 
     // MARK: The identifier and the acknowledgement
 
-    @Test func `returns an identifier and hands the task to the named backend`() throws {
-        let id = try dispatcher.dispatch(task: "do the thing", backend: "helper", workspace: .unconfined)
+    @Test func `returns an identifier and hands the task to the named backend`() async throws {
+        let id = try await dispatcher.dispatch(task: "do the thing", backend: "helper",
+                                               workspace: .unconfined)
 
         #expect(!id.value.isEmpty)
-        #expect(spawner.spawns == [SpawnerSpy.Run(
-            invocation: Invocation.building("do the thing", with: Self.helper), workspace: nil,
-            bound: .default, mark: id)],
-            "the worker carries the mark of the dispatch it is doing (ADR 022 clause 7)")
+        #expect(control.spawns.map(\.invocation)
+            == [Invocation.building("do the thing", with: Self.helper)])
+        #expect(control.spawns.map(\.workspace) == [nil])
+        #expect(control.spawns.first?.environment[ChildEnvironment.dispatchMark] == id.value,
+                "the worker carries the mark of the dispatch it is doing (ADR 022 clause 7)")
     }
 
-    @Test func `never mints the same identifier twice`() throws {
-        let first = try dispatcher.dispatch(task: "one", backend: "helper", workspace: .unconfined)
-        let second = try dispatcher.dispatch(task: "two", backend: "helper", workspace: .unconfined)
+    @Test func `never mints the same identifier twice`() async throws {
+        let first = try await dispatcher.dispatch(task: "one", backend: "helper",
+                                                  workspace: .unconfined)
+        let second = try await dispatcher.dispatch(task: "two", backend: "helper",
+                                                   workspace: .unconfined)
 
         #expect(first != second)
     }
@@ -55,7 +87,7 @@ struct DispatcherTests {
         let ids = try await withThrowingTaskGroup(of: DispatchID.self) { group in
             for number in 1...many {
                 group.addTask {
-                    try dispatcher.dispatch(
+                    try await dispatcher.dispatch(
                         task: "task \(number)", backend: "helper", workspace: .unconfined)
                 }
             }
@@ -63,69 +95,114 @@ struct DispatcherTests {
         }
 
         #expect(ids.count == many, "every dispatch got its own identifier")
-        #expect(spawner.spawns.count == many, "every dispatch started")
+        #expect(control.spawns.count == many, "every dispatch started")
     }
 
-    @Test func `returns while the work is still running`() { unimplemented() }
+    @Test func `returns while the work is still running`() async throws {
+        // The whole point of the switch. While `dispatch` blocked for the
+        // worker's life there was no moment at which a caller held an
+        // identifier for live work — so `cancel`, `wait` and a second
+        // concurrent dispatch had nothing to act on.
+        //
+        // Three claims, because each closes a different wrong version. Without
+        // the elapsed check an implementation that still blocks passes; without
+        // the spawn check one that returns an identifier and starts nothing
+        // passes; without the live checks one that starts a worker and
+        // immediately settles it passes while claiming work is finished that
+        // has not begun.
+        let started = ContinuousClock.now
+        let id = try await dispatcher.dispatch(task: "long work", backend: "helper",
+                                               workspace: .unconfined)
+        let elapsed = ContinuousClock.now - started
 
-    @Test func `writes the durable record before returning the identifier or spawning`() throws {
-        let id = try dispatcher.dispatch(task: "work", backend: "helper",
-                                         workspace: .granted(path: "~/granted"))
+        #expect(elapsed < .seconds(1), "the caller was not held for the worker")
+        #expect(control.calls.contains(.spawn), "and a worker was actually started")
+
+        let record = try #require(try await registry.record(id))
+        #expect(record.state == .running,
+                "the record says a worker holds the task — not queued, and not over")
+        #expect(await registry.isLive(id),
+                "and this process is still holding the worker it promised to own")
+    }
+
+    @Test func `writes the durable record before returning the identifier or spawning`() async throws {
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .granted(path: "~/granted"))
 
         // What was put down BEFORE the work began, not what the store holds
-        // now — by the time this call returns the record has already settled.
-        // The durable claim is that the dispatch was written as running first,
+        // now. The durable claim is that the dispatch was written down first,
         // so a crash mid-run leaves evidence rather than nothing.
         #expect(records.writes == [DispatchRecord(
             id: id, backend: "helper", task: "work",
             workspace: ResolvedWorkspace(path: "/canonical/granted",
                                          identity: FileIdentity(device: 1, inode: 2)))],
-            "the record names the identifier that was returned, and is born running")
+            "the record names the identifier that was returned, and is born queued")
         #expect(records.writes.first?.state == .queued,
                 "durable before work begins, and saying the work has not begun")
     }
 
-    @Test func `reports a persistence fault instead of acknowledging`() {
-        let dispatcher = Dispatcher(configuration: Self.configuration,
-                                    records: DispatchRecordsSpy(refuses: true),
-                                    spawner: spawner, workspaces: WorkspacesStub())
+    @Test func `reports a persistence fault instead of acknowledging`() async {
+        let dispatcher = Dispatcher(
+            configuration: Self.configuration,
+            registry: Registry(records: DispatchRecordsSpy(refuses: true), owner: Epoch.minted()),
+            control: control, events: { [events] in events }, workspaces: WorkspacesStub())
 
-        #expect(throws: Dispatcher.Failure.fault(
+        await #expect(throws: Dispatcher.Failure.fault(
             .persistence("\(DispatchRecordsSpy.Fault.cannotWrite)"))) {
-            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+            try await dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty, "nothing was started for a dispatch nobody could record")
+        #expect(control.calls.isEmpty, "nothing was started for a dispatch nobody could record")
     }
 
-    @Test func `reports a spawn fault instead of acknowledging`() {
-        let spawner = SpawnerSpy(refuses: true)
-        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
-                                    spawner: spawner, workspaces: WorkspacesStub())
+    @Test func `reports a spawn fault instead of acknowledging`() async {
+        control.willRefuseToSpawn()
 
-        #expect(throws: Dispatcher.Failure.fault(.spawn("\(SpawnerSpy.Fault.cannotStart)"))) {
-            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        await #expect(throws: Dispatcher.Failure.fault(
+            .spawn("\(RecordingProcessControl.Fault.cannotSpawn)"))) {
+            try await dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
         }
         #expect(records.records.count == 1,
                 "the record stands: it is what reconciliation settles against")
     }
 
+    @Test func `hands the backend's own ceiling down to the worker`() async throws {
+        // Which deadline a dispatch actually gets is a decision the dispatcher
+        // makes, and the ceiling is no longer visible at the spawn — the
+        // guardian holds it and the registry enforces it. So it is asserted
+        // where it now shows: a backend bounded in milliseconds ends timed out,
+        // and a dispatcher that handed down the standing hour never would.
+        let brisk = Descriptor(executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw,
+                               bound: ExecutionBound(total: .milliseconds(50),
+                                                     grace: .milliseconds(10)))
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": brisk]), registry: registry,
+            control: control, events: { [events] in events }, workspaces: WorkspacesStub())
+
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+        _ = await registry.wait(id, for: .seconds(5))
+
+        #expect(try await registry.record(id)?.state == .timedOut)
+    }
+
     // MARK: Refusals, before any side effect
 
-    @Test func `refuses an empty task`() {
-        #expect(throws: Dispatcher.Failure.refused(.emptyTask)) {
-            try dispatcher.dispatch(task: "", backend: "helper", workspace: .unconfined)
+    @Test func `refuses an empty task`() async {
+        await #expect(throws: Dispatcher.Failure.refused(.emptyTask)) {
+            try await dispatcher.dispatch(task: "", backend: "helper", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `refuses an unknown backend and names the real options`() {
-        #expect(throws: Dispatcher.Failure.refused(.noSuchBackend(named: "absent", configured: ["helper"]))) {
-            try dispatcher.dispatch(task: "work", backend: "absent", workspace: .unconfined)
+    @Test func `refuses an unknown backend and names the real options`() async {
+        await #expect(throws: Dispatcher.Failure.refused(
+            .noSuchBackend(named: "absent", configured: ["helper"]))) {
+            try await dispatcher.dispatch(task: "work", backend: "absent", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `refuses a profile-masked backend`() {
+    @Test func `refuses a profile-masked backend`() async {
         // ADR 012 clause 6: profile filtering binds dispatch, so a masked
         // backend cannot be reached by naming it directly. ADR 011 clause 10:
         // it is not offered as an alternative either, so the refusal lists
@@ -134,46 +211,49 @@ struct DispatcherTests {
             backends: ["helper": Self.helper, "hidden": Self.helper],
             profiles: [Profile(name: "safe", members: [.cli("helper")])],
             selection: .selecting(["safe"]))
-        let dispatcher = Dispatcher(configuration: masked, records: records,
-                                    spawner: spawner, workspaces: WorkspacesStub())
+        let dispatcher = Dispatcher(configuration: masked, registry: registry,
+                                    control: control, events: { [events] in events },
+                                    workspaces: WorkspacesStub())
 
-        #expect(throws: Dispatcher.Failure.refused(
+        await #expect(throws: Dispatcher.Failure.refused(
             .maskedBackend(named: "hidden", visible: ["helper"]))) {
-            try dispatcher.dispatch(task: "work", backend: "hidden", workspace: .unconfined)
+            try await dispatcher.dispatch(task: "work", backend: "hidden", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `refuses a backend it cannot run without pretending it is absent`() {
+    @Test func `refuses a backend it cannot run without pretending it is absent`() async {
         // The row is in the user's own configuration; answering "no such
         // backend" would have cowork denying something they can see. The
         // refusal names the reason instead.
         let declared = Configuration(
             backends: ["helper": Self.helper],
             unrunnableBackends: ["claude": "task_delivery = stdin_json_stream_user"])
-        let dispatcher = Dispatcher(configuration: declared, records: records,
-                                    spawner: spawner, workspaces: WorkspacesStub())
+        let dispatcher = Dispatcher(configuration: declared, registry: registry,
+                                    control: control, events: { [events] in events },
+                                    workspaces: WorkspacesStub())
 
-        #expect(throws: Dispatcher.Failure.refused(.backendNotRunnable(
+        await #expect(throws: Dispatcher.Failure.refused(.backendNotRunnable(
             named: "claude", because: "task_delivery = stdin_json_stream_user"))) {
-            try dispatcher.dispatch(task: "work", backend: "claude", workspace: .unconfined)
+            try await dispatcher.dispatch(task: "work", backend: "claude", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `a masked backend is not named among the real options`() {
+    @Test func `a masked backend is not named among the real options`() async {
         // Otherwise the refusal for a typo leaks the existence of backends this
         // project was deliberately not given.
         let masked = Configuration(
             backends: ["helper": Self.helper, "hidden": Self.helper],
             profiles: [Profile(name: "safe", members: [.cli("helper")])],
             selection: .selecting(["safe"]))
-        let dispatcher = Dispatcher(configuration: masked, records: records,
-                                    spawner: spawner, workspaces: WorkspacesStub())
+        let dispatcher = Dispatcher(configuration: masked, registry: registry,
+                                    control: control, events: { [events] in events },
+                                    workspaces: WorkspacesStub())
 
-        #expect(throws: Dispatcher.Failure.refused(
+        await #expect(throws: Dispatcher.Failure.refused(
             .noSuchBackend(named: "helpr", configured: ["helper"]))) {
-            try dispatcher.dispatch(task: "work", backend: "helpr", workspace: .unconfined)
+            try await dispatcher.dispatch(task: "work", backend: "helpr", workspace: .unconfined)
         }
     }
 
@@ -184,68 +264,70 @@ struct DispatcherTests {
     @Test func `refuses an occupied worktree location`() { unimplemented() }
 
     @Test(arguments: ["work\u{0}injected", "\u{0}", "trailing\u{0}"])
-    func `refuses a NUL byte in the task`(task: String) {
-        #expect(throws: Dispatcher.Failure.refused(.unrepresentableArgument)) {
-            try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
+    func `refuses a NUL byte in the task`(task: String) async {
+        await #expect(throws: Dispatcher.Failure.refused(.unrepresentableArgument)) {
+            try await dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `refuses a NUL byte in the backend name`() {
-        #expect(throws: Dispatcher.Failure.refused(.unrepresentableArgument)) {
-            try dispatcher.dispatch(task: "work", backend: "helper\u{0}", workspace: .unconfined)
+    @Test func `refuses a NUL byte in the backend name`() async {
+        await #expect(throws: Dispatcher.Failure.refused(.unrepresentableArgument)) {
+            try await dispatcher.dispatch(task: "work", backend: "helper\u{0}",
+                                          workspace: .unconfined)
         }
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
-    @Test func `a refusal leaves no record, no directory, no process`() {
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcher.dispatch(task: "", backend: "helper", workspace: .unconfined)
+    @Test func `a refusal leaves no record, no directory, no process`() async {
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcher.dispatch(task: "", backend: "helper", workspace: .unconfined)
         }
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcher.dispatch(task: "work", backend: "absent", workspace: .unconfined)
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcher.dispatch(task: "work", backend: "absent", workspace: .unconfined)
         }
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcherWithUnusableWorkspaces.dispatch(
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcherWithUnusableWorkspaces.dispatch(
                 task: "work", backend: "helper", workspace: .granted(path: "/gone"))
         }
 
         #expect(records.records.isEmpty)
-        #expect(spawner.spawns.isEmpty)
+        #expect(control.calls.isEmpty)
     }
 
     // MARK: The workspace grant
 
-    @Test func `starts the worker in the workspace it was granted`() throws {
+    @Test func `starts the worker in the workspace it was granted`() async throws {
         let granted = ResolvedWorkspace(path: "/canonical/granted",
                                         identity: FileIdentity(device: 1, inode: 2))
 
-        try dispatcher.dispatch(task: "work", backend: "helper",
-                                workspace: .granted(path: "~/granted"))
+        _ = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                          workspace: .granted(path: "~/granted"))
 
-        #expect(spawner.spawns.first?.workspace == granted,
+        #expect(control.spawns.first?.workspace == granted,
                 "the worker is given the resolved grant, not the path as typed")
     }
 
-    @Test func `fails an unusable workspace before the task is disclosed`() {
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcherWithUnusableWorkspaces.dispatch(
+    @Test func `fails an unusable workspace before the task is disclosed`() async {
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcherWithUnusableWorkspaces.dispatch(
                 task: "work", backend: "helper", workspace: .granted(path: "/gone"))
         }
-        #expect(spawner.spawns.isEmpty, "nothing was told the task")
+        #expect(control.calls.isEmpty, "nothing was told the task")
     }
 
-    @Test func `records a null workspace as unconfined`() throws {
-        try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+    @Test func `records a null workspace as unconfined`() async throws {
+        _ = try await dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
 
-        #expect(spawner.spawns.first?.workspace == nil,
+        #expect(control.spawns.first?.workspace == nil,
                 "unconfined stays unconfined — no directory is silently substituted")
     }
 
-    @Test func `reports the canonical workspace path, or null`() throws {
-        try dispatcher.dispatch(task: "confined", backend: "helper",
-                                workspace: .granted(path: "~/granted"))
-        try dispatcher.dispatch(task: "unconfined", backend: "helper", workspace: .unconfined)
+    @Test func `reports the canonical workspace path, or null`() async throws {
+        _ = try await dispatcher.dispatch(task: "confined", backend: "helper",
+                                          workspace: .granted(path: "~/granted"))
+        _ = try await dispatcher.dispatch(task: "unconfined", backend: "helper",
+                                          workspace: .unconfined)
 
         #expect(records.records.map(\.workspace?.path) == ["/canonical/granted", nil],
                 "the record says which directory, or says unconfined")
@@ -266,13 +348,17 @@ struct DispatcherTests {
         "a'b\"c",
         "--config /tmp/cowork-must-not-exist",
     ])
-    func `passes the task as data, never as a command, flag, or extra argument`(task: String) throws {
-        let id = try dispatcher.dispatch(task: task, backend: "helper", workspace: .unconfined)
+    func `passes the task as data, never as a command, flag, or extra argument`(
+        task: String
+    ) async throws {
+        let id = try await dispatcher.dispatch(task: task, backend: "helper",
+                                               workspace: .unconfined)
 
-        #expect(spawner.spawns == [SpawnerSpy.Run(
-            invocation: Invocation.building(task, with: Self.helper), workspace: nil,
-            bound: .default, mark: id)],
+        #expect(control.spawns.map(\.invocation)
+            == [Invocation.building(task, with: Self.helper)],
             "the command is untouched and the task arrives whole")
+        #expect(control.spawns.map(\.workspace) == [nil])
+        #expect(control.spawns.first?.environment[ChildEnvironment.dispatchMark] == id.value)
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"),
                 "every payload names this path, so its existence means one was interpreted")
     }
@@ -297,119 +383,75 @@ struct DispatcherTests {
 
     @Test func `keeps a dispatch alive after its caller exits`() { unimplemented() }
 
-    @Test func `settles a record whose process never came to exist`() throws {
+    @Test func `settles a record whose process never came to exist`() async throws {
         // A record left running forever is the worst ending there is: nothing
         // will ever come back to finish it, and `status` would report a
         // dispatch in flight that never existed.
-        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
-                                    spawner: SpawnerSpy(refuses: true),
-                                    workspaces: WorkspacesStub())
+        control.willRefuseToSpawn()
 
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
         }
 
         let record = try #require(records.records.first)
         #expect(record.state == .failed, "the failure to start IS the ending")
-        #expect(record.verdict?.diagnostics.contains("cli.did-not-start") == true)
+        #expect(record.verdict?.diagnostics.contains("launch.failed") == true)
     }
 
     // MARK: Running the work, and saying what it came to — S5
 
-    @Test func `settles the record as succeeded when the worker exits zero`() throws {
-        let id = try dispatcher.dispatch(task: "work", backend: "helper",
-                                         workspace: .unconfined)
+    @Test func `settles the record as succeeded when the worker exits zero`() async throws {
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+        await endEveryWorker([id], as: 0)
 
-        let record = try #require(try records.record(id))
+        let record = try #require(try await registry.record(id))
         #expect(record.state == .succeeded)
         #expect(record.verdict == Verdict(state: .succeeded, strength: .exitCodeOnly))
     }
 
     @Test(arguments: [1, 2, 42, 127])
-    func `settles the record as failed and carries the status`(status: Int32) throws {
-        let dispatcher = Dispatcher(
-            configuration: Self.configuration, records: records,
-            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: status,
-                                                       standardOutput: Transcript(text: ""))),
-            workspaces: WorkspacesStub())
+    func `settles the record as failed and carries the status`(status: Int32) async throws {
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+        await endEveryWorker([id], as: status)
 
-        let id = try dispatcher.dispatch(task: "work", backend: "helper",
-                                         workspace: .unconfined)
-
-        let record = try #require(try records.record(id))
+        let record = try #require(try await registry.record(id))
         #expect(record.state == .failed)
         #expect(record.verdict?.diagnostics == ["cli.exit", "exit=\(status)"],
                 "the measurement, in the caller's hands rather than diagnosed for them")
     }
 
-    @Test func `a failing job is not a fault — the dispatch worked, the work did not`() throws {
+    @Test func `a failing job is not a fault — the dispatch worked, the work did not`() async throws {
         // The distinction the whole lifecycle rests on. Cowork did its job
         // perfectly; the worker did not do its own. Throwing here would report
         // cowork as broken every time a task legitimately fails.
-        let dispatcher = Dispatcher(
-            configuration: Self.configuration, records: records,
-            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: 1,
-                                                       standardOutput: Transcript(text: ""))),
-            workspaces: WorkspacesStub())
-
-        let id = try dispatcher.dispatch(task: "work", backend: "helper",
-                                         workspace: .unconfined)
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+        await endEveryWorker([id], as: 1)
 
         #expect(!id.value.isEmpty, "an identifier comes back exactly as it does on success")
+        #expect(try await registry.record(id)?.state == .failed)
     }
 
-    @Test func `whenever an identifier comes back, its record has already ended`() throws {
-        // The blocking contract, stated as the property it actually is. It is
-        // narrower than "the record is always terminal": a store that cannot
-        // write the ending leaves it running, and ADR 018 clause 5 is explicit
-        // that a storage failure is not a committed ending. That case throws
-        // rather than returning an identifier, which is what makes this true.
-        let dispatcher = Dispatcher(
-            configuration: Self.configuration, records: records,
-            spawner: SpawnerSpy(produces: CompletedRun(exitStatus: 3,
-                                                       standardOutput: Transcript(text: ""))),
-            workspaces: WorkspacesStub())
-
-        let id = try dispatcher.dispatch(task: "work", backend: "helper",
-                                         workspace: .unconfined)
-
-        #expect(try #require(try records.record(id)).state.isTerminal,
-                "an identifier in a caller's hand never names a dispatch still in flight")
-    }
-
-    @Test func `reports a fault when the ending cannot be written down`() throws {
-        // The run happened and cowork cannot say what it came to. That is
-        // cowork failing at its own job, not the caller's request being wrong —
-        // and no identifier comes back, because one would name a record that
-        // still says running.
-        let records = SettleRefusingRecords()
-        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
-                                    spawner: spawner, workspaces: WorkspacesStub())
-
-        #expect(throws: Dispatcher.Failure.fault(
-            .persistence("\(SettleRefusingRecords.Fault.cannotWrite)"))) {
-            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
-        }
-        #expect(records.records.first?.state == .running,
-                "the ending was not committed, so the record honestly does not claim one")
-    }
-
-    @Test func `says so when the worker could not start AND the ending could not be recorded`() {
+    @Test func `says so when the worker could not start AND the ending could not be recorded`() async {
         // Found by review. Reporting only the spawn would leave the caller
         // unaware that `status` is about to keep claiming a worker that never
         // existed is still running — the more serious of the two problems,
         // and the one they cannot discover from the message.
         let records = SettleRefusingRecords()
-        let dispatcher = Dispatcher(configuration: Self.configuration, records: records,
-                                    spawner: SpawnerSpy(refuses: true),
-                                    workspaces: WorkspacesStub())
+        let dispatcher = Dispatcher(
+            configuration: Self.configuration,
+            registry: Registry(records: records, owner: Epoch.minted()),
+            control: control, events: { [events] in events }, workspaces: WorkspacesStub())
+        control.willRefuseToSpawn()
 
-        #expect(throws: Dispatcher.Failure.fault(.spawnAndCouldNotRecord(
-            spawn: "\(SpawnerSpy.Fault.cannotStart)",
+        await #expect(throws: Dispatcher.Failure.fault(.spawnAndCouldNotRecord(
+            spawn: "\(RecordingProcessControl.Fault.cannotSpawn)",
             persistence: "\(SettleRefusingRecords.Fault.cannotWrite)"))) {
-            try dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
+            try await dispatcher.dispatch(task: "work", backend: "helper", workspace: .unconfined)
         }
-        #expect(records.records.first?.state == .running,
+        #expect(records.records.first?.state == .launching,
                 "and the record shows exactly the stranded state the message warns about")
     }
 

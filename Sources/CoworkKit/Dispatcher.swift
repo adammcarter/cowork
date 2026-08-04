@@ -94,28 +94,46 @@ public struct Dispatcher: Sendable {
     }
 
     private let configuration: Configuration
-    private let records: DispatchRecords
-    private let spawner: Spawner
+    /// The one authority over every record this dispatcher writes. It admits
+    /// the dispatch, decides whether it may launch, and owns every ending after
+    /// that — which is what stops a dispatch having two things able to say how
+    /// it finished (ADR 018 clauses 4 and 5).
+    private let registry: Registry
+    private let control: any ProcessControl
+    /// A FRESH delivery for each dispatch, which is why this is a factory and
+    /// not one source. A guardian gives its source up when its run ends, and a
+    /// shared one given up that way would stop the deliveries every other live
+    /// dispatch is still waiting on — one worker finishing would silence the
+    /// rest.
+    private let events: @Sendable () -> any ProcessEventSource
     private let workspaces: Workspaces
 
     public init(
         configuration: Configuration,
-        records: DispatchRecords,
-        spawner: Spawner = ProcessSpawner(),
+        registry: Registry,
+        control: any ProcessControl = RealProcessControl(),
+        events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
         workspaces: Workspaces = FileSystemWorkspaces()
     ) {
         self.configuration = configuration
-        self.records = records
-        self.spawner = spawner
+        self.registry = registry
+        self.control = control
+        self.events = events
         self.workspaces = workspaces
     }
 
+    /// Start one dispatch and answer with the identifier that names it.
+    ///
+    /// It returns while the worker is still going. The caller holds an
+    /// identifier for live work, reads it with `status`, waits for it with
+    /// `wait` and stops it with `cancel` — none of which was reachable while
+    /// this call blocked for the worker's whole life.
     public func dispatch(
         task: String,
         backend name: String,
         workspace: Workspace,
         interactive: Bool = false
-    ) throws(Failure) -> DispatchID {
+    ) async throws(Failure) -> DispatchID {
         // Refusals first: every one of them happens before any side effect.
 
         // A NUL ends a C string, so an argument carrying one reaches the child
@@ -159,170 +177,124 @@ public struct Dispatcher: Sendable {
         }
 
         // Then the record, before the identifier is returned and before
-        // anything is spawned.
-        let id = DispatchID()
-        let written: Durability
+        // anything is spawned. An identifier published on the strength of a
+        // write that did not happen names a dispatch no reader can find
+        // (ADR 016 clause 10), so the registry throws rather than answering.
+        let id: DispatchID
         do {
-            written = try records.write(DispatchRecord(id: id, backend: name, task: task,
-                                                       workspace: granted))
+            id = try await registry.admit(DispatchRecord(id: DispatchID(), backend: name,
+                                                         task: task, workspace: granted))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
-        switch written {
-        case .committed:
-            break
-        case .installedButNotFlushed:
-            // Proceed. The record is on disk and every reader can see it, so
-            // the identifier about to be published names something real — and
-            // refusing a dispatch whose record is already visible would leave
-            // that record behind with nothing coming to finish it. What is
-            // unproven is whether it survives a power cut, which is not a
-            // reason to refuse work the caller can otherwise have.
-            break
-        case let .notCommitted(because):
-            // Nothing was written down, so nothing may be acknowledged. An
-            // identifier handed out here would name a dispatch no reader can
-            // find (ADR 016 clause 10).
-            throw .fault(.persistence(because))
-        }
 
-        // The work itself. This call blocks until the worker is finished — the
-        // deviation recorded as decisions-to-audit #1, and the reason there is
-        // no window here in which a caller holds an identifier for a record
-        // that still says running.
-        // Queued until here. The task is about to be handed over, so the record
-        // stops saying "nothing has this yet" — a crash from this point on
-        // means a worker may already have done some of the work.
-        //
-        // A fault rather than a swallowed error, and safe to fault on: nothing
-        // has been spawned yet, so the record staying `queued` is the truth.
-        // Marking the moment and then failing to record it would leave a
-        // dispatch whose state cannot be trusted either way.
-        let handedOver: Durability
-        do {
-            handedOver = try records.start(id)
-        } catch {
-            throw .fault(.persistence("\(error)"))
-        }
-        switch handedOver {
-        case .committed:
-            break
-        case let .installedButNotFlushed(_, because):
-            // Refused, unlike the write above, and for the reason the two
-            // moments differ: no task has been delivered yet, so nobody is
-            // doing work this refusal wastes. Spawning on an unproven hand-over
-            // risks the opposite — a worker that ran against a record a crash
-            // would leave saying `queued`, which is work nobody can account
-            // for. What it leaves behind is a record saying `running` with no
-            // worker; restoring that durably is reconciliation's job, and
-            // reconciliation does not exist yet.
-            throw .fault(.persistence(because))
-        case let .notCommitted(because):
-            // Refused BEFORE the worker gets the task. A record still claiming
-            // `queued` is the truth while nothing has been spawned; marking the
-            // moment and failing to record it would leave a dispatch whose
-            // state cannot be trusted either way.
-            throw .fault(.persistence(because))
-        }
-
-        // One door in, one dispatch wide, and gone before this call returns
-        // (ADR 026 clauses 3 and 4). A channel that outlived its run would leave
-        // a statement for a later dispatch to read as its own.
+        // One door in, one dispatch wide (ADR 026 clauses 3 and 4). It is
+        // removed by whichever path finishes with this worker rather than on the
+        // way out of this call: the worker now outlives the call, and taking the
+        // channel away underneath it would shut the door while it was still
+        // being handed the key.
         let channel = DeclarationChannel.made()
-        defer { channel?.remove() }
 
-        let run: CompletedRun
+        let token: LaunchToken
+        switch await registry.authorizeLaunch(id) {
+        case let .proceed(authorised, _):
+            token = authorised
+        case .terminal:
+            // An ending won before anything could be launched: a cancellation
+            // that got in first, or a shutdown that will not supervise what it
+            // cannot hold. The identifier still names a real record, so it is
+            // handed back and the ending is read from `status` — refusing here
+            // would deny a dispatch that demonstrably exists.
+            channel?.remove()
+            return id
+        case let .persistenceFault(because):
+            // Nothing spawns on an authorisation nobody wrote down: a worker
+            // running on one is work nothing can later account for.
+            channel?.remove()
+            throw .fault(.persistence(because))
+        }
+
+        let guardian = Guardian(invocation: Invocation.building(task, with: backend, in: granted),
+                                workspace: granted, bound: backend.bound, mark: id,
+                                channel: channel, control: control, events: events())
         do {
-            run = try spawner.run(Invocation.building(task, with: backend, in: granted),
-                                  in: granted, within: backend.bound, markedAs: id,
-                                  offering: channel)
+            try await guardian.start()
         } catch {
-            // A worker that never started still ended. Settling it failed is
-            // what stops a record sitting at running forever, waiting for
+            // A worker that never started still ended. Recording that is what
+            // stops a record sitting at `launching` for ever, waiting for
             // something that will never come back to finish it.
-            let ending: Durability
-            do {
-                ending = try records.settle(id, as: Verdict(state: .failed,
-                                                            diagnostics: ["cli.did-not-start",
-                                                                          "\(error)"],
-                                                            strength: .exitCodeOnly))
-            } catch let persistence {
+            let ending = await registry.observedLaunchFailure(id, because: "\(error)")
+            channel?.remove()
+            if case let .persistenceFault(persistence) = ending {
                 // Both failed. Neither is allowed to hide the other: the spawn
                 // is what the caller asked about, and the unrecorded ending is
                 // what will mislead them afterwards.
-                throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)",
-                                                     persistence: "\(persistence)"))
-            }
-            switch ending {
-            case .committed:
-                break
-            case .installedButNotFlushed:
-                // The ending is visible, which is what stops the record sitting
-                // at running forever. Unproven durability does not make the
-                // spawn failure any less the answer the caller is owed.
-                break
-            case let .notCommitted(because):
-                // No ending was written at all, so the record still says
-                // running and nothing is coming back to finish it — the same
-                // situation a throw here describes, and it is reported the same
-                // way rather than hidden behind the spawn failure alone.
-                throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)", persistence: because))
+                throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)", persistence: persistence))
             }
             throw .fault(.spawn("\(error)"))
         }
 
-        // A worker that failed is not cowork failing: the dispatch did its job
-        // exactly, and the verdict is what it came to. Only being unable to
-        // WRITE that down is a fault.
-        // The verdict AND what the worker said. Keeping only the verdict is
-        // what made this tool unusable for its own purpose: a caller learned
-        // whether a job worked and never what it produced.
-        // Read once the worker has gone, so a statement written mid-run and
-        // then withdrawn cannot be caught half-written.
-        var declared: WorkerDeclaration?
-        var unreadable: String?
-        switch channel?.read() ?? .none {
-        case .declared(let statement): declared = statement
-        case .refused(let why): unreadable = why
-        case .none: break
+        switch await registry.registerSpawn(id, token: token) {
+        case .continue:
+            break
+        case let .terminateBecause(ending):
+            // The ending won while the guardian was inside the spawn syscall.
+            // It cannot be un-made, so obeying the ending promptly is all that
+            // is left — and whoever claimed it settles its own evidence, which
+            // is why nothing is written down here.
+            _ = await guardian.terminate(Self.cause(of: ending))
+            channel?.remove()
+            return id
+        case let .containBecauseRegistrationFailed(why):
+            // A process exists that cowork could not write down. The ending is
+            // claimed BEFORE the signal (ADR 018 clause 7), so the exit cowork's
+            // own kill produces cannot be published as the worker's failure.
+            await registry.observedLaunchFailure(id, because: why)
+            _ = await guardian.terminate(.shutdown)
+            channel?.remove()
+            throw .fault(.spawn(why))
         }
 
-        let settled: Durability
-        do {
-            var verdict = Verdict.of(run, declaring: declared)
-            // Never allowed to vanish. A declaration cowork could not attribute
-            // is a fact about this run, and reporting the ending without it
-            // would present a broken or contested channel as a quiet one
-            // (ADR 026 clause 9).
-            if let unreadable {
-                verdict = Verdict(state: verdict.state,
-                                  diagnostics: verdict.diagnostics + [unreadable],
-                                  strength: verdict.strength)
+        // From here the dispatch belongs to the registry: it holds the guardian
+        // that can stop this worker, and it decides what the worker's ending
+        // means when one arrives.
+        await registry.attach(guardian, to: id)
+
+        // Neither of these is awaited, and that is the point of this milestone.
+        // The ceiling and the worker's own ending both arrive long after this
+        // call has answered, and holding the caller for either is what made
+        // `cancel`, `wait` and a second concurrent dispatch unreachable.
+        Task { await registry.superviseDeadline(of: id) }
+        Task {
+            // The channel goes with the run, whichever way it ends. A statement
+            // left behind is one a later dispatch could read as its own.
+            defer { channel?.remove() }
+            _ = await guardian.settled()
+            guard let final = await guardian.completion else {
+                // No child was ever reaped, so there is no ending to submit.
+                // Whoever prevented the launch holds the ending already.
+                return
             }
-            settled = try records.settle(id, as: verdict,
-                                         with: RetainedOutput(standardOutput: run.standardOutput,
-                                                              standardError: run.standardError))
-        } catch {
-            throw .fault(.persistence("\(error)"))
-        }
-        switch settled {
-        case .committed:
-            break
-        case .installedButNotFlushed:
-            // Proceed. The ending is visible to every reader, and an ending
-            // that is visible must be true — so the caller is told the verdict
-            // rather than a fault about a flush. What is unproven is whether it
-            // survives the machine dying, and a later reader can establish that
-            // for itself from the marker rather than being told nothing.
-            break
-        case let .notCommitted(because):
-            // The work was done and its ending was not written down. Reporting
-            // success here would leave a record saying running with nothing
-            // coming back to finish it, and a caller who believes the job is
-            // accounted for (ADR 016 clause 10).
-            throw .fault(.persistence(because))
+            // Submitted, never committed. What this exit MEANS is the registry's
+            // to decide, and a worker cowork itself stopped has an ending
+            // already standing for this to lose to (ADR 018 clauses 4 and 5).
+            await registry.observed(id, exit: final.exit)
         }
 
         return id
+    }
+
+    /// Why a worker is being stopped, read off the ending that already stands.
+    ///
+    /// The guardian never decides this and this never decides it either: the
+    /// ending was committed by whoever won the claim, and this only spells it in
+    /// the vocabulary the guardian performs. Anything that is not the ceiling is
+    /// carried out as a cancellation, because every other way cowork ends a
+    /// dispatch it is holding is somebody asking for it to stop.
+    private static func cause(of ending: DispatchState) -> Guardian.Cause {
+        switch ending {
+        case .timedOut: .timedOut
+        default: .cancelled
+        }
     }
 }

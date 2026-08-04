@@ -87,60 +87,59 @@ struct CompletedRunTests {
         Invocation(executable: "/bin/sh", arguments: ["-c", script])
     }
 
-    @Test func `reports the exit status of a command that succeeded`() throws {
-        let run = try ProcessSpawner().run(shell("exit 0"), in: nil)
+    @Test func `reports the exit status of a command that succeeded`() async throws {
+        let run = try await runWorker(shell("exit 0"))
 
         #expect(run.exitStatus == 0)
     }
 
     @Test(arguments: [1, 2, 42, 127])
-    func `reports the exit status of a command that failed`(status: Int32) throws {
-        let run = try ProcessSpawner().run(shell("exit \(status)"), in: nil)
+    func `reports the exit status of a command that failed`(status: Int32) async throws {
+        let run = try await runWorker(shell("exit \(status)"))
 
         #expect(run.exitStatus == status)
     }
 
-    @Test func `captures what the command printed`() throws {
-        let run = try ProcessSpawner().run(shell("printf 'hello from the worker'"), in: nil)
+    @Test func `captures what the command printed`() async throws {
+        let run = try await runWorker(shell("printf 'hello from the worker'"))
 
         #expect(run.standardOutput.text == "hello from the worker")
     }
 
-    @Test func `captures standard error apart from standard output`() throws {
-        let run = try ProcessSpawner().run(shell("printf 'to out'; printf 'to err' >&2"), in: nil)
+    @Test func `captures standard error apart from standard output`() async throws {
+        let run = try await runWorker(shell("printf 'to out'; printf 'to err' >&2"))
 
         #expect(run.standardOutput.text == "to out")
         #expect(run.standardError.text == "to err",
                 "the channels stay apart — ADR 020 forbids flattening them into one transcript")
     }
 
-    @Test func `captures output from a command that failed`() throws {
-        let run = try ProcessSpawner().run(shell("printf 'what went wrong' >&2; exit 3"), in: nil)
+    @Test func `captures output from a command that failed`() async throws {
+        let run = try await runWorker(shell("printf 'what went wrong' >&2; exit 3"))
 
         #expect(run.exitStatus == 3)
         #expect(run.standardError.text == "what went wrong",
                 "a failure that says nothing is useless — the output must survive the failure")
     }
 
-    @Test func `waits for the command to finish before reporting`() throws {
+    @Test func `waits for the command to finish before reporting`() async throws {
         let marker = directory.appendingPathComponent("finished")
 
-        let run = try ProcessSpawner().run(shell("sleep 0.3; touch \(marker.path); exit 0"), in: nil)
+        let run = try await runWorker(shell("sleep 0.3; touch \(marker.path); exit 0"))
 
         #expect(run.exitStatus == 0)
         #expect(FileManager.default.fileExists(atPath: marker.path),
                 "the run is over by the time it is reported, not merely started")
     }
 
-    @Test func `keeps only the tail of output larger than the budget`() throws {
+    @Test func `keeps only the tail of output larger than the budget`() async throws {
         // Deliberately far beyond a pipe buffer (64KB on Darwin). A spawner
         // that read only after the child exited would deadlock here rather
         // than merely truncating — which is the point: an implementation that
         // passes this cannot be the naive one.
         let bytes = 400_000
 
-        let run = try ProcessSpawner()
-            .run(shell("head -c \(bytes) /dev/zero | tr '\\0' 'x'; printf 'END'"), in: nil)
+        let run = try await runWorker(shell("head -c \(bytes) /dev/zero | tr '\\0' 'x'; printf 'END'"))
 
         #expect(run.standardOutput.text.hasSuffix("END"),
                 "the tail is what is kept, and the tail is the last thing said")
@@ -150,47 +149,45 @@ struct CompletedRunTests {
         #expect(run.standardOutput.isValidText)
     }
 
-    @Test func `says so when a worker's output was not valid text`() throws {
-        let run = try ProcessSpawner().run(shell("printf 'hi'; printf '\\377\\376'"), in: nil)
+    @Test func `says so when a worker's output was not valid text`() async throws {
+        let run = try await runWorker(shell("printf 'hi'; printf '\\377\\376'"))
 
         #expect(!run.standardOutput.isValidText,
                 "a worker emitting bytes that are not text is reported as such, not silently mangled")
     }
 
-    @Test func `reports a command killed by a signal rather than calling it success`() throws {
-        let run = try ProcessSpawner().run(shell("kill -TERM $$"), in: nil)
+    @Test func `reports a command killed by a signal rather than calling it success`() async throws {
+        let run = try await runWorker(shell("kill -TERM $$"))
 
         #expect(run.terminatedBySignal)
         #expect(run.exitStatus != 0, "a killed worker did not succeed")
     }
 
-    @Test func `throws rather than reporting when the command cannot start`() {
-        #expect(throws: (any Error).self) {
-            try ProcessSpawner().run(
-                Invocation(executable: directory.path + "/absent", arguments: []), in: nil)
+    @Test func `throws rather than reporting when the command cannot start`() async {
+        await #expect(throws: (any Error).self) {
+            _ = try await runWorker(
+                Invocation(executable: directory.path + "/absent", arguments: []))
         }
     }
 
-    @Test func `returns when the child exits even if a grandchild holds the pipe open`() throws {
+    @Test func `returns when the child exits even if a grandchild holds the pipe open`() async throws {
         // The scar this pins: EOF on the pipe may never arrive, because a
         // worker's own helper can outlive it in another process group holding
         // the write end. Waiting for EOF would strand the run for the
         // grandchild's whole life.
-        let run = try ProcessSpawner()
-            .run(shell("(sleep 30) & printf 'parent done'; exit 0"), in: nil)
+        let run = try await runWorker(shell("(sleep 30) & printf 'parent done'; exit 0"))
 
         #expect(run.exitStatus == 0)
         #expect(run.standardOutput.text.contains("parent done"))
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func `returns even when a grandchild keeps writing after the worker exits`() throws {
+    func `returns even when a grandchild keeps writing after the worker exits`() async throws {
         // Harsher than the sleeping grandchild: this one writes forever. A
         // shutdown drain that takes "everything still readable" without a
         // bound never finishes here, and whoever waits for that thread waits
         // for a process that will not stop.
-        let run = try ProcessSpawner()
-            .run(shell("(while :; do printf 'noise'; done) & printf 'parent done'; exit 0"), in: nil)
+        let run = try await runWorker(shell("(while :; do printf 'noise'; done) & printf 'parent done'; exit 0"))
 
         #expect(run.exitStatus == 0)
         #expect(!run.standardOutput.text.isEmpty)

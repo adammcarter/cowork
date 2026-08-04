@@ -25,6 +25,27 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     /// holds is the hazard itself.
     enum Owner { case ours, aStranger, nobody }
 
+    /// Cowork could not start the worker. Scripted rather than arranged,
+    /// because arranging a real spawn failure means naming a path that does not
+    /// exist and then depending on it staying that way.
+    enum Fault: Error, Equatable { case cannotSpawn }
+
+    /// One spawn exactly as it was asked for.
+    ///
+    /// Kept whole rather than reduced to "a spawn happened", because what a
+    /// worker is started WITH is the dispatch decision under test: the command
+    /// that was built, the directory it was allowed to work in, and the
+    /// environment it was born with — which is where the exec-time mark of
+    /// ADR 022 clause 7 travels.
+    struct Spawn: Equatable {
+        let invocation: Invocation
+        let workspace: ResolvedWorkspace?
+        let environment: [String: String]
+        /// The identifier this spawn produced, so a test can go on to script
+        /// how that particular worker ended.
+        let identifier: pid_t
+    }
+
     /// One thing that was asked for, and of whom. The identifier is not part of
     /// `Call` because a test asserting the ORDER should not have to spell out
     /// numbers the fake invented — but the ordering question is per identifier,
@@ -47,9 +68,26 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     /// within one test.
     private var nextIdentifier: pid_t = 90_001
     private var spawned: pid_t = 0
+    private var started: [Spawn] = []
+    private var refusesToSpawn = false
 
     /// What was asked for, in order.
     var calls: [Call] { lock.withLock { events.map(\.call) } }
+
+    /// Every spawn, in order, exactly as it was asked for.
+    var spawns: [Spawn] { lock.withLock { started } }
+
+    /// Every identifier this fake handed out, in order, so a test can script an
+    /// ending for each of many concurrent workers without having watched them
+    /// start.
+    var spawnedIdentifiers: [pid_t] { lock.withLock { started.map(\.identifier) } }
+
+    /// Refuse every spawn from here. Nothing is recorded for a spawn that did
+    /// not happen — a ledger entry for one would let a test asserting "nothing
+    /// was started" pass while something was.
+    func willRefuseToSpawn() {
+        lock.withLock { refusesToSpawn = true }
+    }
 
     /// The identifier the last spawn produced, so a test can go on to signal
     /// and reap the thing it just started.
@@ -116,11 +154,14 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                environment: [String: String],
                stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
-        lock.withLock {
+        try lock.withLock {
+            if refusesToSpawn { throw Fault.cannotSpawn }
             let identifier = nextIdentifier
             nextIdentifier += 1
             spawned = identifier
             live.insert(identifier)
+            started.append(Spawn(invocation: invocation, workspace: workspace,
+                                 environment: environment, identifier: identifier))
             events.append(Event(call: .spawn, identifier: identifier))
             return identifier
         }

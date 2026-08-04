@@ -13,6 +13,13 @@ reverted.
 ## 1. Dispatch blocks until the work finishes
 
 **Decided:** 2026-08-03, before the first vertical slice.
+**Reverted:** 2026-08-04, on activation of the registry. `dispatch` now returns
+while the worker is still going, and the owner this entry said would be needed
+is the `Registry` — it holds the guardian, enforces the ceiling and decides
+every ending. `cancel` and `wait` are served, and the shutdown drain ends what
+is still live before the process goes. What is still NOT claimed is the last
+paragraph below: a dispatch does not survive its caller's exit, and
+`keeps a dispatch alive after its caller exits` stays a loudly failing test.
 
 **What the ADRs say.** ADR 016 clause 2 gives `dispatch(task, backend,
 workspace, interactive?) -> id`, and clause 3 requires an opaque identifier to

@@ -45,7 +45,7 @@ struct DispatchToolTests {
                               environment: try sandbox(twoBackends))
 
         let tools = try #require(replies[2])
-        #expect(tools.toolNames.sorted() == ["dispatch", "status"])
+        #expect(tools.toolNames.sorted() == ["cancel", "dispatch", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
@@ -68,6 +68,22 @@ struct DispatchToolTests {
         #expect(statusSchema["additionalProperties"] as? Bool == false)
         #expect(((statusSchema["properties"] as? [String: Any])?["id"]
             as? [String: Any])?["type"] as? String == "string")
+
+        // The two tools a non-blocking dispatch made necessary. Without them a
+        // caller holding an identifier for live work has no way to stop it and
+        // no way to hold for its ending.
+        let cancel = try #require(tools.tool("cancel"))
+        let cancelSchema = try #require(cancel["inputSchema"] as? [String: Any])
+        #expect(cancelSchema["required"] as? [String] == ["id"])
+        #expect(cancelSchema["additionalProperties"] as? Bool == false)
+
+        let wait = try #require(tools.tool("wait"))
+        let waitSchema = try #require(wait["inputSchema"] as? [String: Any])
+        #expect(waitSchema["required"] as? [String] == ["id"],
+                "only the identifier: a caller that names no limit gets the standing one")
+        #expect(waitSchema["additionalProperties"] as? Bool == false)
+        #expect((waitSchema["properties"] as? [String: Any])?.keys.sorted()
+            == ["id", "timeout_seconds"])
     }
 
     @Test(arguments: ["number", "object", "array", "boolean", "absent"])
@@ -108,13 +124,32 @@ struct DispatchToolTests {
 
     // MARK: Calling them
 
+    /// Dispatch one task and hold, in ONE session, until it is finished with.
+    ///
+    /// One session throughout because `dispatch` answers while the worker is
+    /// still going: the process that started the worker is the one supervising
+    /// it, and asking a second process about a dispatch the first was still
+    /// running would be asking about work whose owner had just been taken away.
+    /// The `dispatch` reply is what comes back, and `wait` is what makes the
+    /// ending a fact rather than a race.
+    private func dispatchAndWait(
+        _ task: String, to backend: String, environment: [String: String]
+    ) throws -> [String: Any] {
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": task, "backend": backend, "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": replies[2]?.text ?? "", "timeout_seconds": 10]) },
+        ], environment: environment)
+        return try #require(replies[2])
+    }
+
     @Test func `a dispatch returns an identifier and status reads it back`() throws {
         let environment = try sandbox(twoBackends)
-        let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["task": "work", "backend": "yes", "workspace": NSNull()])],
-                              environment: environment)
+        let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
 
-        let dispatched = try #require(replies[2])
         #expect(!dispatched.isError)
         let id = dispatched.text
         #expect(id.hasPrefix("d_"))
@@ -134,11 +169,8 @@ struct DispatchToolTests {
         // perfectly, the worker did not do its own. Reporting `isError` would
         // tell an orchestrating agent that cowork is broken.
         let environment = try sandbox(twoBackends)
-        let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["task": "work", "backend": "no", "workspace": NSNull()])],
-                              environment: environment)
+        let dispatched = try dispatchAndWait("work", to: "no", environment: environment)
 
-        let dispatched = try #require(replies[2])
         #expect(!dispatched.isError, "the dispatch succeeded; the work failed")
 
         let read = try ask([.initialize, .initialized,
@@ -153,11 +185,9 @@ struct DispatchToolTests {
         // ADR 001 clause 7. An absent line reads as nothing to report, and
         // "nobody looked" is not nothing.
         let environment = try sandbox(twoBackends)
-        let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["task": "work", "backend": "yes", "workspace": NSNull()])],
-                              environment: environment)
+        let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": try #require(replies[2]).text])],
+                            .call(id: 2, "status", ["id": dispatched.text])],
                            environment: environment)
 
         let status = try #require(read[2]).text
@@ -177,12 +207,9 @@ struct DispatchToolTests {
         args = ["-c", "printf 'the answer'; printf 'a warning' >&2", "{task}"]
         task_delivery = "argv"
         """)
-        let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["task": "work", "backend": "speaks",
-                                                         "workspace": NSNull()])],
-                              environment: environment)
+        let dispatched = try dispatchAndWait("work", to: "speaks", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": try #require(replies[2]).text])],
+                            .call(id: 2, "status", ["id": dispatched.text])],
                            environment: environment)
 
         let status = try #require(read[2]).text
@@ -226,13 +253,16 @@ struct DispatchToolTests {
     }
 
     @Test func `an unknown tool is refused by name`() throws {
+        // `resume` rather than `cancel`, which this build now serves. A name
+        // the surface really does not have is the only thing that tests the
+        // default arm at all.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "cancel", ["id": "d_1"])],
+                               .call(id: 2, "resume", ["id": "d_1"])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
         #expect(refused.isError)
-        #expect(refused.text.contains("cancel"),
+        #expect(refused.text.contains("resume"),
                 "a caller sees which tool they asked for, not a bare unknown-method")
     }
 

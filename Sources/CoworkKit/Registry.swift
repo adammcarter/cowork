@@ -14,8 +14,8 @@ import Foundation
 /// (ADR 018 clause 15). This actor serialises the waiters and defers the ending
 /// to the store's per-dispatch lock.
 ///
-/// Nothing in this build constructs one from the production composition root.
-/// It is built and raced first, and switched on afterwards.
+/// The composition root builds exactly one of these, and every dispatch it
+/// serves is answerable to it.
 public actor Registry {
     /// What became of a claim on a dispatch's ending.
     public enum Claim: Equatable, Sendable {
@@ -190,6 +190,33 @@ public actor Registry {
     /// worker takes its task in argv and the spawn IS the disclosure
     /// (ADR 018 clause 14).
     public func authorizeLaunch(_ id: DispatchID) -> Authorisation {
+        guard !stopping else {
+            // ENDED, not merely refused a launch. A dispatch admitted a moment
+            // before the drain would otherwise take a live slot the snapshot
+            // never saw, and its worker would outlive the process that promised
+            // to hold it. Refusing the launch alone leaves the record sitting
+            // `queued` with nobody coming to finish it, so the ending is
+            // claimed here and the caller is told which one stood.
+            switch claim(id, Self.abandoned) {
+            case .won:
+                // Settled as well as ended. Nothing was spawned, so no
+                // transcript is coming, and a record left `pending` would hold
+                // every waiter for ever on evidence nobody is going to send.
+                settleWithoutAWorker(id)
+                return .terminal(.cancelled)
+            case let .lost(terminal):
+                // Somebody else's ending already stands. It is the one the
+                // caller is owed, not the one this drain would have written.
+                return .terminal(terminal)
+            case let .refused(refusal):
+                return .persistenceFault("\(refusal)")
+            case let .persistenceFault(because):
+                // No ending reached the disk, so nothing may be reported as
+                // terminal — a caller told the dispatch was cancelled would
+                // read a record that still says otherwise.
+                return .persistenceFault(because)
+            }
+        }
         do {
             switch try records.launching(id, owner: owner) {
             case .committed:
@@ -384,12 +411,21 @@ public actor Registry {
     /// clause 1 permits for a launch failure that was OBSERVED. The distinction
     /// is the whole of it: this is somebody watching a spawn fail, not a later
     /// process guessing what a `launching` record meant.
-    public func observedLaunchFailure(_ id: DispatchID, because reason: String) async {
+    ///
+    /// The claim is returned rather than swallowed because a caller may have two
+    /// failures to report at once. A launch that failed AND an ending that could
+    /// not be written are independent facts, and the second is the more serious:
+    /// told only about the first, a caller would not know that `status` is about
+    /// to go on claiming a worker that never existed is still running.
+    @discardableResult
+    public func observedLaunchFailure(_ id: DispatchID, because reason: String) async -> Claim {
         let verdict = Verdict(state: .failed,
                               diagnostics: ["launch.failed", "reason=\(reason)"],
                               strength: .exitCodeOnly)
-        guard case .won = claim(id, verdict) else { return }
+        let outcome = claim(id, verdict)
+        guard case .won = outcome else { return outcome }
         settleWithoutAWorker(id)
+        return outcome
     }
 
     /// End every dispatch this process is still holding, and stop taking more.

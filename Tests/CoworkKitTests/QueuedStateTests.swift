@@ -18,9 +18,33 @@ struct QueuedStateTests {
 
     private let helper = Descriptor(executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw)
 
-    private func dispatcher(_ records: DispatchRecords, spawner: Spawner = SpawnerSpy()) -> Dispatcher {
-        Dispatcher(configuration: Configuration(backends: ["helper": helper]),
-                   records: records, spawner: spawner, workspaces: WorkspacesStub())
+    private let control = RecordingProcessControl()
+    private let events = RecordingProcessEventSource()
+
+    /// A dispatcher and the registry its dispatches are answerable to.
+    ///
+    /// The registry is handed back because `dispatch` returns while the worker
+    /// is still going now: a test that read the record straight afterwards
+    /// would be racing it, so it waits on the registry instead.
+    private func dispatching(into records: DispatchRecords) -> (Dispatcher, Registry) {
+        let registry = Registry(records: records, owner: Epoch.minted())
+        return (Dispatcher(configuration: Configuration(backends: ["helper": helper]),
+                           registry: registry, control: control,
+                           events: { [events] in events }, workspaces: WorkspacesStub()),
+                registry)
+    }
+
+    /// End every worker these tests started, and wait for each dispatch to be
+    /// finished with. Nothing a fake worker does arrives until a test says it
+    /// did, so a dispatch stays live until here.
+    private func endEveryWorker(_ registry: Registry, _ ids: [DispatchID]) async {
+        for identifier in control.spawnedIdentifiers {
+            control.markExited(identifier, status: 0)
+        }
+        events.release()
+        for id in ids {
+            _ = await registry.wait(id, for: .seconds(10))
+        }
     }
 
     // MARK: Being born
@@ -37,30 +61,35 @@ struct QueuedStateTests {
         #expect(!DispatchState.running.isTerminal)
     }
 
-    @Test func `what is written down before the worker starts says queued`() throws {
+    @Test func `what is written down before the worker starts says queued`() async throws {
         // The claim ADR 021 clause 4 actually makes: the record is durable
         // BEFORE work begins. What is durable at that moment must therefore
         // say the work has not begun.
         let records = DispatchRecordsSpy()
-        try dispatcher(records).dispatch(task: "work", backend: "helper",
-                                         workspace: .unconfined)
+        let (dispatcher, registry) = dispatching(into: records)
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
 
         #expect(records.writes.first?.state == .queued)
         // And that it did not STAY queued: without this the test passes against
         // an implementation that never marks the handoff at all.
+        await endEveryWorker(registry, [id])
         #expect(records.records.first?.state == .succeeded)
     }
 
     @Test func `many concurrent dispatches are each born queued`() async throws {
         let records = DispatchRecordsSpy()
-        let dispatcher = dispatcher(records)
+        let (dispatcher, registry) = dispatching(into: records)
 
-        await withTaskGroup(of: Void.self) { group in
+        let ids = await withTaskGroup(of: DispatchID?.self) { group in
             for _ in 0..<50 {
                 group.addTask {
-                    _ = try? dispatcher.dispatch(task: "work", backend: "helper",
-                                                 workspace: .unconfined)
+                    try? await dispatcher.dispatch(task: "work", backend: "helper",
+                                                   workspace: .unconfined)
                 }
+            }
+            return await group.reduce(into: [DispatchID]()) { collected, id in
+                if let id { collected.append(id) }
             }
         }
 
@@ -68,6 +97,7 @@ struct QueuedStateTests {
         #expect(records.writes.allSatisfy { $0.state == .queued })
         // And every one moved on: a test that only checks how they were born
         // passes against an implementation that never starts any of them.
+        await endEveryWorker(registry, ids)
         #expect(records.records.allSatisfy { $0.state.isTerminal })
     }
 
@@ -107,20 +137,22 @@ struct QueuedStateTests {
 
     // MARK: Ending from the window itself — ADR 018 clause 1
 
-    @Test func `a worker that never started ends failed, from queued`() throws {
+    @Test func `a worker that never started ends failed, from queued`() async throws {
         // Clause 1: launch or setup failure may end directly from `queued`.
         // The record never claimed a worker existed, and its ending says so.
         let records = DispatchRecordsSpy()
+        let (dispatcher, _) = dispatching(into: records)
+        control.willRefuseToSpawn()
 
-        #expect(throws: Dispatcher.Failure.self) {
-            try dispatcher(records, spawner: SpawnerSpy(refuses: true))
-                .dispatch(task: "work", backend: "helper", workspace: .unconfined)
+        await #expect(throws: Dispatcher.Failure.self) {
+            try await dispatcher.dispatch(task: "work", backend: "helper",
+                                          workspace: .unconfined)
         }
 
         let record = try #require(records.records.first)
         #expect(records.writes.first?.state == .queued, "it never claimed to be running")
         #expect(record.state == .failed)
-        #expect(record.verdict?.diagnostics.contains("cli.did-not-start") == true)
+        #expect(record.verdict?.diagnostics.contains("launch.failed") == true)
     }
 
     // MARK: What survives a crash — ADR 021
