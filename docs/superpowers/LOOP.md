@@ -134,6 +134,23 @@ responsibility, or decides an ordering gets judged before a line is written.
     is prepared material — only a performed run is a demo.
 ```
 
+### Red is not one thing — sort it into four, always
+
+A gate that reports "12 red" has told you nothing and will be ignored by the
+third run. Every red row is exactly one of these, and the sorting is the
+deliverable:
+
+| | Category | What it means | What to do |
+|---|---|---|---|
+| 1 | **PASSES** | performed, evidence recorded | nothing |
+| 2 | **Red: not built yet** | the behaviour genuinely does not exist | **fine.** Say so plainly and move on |
+| 3 | **Red: harness missing** | the behaviour works; the verifier cannot see it | fix the harness, not the code |
+| 4 | **Red: actually broken** | claimed to work, does not | **this is what the gate exists for** |
+
+Categories 2 and 3 are the ones that get conflated, and conflating them is how
+a real gap hides behind "oh, that's just the stub". Category 4 is reported
+loudly, with the reproduction, before anything else is said.
+
 ### Station 10 is currently unpassable, and that is the finding
 
 `use-cases/verifiers/run.sh` is a deliberate always-fail stub, so every bound
