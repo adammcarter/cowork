@@ -15,6 +15,22 @@ public struct DispatchRecord: Equatable, Sendable {
     /// running — which is not the same as having said nothing, and a caller
     /// polling a live dispatch has to be able to tell those apart.
     public private(set) var output: RetainedOutput?
+    /// Whether cowork established that this dispatch left nothing running.
+    /// Never inferred from the verdict: a dispatch can end cleanly and still
+    /// leave a grandchild holding a pipe.
+    public private(set) var containment: Containment
+    /// Whether the worker's stream was seen to end. `unknown` until something
+    /// watched for it, which is not the same as watching and seeing it stop
+    /// short (ADR 018 clause 17).
+    public private(set) var sawEOF: SawEOF
+    /// Whether the evidence that arrives after the ending has been written
+    /// down. It never disappears behind the terminal verdict, because a
+    /// settled record and a settled dispatch are different claims.
+    public private(set) var settlement: Settlement
+    /// Which write these bytes came from. The store mints it on every
+    /// successful install, so a claimant holding an older snapshot can be told
+    /// it is stale rather than allowed to write over what replaced it.
+    public private(set) var generation: Generation
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -31,6 +47,14 @@ public struct DispatchRecord: Equatable, Sendable {
         // window indistinguishable from a worker that was actually going.
         self.state = .queued
         self.verdict = nil
+        // Nothing has looked, nothing has been watched, and nothing has been
+        // installed. Each of these says "no observation yet" rather than a
+        // reassuring value, because a default that reads as an answer is
+        // indistinguishable from one somebody made.
+        self.containment = .pending
+        self.sawEOF = .unknown
+        self.settlement = .pending
+        self.generation = Generation(value: 0)
     }
 
     /// This record, now that something has been handed the task.
@@ -52,7 +76,55 @@ public struct DispatchRecord: Equatable, Sendable {
         settled.state = verdict.state
         settled.verdict = verdict
         settled.output = output
+        // An ending that arrives with the whole answer has nothing left to
+        // settle. One that arrives without it usually has something still
+        // draining — a cancelled worker has generally said something already —
+        // so this stays pending until the evidence turns up rather than
+        // claiming an emptiness nobody waited for.
+        settled.settlement = output == nil ? .pending : .complete
         return settled
+    }
+
+    /// This record at the generation the store is about to install it under.
+    ///
+    /// The store's count and not the record's own: generations are minted by
+    /// whoever writes the bytes, so nothing a caller hands in can choose one.
+    func installed(as generation: Generation) -> DispatchRecord {
+        var installed = self
+        installed.generation = generation
+        return installed
+    }
+
+    /// This record with the evidence that arrived after its ending: what the
+    /// worker said, whether its stream ended, and what containment found.
+    ///
+    /// The verdict is not touched, deliberately. Evidence explains an ending;
+    /// it never revises one, and a settlement that could rewrite the verdict
+    /// would undo the rule that the first ending wins (ADR 018 clause 5).
+    func settling(_ output: RetainedOutput?, containment: Containment,
+                  sawEOF: SawEOF) -> DispatchRecord {
+        var settling = self
+        settling.output = output
+        settling.containment = containment
+        settling.sawEOF = sawEOF
+        settling.settlement = .complete
+        return settling
+    }
+
+    /// This record with the facts a store rebuilds from disk put back.
+    ///
+    /// Separate from the transitions above because it asserts nothing — it is
+    /// a decoder putting back what was written. None of these facts can be
+    /// recomputed from the verdict, and deriving them from it would invent
+    /// observations nobody made.
+    func carrying(generation: Generation, containment: Containment,
+                  sawEOF: SawEOF, settlement: Settlement) -> DispatchRecord {
+        var carrying = self
+        carrying.generation = generation
+        carrying.containment = containment
+        carrying.sawEOF = sawEOF
+        carrying.settlement = settlement
+        return carrying
     }
 }
 

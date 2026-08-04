@@ -18,11 +18,21 @@ final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
         lock.withLock { written }
     }
 
-    func write(_ record: DispatchRecord) throws {
-        lock.withLock { written.append(record) }
+    /// What this double attests: it keeps records in an array and flushes
+    /// nothing, so the generation is a placeholder no test reads.
+    private let held = Durability.committed(Generation(value: 0))
+
+    @discardableResult
+    func write(_ record: DispatchRecord) throws -> Durability {
+        lock.withLock {
+            written.append(record)
+            return held
+        }
     }
 
-    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
+    @discardableResult
+    func settle(_ id: DispatchID, as verdict: Verdict,
+                with output: RetainedOutput?) throws -> Durability {
         throw Fault.cannotWrite
     }
 
@@ -30,10 +40,12 @@ final class SettleRefusingRecords: DispatchRecords, @unchecked Sendable {
         lock.withLock { written.first { $0.id == id } }
     }
 
-    func start(_ id: DispatchID) throws {
+    @discardableResult
+    func start(_ id: DispatchID) throws -> Durability {
         lock.withLock {
-            guard let index = written.firstIndex(where: { $0.id == id }) else { return }
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
             written[index] = written[index].started()
+            return held
         }
     }
 

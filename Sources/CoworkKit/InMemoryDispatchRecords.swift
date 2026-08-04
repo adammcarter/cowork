@@ -13,7 +13,8 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
 
     public init() {}
 
-    public func write(_ record: DispatchRecord) throws {
+    @discardableResult
+    public func write(_ record: DispatchRecord) throws -> Durability {
         try lock.withLock {
             // Exclusive creation. Identifiers are minted rather than supplied,
             // so a collision is cowork's own failure — and writing over a
@@ -21,17 +22,19 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
             guard byID[record.id.value] == nil else {
                 throw DispatchRecordRefusal.identifierAlreadyUsed(record.id)
             }
-            byID[record.id.value] = record
+            return install(record)
         }
     }
 
-    public func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
+    @discardableResult
+    public func settle(_ id: DispatchID, as verdict: Verdict,
+                       with output: RetainedOutput?) throws -> Durability {
         guard verdict.state.isTerminal else {
             // `running` settles nothing. Accepting it would leave the record
             // open to a later claim while looking decided.
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
-        try lock.withLock {
+        return try lock.withLock {
             guard let existing = byID[id.value] else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
@@ -47,7 +50,7 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
                 throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
                                                           to: verdict.state)
             }
-            byID[id.value] = existing.settled(as: verdict, with: output)
+            return install(existing.settled(as: verdict, with: output))
         }
     }
 
@@ -55,11 +58,33 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
         lock.withLock { byID[id.value] }
     }
 
-    public func start(_ id: DispatchID) throws {
+    @discardableResult
+    public func start(_ id: DispatchID) throws -> Durability {
         try lock.withLock {
             guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
-            byID[id.value] = existing.started()
+            // The same guard the durable store applies, so the two stores do
+            // not disagree about what a second hand-over means: the record is
+            // already where this would put it, and nothing was installed.
+            guard existing.state == .queued else {
+                return .notCommitted(
+                    "\(id.value) is already \(existing.state.rawValue); nothing was installed")
+            }
+            return install(existing.started())
         }
     }
 
+    /// Hold the record at its next generation, and say it is committed.
+    ///
+    /// `committed` rather than an uncertainty, because this store's promise is
+    /// the process's lifetime and it has kept the whole of it — the write is as
+    /// complete here as it will ever be. Reporting uncertainty instead would
+    /// make every caller refuse a dispatch over a durability this store never
+    /// offered.
+    ///
+    /// Called with the lock already held.
+    private func install(_ record: DispatchRecord) -> Durability {
+        let generation = Generation(value: record.generation.value + 1)
+        byID[record.id.value] = record.installed(as: generation)
+        return .committed(generation)
+    }
 }

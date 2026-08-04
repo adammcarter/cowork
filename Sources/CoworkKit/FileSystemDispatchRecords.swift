@@ -10,17 +10,34 @@ import Foundation
 /// part that actually earns the word durable — the bytes are on the device
 /// before the call returns, not merely in a cache the power cut will eat.
 ///
+/// What the record cannot do is attest to its own durability. Its bytes are
+/// chosen before the directory flush has been attempted, so a field inside them
+/// saying `committed` lies when that flush then fails and `uncertain` lies when
+/// it succeeds. Commitment is therefore attested from OUTSIDE the record, by a
+/// marker written afterwards under `.committed`, and the marker's ABSENCE is
+/// what means uncertain (ADR 018 clause 17).
+///
 /// It is private to its owner: directories `0700`, records `0600`. A dispatch's
 /// task is the user's and nobody else's to read.
 public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendable {
     private let root: URL
+    /// Whether the dispatch directory's flush is allowed to work. A test seam,
+    /// and the only way to reach the case the marker exists for.
+    private let directoryFlush: FlushOutcome
     /// Serialises read-modify-write. The filesystem gives atomic *rename*, not
     /// at-most-once settlement: without this, two claimants both read a running
     /// record and both rename an ending over it.
     private let lock = NSLock()
 
-    public init(root: URL) throws {
+    /// Where commitment is attested. It sits beside the dispatch directories
+    /// rather than inside them because a reader asking "is this generation
+    /// durable?" must not have to open the record to find out. Identifiers are
+    /// minted with a `d_` prefix, so this name can never collide with one.
+    private static let markers = ".committed"
+
+    public init(root: URL, flushingDirectory: FlushOutcome = .succeeding) throws {
         self.root = root
+        self.directoryFlush = flushingDirectory
         do {
             try FileManager.default.createDirectory(
                 at: root, withIntermediateDirectories: true,
@@ -34,7 +51,8 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
-    public func write(_ record: DispatchRecord) throws {
+    @discardableResult
+    public func write(_ record: DispatchRecord) throws -> Durability {
         try lock.withLock {
             let directory = self.directory(of: record.id)
             do {
@@ -51,27 +69,35 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             } catch {
                 throw DispatchRecordFault.cannotWrite("reserving \(record.id.value): \(error)")
             }
-            try install(record)
+            return try install(record)
         }
     }
 
-    public func start(_ id: DispatchID) throws {
+    @discardableResult
+    public func start(_ id: DispatchID) throws -> Durability {
         try lock.withLock {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
             // Only from queued. A terminal record is not reopened, and a
-            // running one is already where this would put it.
-            guard existing.state == .queued else { return }
-            try install(existing.started())
+            // running one is already where this would put it — so nothing is
+            // installed, and saying `committed` would attest a durability this
+            // call did nothing to establish.
+            guard existing.state == .queued else {
+                return .notCommitted(
+                    "\(id.value) is already \(existing.state.rawValue); nothing was installed")
+            }
+            return try install(existing.started())
         }
     }
 
-    public func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {
+    @discardableResult
+    public func settle(_ id: DispatchID, as verdict: Verdict,
+                       with output: RetainedOutput?) throws -> Durability {
         guard verdict.state.isTerminal else {
             throw DispatchRecordRefusal.notAnEnding(verdict.state)
         }
-        try lock.withLock {
+        return try lock.withLock {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
             }
@@ -84,12 +110,63 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                 throw DispatchRecordRefusal.illegalEnding(id, from: existing.state,
                                                           to: verdict.state)
             }
-            try install(existing.settled(as: verdict, with: output))
+            return try install(existing.settled(as: verdict, with: output))
+        }
+    }
+
+    /// The evidence that arrives after the ending has already been committed:
+    /// what the worker said, whether its stream ended, and what containment
+    /// found.
+    ///
+    /// It exists because a cancelled worker has usually said something before
+    /// it was stopped, and that answer turns up once the ending is already on
+    /// disk. It writes the settlement fields and NOTHING else — the verdict's
+    /// state, its diagnostics and its strength cross untouched, because the
+    /// first ending wins and evidence explains an ending rather than revising
+    /// it (ADR 018 clauses 5 and 17).
+    ///
+    /// `expecting` is the generation the caller last saw. A claimant holding a
+    /// pre-cancel snapshot is told it is stale rather than allowed to write
+    /// over the settlement that replaced it; the bytes on disk are left exactly
+    /// as they were.
+    @discardableResult
+    public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                               output: RetainedOutput?, containment: Containment,
+                               sawEOF: SawEOF) throws -> Durability {
+        try lock.withLock {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard existing.generation == generation else {
+                return .notCommitted("""
+                    \(id.value) has moved on to generation \(existing.generation.value); \
+                    \(generation.value) is stale and nothing was installed
+                    """)
+            }
+            return try install(existing.settling(output, containment: containment,
+                                                 sawEOF: sawEOF))
         }
     }
 
     public func record(_ id: DispatchID) throws -> DispatchRecord? {
         try lock.withLock { try read(id) }
+    }
+
+    /// What a later reader — a fresh process, or another cowork sharing this
+    /// root — can PROVE about a record it did not write.
+    ///
+    /// `committed` only when a marker exists for the record's CURRENT
+    /// generation. Keyed by generation and not by identifier alone, because a
+    /// marker left by the first ending would otherwise vouch for every later
+    /// write to the same record, including one whose flush failed.
+    ///
+    /// It does not throw. A record this store cannot read is a record whose
+    /// commitment it cannot prove, and uncertainty is the only direction an
+    /// error is allowed to point.
+    public func persistence(of id: DispatchID) -> Persistence {
+        guard let record = try? record(id) else { return .uncertain }
+        return FileManager.default.fileExists(
+            atPath: marker(of: record.id, at: record.generation).path) ? .committed : .uncertain
     }
 
     // MARK: -
@@ -102,22 +179,42 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         directory(of: id).appendingPathComponent("record.json")
     }
 
+    private func marker(of id: DispatchID, at generation: Generation) -> URL {
+        root.appendingPathComponent(Self.markers)
+            .appendingPathComponent("\(id.value).\(generation.value)")
+    }
+
     /// Write the whole record beside its destination, flush it to the device,
-    /// rename it over, then flush the directory so the rename itself survives.
+    /// rename it over, flush the directory so the rename itself survives, and
+    /// only then leave the marker that says all of that worked.
     ///
     /// Every step earns its place. Staging and renaming means a reader sees the
     /// old record or the new one, never half of either. Flushing the file means
     /// the bytes are really there. Flushing the directory means the *name* is
     /// really there — a rename recorded only in cache leaves a dispatch that
     /// was acknowledged and then vanished (ADR 021 clauses 4 and 6).
-    private func install(_ record: DispatchRecord) throws {
+    ///
+    /// The order of the last two is the whole design. The marker is written
+    /// AFTER the flush and never before, so failing to write it produces false
+    /// uncertainty and never a false claim of commitment. That asymmetry is
+    /// what makes the answer safe to act on: cowork may understate what it
+    /// knows about a record, never overstate it.
+    ///
+    /// Nothing after the rename throws. Once the record is installed a reader
+    /// can already see it, and a throw there would report as "nothing happened"
+    /// a write that plainly did.
+    private func install(_ record: DispatchRecord) throws -> Durability {
+        // Minted here rather than taken from the caller: a generation counts
+        // successful installs, and one a caller could choose would let a stale
+        // writer name the generation it wished it had.
+        let generation = Generation(value: record.generation.value + 1)
         let destination = file(of: record.id)
         let directory = destination.deletingLastPathComponent()
         let staged = directory.appendingPathComponent("record.\(UUID().uuidString).staging")
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            let encoded = try encoder.encode(Stored(record))
+            let encoded = try encoder.encode(Stored(record.installed(as: generation)))
 
             // Created 0600 from the start rather than chmod-ed afterwards:
             // between the two there is a window where the task is readable by
@@ -129,7 +226,6 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             }
             try flush(staged)
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
-            try flush(directory)
         } catch let fault as DispatchRecordFault {
             try? FileManager.default.removeItem(at: staged)
             throw fault
@@ -137,6 +233,53 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             try? FileManager.default.removeItem(at: staged)
             throw DispatchRecordFault.cannotWrite("recording \(record.id.value): \(error)")
         }
+
+        do {
+            try flushDirectory(directory)
+            try mark(record.id, at: generation)
+        } catch {
+            return .installedButNotFlushed(generation, because: "\(error)")
+        }
+        return .committed(generation)
+    }
+
+    /// Leave the proof that this generation reached the device.
+    ///
+    /// Its own file, and empty: what it says is said entirely by existing under
+    /// a name carrying the identifier and the generation, so there is no
+    /// content a partial write could damage into a different answer.
+    private func mark(_ id: DispatchID, at generation: Generation) throws {
+        let directory = root.appendingPathComponent(Self.markers)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw DispatchRecordFault.cannotWrite("opening \(directory.path): \(error)")
+        }
+        let marker = marker(of: id, at: generation)
+        guard FileManager.default.createFile(atPath: marker.path, contents: Data(),
+                                             attributes: [.posixPermissions: 0o600])
+        else {
+            throw DispatchRecordFault.cannotWrite("marking \(id.value).\(generation.value)")
+        }
+        // The marker and then its directory, for the same reason the record and
+        // then its own: a name that exists only in cache proves nothing.
+        try flush(marker)
+        try flush(directory)
+    }
+
+    /// The dispatch directory's flush, which a test can make fail.
+    ///
+    /// Only this one. The file's flush and the rename still work, so the record
+    /// is genuinely installed and genuinely unproven — the state the marker
+    /// exists to describe, and the state no real filesystem will produce on
+    /// demand.
+    private func flushDirectory(_ url: URL) throws {
+        guard directoryFlush == .succeeding else {
+            throw DispatchRecordFault.cannotWrite("flushing \(url.path): the device refused")
+        }
+        try flush(url)
     }
 
     /// Push what was written to the device. Without this the call returns on
@@ -181,6 +324,10 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
 /// in-memory type stays free to change shape without rewriting every stored
 /// record, and so the stored form is something a person can read.
 private struct Stored: Codable {
+    /// Which schema wrote these bytes. Written so a later build can refuse a
+    /// record it cannot read rather than guess at it; an absent one means the
+    /// build before generations, containment, EOF and settlement existed.
+    let version: Int
     let id: String
     let backend: String
     let task: String
@@ -192,8 +339,16 @@ private struct Stored: Codable {
     let verdictDiagnostics: [String]?
     let verdictStrength: Verdict.Strength?
     let output: RetainedOutput?
+    let generation: UInt64
+    let containment: Containment
+    let sawEOF: SawEOF
+    let settlement: Settlement
+
+    /// What this build writes.
+    private static let currentVersion = 2
 
     init(_ record: DispatchRecord) {
+        version = Self.currentVersion
         id = record.id.value
         backend = record.backend
         task = record.task
@@ -205,6 +360,46 @@ private struct Stored: Codable {
         verdictDiagnostics = record.verdict?.diagnostics
         verdictStrength = record.verdict?.strength
         output = record.output
+        generation = record.generation.value
+        containment = record.containment
+        sawEOF = record.sawEOF
+        settlement = record.settlement
+    }
+
+    /// Decoded by hand, because the synthesised decoder would refuse every
+    /// record the current build has already written. The new fields are not
+    /// optional, so their absence would be a decode failure — and every
+    /// existing dispatch on a user's disk would become unreadable the moment
+    /// they upgraded.
+    ///
+    /// What each absence is read as is a decision about truth, not a default.
+    /// An absent `sawEOF` is `unknown` and never `no`: the build that wrote the
+    /// record never watched for EOF, and `no` would claim cowork saw a stream
+    /// stop short when it saw nothing. An absent containment is `unchecked` for
+    /// the same reason — nobody looked. An absent settlement is `complete` for
+    /// a terminal record, because the build that wrote it settled its output in
+    /// the same call that committed the ending and left nothing draining, and
+    /// `pending` otherwise. An absent generation is 0: no install this build can
+    /// account for, so no marker can vouch for it.
+    init(from decoder: any Decoder) throws {
+        let stored = try decoder.container(keyedBy: CodingKeys.self)
+        version = try stored.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        id = try stored.decode(String.self, forKey: .id)
+        backend = try stored.decode(String.self, forKey: .backend)
+        task = try stored.decode(String.self, forKey: .task)
+        workspacePath = try stored.decodeIfPresent(String.self, forKey: .workspacePath)
+        workspaceDevice = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceDevice)
+        workspaceInode = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceInode)
+        state = try stored.decode(DispatchState.self, forKey: .state)
+        verdictState = try stored.decodeIfPresent(DispatchState.self, forKey: .verdictState)
+        verdictDiagnostics = try stored.decodeIfPresent([String].self, forKey: .verdictDiagnostics)
+        verdictStrength = try stored.decodeIfPresent(Verdict.Strength.self, forKey: .verdictStrength)
+        output = try stored.decodeIfPresent(RetainedOutput.self, forKey: .output)
+        generation = try stored.decodeIfPresent(UInt64.self, forKey: .generation) ?? 0
+        containment = try stored.decodeIfPresent(Containment.self, forKey: .containment) ?? .unchecked
+        sawEOF = try stored.decodeIfPresent(SawEOF.self, forKey: .sawEOF) ?? .unknown
+        settlement = try stored.decodeIfPresent(Settlement.self, forKey: .settlement)
+            ?? (state.isTerminal ? .complete : .pending)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -227,8 +422,8 @@ private struct Stored: Codable {
             // happens to start as, silently. A record cowork cannot rebuild
             // faithfully is one it must refuse to rebuild at all.
             switch state {
-            case .queued: return rebuilt
-            case .running: return rebuilt.started()
+            case .queued: return restoring(rebuilt)
+            case .running: return restoring(rebuilt.started())
             default:
                 throw DispatchRecordFault.cannotRead(
                     "\(id) is recorded \(state.rawValue) with no verdict")
@@ -238,9 +433,20 @@ private struct Stored: Codable {
             throw DispatchRecordFault.cannotRead(
                 "\(id) is recorded \(state.rawValue) but its verdict says \(verdictState.rawValue)")
         }
-        return rebuilt.settled(as: Verdict(state: verdictState,
-                                           diagnostics: verdictDiagnostics ?? [],
-                                           strength: verdictStrength),
-                               with: output)
+        return restoring(rebuilt.settled(as: Verdict(state: verdictState,
+                                                     diagnostics: verdictDiagnostics ?? [],
+                                                     strength: verdictStrength),
+                                         with: output))
+    }
+
+    /// Put back what was stored, LAST — after the transitions that rebuild the
+    /// record's shape. Those transitions derive a settlement from whether an
+    /// ending arrived with its output, which is the right rule for a live
+    /// ending and the wrong one here: a settlement that was written down is a
+    /// fact, and recomputing it would silently discard the answer a guardian
+    /// settled after the ending.
+    private func restoring(_ record: DispatchRecord) -> DispatchRecord {
+        record.carrying(generation: Generation(value: generation), containment: containment,
+                        sawEOF: sawEOF, settlement: settlement)
     }
 }

@@ -190,9 +190,25 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
     var writes: Int { lock.withLock { writeCount } }
     var settles: Int { lock.withLock { settleCount } }
 
-    func write(_ record: DispatchRecord) throws { lock.withLock { writeCount += 1 } }
-    func start(_ id: DispatchID) throws {}
-    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws { lock.withLock { settleCount += 1 } }
+    /// A placeholder: this double counts calls and stores nothing, so what it
+    /// would have attested is not a question any test here asks.
+    private let held = Durability.committed(Generation(value: 0))
+
+    @discardableResult
+    func write(_ record: DispatchRecord) throws -> Durability {
+        lock.withLock { writeCount += 1 }
+        return held
+    }
+
+    @discardableResult
+    func start(_ id: DispatchID) throws -> Durability { held }
+
+    @discardableResult
+    func settle(_ id: DispatchID, as verdict: Verdict,
+                with output: RetainedOutput?) throws -> Durability {
+        lock.withLock { settleCount += 1 }
+        return held
+    }
 
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         lock.withLock { readCount += 1 }
@@ -202,9 +218,15 @@ private final class CountingRecords: DispatchRecords, @unchecked Sendable {
 
 /// A store that cannot read anything back.
 private struct FailingRecords: DispatchRecords {
-    func write(_ record: DispatchRecord) throws {}
-    func start(_ id: DispatchID) throws {}
-    func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws {}
+    private var held: Durability { .committed(Generation(value: 0)) }
+
+    @discardableResult
+    func write(_ record: DispatchRecord) throws -> Durability { held }
+    @discardableResult
+    func start(_ id: DispatchID) throws -> Durability { held }
+    @discardableResult
+    func settle(_ id: DispatchID, as verdict: Verdict,
+                with output: RetainedOutput?) throws -> Durability { held }
     func record(_ id: DispatchID) throws -> DispatchRecord? {
         throw DispatchRecordFault.cannotRead("the disk is telling lies")
     }

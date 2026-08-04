@@ -1,0 +1,83 @@
+/// Which write a record's bytes came from.
+///
+/// The store's own count of successful installs, minted by whoever wrote the
+/// bytes. A claimant that could choose its own generation could name the one it
+/// wished it had, and the staleness check that keeps a pre-cancel snapshot from
+/// clobbering later evidence would be worth nothing.
+public struct Generation: Equatable, Sendable, Codable {
+    public let value: UInt64
+
+    /// Internal for the same reason `DispatchID`'s is: a caller hands back a
+    /// generation it was given, and inventing one is not something outside
+    /// cowork may do.
+    init(value: UInt64) {
+        self.value = value
+    }
+}
+
+/// What the store can honestly say about bytes it has just written.
+///
+/// Three answers rather than two, because installed and durable are different
+/// facts. A record whose directory flush did not complete is visible to every
+/// reader and still not proven to survive the power cut; collapsing that into
+/// success or failure throws away the one case a caller can act on differently
+/// (ADR 018 clause 17).
+public enum Durability: Equatable, Sendable {
+    /// On the device, and attested by a marker written after the flush.
+    case committed(Generation)
+    /// The bytes are installed and a reader will see them, but the flush that
+    /// would prove they survive did not complete. Carries why, because a caller
+    /// deciding whether to go on is entitled to the reason rather than a flag.
+    case installedButNotFlushed(Generation, because: String)
+    /// Nothing was installed. What is on disk is exactly what was there before.
+    case notCommitted(String)
+}
+
+/// Whether a worker's stream was seen to end.
+///
+/// Three cases, because two would lie. A record written before cowork watched
+/// for EOF has no answer at all, and reading that absence as `no` would claim
+/// cowork saw a stream stop short when it saw nothing.
+public enum SawEOF: String, Codable, Sendable, CaseIterable {
+    case yes, no, unknown
+}
+
+/// Whether cowork established that a dispatch left nothing running.
+///
+/// `pending` until the authority that owns the dispatch acknowledges it, and
+/// `unchecked` afterwards — never `clean`, because nothing in this build
+/// performs the check, and a clean containment nobody verified is the exact
+/// untruth ADR 001 clause 7 forbids.
+public enum Containment: String, Codable, Sendable {
+    case pending, unchecked, fault
+}
+
+/// Whether the evidence that arrives after an ending has been written down.
+///
+/// Its own fact rather than something read off the verdict. A worker usually
+/// says something before it is stopped, and that arrives once the ending has
+/// already been committed. A settlement that failed is reported here rather
+/// than left implicit, so a waiter resumes with the fault instead of hanging on
+/// a record that will never settle (ADR 018 clause 17).
+public enum Settlement: String, Codable, Sendable {
+    case pending, complete, persistenceUncertain = "persistence_uncertain",
+         persistenceFault = "persistence_fault"
+}
+
+/// What a later reader can prove about a record it did not write.
+///
+/// Read from the marker beside the record rather than from anything inside it,
+/// so the absence of proof reads as `uncertain` and never as commitment.
+public enum Persistence: String, Sendable {
+    case committed, uncertain
+}
+
+/// Test seam only. Whether the store's directory flush is allowed to work.
+///
+/// It is here because the case that matters cannot be reached any other way: a
+/// directory flush only fails on a device that is failing, and what it decides
+/// — an ending every reader can see and nobody can prove is durable — is the
+/// behaviour worth pinning.
+public enum FlushOutcome: Sendable {
+    case succeeding, failing
+}

@@ -161,10 +161,29 @@ public struct Dispatcher: Sendable {
         // Then the record, before the identifier is returned and before
         // anything is spawned.
         let id = DispatchID()
+        let written: Durability
         do {
-            try records.write(DispatchRecord(id: id, backend: name, task: task, workspace: granted))
+            written = try records.write(DispatchRecord(id: id, backend: name, task: task,
+                                                       workspace: granted))
         } catch {
             throw .fault(.persistence("\(error)"))
+        }
+        switch written {
+        case .committed:
+            break
+        case .installedButNotFlushed:
+            // Proceed. The record is on disk and every reader can see it, so
+            // the identifier about to be published names something real — and
+            // refusing a dispatch whose record is already visible would leave
+            // that record behind with nothing coming to finish it. What is
+            // unproven is whether it survives a power cut, which is not a
+            // reason to refuse work the caller can otherwise have.
+            break
+        case let .notCommitted(because):
+            // Nothing was written down, so nothing may be acknowledged. An
+            // identifier handed out here would name a dispatch no reader can
+            // find (ADR 016 clause 10).
+            throw .fault(.persistence(because))
         }
 
         // The work itself. This call blocks until the worker is finished — the
@@ -179,10 +198,31 @@ public struct Dispatcher: Sendable {
         // has been spawned yet, so the record staying `queued` is the truth.
         // Marking the moment and then failing to record it would leave a
         // dispatch whose state cannot be trusted either way.
+        let handedOver: Durability
         do {
-            try records.start(id)
+            handedOver = try records.start(id)
         } catch {
             throw .fault(.persistence("\(error)"))
+        }
+        switch handedOver {
+        case .committed:
+            break
+        case let .installedButNotFlushed(_, because):
+            // Refused, unlike the write above, and for the reason the two
+            // moments differ: no task has been delivered yet, so nobody is
+            // doing work this refusal wastes. Spawning on an unproven hand-over
+            // risks the opposite — a worker that ran against a record a crash
+            // would leave saying `queued`, which is work nobody can account
+            // for. What it leaves behind is a record saying `running` with no
+            // worker; restoring that durably is reconciliation's job, and
+            // reconciliation does not exist yet.
+            throw .fault(.persistence(because))
+        case let .notCommitted(because):
+            // Refused BEFORE the worker gets the task. A record still claiming
+            // `queued` is the truth while nothing has been spawned; marking the
+            // moment and failing to record it would leave a dispatch whose
+            // state cannot be trusted either way.
+            throw .fault(.persistence(because))
         }
 
         // One door in, one dispatch wide, and gone before this call returns
@@ -200,16 +240,33 @@ public struct Dispatcher: Sendable {
             // A worker that never started still ended. Settling it failed is
             // what stops a record sitting at running forever, waiting for
             // something that will never come back to finish it.
+            let ending: Durability
             do {
-                try records.settle(id, as: Verdict(state: .failed,
-                                                   diagnostics: ["cli.did-not-start", "\(error)"],
-                                                   strength: .exitCodeOnly))
+                ending = try records.settle(id, as: Verdict(state: .failed,
+                                                            diagnostics: ["cli.did-not-start",
+                                                                          "\(error)"],
+                                                            strength: .exitCodeOnly))
             } catch let persistence {
                 // Both failed. Neither is allowed to hide the other: the spawn
                 // is what the caller asked about, and the unrecorded ending is
                 // what will mislead them afterwards.
                 throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)",
                                                      persistence: "\(persistence)"))
+            }
+            switch ending {
+            case .committed:
+                break
+            case .installedButNotFlushed:
+                // The ending is visible, which is what stops the record sitting
+                // at running forever. Unproven durability does not make the
+                // spawn failure any less the answer the caller is owed.
+                break
+            case let .notCommitted(because):
+                // No ending was written at all, so the record still says
+                // running and nothing is coming back to finish it — the same
+                // situation a throw here describes, and it is reported the same
+                // way rather than hidden behind the spawn failure alone.
+                throw .fault(.spawnAndCouldNotRecord(spawn: "\(error)", persistence: because))
             }
             throw .fault(.spawn("\(error)"))
         }
@@ -230,6 +287,7 @@ public struct Dispatcher: Sendable {
         case .none: break
         }
 
+        let settled: Durability
         do {
             var verdict = Verdict.of(run, declaring: declared)
             // Never allowed to vanish. A declaration cowork could not attribute
@@ -241,11 +299,28 @@ public struct Dispatcher: Sendable {
                                   diagnostics: verdict.diagnostics + [unreadable],
                                   strength: verdict.strength)
             }
-            try records.settle(id, as: verdict,
-                               with: RetainedOutput(standardOutput: run.standardOutput,
-                                                    standardError: run.standardError))
+            settled = try records.settle(id, as: verdict,
+                                         with: RetainedOutput(standardOutput: run.standardOutput,
+                                                              standardError: run.standardError))
         } catch {
             throw .fault(.persistence("\(error)"))
+        }
+        switch settled {
+        case .committed:
+            break
+        case .installedButNotFlushed:
+            // Proceed. The ending is visible to every reader, and an ending
+            // that is visible must be true — so the caller is told the verdict
+            // rather than a fault about a flush. What is unproven is whether it
+            // survives the machine dying, and a later reader can establish that
+            // for itself from the marker rather than being told nothing.
+            break
+        case let .notCommitted(because):
+            // The work was done and its ending was not written down. Reporting
+            // success here would leave a record saying running with nothing
+            // coming back to finish it, and a caller who believes the job is
+            // accounted for (ADR 016 clause 10).
+            throw .fault(.persistence(because))
         }
 
         return id
