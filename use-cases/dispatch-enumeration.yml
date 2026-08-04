@@ -19,12 +19,12 @@ feature:
     honest that best-effort discovery is all it is.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: dispatch.enumeration.every_dispatch_in_the_records_root_is_listed
     title: Every dispatch in the records root is listed, including one written by a cowork that has since died
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -71,7 +71,7 @@ use_cases:
 
   - id: dispatch.enumeration.no_row_can_be_hidden_by_its_own_size
     title: No row can be hidden by its own size — an enormous task, a long backend name, a platform-limit path, or a damaged record with a huge underlying error
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -122,7 +122,7 @@ use_cases:
 
   - id: dispatch.enumeration.paging_is_stateless_and_survives_a_restart
     title: Paging re-enumerates from a cursor that is a value, so it survives a restart and is honest about what concurrent mutation costs
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -175,7 +175,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name
     title: A cursor from another root, another version, or no cursor at all is refused by name rather than silently restarted
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
@@ -217,7 +217,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_records_root_cowork_cannot_trust_is_refused_at_startup
     title: A records root owned by another account, or reached through a symlink, is refused before any tool is served
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
@@ -258,7 +258,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_row_keeps_separate_facts_separate
     title: Containment, settlement, persistence and generation are four facts in a row, and no two of them can be collapsed into one
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -307,7 +307,7 @@ use_cases:
 
   - id: dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned
     title: Two dispatches that read identically are both returned and neither is picked
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -350,7 +350,7 @@ use_cases:
 
   - id: dispatch.enumeration.listing_a_live_owners_work_disturbs_nothing
     title: Listing while another cowork is alive over the same root reads its live work and changes nothing
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -394,7 +394,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_task_cannot_forge_a_row
     title: A task carrying line endings and control characters cannot invent a row of its own
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
@@ -437,7 +437,7 @@ use_cases:
 
   - id: dispatch.enumeration.every_recorded_lifecycle_state_reaches_a_row
     title: Every lifecycle state a record can hold reaches the row in its own word, including launching
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -482,7 +482,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_row_is_metadata_and_never_a_transcript
     title: A list row carries no transcript and no verdict diagnostics — those belong to reading one dispatch on purpose
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common

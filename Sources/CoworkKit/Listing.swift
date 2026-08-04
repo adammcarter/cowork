@@ -1,0 +1,520 @@
+import Foundation
+
+/// One row of a `list` page: what a caller holding no identifier is shown
+/// about one dispatch, with every field bounded and no exceptions
+/// (the 2026-08-04 `list` design, v6).
+///
+/// The bound is the decision four design versions died on. A page budget in
+/// front of an unbounded row is not a budget: put a task larger than a whole
+/// page before that page and every available move breaks a promise — return
+/// it and the budget is a lie, skip it and advance and a dispatch is hidden,
+/// skip it without advancing and the cursor stalls, fault the page and
+/// everything after it is unreachable. There is no fifth move, so the ROW is
+/// frozen with a maximum instead, and the page byte budget is required to be
+/// at least one maximum row. That is what makes paging total.
+///
+/// A row is metadata and never a transcript. What a worker said is read with
+/// `status` and `output`, on purpose: a listing that carried every worker's
+/// words would be an unbounded page and a bulk disclosure at once. The
+/// verdict's diagnostics stay out for the same reason — an unbounded array of
+/// unbounded strings belongs to `status`, where one record is being read on
+/// purpose.
+public struct DispatchRow: Equatable, Sendable {
+    /// `d_` plus a UUID — validated before it became a row, so it is the 38
+    /// bytes the design's row table declares, never whatever a directory in
+    /// the root happens to be called.
+    public let id: String
+    public let kind: Kind
+
+    public enum Kind: Equatable, Sendable {
+        /// A record cowork read whole and projected into bounded facts.
+        case dispatch(Facts)
+        /// A candidate cowork could not read — tagged, never skipped and never
+        /// fatal. `Ownership.sweep` already steps over one bad record rather
+        /// than abandoning every other owner's work, and `list` must not be
+        /// less robust than the sweep it shares a store with. Skipping instead
+        /// would let a dispatch vanish behind the cursor entirely, which is
+        /// worse than any honest tag.
+        case damaged(Damage, detail: String)
+    }
+
+    /// A fixed code a caller can branch on, never a sentence it has to read.
+    public enum Damage: String, Equatable, Sendable {
+        /// The record file could not be OPENED, or is too large to project.
+        /// Distinct from `undecodable` because a person fixes this one with a
+        /// permission — calling it damage would send them looking for
+        /// corruption that is not there.
+        case unreadable
+        /// The bytes were read and do not rebuild into a dispatch record.
+        case undecodable
+        /// The directory is reserved and its record is not installed yet — the
+        /// window ADR 021 clause 3 leaves between minting an identifier and
+        /// installing its record. Returned rather than suppressed: suppressing
+        /// it is how a dispatch vanishes behind the cursor entirely.
+        case initialising
+    }
+
+    /// The projection of one whole record. Separate facts stay separate:
+    /// containment, settlement, persistence and the generation are four
+    /// different questions, and collapsing any two would have a caller either
+    /// waiting for evidence that has already arrived or trusting a check that
+    /// never happened.
+    public struct Facts: Equatable, Sendable {
+        public let backend: String
+        public let state: String
+        public let generation: UInt64
+        /// `value (strength)`, or `nil` while nothing has ended. The strength
+        /// travels with the value because a caller is entitled to know a
+        /// `succeeded` came from an exit status rather than from a worker
+        /// declaring itself finished. No diagnostics — see the type comment.
+        public let verdict: String?
+        public let containment: String
+        public let settlement: String
+        /// What a marker can PROVE about the write: `committed` or
+        /// `uncertain`. Read from outside the record, so absence of proof
+        /// reads as uncertainty and never as commitment.
+        public let persistence: String
+        /// A bounded prefix of the task, cut on a character boundary. Data and
+        /// never an instruction: line breaks are flattened so another caller's
+        /// words cannot forge a row in output an orchestrating model reads.
+        public let taskPreview: String
+        /// The true length in bytes, said plainly beside the preview rather
+        /// than implied by it.
+        public let taskBytes: Int
+        public let taskTruncated: Bool
+        /// `nil` when cowork applied no directory-changing action — rendered
+        /// as `none applied`, `Status.rendered`'s own words, because an absent
+        /// line would read as a workspace nobody recorded and applying no
+        /// directory action is a choice somebody made.
+        public let workspace: String?
+        public let workspaceTruncated: Bool
+    }
+
+    /// The lines a caller reads, in the grammar `status` already renders —
+    /// `key: value`, one fact a line — so a caller reading one surface after
+    /// the other does not have to learn two grammars.
+    ///
+    /// Spelled here rather than in the transport for the reason
+    /// `DispatchStatus.rendered` gives: which facts appear, in what order, and
+    /// how absence is spelt are decisions, and a decision made inside the MCP
+    /// layer is one no test below the transport can reach. It is also what the
+    /// page byte budget is measured against, and a budget measured against
+    /// anything other than what is actually sent is not a budget.
+    ///
+    /// The row spells it `settlement:`, not `status`'s `output:` — a list row
+    /// also carries `persistence`, and `output:` beside it would read as a
+    /// transcript field rather than the settlement fact it is. Renaming the
+    /// line in `status` is deliberately not this slice (design decision 4).
+    public var rendered: String {
+        switch kind {
+        case let .damaged(code, detail):
+            // A fixed code PLUS a bounded detail: the detail has to be there,
+            // or a caller is told a record is unreadable and nothing about
+            // which one or why — and it has to be bounded, or the dead end
+            // round 4 closed reopens through the error path.
+            return ["id: \(id)",
+                    "error: \(code.rawValue)",
+                    "detail: \(detail)"].joined(separator: "\n")
+        case let .dispatch(facts):
+            var lines = ["id: \(id)",
+                        "backend: \(facts.backend)",
+                        "state: \(facts.state)",
+                        "generation: \(facts.generation)"]
+            if let verdict = facts.verdict {
+                lines.append("verdict: \(verdict)")
+            }
+            lines += ["containment: \(facts.containment)",
+                      "settlement: \(facts.settlement)",
+                      "persistence: \(facts.persistence)",
+                      "task: \(facts.taskPreview)",
+                      "task-bytes: \(facts.taskBytes)",
+                      "task-truncated: \(facts.taskTruncated)",
+                      "workspace: \(facts.workspace ?? "none applied")",
+                      "workspace-truncated: \(facts.workspaceTruncated)"]
+            return lines.joined(separator: "\n")
+        }
+    }
+}
+
+/// Enumerating every dispatch in the records root, one bounded page at a time
+/// (ADR 016 clause 2; the 2026-08-04 `list` design, v6).
+///
+/// Read-only by construction, like `Status`: it holds a store, asks it
+/// questions through the same unlocked read `status` uses, and has no way to
+/// change anything (ADR 016 clause 7). It takes no lease, so another server's
+/// live dispatch is undisturbed by being listed.
+///
+/// The traversal is a STATELESS KEYSET WALK, and honest about it. Each page
+/// re-enumerates the current identifiers, sorts them lexically over their
+/// bytes, seeks past the cursor, and decodes forward — no snapshot, no
+/// server-side state, no expiry rules. Deterministic order, a cursor that
+/// survives a restart because it is a value rather than a memory address, and
+/// deliberately NOT exhaustive under concurrent mutation: a record created or
+/// removed mid-traversal may or may not appear, and a caller whose decision
+/// depends on having seen everything restarts the traversal. Within one
+/// page-walk no page rescans an earlier page's ground — full traversal is one
+/// decode per record, not one scan per page.
+public struct Listing: Sendable {
+    /// The caller asked for something that cannot be done, and nothing
+    /// happened. Distinct from a fault, which is cowork failing to answer a
+    /// fair question.
+    public enum Refused: Error, Equatable, Sendable {
+        /// The token is not a continuation this root minted: malformed,
+        /// truncated, tampered, the wrong version, or minted against another
+        /// root. Refused by name — never answered by quietly starting again at
+        /// the beginning, and never by quietly narrowing the traversal to
+        /// wherever the damaged token happened to point. Both wrong answers
+        /// are silent, which is why the refusal has a name to branch on.
+        case cursorInvalid(String)
+        /// A page of zero or fewer rows. Answered literally it returns no rows
+        /// and a cursor — the non-progressing stall the design ruled out;
+        /// answered leniently it returns a page the caller did not ask for —
+        /// the silent degradation ADR 016 clause 4 forbids. There is no third
+        /// answer, so it is refused.
+        case pageSizeInvalid(Int)
+    }
+
+    /// One page: its rows and, ONLY when more remain, the continuation that
+    /// resumes after the last row returned. The cursor's absence is how a
+    /// traversal ends.
+    public struct Page: Equatable, Sendable {
+        public let rows: [DispatchRow]
+        public let nextCursor: String?
+    }
+
+    /// Every bound in one place, so the maximum row is a number a person can
+    /// add up and check against the page budget below it.
+    public enum Bound {
+        /// The task preview, in bytes. Below the four kilobytes the journeys
+        /// treat as an outer wall, and well above what a person needs to
+        /// recognise their own work — recognition is the preview's whole job;
+        /// the exact text is behind `status`, where one record is read on
+        /// purpose. Two tasks sharing this much opening and a byte length are
+        /// returned as indistinguishable rows BY DESIGN: a tie-break invented
+        /// here (a hash, say) would become a new correlator and still not
+        /// distinguish duplicate invocations.
+        public static let taskPreviewBytes = 2048
+        /// A workspace path, in bytes. `PATH_MAX` is 1024 including the
+        /// terminator, so a real path always fits whole — only a record
+        /// carrying a path no filesystem produced is ever cut, and the row
+        /// says so.
+        public static let workspacePathBytes = 1024
+        /// A backend name, in bytes. A configured name longer than this never
+        /// loads, so the only way one reaches a reader is a record already on
+        /// disk — which the row survives by cutting, because refusing the
+        /// whole record over one oversized name would hide a dispatch.
+        public static let backendBytes = 256
+        /// The detail beside a damage code, in bytes.
+        public static let detailBytes = 1024
+        /// The most record-file bytes a projection will read at all.
+        ///
+        /// Sixteen megabytes: a defence against a pathological file, never
+        /// against a large but legitimate task. Retained output is measured at
+        /// ~4 KB a record and the largest task a journey plants is 2 MB, so
+        /// this sits three orders of magnitude above the measured record and
+        /// comfortably above any real task, while keeping the worst single
+        /// read a hostile file can force well below the 64 MB nothing real
+        /// ever wrote. A record under it with a huge task is an ordinary row
+        /// that says it was truncated; a record over it is `unreadable` with a
+        /// detail saying why — never silently skipped.
+        public static let recordFileBytes: UInt64 = 16 * 1024 * 1024
+        /// What one page may carry, in rendered bytes.
+        ///
+        /// Thirty-two kilobytes: at least eight maximum rows (a maximum row —
+        /// full preview, full path, full backend — renders under 4 KB, which
+        /// is what makes paging total: the budget can always afford one), and
+        /// small enough that a page is always an answer rather than a dump.
+        public static let pageBytes = 32 * 1024
+    }
+
+    private let records: FileSystemDispatchRecords
+    /// What the cursor names as "this root". The path with intermediate
+    /// symlinks resolved, so every process serving the same configured root
+    /// spells it identically — the final component is guaranteed real because
+    /// startup refuses a symlinked root before this type is ever constructed.
+    private let rootIdentity: String
+
+    public init(records: FileSystemDispatchRecords) {
+        self.records = records
+        rootIdentity = records.rootDirectory.standardizedFileURL
+            .resolvingSymlinksInPath().path
+    }
+
+    // MARK: The walk
+
+    public func page(after token: String? = nil, maxRows: Int? = nil) throws -> Page {
+        if let maxRows, maxRows < 1 {
+            throw Refused.pageSizeInvalid(maxRows)
+        }
+        let resumeAfter = try token.map(resumePoint(of:))
+
+        // Enumerate, validate, sort, seek: the whole positional story.
+        // `identifiers()` returns whatever a directory in the root is called
+        // and validates nothing, so validation happens HERE, before a name can
+        // become a row — a 255-byte directory name carried into `id` would
+        // defeat the page bound through the one field the row table declares
+        // fixed. A name that is not `d_` + UUID is not a dispatch, and is
+        // skipped exactly as a hidden name is (design decision 3).
+        var candidates = try records.identifiers()
+            .filter { Self.isDispatchIdentifier($0.value) }
+        // Lexical over the identifier's BYTES — not a locale's alphabet, not
+        // case folding, not hexadecimal value. Identifiers are opaque and the
+        // order carries no chronology; bytes are the one order every process
+        // over this root computes identically.
+        candidates.sort { Self.precedesByBytes($0.value, $1.value) }
+        if let resumeAfter {
+            // Strictly after the cursor's identifier. Position is resolved by
+            // comparison, never by finding the cursor row itself — a traversal
+            // that had to find that record would stall the moment somebody
+            // removed it.
+            candidates.removeAll { !Self.precedesByBytes(resumeAfter, $0.value) }
+        }
+
+        var rows: [DispatchRow] = []
+        var spentBytes = 0
+        let rowCap = maxRows ?? Int.max
+        var index = 0
+        while index < candidates.count {
+            // The row cap, checked before the next record is even decoded:
+            // within one walk, one decode per record.
+            if !rows.isEmpty, rows.count >= rowCap { break }
+            guard let row = projected(candidates[index]) else {
+                // Removed by somebody else between enumeration and the read.
+                // Simply absent, exactly as the weak-consistency contract
+                // says — a record another process uprooted is not a fault.
+                index += 1
+                continue
+            }
+            let cost = row.rendered.utf8.count + separatorBytes
+            // The byte budget — but never at the price of the first row. The
+            // budget is required to be at least one maximum row, so a bounded
+            // row always fits; keeping the guard unconditional means even an
+            // arithmetic mistake above degrades to a one-row page rather than
+            // to the empty-page-with-a-cursor stall the design ruled out.
+            if !rows.isEmpty, spentBytes + cost > Bound.pageBytes { break }
+            rows.append(row)
+            spentBytes += cost
+            index += 1
+        }
+
+        // A continuation only while rows remain — its absence is how a
+        // traversal ends. Minted from the last row RETURNED, so a retry of the
+        // same cursor over an unchanged root answers with the same page.
+        let more = index < candidates.count
+        let nextCursor = more ? rows.last.map { mint(after: $0.id) } : nil
+        return Page(rows: rows, nextCursor: nextCursor)
+    }
+
+    /// `"\n\n"` between rendered rows: what the budget charges per row beyond
+    /// its own bytes.
+    private let separatorBytes = 2
+
+    // MARK: One candidate, one row
+
+    /// What the reader does with what is on disk — the whole of the tolerance
+    /// story. `nil` only for a candidate that stopped existing; everything
+    /// else is a row, tagged when it must be.
+    private func projected(_ id: DispatchID) -> DispatchRow? {
+        let manager = FileManager.default
+        let file = records.recordFile(of: id)
+
+        guard manager.fileExists(atPath: file.path) else {
+            // No record file. Either the directory is reserved and the record
+            // is not installed yet — a state, not damage in the ordinary
+            // sense, but carried on the error field so a caller can branch on
+            // "nothing to read yet" — or the whole dispatch was removed since
+            // enumeration, which is an absence and not a row.
+            guard manager.fileExists(atPath: records.dispatchDirectory(of: id).path) else {
+                return nil
+            }
+            return DispatchRow(
+                id: id.value,
+                kind: .damaged(.initialising, detail: Self.bounded(
+                    "reserved, and its record is not installed yet; a fresh "
+                    + "traversal or `status` reads whatever comes of it",
+                    to: Bound.detailBytes).text))
+        }
+
+        // The pre-decode limit, measured from the file's own metadata so the
+        // pathological bytes are never read at all. `unreadable`, not
+        // `undecodable`: nothing about such a file need be malformed, and
+        // describing damage that is not there sends a person after the wrong
+        // problem (design decision 1).
+        if let attributes = try? manager.attributesOfItem(atPath: file.path),
+           let size = (attributes[.size] as? NSNumber)?.uint64Value,
+           size > Bound.recordFileBytes {
+            return DispatchRow(
+                id: id.value,
+                kind: .damaged(.unreadable, detail: Self.bounded(
+                    "the record is \(size) bytes, over the \(Bound.recordFileBytes)-byte "
+                    + "limit a projection will read; nothing cowork writes is that large",
+                    to: Bound.detailBytes).text))
+        }
+
+        // The OPEN is checked apart from the decode, because the two tags send
+        // a person after different problems: this one is usually a permission.
+        guard manager.isReadableFile(atPath: file.path) else {
+            return DispatchRow(
+                id: id.value,
+                kind: .damaged(.unreadable, detail: Self.bounded(
+                    "the record file exists and could not be opened; a permission "
+                    + "this account does not hold is the usual reason",
+                    to: Bound.detailBytes).text))
+        }
+
+        do {
+            // The same unlocked read `status` uses, marker-joined and all: one
+            // reader decides what a record means, and this read takes nothing
+            // another process could be disturbed by.
+            guard let record = try records.record(id) else { return nil }
+            return DispatchRow(id: id.value, kind: .dispatch(facts(of: record)))
+        } catch {
+            // A FIXED detail, deliberately not the underlying description: a
+            // decoder quotes the value it could not use, so a raw error here
+            // would carry the offending bytes into the row and recreate the
+            // unbounded-row dead end through the error path.
+            return DispatchRow(
+                id: id.value,
+                kind: .damaged(.undecodable, detail: Self.bounded(
+                    "the bytes on disk do not rebuild into a dispatch record "
+                    + "this build can read",
+                    to: Bound.detailBytes).text))
+        }
+    }
+
+    private func facts(of record: DispatchRecord) -> DispatchRow.Facts {
+        let preview = Self.bounded(record.task, to: Bound.taskPreviewBytes)
+        let workspace = record.workspace.map {
+            Self.bounded($0.path, to: Bound.workspacePathBytes)
+        }
+        return DispatchRow.Facts(
+            backend: Self.singleLine(Self.bounded(record.backend,
+                                                  to: Bound.backendBytes).text),
+            state: record.state.rawValue,
+            generation: record.generation.value,
+            verdict: record.verdict.map { "\($0.state.rawValue) (\($0.strength.rawValue))" },
+            containment: record.containment.rawValue,
+            settlement: record.settlement.rawValue,
+            persistence: (records.isProven(record) ? Persistence.committed
+                                                   : Persistence.uncertain).rawValue,
+            taskPreview: Self.singleLine(preview.text),
+            taskBytes: record.task.utf8.count,
+            taskTruncated: preview.truncated,
+            workspace: workspace.map { Self.singleLine($0.text) },
+            workspaceTruncated: workspace?.truncated ?? false)
+    }
+
+    // MARK: The cursor
+
+    /// The token's fields, newline-joined and base64url-coded so the wire
+    /// carries one word: a version, this root's identity, and the identifier
+    /// the page ended on. No secret and no MAC, and not CALLED
+    /// integrity-protected: every field is independently validated instead,
+    /// and tampering can only change where a caller resumes — which the
+    /// weak-consistency contract already permits. A persistent key would be
+    /// durable state with its own permissions, rotation and multi-process
+    /// story, and it would buy nothing this threat model needs.
+    private static let cursorVersion = "cw-list-1"
+
+    private func mint(after identifier: String) -> String {
+        Self.base64URL("\(Self.cursorVersion)\n\(rootIdentity)\n\(identifier)")
+    }
+
+    /// The identifier a valid token resumes after — or `cursorInvalid`, by
+    /// name, with the reason. Every failure is the same refusal: a caller can
+    /// branch on the name without reading English.
+    private func resumePoint(of token: String) throws -> String {
+        guard let decoded = Self.fromBase64URL(token) else {
+            throw Refused.cursorInvalid(
+                "the token does not decode into a continuation cowork mints")
+        }
+        let fields = decoded.split(separator: "\n", omittingEmptySubsequences: false)
+        guard fields.count == 3 else {
+            throw Refused.cursorInvalid(
+                "the token does not carry the three fields a continuation has")
+        }
+        guard String(fields[0]) == Self.cursorVersion else {
+            throw Refused.cursorInvalid(
+                "the token was minted by a build whose continuations this one does not read")
+        }
+        guard String(fields[1]) == rootIdentity else {
+            throw Refused.cursorInvalid(
+                "the token was minted against a different records root")
+        }
+        let identifier = String(fields[2])
+        guard Self.isDispatchIdentifier(identifier) else {
+            throw Refused.cursorInvalid(
+                "the token does not end on a dispatch identifier")
+        }
+        return identifier
+    }
+
+    // MARK: Small tools
+
+    /// Whether this name could be an identifier cowork minted: `d_`, then a
+    /// UUID — 38 bytes exactly, either case, because cowork's own are
+    /// uppercase (`UUID().uuidString`) and nothing forbids lower.
+    static func isDispatchIdentifier(_ name: String) -> Bool {
+        guard name.utf8.count == 38, name.hasPrefix("d_") else { return false }
+        return UUID(uuidString: String(name.dropFirst(2))) != nil
+    }
+
+    /// Lexical over BYTES: the one order every locale, every process and every
+    /// restart computes identically over an opaque identifier.
+    static func precedesByBytes(_ a: String, _ b: String) -> Bool {
+        a.utf8.lexicographicallyPrecedes(b.utf8)
+    }
+
+    /// The longest prefix within `bytes`, cut on a `Character` boundary so a
+    /// multi-byte sequence is never split into a replacement character —
+    /// what comes back is the opening of the text, whole characters and
+    /// nothing added.
+    static func bounded(_ text: String, to bytes: Int) -> (text: String, truncated: Bool) {
+        guard text.utf8.count > bytes else { return (text, false) }
+        var end = text.startIndex
+        var spent = 0
+        while end < text.endIndex {
+            let next = text.index(after: end)
+            let step = text[end..<next].utf8.count
+            guard spent + step <= bytes else { break }
+            spent += step
+            end = next
+        }
+        return (String(text[..<end]), true)
+    }
+
+    /// Line breaks flattened to spaces, and only line breaks. The rendering is
+    /// line-oriented and `id` is one of the keys a row is made of, so a task
+    /// carrying a newline and the word `id:` would not merely look odd — it
+    /// would INVENT A ROW, with an identifier of its author's choosing, in
+    /// output an orchestrating model reads and acts on. Escaping the rest of
+    /// the control and bidi repertoire at every render site is a later slice;
+    /// structure-forgery cannot wait for it.
+    static func singleLine(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { CharacterSet.newlines.contains($0) })
+        else { return text }
+        var flattened = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            flattened.append(CharacterSet.newlines.contains(scalar) ? " " : scalar)
+        }
+        return String(flattened)
+    }
+
+    /// Base64 with the URL-safe alphabet and no padding: a token that travels
+    /// as one word through JSON, shells and logs without an escape in sight.
+    private static func base64URL(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func fromBase64URL(_ token: String) -> String? {
+        var base64 = token
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64.append("=") }
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}

@@ -380,6 +380,28 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         EpochLease.file(root: root, epoch: epoch)
     }
 
+    /// The root this store serves. `Listing` needs it for the one fact a
+    /// record cannot carry — which root it came from — because a cursor is
+    /// validated against the root's identity, not against anything inside a
+    /// record.
+    var rootDirectory: URL { root }
+
+    /// Where a candidate's record file would be. `Listing` checks existence,
+    /// size and readability BEFORE decoding, because "reserved but empty",
+    /// "too large to project" and "cannot be opened" are three different
+    /// answers a caller acts on differently — and the decode path collapses
+    /// all three into one thrown fault.
+    func recordFile(of id: DispatchID) -> URL { file(of: id) }
+
+    /// See `recordFile(of:)`: the directory whose continued existence tells a
+    /// missing record file apart from a dispatch somebody removed.
+    func dispatchDirectory(of id: DispatchID) -> URL { directory(of: id) }
+
+    /// Whether a marker vouches for this record as it stands — the same
+    /// question `persistence(of:)` answers, asked of a record the caller has
+    /// already read, so a listing pays one decode per record rather than two.
+    func isProven(_ record: DispatchRecord) -> Bool { proven(record) }
+
     /// Deliberately unlocked, unlike every path that writes.
     ///
     /// Installation is an atomic rename, so a reader already sees one whole

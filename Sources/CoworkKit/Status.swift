@@ -7,6 +7,13 @@
 public struct DispatchStatus: Equatable, Sendable {
     public let id: DispatchID
     public let backend: String
+    /// The task, exactly as it was given. Here because `list`'s recognition
+    /// story depends on it: a list row carries a bounded PREVIEW and sends a
+    /// caller here for the exact text — two dispatches sharing a whole preview
+    /// and a byte length are told apart nowhere else. A bounded preview is
+    /// only an honest answer while the exact text is somewhere a caller can
+    /// go for it.
+    public let task: String
     /// Where the worker was put before `exec`. Not where it is: cowork's reach
     /// ends at `exec` and the executable may `chdir` immediately after.
     public let workspace: ResolvedWorkspace?
@@ -68,6 +75,10 @@ public extension DispatchStatus {
     var rendered: String {
         var lines = ["id: \(id.value)",
                      "backend: \(backend)",
+                     // The exact text, whole — this is the surface a list
+                     // row's bounded preview sends a caller to, and it reads
+                     // one record on purpose (ADR 016 clause 2).
+                     "task: \(task)",
                      "state: \(state.rawValue)",
                      // Said, not omitted: an absent line reads as a workspace
                      // nobody recorded, and applying no directory action is a
@@ -146,6 +157,7 @@ public struct Status: Sendable {
         return DispatchStatus(
             id: record.id,
             backend: record.backend,
+            task: record.task,
             workspace: record.workspace,
             state: record.state,
             verdict: record.verdict,
