@@ -1,7 +1,11 @@
 .build/
 .swiftpm/
 .DS_Store
-.claude/
+# Session state — but NOT the parts of it that are source. git cannot descend
+# into an excluded directory, so the contents are excluded and the source
+# directories negated, rather than the directory itself.
+.claude/*
+!.claude/commands/
 .cowork-receipts/
 *.xcodeproj
 
