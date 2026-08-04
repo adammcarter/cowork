@@ -1,233 +1,245 @@
-# The loop — the process that worked, written down
+# The loop — the process, revised 2026-08-04 evening
 
-Distilled from the overnight run of 2026-08-04, which landed five milestones and
-then caught two orphan bugs that no unit test could see. Every gate below exists
-because something got through without it.
+Every gate below exists because something got through without it. Where a rule
+carries a scar, that is not decoration — it is the evidence the rule is
+load-bearing rather than tidy.
 
 Companion to `work-disciplines.md`. That file is the general contract; this is
 the cowork-specific cycle that satisfies it.
 
+**What changed in this revision.** The acceptance harness now exists, so station
+6 verifies for real instead of recording a failure, and station 10 is a gate
+rather than a report. The row moved into the red phase. Parallel subagents
+gained rules, because three ran at once and left nineteen rows invalid.
+
 ---
 
-## Before the cycle — the plan is judged, once, up to five rounds
+## Station 0 · The plan is judged, before any code
 
 ```
-╭─ ONCE PER PLAN · BEFORE ANY CODE ─────────────────────────────────────────────╮
-│                                                                                │
-│    ┌──── PLAN ◄─── revise ◄─── findings ◄─── ALBUS, JUDGING ADVERSARIALLY      │
-│    │                                          army_fresh(role: "adversary")    │
-│    └──────────────────────────────────────►   then army_follow_up — ONE chat,  │
-│                     upload the file                so it accumulates the       │
-│                 (context[].path — Albus            argument instead of         │
-│                  cannot see your disk;             re-hearing it each round    │
-│                  a path in prose is just text)                                 │
-│                                                                                │
-│    STOP on WHICHEVER COMES FIRST:                                              │
-│      ◆ a round returns no genuine change ....... the real signal. stop early.  │
-│      ◆ five rounds are spent ................... the hard ceiling. build.      │
-│                                                                                │
-│    Save every round to docs/superpowers/reviews/YYYY-MM-DD-<topic>.md.         │
-│    A finding you decline is recorded WITH the reason — a declined finding      │
-│    that later comes true and was never written down is the expensive kind.     │
-│                                                                                │
-│    ── what this cost and bought, 2026-08-04 ─────────────────────────────────  │
-│       v1 · 8 milestones ............ 15 findings, 10 High                      │
-│       v2 · 9 milestones ............ 12 findings,  9 High                      │
-│       v3 · 4 milestones, "atomic" ... 9 findings,  8 High                      │
-│       v4 · 5, dark-then-activate .... 7 findings — NO-BUILD, one blocker       │
-│       v5 · ......................... build                                     │
-│                                                                                │
-│    THE DECOMPOSITION WAS THE DEFECT THREE ROUNDS RUNNING. No amount of         │
-│    careful implementation would have found that. "No-build as specified,       │
-│    and here is the single first change" is the most useful answer a review     │
-│    can give — treat it as a gift, not a setback.                               │
-╰────────────────────────────────────────────────────────────────────────────────╯
+╭─ ONCE PER PLAN ───────────────────────────────────────────────────────────────╮
+│    ┌──── PLAN ◄─── revise ◄─── findings ◄─── ALBUS, JUDGING ADVERSARIALLY     │
+│    │                                          army_fresh(role: "adversary")   │
+│    └──────────────────────────────────────►   then army_follow_up — ONE chat  │
+│                     UPLOAD the file (context[].path). Albus cannot see your   │
+│                     disk; a path in a prompt is just characters.              │
+│                                                                               │
+│    STOP on whichever comes first:                                             │
+│      ◆ a round returns no genuine change ....... the real signal              │
+│      ◆ five rounds are spent ................... the hard ceiling             │
+│                                                                               │
+│    Save each round to docs/superpowers/reviews/. Record a DECLINED finding    │
+│    WITH its reason — one that later comes true and was never written down     │
+│    is the expensive kind.                                                     │
+╰───────────────────────────────────────────────────────────────────────────────╯
+
+  WHAT IT COST AND BOUGHT — two plans, both 2026-08-04
+    terminal states   v1..v4 no-build → v5 build.
+                      THE DECOMPOSITION WAS THE DEFECT THREE ROUNDS RUNNING.
+    workspace grants  five rounds, every one no-build, and the design SHRANK
+                      each time — a strength ladder, access policies and
+                      provisioning became one field and a flush fix. The same
+                      defect in five costumes: the mechanism was real and the
+                      ADJECTIVES were unearned.
+
+  Judge the plan, not each iteration. A bugfix or a rename needs no round —
+  say so and go. Anything that draws a boundary, moves a responsibility or
+  decides an ordering gets judged before a line is written.
 ```
 
-**Scope.** Judge the plan, not each iteration — five rounds *per plan*, not per
-commit. A plan with no architecture in it (a bugfix, a rename) does not need a
-round at all; say so and go. Anything that draws a new boundary, moves a
-responsibility, or decides an ordering gets judged before a line is written.
+---
 
 ## The cycle
 
 ```
 ╔═══════════════════════════════════════════════════════════════════════════════╗
-║  BASELINE RAIL — carried into every step, re-checked at every gate            ║
-║  499 tests · 485 passing · 14 failing  (the unimplemented() placeholders)     ║
-║  THE 14 NEVER MOVE. A change in the count is a decision that moved by         ║
-║  accident — stop and find it. Never adjust the test to restore the number.    ║
+║  THE INVARIANT — re-checked at every gate                                     ║
+║  14 deliberate `unimplemented()` failures. THE 14 NEVER MOVE.                 ║
+║  The TOTAL grows as journeys are added; that is expected and healthy. A       ║
+║  change in the FAILURE count is a decision that moved by accident — stop and  ║
+║  find it. Never adjust a test to restore the number.                          ║
 ╚═══════════════════════════════════════════════════════════════════════════════╝
 
   0 ┃ WAKE
-    ┃   Read the HANDOFF first, then the plan.
-    ┃   The plan says what was intended. The handoff says what is true.
-    ┃   Its "what to check first" list is the queue.
+    ┃   Read the HANDOFF first, then this file. NOT from memory — I have twice
+    ┃   worked from a summary of a document I wrote that same morning, and
+    ┃   both times dropped the one part that mattered.
     ▼
   1 ┃ FRAME
-    ┃   One deliverable. Name it in the user's words.
-    ┃   architecture? design with the user, visually, before any code.
+    ┃   One deliverable, in the user's words. Architecture? Design it with
+    ┃   them, visually, before any code.
     ▼
-  2 ┃ SPEC — AND THE ROW IS PART OF IT     ◆ USE-CASES, AND THIS IS THE PLACE
+  2 ┃ SPEC — the row AND the test, together        ◆ USE-CASES BELONG HERE
     ┃
-    ┃   ★ THE ROW SAYS WHAT TO BUILD. Write or update it HERE, in the red
-    ┃     phase, beside the failing test — NOT at the end. A row written
-    ┃     afterwards is a description of what you happened to build; a row
-    ┃     written first is the thing you are building TO.
+    ┃   ★ THE ROW SAYS WHAT TO BUILD. Write or correct it HERE, in the red
+    ┃     phase. A row written afterwards describes what you happened to
+    ┃     build: it cannot fail, and a spec that cannot fail is not one.
     ┃
-    ┃   ├─ uc matrix list ....... which rows does this touch?
-    ┃   ├─ no row? ............... WRITE IT. it is the specification.
-    ┃   ├─ a row that now lies? .. FIX IT BEFORE THE CODE, so the correction
-    ┃   │                          is a decision and not a tidy-up
-    ┃   └─ uc bind ............... to the test that will prove it
+    ┃   ├─ uc matrix list ......... which rows does this touch?
+    ┃   ├─ no row? ................ WRITE IT. it is the specification.
+    ┃   ├─ a row that now lies? ... FIX IT BEFORE THE CODE, so the correction
+    ┃   │                           is a decision and not a tidy-up
+    ┃   └─ pick the test's HOME:
+    ┃        CoworkKitTests ... a rule, a vocabulary, an ordering
+    ┃        coworkTests ..... a JOURNEY: drives the built binary over MCP
+    ┃                          stdio through StdioClient. Anything about a
+    ┃                          real process lives here.
     ┃
-    ┃   ★ I WRITE THE TESTS. Never a subagent. They must drive a REAL
-    ┃     worker end to end — a unit test cannot see a wire that is not
-    ┃     there, and a delegated test once passed against the very bug it
-    ┃     was written to catch.
+    ┃   ★ I WRITE THE TESTS. Never a subagent — a delegated test once passed
+    ┃     against the very bug it was written to catch.
     ▼
   3 ┃ RED
-    ┃   Run them. They MUST fail, and the failure text must name the
-    ┃   actual defect. No red, no spec — you have written a tautology.
+    ┃   Run them. They MUST fail, and the failure text must name the actual
+    ┃   defect. No red, no spec — you have written a tautology.
     ▼
   4 ┃ BUILD
-    ┃   Opus subagent implements against my tests. The brief carries:
-    ┃   the spec file · the invariant it must not break · the baseline
-    ┃   counts · "report every decision I did not specify".
+    ┃   Opus subagent implements against my tests. The brief carries: the spec
+    ┃   file · the invariant it must not break · the baseline counts · "report
+    ┃   every decision I did not specify".
     ▼
   5 ┃ READ                                     ┌──────────────────────────────┐
-    ┃   I read every changed file myself.      │ WHY: BOTH bugs that survived │
-    ┃   A summary is not evidence.             │ activation were named in a   │
-    ┃   Read the subagent's report closely —   │ subagent's own report, which │
-    ┃   its hedges are the map.                │ flagged and declined them.   │
-    ▼                                          └──────────────────────────────┘
-  6 ┃ VERIFY                                       ◆ USE-CASES, CONFIRM ONLY
+    ┃   Every changed file, myself. A summary  │ WHY: all three of the real   │
+    ┃   is not evidence.                       │ bugs — declarations going    │
+    ┃   Its report's HEDGES are the map.       │ dark, the launch-window      │
+    ┃   A correctness claim gets REPRODUCED    │ orphan, the cross-process    │
+    ┃   by me before I act on it.              │ cancel — were named in a     │
+    ▼                                          │ subagent's OWN report.       │
+    ┃                                          └──────────────────────────────┘
+  6 ┃ VERIFY                                        ◆ USE-CASES, CONFIRM ONLY
     ┃   Xcode MCP RunAllTests. I read the counts. Never the command line,
     ┃   never a subagent's claim that tests pass.
-    ┃   ├─ baseline moved? ............ STOP. Investigate. Do not adjust.
-    ┃   ├─ subagent pushed back? ...... TAKE IT SERIOUSLY. Mine was wrong once.
-    ┃   └─ uc verify --row → uc scan --json
-    ┃      Confirming a row written at station 2, NOT writing one now.
-    ┃      If you are discovering rows here, you built without a spec.
+    ┃   ├─ failure count moved? ...... STOP. Investigate. Do not adjust.
+    ┃   ├─ subagent pushed back? ..... TAKE IT SERIOUSLY. Mine was wrong once.
+    ┃   ├─ new markers written? ...... REGISTER THEM: `uc bind
+    ┃   │                              --register-existing`. Three agents once
+    ┃   │                              left 19 rows `invalid` by skipping it.
+    ┃   └─ uc verify --row → uc scan --json (exit 0, integrity errors 0)
+    ┃      CONFIRMING a row written at station 2, not writing one now. If you
+    ┃      are discovering rows here, you built without a spec.
     ▼
   7 ┃ PROVE
-    ┃   The real binary, over stdio, driving a real worker.
-    ┃   Green tests are a signal. THIS is the gate.
+    ┃   The real binary, driving a real worker. Green tests are a signal;
+    ┃   THIS is the gate. Check the release binary's timestamp against the
+    ┃   last Sources change rather than rebuilding blind — `swift` is blocked
+    ┃   by a hook, and rightly.
     ▼
   8 ┃ COMMIT
     ┃   One logical step. The message says WHY and names the failure
-    ┃   prevented — not what the code does. No pushes.
+    ┃   prevented — not what the code does. No pushes unless asked.
     ▼
   9 ┃ RECORD
-    ┃   Update the handoff: what is done, what is knowingly NOT done,
-    ┃   what to check first. A handoff wrong about its own repo is
-    ┃   worse than none.
+    ┃   Update the handoff: done · knowingly NOT done · what to check first.
     ▼
     ├──────► back to 0 ── while deliverables remain in this plan
     ▼
- 10 ┃ SIGN-OFF GATE              ◆ USE-CASES, FULL RUN, SUBAGENT, ≤5 ROUNDS
-    ┃   ★ NOTHING IS SHOWN TO THE USER AS DONE UNTIL THIS HAS RUN.
-    ┃   Dispatch use-cases:use-cases-demo over the WHOLE deliverable —
-    ┃   a real showcase against .build/release/cowork, not a walkthrough.
-    ┃   ├─ uc scan --json ......... must exit 0, 0 invalid, 0 policy_blocked
-    ┃   ├─ uc matrix validate ..... must stay ok
-    ┃   └─ every touched row ...... VERIFIED_LOCAL, or NAMED as unproven
-    ┃                               with the reason. Never a silent gap.
-    ┃
-    ┃   ┌─ AND RUN IT AGAIN ─────────────────────────────────────────────┐
-    ┃   │ One sweep does not see everything. Each round starts from the  │
-    ┃   │ last round's findings and asks what it did NOT cover — a       │
-    ┃   │ modality not driven, a claim not verified, a row waved past.   │
-    ┃   │                                                                 │
-    ┃   │ STOP on whichever comes first:                                  │
-    ┃   │   ◆ a round surfaces nothing new ..... the real signal          │
-    ┃   │   ◆ five rounds are spent ............ the hard ceiling         │
-    ┃   │                                                                 │
-    ┃   │ Same shape as station 0, and for the same reason: the thing     │
-    ┃   │ you are looking for is the thing the last pass could not see.   │
-    ┃   └─────────────────────────────────────────────────────────────────┘
+ 10 ┃ SIGN-OFF GATE                     ◆ USE-CASES, FULL RUN, ≤5 ROUNDS
+    ┃   ★ NOTHING IS SHOWN AS DONE UNTIL THIS HAS RUN.
+    ┃   use-cases:use-cases-demo over the WHOLE deliverable — a real
+    ┃   showcase against .build/release/cowork, never a walkthrough.
+    ┃   Run it AGAIN, each round fed the last one's findings and asked what
+    ┃   it did NOT cover. Stop when a round surfaces nothing new, or at five.
+    ┃   One sweep does not see everything.
     ▼
-    └──► hand to the user with the evidence ─ COMPLETE, BLOCKED or NEEDS INPUT
+    └──► hand over WITH the evidence ─ COMPLETE, BLOCKED or NEEDS INPUT
+         THE USER SIGNS OFF. The gate produces evidence for that decision,
+         never the decision itself.
 
   ⚠ ANY red signal at any station: stop and surface it with the evidence.
     Never mutate an input or an expectation to make the light go green.
-
-  ⚠ THE USER SIGNS OFF. Station 10 produces the evidence for that decision
-    and never the decision itself. A generated plan, walkthrough or capsule
-    is prepared material — only a performed run is a demo.
 ```
 
-### Red is not one thing — sort it into four, always
+---
 
-A gate that reports "12 red" has told you nothing and will be ignored by the
-third run. Every red row is exactly one of these, and the sorting is the
-deliverable:
+## Red is not one thing — sort it into four, always
 
-| | Category | What it means | What to do |
+A gate that reports "12 red" has said nothing and will be ignored by its third
+run. Every red row is exactly one of these, and the sorting IS the deliverable:
+
+| | Category | Meaning | Do |
 |---|---|---|---|
-| 1 | **PASSES** | performed, evidence recorded | nothing |
-| 2 | **Red: not built yet** | the behaviour genuinely does not exist | **fine.** Say so plainly and move on |
-| 3 | **Red: harness missing** | the behaviour works; the verifier cannot see it | fix the harness, not the code |
-| 4 | **Red: actually broken** | claimed to work, does not | **this is what the gate exists for** |
+| 1 | **Passes** | performed, evidence recorded | nothing |
+| 2 | **Not built yet** | the behaviour genuinely does not exist | **fine.** Say so plainly |
+| 3 | **Harness missing** | the behaviour works; nothing can see it | fix the harness, not the code |
+| 4 | **Actually broken** | claimed to work, does not | **this is what the gate is for** |
 
-Categories 2 and 3 are the ones that get conflated, and conflating them is how
-a real gap hides behind "oh, that's just the stub". Category 4 is reported
-loudly, with the reproduction, before anything else is said.
+Categories 2 and 3 are the ones that get conflated, and conflating them is how a
+real gap hides behind *"oh, that's just the stub"*. Category 4 is reported
+first, loudly, with the reproduction.
 
-### Station 10 is currently unpassable, and that is the finding
+## The acceptance harness — how a row proves itself
 
-`use-cases/verifiers/run.sh` is a deliberate always-fail stub, so every bound
-row records a FAILING verification and reads `STALE_LOCAL`. **Until it is
-replaced with a harness that drives `.build/release/cowork`, this gate cannot
-go green for anything.**
+```
+  uc verify --row <slug>
+        │
+        ▼
+  use-cases/verifiers/run.sh          glue, because uc invokes a command
+        │   slug → journeys.tsv → suite name
+        ▼
+  swift test --filter <Suite>         a Swift test in coworkTests using
+        │                             StdioClient — the client this repo
+        ▼                             ALREADY had. Never write a second one,
+  .build/release/cowork               in any language. A hand-rolled MCP
+                                      client can pass or fail for protocol
+                                      reasons indistinguishable from
+                                      behaviour reasons.
+```
 
-That does not make the gate ornamental — it makes it the thing that keeps
-saying so. Its honest output today is *"here is precisely what is unproven, and
-why"*, handed over alongside the work rather than instead of it. Replacing the
-stub is therefore not housekeeping; it is what converts every future run of
-station 10 from a report into a gate.
+Two ways to fail, and telling them apart is the point: **the journey ran and the
+behaviour did not hold** — a defect in cowork — versus **no journey is written**
+— a gap in us. `uc` sees only pass or fail, so that distinction lives in the
+message. Read it before concluding anything about the product.
 
-### The two use-cases roles are not the same agent
+A row moves `lifecycle: planned → active` **only after its journey has run and
+passed.** The pre-commit hook refuses the other order.
 
-| Station | Agent | Job |
-|---|---|---|
-| 1 · FRAME | *(inline)* | `uc matrix list` — name the rows, or write the missing one, as acceptance criteria |
-| 6 · VERIFY | `use-cases:use-cases-updater` | keep bindings current with the code as each deliverable lands |
-| 10 · SIGN-OFF | `use-cases:use-cases-demo` | perform a real run over the whole deliverable and record the evidence |
+## Running subagents in parallel
 
-Using the updater at station 10 would keep the matrix tidy and prove nothing.
-Using the demo agent at station 6 would stage a showcase for a deliverable that
-is not finished. They are different jobs.
+Three at once is fine and was worth it — 33 journeys in a single pass. The rules
+that made it safe, all learned by breaking them:
 
-## The seven rules that did the work
+- **Split by FILE, never by topic.** Each agent owns whole `use-cases/*.yml`
+  files that nobody else touches.
+- **Shared files are off limits**: `journeys.tsv`, `StdioClient.swift`,
+  `JourneyStage.swift`. Each agent writes its own fragment; the orchestrator
+  merges them.
+- **Markers must be registered**, or the rows read `invalid`. Nineteen did.
+- **A duplicate marker across two files is an error**, not a nicety. One row,
+  one anchor — and a journey beats a unit suite, because the journey is the one
+  that spawns something.
+
+## The rules that did the work
 
 | | Rule | The failure it prevents |
 |---|---|---|
 | 0 | **Albus judges the plan before code, ≤5 rounds** | Building the wrong decomposition beautifully |
-| 1 | **The baseline never moves** | A decision changing by accident, invisibly, under a green suite |
-| 2 | **I write the tests, subagents implement** | A test written by the same reasoning that wrote the bug |
-| 3 | **Every milestone proven by a real worker** | Components each individually proven, wired to nothing |
-| 4 | **I verify, and read the counts myself** | Accepting "tests pass" as a fact when it is a claim |
-| 5 | **the row is written in the RED phase, with the test** | Acceptance becoming a description of what you built |
-| 6 | **Nothing is shown as done before station 10** | Handing over work whose acceptance nobody performed |
+| 1 | **The 14 failures never move** | A decision changing by accident under a green suite |
+| 2 | **The row is written in the RED phase** | Acceptance becoming a description of what you built |
+| 3 | **I write the tests, subagents implement** | A test written by the reasoning that wrote the bug |
+| 4 | **Every deliverable proven by a real worker** | Components each individually proven, wired to nothing |
+| 5 | **I verify, and read the counts myself** | Accepting "tests pass" as fact when it is a claim |
+| 6 | **A correctness claim is reproduced before acting** | Trusting a report, or fixing what was never broken |
+| 7 | **Nothing shown as done before station 10** | Handing over work whose acceptance nobody performed |
 
-Rules 0 and 3 are the two ends of one idea: **the expensive mistakes are not in
+Rules 0 and 4 are the two ends of one idea: **the expensive mistakes are not in
 the code.** One is made before writing it, the other between the pieces of it,
-and a passing suite sees neither. Rule 6 is what stops the third kind — the
-mistake of calling something finished because it compiled and you were tired.
+and a passing suite sees neither.
 
-## What last night got wrong, so this cycle exists
+## Hazards, learned the hard way
 
-- **use-cases was done at the end**, as a scramble, and turned out to have an
-  always-fail verifier stub behind it. Worse, it happened AGAIN on 2026-08-04
-  even with this document open: tests written, code shipped, updater run
-  afterwards. That is why station 2 now carries the row explicitly and station 6
-  is confirm-only. A row written after the code cannot fail — it was authored
-  by looking at what the code does, which is the definition of not being a
-  specification.
-- **The plan had no rule that a milestone must be proven end to end.** Two bugs
-  walked through activation because of it. Station 7 is that rule.
-- **The review rounds were nearly cut short at three.** The ceiling was raised
-  to five mid-run and rounds four and five produced the no-build verdict and
-  the blocker that reshaped the whole plan. Five is the ceiling for a reason;
-  three would have shipped the wrong shape.
+```
+  ✘ a subagent that runs `opencode` raises a modal Xcode permission dialog
+    that wedges EVERY Xcode MCP call for the session. The symptom looks like
+    a broken test runner, not a dialog.
+
+  ✘ python as a test harness measures itself: /usr/bin/python3's xcrun shim
+    injects SDKROOT/CPATH into a child, which produced a false positive
+    against the environment allow-list. Use /bin/sh workers.
+
+  ✘ a gate only a bypass can clear teaches the bypass. The push gate did not
+    recognise this repo's own blessed test runner, so testing CORRECTLY left
+    it refusing — and the only ways through were a forbidden command or an
+    override token.
+
+  ✘ delegated tests can pass against the bug they were written for. That is
+    why station 2 is not delegated.
+```
