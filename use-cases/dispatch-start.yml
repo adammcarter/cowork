@@ -167,7 +167,7 @@ use_cases:
 
   - id: dispatch.start.the_workspace_grant_becomes_the_workers_working_directory
     title: The worker follows the directory it was given, not the name it had — and an unusable grant fails before task disclosure
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common

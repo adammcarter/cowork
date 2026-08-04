@@ -1,8 +1,44 @@
 #!/usr/bin/env bash
-# Every row in this workspace is PLANNED: the behaviour does not exist yet, so
-# no row can be verified. This verifier exists so that a row can never pass by
-# existing — it exits non-zero for every slug until a real journey replaces it.
+# Does the BUILT EXECUTABLE do what this row says?
+#
+# This is glue and nothing else. `uc` invokes a command per row, so a command
+# has to exist; everything it calls through to already lives in the repo. The
+# journeys are Swift tests in `coworkTests`, which drives the real `cowork`
+# binary over the same stdio a real client uses. No second MCP client, no
+# second language, nothing to keep in step.
+#
+# It replaces a stub that failed everything. That stub was right while no
+# behaviour existed and became a lie the moment behaviour did — every row read
+# "not proven" long after it worked, and nobody could tell that apart from a row
+# that was genuinely broken.
+#
+# TWO WAYS TO FAIL, and telling them apart is the point:
+#   the journey ran and the behaviour did not hold   ← a defect in cowork
+#   no journey is written for this row yet           ← a gap in US
+# `uc` sees only pass or fail, so that lives in the message. Read it before
+# concluding anything about the product.
 set -euo pipefail
-slug="${1:-<no-slug>}"
-echo "no journey exists for '${slug}': the behaviour is unimplemented (all rows are PLANNED)" >&2
-exit 1
+
+slug="${1:-}"
+[[ -n "$slug" ]] || { echo "run.sh: no slug given" >&2; exit 2; }
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../.." && pwd)"
+
+# slug -> the test suite that answers it. Explicit and greppable: a convention
+# mapping names to names would silently pass a row whose journey was renamed.
+filter=""
+while IFS=$'\t' read -r row suite; do
+    [[ "$row" == "$slug" ]] && filter="$suite"
+done < "$here/journeys.tsv"
+
+if [[ -z "$filter" ]]; then
+    echo "NO JOURNEY WRITTEN for '${slug}'." >&2
+    echo "A gap in the acceptance harness, NOT evidence the behaviour is" >&2
+    echo "broken or missing. Add a suite to Tests/coworkTests and a line to" >&2
+    echo "$here/journeys.tsv to close it." >&2
+    exit 1
+fi
+
+cd "$repo"
+exec swift test --filter "$filter"
