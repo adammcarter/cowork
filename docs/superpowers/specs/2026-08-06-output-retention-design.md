@@ -258,3 +258,105 @@ prove the file-creation path is symlink-safe, and that needs its own test.**
 - **The turn stamp** — a mirage, and cut. See above.
 - **The excluded content filter** — correct, and insufficient on its own without
   the threat model now written down.
+
+---
+
+# v3 — after round 2
+
+Round 2 returned NO-BUILD with eleven more findings. The decisive one is the
+question I asked it, answered: **I had promised four things that cannot all hold
+at once.**
+
+## The impossible promise, and which guarantee yields
+
+```
+  never block the worker          ┐
+  keep the queue strictly bounded ├─ under sustained persistence failure,
+  never silently drop             │  AT MOST THREE of these can hold
+  durably report every loss       ┘
+```
+
+Once the queue is full there are exactly three physical moves: stop reading and
+block the worker; read into unbounded memory; or discard. Discarding is honest
+only if the loss fact itself commits durably — and the persistence path is the
+thing that failed. An in-memory counter is not durable and dies with the process.
+
+**The guarantee that yields is exact durable accounting.** In priority order:
+
+1. **Keep draining.** Blocking the worker would mean cowork changing the dispatch
+   it exists only to supervise.
+2. **Discard by a deterministic, stated policy** when the queue is full.
+3. **Account for the loss in bounded memory**, and try to publish it through an
+   independently reserved emergency path.
+4. **Admit `capture_gap_unknown`** when storage failure and a crash together
+   destroy the accounting.
+
+An unquantified gap that says so is truthful. An exact range invented after the
+fact is not, and inventing one is the failure this whole system is built to
+avoid.
+
+## Two identities, because one cannot do both jobs
+
+v2 assigned sequence at successful publication and then promised loss ranges for
+bytes discarded *before* publication. Those bytes have no publication sequence.
+
+- **Observation position** — per source descriptor, assigned **synchronously in
+  the drain path**, before enqueue or drop. This is the coordinate captured and
+  lost byte intervals are reported in.
+- **`publication_sequence`** — assigned only at durable commit, and named to say
+  what it is: **stable pagination order, not observation order**. No merged
+  chronological stream is offered unless a backend supplies an authenticated
+  ordering envelope.
+
+## Capture settlement is a state, not a boolean
+
+`output_complete: false` conflated three things a caller acts on differently:
+still settling, settled-and-permanently-incomplete, and ownership lost.
+
+```
+  pending                              still draining; waiting may succeed
+  complete                             every byte accounted for
+  incomplete(reason, watermark|gap)    settled; no more bytes are coming
+  indeterminate(reason)                cowork does not know, and says so
+```
+
+Two waits, explicitly: **worker-terminal** and **capture-settled**, with separate
+deadlines. `list` exposes both the worker outcome and the capture settlement,
+because one does not imply the other.
+
+## The rest, decided
+
+- **Capture lease with a durable fencing epoch.** Every publication, settlement,
+  recovery mutation and purge proves the current epoch. Readers coexist; only an
+  owner mutates; recovery takes ownership only after proving the old owner gone.
+- **The full durable ordering**: create temp safely → write → `fsync(temp)` →
+  rename → **`fsync(parent directory)`** → commit and sync record metadata.
+  Recovery validates referenced segments and classifies a missing file as
+  corruption or indeterminate loss — it never silently lowers the ceiling.
+- **"Capture-sealed", not immutable.** Purge and quota eviction can still remove
+  a terminal dispatch's bytes, so the honest claim is that capture is sealed
+  against new bytes — not that the data is permanent. Every page may return an
+  administrative-deletion gap, and purge atomicity covers metadata and files
+  together.
+- **Derived views carry boundary truth**: `prefix_missing`, `suffix_missing`,
+  `decode_started_without_prior_state`, plus source byte intervals. A retained
+  suffix is never labelled a complete line. Otherwise the lying boundary simply
+  moved from storage into the view layer, where it is harder to see.
+- **Reserves are bounded minimum protected tails**, not semantic trust in a
+  descriptor — with borrowing, reclaim order, minimum forward progress per active
+  source, and a separately capped fact budget so one worker cannot monopolise the
+  system-wide reserve.
+- **Redaction is a stream transform over a frozen raw snapshot**, with a stated
+  maximum context requirement and overlap windows; an undecidable suffix is held
+  until the next chunk or the final boundary. Where the required context was
+  evicted, the answer is redaction-indeterminate — never the plaintext.
+
+## `cowork_turn_observed` is cut too
+
+I kept the weak fact as context after cutting turn filtering. Round 2's answer to
+"did I overcorrect, or should this go as well" was unambiguous: it goes. It has
+no demonstrated decision value and its name still invites the misreading the cut
+was meant to prevent. At most it survives as an opt-in internal diagnostic — a
+local state sample with a timestamp, no turn-oriented query surface — and a
+schema test proves no public filter, grouping or "turn output" label can be
+built from it.
