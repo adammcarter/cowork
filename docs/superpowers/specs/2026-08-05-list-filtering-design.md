@@ -158,3 +158,67 @@ mean different things on two hosts).
 **Filter inputs are bounded twice** — raw bytes in, and post-transformation
 bytes after folding and normalisation, because folding can change length. A
 count of candidates alone does not bound the work.
+
+## v3 — after round 2 (no-build: I over-generalised the folding)
+
+**Only the TASK predicate is transformed. Everything else is exact.** v2 said
+"fingerprint after folding and normalisation" as though it applied to the
+whole filter, and that is a bug I wrote: folding `backend: "Claude"` and
+`backend: "claude"` to one fingerprint lets a cursor minted under one resume
+under the other and silently skip valid earlier matches. Backend, workspace,
+id and state are EXACT comparisons and their fingerprint input is their exact
+bytes.
+
+**The filter is one typed value, used identically three times** — validated,
+evaluated, fingerprinted. Not a dictionary re-read at each site, because three
+readings of the same arguments is three chances to disagree:
+
+```
+  Filter { id?, state?, backend?, task?, workspace: .any | .none | .exact(p) }
+      │
+      ├─ validate    closed vocabularies, bounds, the empty-task refusal
+      ├─ evaluate    three-valued, per candidate
+      └─ fingerprint typed, LENGTH-DELIMITED canonical encoding
+```
+
+The fingerprint carries field tags, operator tags, the absent/null/value
+distinction, and the matching-profile version — a fixed field order alone
+cannot tell an absent field from an empty one, or one field's value ending
+from the next beginning.
+
+**`advanced-this-page`, not `examined`.** Round 2 is right and the difference
+is not cosmetic: a candidate can be decoded and evaluated and still sit BEFORE
+the cursor, because its matching row did not fit the remaining output budget.
+Only candidates the cursor actually crossed prove progress, and a count that
+included the others would assert progress that had not happened.
+
+**An unknown row is progress only once it is APPENDED** — never counted or
+crossed before that. This is what makes an all-damaged root degenerate safely
+into the unfiltered case rather than into a fight between two budgets.
+
+**The unknown flag names its fields**: `filter-unknown-fields: task,workspace`,
+from a bounded set. A row where the task could not be read but the state
+matched is a different answer from one where nothing could be read, and the
+damage code alone does not carry that mapping.
+
+**`workspace: null` means only records with an ESTABLISHED absent workspace**;
+an omitted key means no workspace restriction at all. The hazard the reviewer
+names — a Swift `String?` collapsing "missing" into "explicitly null" — is
+real, and the discrimination already exists in this codebase and is proven:
+`main.swift:262-268` matches `.null?` for present-and-null and falls through
+to `default` for absent, refusing rather than reading absence as the widest
+grant. The filter uses that same shape.
+
+**An empty task filter is refused, not honoured.** `contains("")` matches
+everything, so an empty string would silently mean "no filter" — precisely the
+silent degradation ADR 016 clause 4 forbids, wearing the costume of a
+successful call.
+
+## Still open, and named rather than closed
+
+**Whole-root enumeration and sorting happen BEFORE the examination budget can
+apply.** `identifiers()` lists every directory and the walk sorts them, and
+only then does the scan begin. The examination budget bounds decoding, not
+enumeration. This predates filtering — it is the shape of the stateless keyset
+walk — but a filter is the first feature that makes the cost visible, so it is
+recorded here rather than left for somebody to rediscover.
