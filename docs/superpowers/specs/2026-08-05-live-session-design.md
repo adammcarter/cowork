@@ -564,3 +564,40 @@ only tool that can observe them.
 
 One-shot dispatch is untouched by every clause: it never enters `awaiting_input`
 at all, and the test that pins that stays green.
+
+## v9 — the cause rule was right, and it was applied to bytes that predate it
+
+Two independent reviews read the shipped code. The serious finding is one
+neither the design nor the tests could have caught, because every fixture plants
+the new fields:
+
+**Every `cancelled` or `timed_out` record already on a user's disk becomes
+unreadable.** Reproduced against the real binary, on a record of exactly the
+shape yesterday's cowork wrote:
+
+```
+  status   fault: the dispatch could not be read:
+           "cancelled carries no cause, and a bare one is
+            two facts wearing one word"
+
+  list     error: undecodable
+           detail: the bytes on disk do not rebuild into a
+                   dispatch record this build can read
+```
+
+The stored version was already 3 before this slice and was not bumped, so there
+is no way to tell an old record from a damaged new one — and the decoder's own
+docstring says the hand-written decode exists precisely so a user's existing
+dispatches do not become unreadable on upgrade. The rule broke the promise the
+file was written to keep.
+
+**The rule stays; the version gate is what was missing.** `currentVersion`
+becomes 4, and a cause is demanded only of a record claiming to be version 4 or
+later. A version-3 `cancelled` decodes with no cause, because that is what a
+correct writer of that era wrote. The rule remains total over everything any
+current writer produces, which is all it ever needed to be.
+
+And the same asymmetry is worth naming: the record is validated on the way IN
+and not on the way OUT, so a bad writer succeeds and every later read fails.
+Write-succeeds / read-fails is the worst shape this rule could have. The
+validation belongs at both ends.
