@@ -90,16 +90,22 @@ struct WaitingForAnEndingJourney {
         let environment = try stage.configured(
             stage.backend("any", running: try stage.script("any", "printf 'done'")))
 
+        // The limit is deliberately far larger than the budget below. The claim
+        // is that the limit was never entered at all, and the margin is what
+        // makes that claim survive a busy machine: the elapsed time here also
+        // contains a process launch and a handshake, so a budget close to the
+        // limit would be measuring the machine rather than cowork. Ten times is
+        // an answer; three times was a coin toss, and it came up tails.
         let started = Date()
         let replies = try ask([.initialize, .initialized,
                                .call(id: 2, "wait",
-                                     ["id": "d_nobody-issued-this", "timeout_seconds": 30])],
+                                     ["id": "d_nobody-issued-this", "timeout_seconds": 300])],
                               environment: environment)
 
         let refused = try #require(replies[2])
         #expect(refused.isError)
         #expect(refused.text.contains("no such dispatch: d_nobody-issued-this"))
-        #expect(Date().timeIntervalSince(started) < 10,
+        #expect(Date().timeIntervalSince(started) < 30,
                 "refused at once, rather than held for a limit against nothing")
     }
 }
