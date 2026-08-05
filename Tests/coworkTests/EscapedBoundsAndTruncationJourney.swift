@@ -138,7 +138,7 @@ struct EscapedBoundsAndTruncationJourney {
                                     workspacePath: hostilePath),
                       under: records)
         }
-        for rank in [2, 4, 6, 8, 10] {
+        for rank in [2, 3, 4, 6, 7, 8, 10] {
             try plant(PlantedRecord(id: plantedIdentifier(rank),
                                     task: "ESCAPE JOURNEY: an ordinary planted record"),
                       under: records)

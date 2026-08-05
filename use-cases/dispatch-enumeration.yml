@@ -526,7 +526,7 @@ use_cases:
 
   - id: dispatch.enumeration.hostile_scalars_arrive_visibly_escaped
     title: Every hostile scalar in a row arrives as a visible canonical escape, and clean text arrives byte-identical
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
@@ -572,7 +572,7 @@ use_cases:
 
   - id: dispatch.enumeration.display_fields_are_structurally_display_only
     title: Transformed caller values live behind `-display` keys; the old keys are removed, and the exact values stay behind `status`
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: common
@@ -616,7 +616,7 @@ use_cases:
 
   - id: dispatch.enumeration.bidi_text_cannot_reorder_a_row
     title: Ordinary right-to-left text is isolated inside renderer-owned bidi frames, and caller-supplied bidi controls cannot reach or alter them
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
@@ -658,7 +658,7 @@ use_cases:
 
   - id: dispatch.enumeration.the_bound_applies_to_the_escaped_text
     title: The bound is enforced on escaped tokens, truncation reports raw scalars honestly, and the maximum row is measured on the final encoded wire
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional

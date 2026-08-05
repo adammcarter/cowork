@@ -1,8 +1,126 @@
 import Foundation
 
+/// One caller-supplied value, rendered EXACTLY ONCE into the visible escape
+/// grammar and wrapped in the renderer's own bidi frame (the 2026-08-05
+/// list-escaping design, v5).
+///
+/// This type is the whole of the double-escaping defence, and it is
+/// structural rather than remembered: raw record text goes in through the one
+/// initialiser, the framed wire text comes out through `wire` — readable only
+/// inside this file, by `DispatchRow.rendered` — and no function over
+/// arbitrary strings is exposed in between. A value that CANNOT reach the
+/// renderer twice never renders twice, and a raw field cannot reach a row
+/// without becoming one of these first.
+///
+/// What the rendering does, in order, because the order is a rule:
+///
+/// 1. **Escape, per Unicode scalar.** The profile is a PROPERTY SET, not a
+///    list — `Cc`, `Cf`, `Zl`, `Zp`, `Default_Ignorable_Code_Point`,
+///    noncharacters, and the literal backslash — so U+2028, the Hangul
+///    fillers and the tag characters are caught by classification rather
+///    than by somebody having thought of them. A safe scalar passes through
+///    byte-identical; an unsafe one renders as `\u{HEX}` (uppercase, no
+///    leading zeroes) and a backslash as `\\`, which keeps the grammar
+///    injective: every rendered field decodes to exactly one source text.
+/// 2. **Bound the ESCAPED text, in whole tokens.** Escaping inflates — 2048
+///    ESC characters render as 12,288 bytes — so bounding the raw text first
+///    would reopen the oversized-row dead end through the escape path. The
+///    walker emits one indivisible token per raw scalar (the scalar's whole
+///    UTF-8 bytes, or one whole escape) and appends it only when ALL of it
+///    fits. No post-render cut exists anywhere, which is what makes a partial
+///    `\u{1` impossible rather than merely unlikely.
+/// 3. **Frame, after escaping.** Ordinary Hebrew or Arabic reorders
+///    neighbouring ASCII through the bidi algorithm itself, no control
+///    character required, so escaping controls was never enough. The rendered
+///    content is wrapped in FSI…PDI owned by cowork — a caller-supplied
+///    isolate was already escaped in step 1, so the only active isolates on
+///    the wire are the renderer's own. The frame lives OUTSIDE the content
+///    budget and inside final-row accounting.
+public struct RenderedField: Equatable, Sendable {
+    /// The wire text: the renderer's FSI, the escaped bounded content, the
+    /// matching PDI. `fileprivate` on purpose — the only reader is
+    /// `DispatchRow.rendered`, so nothing can extract the text and feed it
+    /// back through a renderer, and no adapter can bypass the row type.
+    fileprivate let wire: String
+    /// Whether any RAW scalar went unrepresented — the one meaning truncation
+    /// has. A value that fits raw but overflows escaped is truncated, because
+    /// that is the truth; a value transformed but complete is not.
+    public let truncated: Bool
+
+    /// The one way in. `budget` bounds the escaped content in bytes.
+    init(_ raw: String, within budget: Int) {
+        // The checked floor: the largest token is the ten-byte `\u{10FFFF}`,
+        // and a budget under one whole token would truthfully emit an empty
+        // field — a bound honoured and a purpose defeated. Every field budget
+        // is a compile-time constant, so a violation here is a programmer
+        // error and never a runtime path.
+        precondition(budget >= Self.largestTokenBytes,
+                     "a field budget below one whole token cannot promise progress")
+        var content = String.UnicodeScalarView()
+        var spent = 0
+        var wholeTextRepresented = true
+        for scalar in raw.unicodeScalars {
+            if Self.requiresEscape(scalar) {
+                let token = Self.escapeToken(scalar)
+                let width = token.utf8.count
+                guard spent + width <= budget else { wholeTextRepresented = false; break }
+                content.append(contentsOf: token.unicodeScalars)
+                spent += width
+            } else {
+                let width = Self.utf8Width(scalar)
+                guard spent + width <= budget else { wholeTextRepresented = false; break }
+                content.append(scalar)
+                spent += width
+            }
+        }
+        wire = "\u{2068}" + String(content) + "\u{2069}"
+        truncated = !wholeTextRepresented
+    }
+
+    /// The most bytes one token can be: `\u{10FFFF}`, ten of them.
+    private static let largestTokenBytes = 10
+
+    /// The v5 escape profile, as a property set. Everything else passes
+    /// through untouched — escaping ordinary text would make every non-ASCII
+    /// task unreadable and the tool worse than the attack. The classification
+    /// is the toolchain's; the test suite computes it independently and pins
+    /// the grammar, so a Unicode-table upgrade that moves a scalar between
+    /// classes fails a named fixture rather than drifting silently.
+    private static func requiresEscape(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "\\" { return true }
+        let properties = scalar.properties
+        if properties.isDefaultIgnorableCodePoint || properties.isNoncharacterCodePoint {
+            return true
+        }
+        switch properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator: return true
+        default: return false
+        }
+    }
+
+    /// The canonical token: `\\` for a backslash — which is what keeps the
+    /// grammar injective, or a caller could WRITE what looks like an escape —
+    /// otherwise `\u{HEX}`, uppercase, no leading zeroes, no other spelling.
+    private static func escapeToken(_ scalar: Unicode.Scalar) -> String {
+        scalar == "\\" ? #"\\"#
+            : #"\u{"# + String(scalar.value, radix: 16, uppercase: true) + "}"
+    }
+
+    /// How many UTF-8 bytes a scalar occupies, without rendering it first.
+    private static func utf8Width(_ scalar: Unicode.Scalar) -> Int {
+        switch scalar.value {
+        case ..<0x80: 1
+        case ..<0x800: 2
+        case ..<0x1_0000: 3
+        default: 4
+        }
+    }
+}
+
 /// One row of a `list` page: what a caller holding no identifier is shown
 /// about one dispatch, with every field bounded and no exceptions
-/// (the 2026-08-04 `list` design, v6).
+/// (the 2026-08-04 `list` design, v6, rendered through the 2026-08-05
+/// list-escaping design, v5).
 ///
 /// The bound is the decision four design versions died on. A page budget in
 /// front of an unbounded row is not a budget: put a task larger than a whole
@@ -35,7 +153,7 @@ public struct DispatchRow: Equatable, Sendable {
         /// less robust than the sweep it shares a store with. Skipping instead
         /// would let a dispatch vanish behind the cursor entirely, which is
         /// worse than any honest tag.
-        case damaged(Damage, detail: String)
+        case damaged(Damage, DamageDetail)
     }
 
     /// A fixed code a caller can branch on, never a sentence it has to read.
@@ -54,13 +172,66 @@ public struct DispatchRow: Equatable, Sendable {
         case initialising
     }
 
+    /// The detail beside a damage code, CLOSED at the type (round 5,
+    /// obligations 24–26): every case renders a fixed printable-ASCII
+    /// sentence, and the only variable parts are bounded integers rendered as
+    /// canonical decimal. There is deliberately no case carrying a `String` —
+    /// a future `localizedDescription`, coding path, filename or source
+    /// fragment cannot enter this trusted path without adding a case here,
+    /// and adding a case here is a decision a review sees. A string-bearing
+    /// damage fact must travel as a `RenderedField` instead, escaped and
+    /// framed like any other caller text.
+    ///
+    /// Text built only from these parts needs neither escaping nor a bidi
+    /// frame, which is why a damage row is exempt from both — the exemption
+    /// is bought by this closure, not assumed.
+    public enum DamageDetail: Equatable, Sendable {
+        /// ADR 021 clause 3's window: the directory is reserved and its
+        /// record is not installed yet.
+        case reservedNotInstalled
+        /// Valid bytes, too many of them: over the pre-decode limit a
+        /// projection will read at all.
+        case overProjectionLimit(bytes: UInt64, limit: UInt64)
+        /// The OPEN failed — usually a permission, and the sentence says so.
+        case couldNotBeOpened
+        /// The bytes were read and do not rebuild into a dispatch record.
+        case doesNotRebuild
+
+        /// The sentence a caller reads. Bounded by construction — the longest
+        /// variant is fixed words plus two twenty-digit integers, far under
+        /// `Listing.Bound.detailBytes` — rather than measured and cut at run
+        /// time, so there is no truncation path here to get wrong.
+        var text: String {
+            switch self {
+            case .reservedNotInstalled:
+                "reserved, and its record is not installed yet; a fresh "
+                    + "traversal or `status` reads whatever comes of it"
+            case let .overProjectionLimit(bytes, limit):
+                "the record is \(bytes) bytes, over the \(limit)-byte "
+                    + "limit a projection will read; nothing cowork writes is that large"
+            case .couldNotBeOpened:
+                "the record file exists and could not be opened; a permission "
+                    + "this account does not hold is the usual reason"
+            case .doesNotRebuild:
+                "the bytes on disk do not rebuild into a dispatch record "
+                    + "this build can read"
+            }
+        }
+    }
+
     /// The projection of one whole record. Separate facts stay separate:
     /// containment, settlement, persistence and the generation are four
     /// different questions, and collapsing any two would have a caller either
     /// waiting for evidence that has already arrived or trusting a check that
     /// never happened.
+    ///
+    /// Every field that carries another caller's words is a `RenderedField` —
+    /// consumed from the raw record exactly once, at construction, and never
+    /// again renderable. The remaining strings are fixed vocabularies the
+    /// renderer owns (`state`, `containment`, `settlement`, `persistence`,
+    /// the verdict's two enums), which is what entitles them to travel bare.
     public struct Facts: Equatable, Sendable {
-        public let backend: String
+        public let backend: RenderedField
         public let state: String
         public let generation: UInt64
         /// `value (strength)`, or `nil` while nothing has ended. The strength
@@ -74,20 +245,19 @@ public struct DispatchRow: Equatable, Sendable {
         /// `uncertain`. Read from outside the record, so absence of proof
         /// reads as uncertainty and never as commitment.
         public let persistence: String
-        /// A bounded prefix of the task, cut on a character boundary. Data and
-        /// never an instruction: line breaks are flattened so another caller's
-        /// words cannot forge a row in output an orchestrating model reads.
-        public let taskPreview: String
-        /// The true length in bytes, said plainly beside the preview rather
-        /// than implied by it.
+        /// The opening of the task, escaped and bounded. Data and never an
+        /// instruction — the whole hostile repertoire arrives as visible
+        /// escapes, so another caller's words cannot forge a row, colour a
+        /// terminal or reorder a line in output an orchestrating model reads.
+        public let task: RenderedField
+        /// The true length in bytes of the RAW task, said plainly beside the
+        /// preview rather than implied by it — independent of rendered size.
         public let taskBytes: Int
-        public let taskTruncated: Bool
         /// `nil` when cowork applied no directory-changing action — rendered
         /// as `none applied`, `Status.rendered`'s own words, because an absent
         /// line would read as a workspace nobody recorded and applying no
         /// directory action is a choice somebody made.
-        public let workspace: String?
-        public let workspaceTruncated: Bool
+        public let workspace: RenderedField?
     }
 
     /// The lines a caller reads, in the grammar `status` already renders —
@@ -105,32 +275,48 @@ public struct DispatchRow: Equatable, Sendable {
     /// also carries `persistence`, and `output:` beside it would read as a
     /// transcript field rather than the settlement fact it is. Renaming the
     /// line in `status` is deliberately not this slice (design decision 4).
+    ///
+    /// On a text wire the key IS the structure, so every transformed caller
+    /// value travels under a `-display` key — `task-display:`,
+    /// `workspace-display:`, `backend-display:` — and the old `task:`,
+    /// `workspace:` and `backend:` keys are REMOVED, never aliased: a real
+    /// path with one backslash renders with two, and on macOS the rendering
+    /// can name a DIFFERENT valid path, so an operational-looking key would
+    /// be a working trap for any machine consumer that copied it back into
+    /// `dispatch`. The exact task, path and backend stay behind `status`.
+    /// `task-bytes`, `task-truncated` and `workspace-truncated` keep their
+    /// names because they never lied: they state facts about the RAW values.
     public var rendered: String {
         switch kind {
         case let .damaged(code, detail):
-            // A fixed code PLUS a bounded detail: the detail has to be there,
-            // or a caller is told a record is unreadable and nothing about
-            // which one or why — and it has to be bounded, or the dead end
-            // round 4 closed reopens through the error path.
+            // A fixed code PLUS a detail: the detail has to be there, or a
+            // caller is told a record is unreadable and nothing about which
+            // one or why. Trusted bare — no escaping, no frame — because
+            // `DamageDetail` is closed to fixed ASCII and bounded integers;
+            // an arbitrary string cannot get in to need either.
             return ["id: \(id)",
                     "error: \(code.rawValue)",
-                    "detail: \(detail)"].joined(separator: "\n")
+                    "detail: \(detail.text)"].joined(separator: "\n")
         case let .dispatch(facts):
             var lines = ["id: \(id)",
-                        "backend: \(facts.backend)",
+                        "backend-display: \(facts.backend.wire)",
                         "state: \(facts.state)",
                         "generation: \(facts.generation)"]
             if let verdict = facts.verdict {
                 lines.append("verdict: \(verdict)")
             }
+            // `none applied` travels bare, outside any frame: they are the
+            // renderer's own words for a choice somebody made, not a rendering
+            // of caller text — exempt for the same reason the damage detail
+            // and the cursor are.
             lines += ["containment: \(facts.containment)",
                       "settlement: \(facts.settlement)",
                       "persistence: \(facts.persistence)",
-                      "task: \(facts.taskPreview)",
+                      "task-display: \(facts.task.wire)",
                       "task-bytes: \(facts.taskBytes)",
-                      "task-truncated: \(facts.taskTruncated)",
-                      "workspace: \(facts.workspace ?? "none applied")",
-                      "workspace-truncated: \(facts.workspaceTruncated)"]
+                      "task-truncated: \(facts.task.truncated)",
+                      "workspace-display: \(facts.workspace?.wire ?? "none applied")",
+                      "workspace-truncated: \(facts.workspace?.truncated ?? false)"]
             return lines.joined(separator: "\n")
         }
     }
@@ -329,10 +515,7 @@ public struct Listing: Sendable {
             }
             return DispatchRow(
                 id: id.value,
-                kind: .damaged(.initialising, detail: Self.bounded(
-                    "reserved, and its record is not installed yet; a fresh "
-                    + "traversal or `status` reads whatever comes of it",
-                    to: Bound.detailBytes).text))
+                kind: .damaged(.initialising, .reservedNotInstalled))
         }
 
         // The pre-decode limit, measured from the file's own metadata so the
@@ -345,10 +528,8 @@ public struct Listing: Sendable {
            size > Bound.recordFileBytes {
             return DispatchRow(
                 id: id.value,
-                kind: .damaged(.unreadable, detail: Self.bounded(
-                    "the record is \(size) bytes, over the \(Bound.recordFileBytes)-byte "
-                    + "limit a projection will read; nothing cowork writes is that large",
-                    to: Bound.detailBytes).text))
+                kind: .damaged(.unreadable, .overProjectionLimit(
+                    bytes: size, limit: Bound.recordFileBytes)))
         }
 
         // The OPEN is checked apart from the decode, because the two tags send
@@ -356,10 +537,7 @@ public struct Listing: Sendable {
         guard manager.isReadableFile(atPath: file.path) else {
             return DispatchRow(
                 id: id.value,
-                kind: .damaged(.unreadable, detail: Self.bounded(
-                    "the record file exists and could not be opened; a permission "
-                    + "this account does not hold is the usual reason",
-                    to: Bound.detailBytes).text))
+                kind: .damaged(.unreadable, .couldNotBeOpened))
         }
 
         do {
@@ -372,24 +550,23 @@ public struct Listing: Sendable {
             // A FIXED detail, deliberately not the underlying description: a
             // decoder quotes the value it could not use, so a raw error here
             // would carry the offending bytes into the row and recreate the
-            // unbounded-row dead end through the error path.
+            // unbounded-row dead end through the error path. The closed
+            // `DamageDetail` type is what makes the discipline structural.
             return DispatchRow(
                 id: id.value,
-                kind: .damaged(.undecodable, detail: Self.bounded(
-                    "the bytes on disk do not rebuild into a dispatch record "
-                    + "this build can read",
-                    to: Bound.detailBytes).text))
+                kind: .damaged(.undecodable, .doesNotRebuild))
         }
     }
 
+    /// The one place raw record text meets the renderer — each field exactly
+    /// once, at row construction. One mechanism, not two: the first slice's
+    /// newline flattening is retired here, because a newline is in the escape
+    /// profile now and two overlapping sanitisers is how a character slips
+    /// between them. The forge guarantee (one record, one row) is unchanged;
+    /// a newline's rendering changed from a space to a visible `\u{A}`.
     private func facts(of record: DispatchRecord) -> DispatchRow.Facts {
-        let preview = Self.bounded(record.task, to: Bound.taskPreviewBytes)
-        let workspace = record.workspace.map {
-            Self.bounded($0.path, to: Bound.workspacePathBytes)
-        }
-        return DispatchRow.Facts(
-            backend: Self.singleLine(Self.bounded(record.backend,
-                                                  to: Bound.backendBytes).text),
+        DispatchRow.Facts(
+            backend: RenderedField(record.backend, within: Bound.backendBytes),
             state: record.state.rawValue,
             generation: record.generation.value,
             verdict: record.verdict.map { "\($0.state.rawValue) (\($0.strength.rawValue))" },
@@ -397,11 +574,11 @@ public struct Listing: Sendable {
             settlement: record.settlement.rawValue,
             persistence: (records.isProven(record) ? Persistence.committed
                                                    : Persistence.uncertain).rawValue,
-            taskPreview: Self.singleLine(preview.text),
+            task: RenderedField(record.task, within: Bound.taskPreviewBytes),
             taskBytes: record.task.utf8.count,
-            taskTruncated: preview.truncated,
-            workspace: workspace.map { Self.singleLine($0.text) },
-            workspaceTruncated: workspace?.truncated ?? false)
+            workspace: record.workspace.map {
+                RenderedField($0.path, within: Bound.workspacePathBytes)
+            })
     }
 
     // MARK: The cursor
@@ -463,41 +640,6 @@ public struct Listing: Sendable {
     /// restart computes identically over an opaque identifier.
     static func precedesByBytes(_ a: String, _ b: String) -> Bool {
         a.utf8.lexicographicallyPrecedes(b.utf8)
-    }
-
-    /// The longest prefix within `bytes`, cut on a `Character` boundary so a
-    /// multi-byte sequence is never split into a replacement character —
-    /// what comes back is the opening of the text, whole characters and
-    /// nothing added.
-    static func bounded(_ text: String, to bytes: Int) -> (text: String, truncated: Bool) {
-        guard text.utf8.count > bytes else { return (text, false) }
-        var end = text.startIndex
-        var spent = 0
-        while end < text.endIndex {
-            let next = text.index(after: end)
-            let step = text[end..<next].utf8.count
-            guard spent + step <= bytes else { break }
-            spent += step
-            end = next
-        }
-        return (String(text[..<end]), true)
-    }
-
-    /// Line breaks flattened to spaces, and only line breaks. The rendering is
-    /// line-oriented and `id` is one of the keys a row is made of, so a task
-    /// carrying a newline and the word `id:` would not merely look odd — it
-    /// would INVENT A ROW, with an identifier of its author's choosing, in
-    /// output an orchestrating model reads and acts on. Escaping the rest of
-    /// the control and bidi repertoire at every render site is a later slice;
-    /// structure-forgery cannot wait for it.
-    static func singleLine(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: { CharacterSet.newlines.contains($0) })
-        else { return text }
-        var flattened = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
-            flattened.append(CharacterSet.newlines.contains(scalar) ? " " : scalar)
-        }
-        return String(flattened)
     }
 
     /// Base64 with the URL-safe alphabet and no padding: a token that travels
