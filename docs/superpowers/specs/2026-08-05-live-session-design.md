@@ -172,3 +172,38 @@ would block the ordering point and prevent `cancel` from ever entering it.
 current turn. `needs_input` and `blocked` stay terminal during an interactive
 session and never become aliases for `awaiting_input` — the live-versus-ended
 distinction is the whole point of the state.
+
+## The names change: `reply` and `resume`
+
+The owner's call, and the reason is that `send` and `follow_up` do not tell you
+which one keeps the agent alive:
+
+```
+  send      →  reply     you reply to something WAITING for you
+  follow_up →  resume    you resume something that STOPPED
+
+  the family:  dispatch · reply · finish · resume
+               cancel · wait · status · list · output · capabilities
+```
+
+The distinction the pair has to carry is ALIVE versus GONE, and ordinary
+English carries it: you reply to someone present, you resume something halted.
+Neither needs a paragraph of documentation to disambiguate.
+
+**This is blocked on ADR work, and the block is real.** ADR 016 clause 11:
+breaking a core tool NAME requires a superseding ADR and a protocol-version
+change. That is the exact clause that returned three no-builds on the `list`
+slice, and it does not care that the new name is better. ADR authorship is
+owner-invoked, so this design records the decision and does not act on it.
+
+Until that ADR exists there are two honest routes and no third:
+
+```
+  A · build as `send`, rename when the ADR lands
+      the contract stays whole; one mechanical rename later
+
+  B · build as `reply` and hold the branch unmerged until the ADR exists
+      no interim contradiction ever ships
+```
+
+Neither is mine to pick.
