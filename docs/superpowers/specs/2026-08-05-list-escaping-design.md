@@ -203,3 +203,39 @@ bracket and neutral processing stay within the isolating run. A renderer
 that strips or ignores isolates gets round-2 behaviour: escaped controls,
 honest text, no isolation — no worse than before this slice, and the design
 says so rather than claiming what a broken terminal cannot deliver.
+
+## v5 — after round 4: the exception falls to its own test
+
+`task:` becomes **`task-display:`**. The carve-out did not survive the exact
+argument that overturned `workspace` and `backend`: a task containing literal
+backslashes renders transformed, yet could come back under the exact name of
+an operational parameter with `task-truncated: false` beside it — an
+invitation to copy different words into `dispatch(task:)`. `task-bytes` and
+`task-truncated` say length and omission; they never said "not the words".
+The key now does.
+
+The final row grammar, all display keys structural, old keys REMOVED not
+aliased:
+
+```
+  id: d_XXXXXXXX-…                        (validated, never rendered)
+  backend-display: ⟨FSI⟩…⟨PDI⟩
+  state: … · generation: … · verdict: … · containment: … ·
+  settlement: … · persistence: …          (fixed vocabularies, renderer-owned)
+  task-display: ⟨FSI⟩…⟨PDI⟩
+  task-bytes: N · task-truncated: bool    (facts about the RAW task)
+  workspace-display: ⟨FSI⟩…⟨PDI⟩
+  workspace-truncated: bool
+  error: code · detail: …                 (damage rows; detail CLOSED to fixed
+                                           ASCII + canonical bounded integers,
+                                           enforced by type)
+  cursor: base64url                        (exempt: identifier validated before
+                                           minting, canonical unpadded alphabet)
+```
+
+Everything else from round 4 stands as caveats-with-tests: exact key
+matching with the old keys gone; damage-detail construction closed at the
+type level so a future localizedDescription cannot enter the trusted path;
+the final-wire ceiling test covering every success and damage variant,
+frames, JSON quoting, doubled backslashes, fixed keys and the maximum
+cursor.
