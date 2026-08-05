@@ -425,3 +425,44 @@ boundary and never by making a turn id hard to guess.
 
 The terminal mapping above is round 4's answer and has not itself been
 reviewed. The numbered red matrix is deliberately withheld until it is.
+
+## v6 — BUILDABLE (round 5), with the cause made structural
+
+The terminal mapping survives, and the closing round added the one thing that
+makes it honest: **the cause is not optional provenance a caller may ignore.**
+
+```
+  state: timed_out                    state: cancelled
+  timeout-limit: turn                 cancellation-cause: input_delivery_fault
+  timeout-phase: input_delivery
+```
+
+**A bare `timed_out` or bare `cancelled` record is INVALID.** That was my own
+worry in round 5 — two facts wearing one word, resting on a field nobody is
+required to read — and requiring the fields structurally is what answers it.
+The word is not doing the work alone.
+
+`timeout-phase` also settles the rest of my objection: this is not a fourth
+deadline wearing the same name, it is one of the three, and the phase says
+which part of the turn the per-turn limit expired in.
+
+And `cancelled` survives the objection I raised against it. It already covers
+orchestrator-caused endings beyond an explicit caller cancel — owner loss is
+one — so the word was never "somebody asked for it". The closed cause is what
+stops it reading that way.
+
+**The red matrix is 242 numbered items**, consolidated across all five rounds:
+reviewed drivers, framing, frozen fingerprints, turn identity, every stale
+operation race, admission-only reply semantics, asynchronous writing, the
+three deadlines, terminal races, the journal's settlement and uncertainty,
+`finish`, the shipped-tool migrations, launch integrity, output separation,
+and real-process journeys over the MCP wire.
+
+---
+
+**Five rounds, five no-builds, and the shape that survived is not the one I
+started with.** v1 was a held pipe and a mode. What ships is a reviewed driver
+whose fingerprint freezes into the dispatch, a turn identity that every
+operation must name, an acknowledgement that says admission rather than
+delivery, three deadlines, a four-way terminal mapping whose cause is
+structurally required, and a journal that admits when it does not know.
