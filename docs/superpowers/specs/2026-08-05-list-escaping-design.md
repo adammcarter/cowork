@@ -163,3 +163,43 @@ renders as `👩\u{200D}💻`, and the family is whole behind `status`);
 noncharacters stay in the profile (they are real scalars a Swift String can
 carry); `task-truncated` keeps its single meaning; newline unification
 stands.
+
+## v4 — after round 3 (no-build: display-only must be structural)
+
+**Conceded, and the concession recorded plainly.** v3 kept `workspace:` and
+`backend:` as key names and declared their display-only nature in prose. The
+reviewer's counter is decisive: a real path containing one backslash renders
+with two, and on macOS the rendered string can name a DIFFERENT valid path —
+so an operational-looking field is not merely ambiguous, it is a working trap
+for any machine consumer that copies it into `dispatch(workspace:)`. Prose
+cannot stop that; the surface must. And the churn defence was weak: this
+surface shipped yesterday and nothing external consumes it yet. The cheap
+moment to fix a permanently misleading name is now.
+
+**On a text wire, the key IS the structure.** The reviewer's `{ "display":
+… }` shape belongs to a JSON row; cowork's row is `key: value` lines. The
+same distinction lands as key spelling:
+
+```
+  workspace-display: ⟨FSI⟩/Users/alice/repos/app⟨PDI⟩
+  backend-display:   ⟨FSI⟩claude⟨PDI⟩
+```
+
+`-display` says on the wire what the Swift types say internally: a rendering
+of the value, never the value. `task` keeps its name — its `task-bytes` /
+`task-truncated` siblings already declare it derived, and it never named an
+operational identifier in the first place. The exact path, backend and task
+stay behind `status`.
+
+**And the byte ceiling is measured where it is real.** The maximum-row test
+computes its bound from the FINAL MCP-encoded row — FSI/PDI framing, JSON
+string quoting, doubled backslashes, every field at maximum, damage variants
+included — so the framing cannot silently invalidate the page's
+maximum-row guarantee.
+
+**The bidi claim, narrowed to what is establishable:** inside a CONFORMING
+bidi implementation, an isolated field cannot reorder its surroundings —
+bracket and neutral processing stay within the isolating run. A renderer
+that strips or ignores isolates gets round-2 behaviour: escaped controls,
+honest text, no isolation — no worse than before this slice, and the design
+says so rather than claiming what a broken terminal cannot deliver.
