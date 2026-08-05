@@ -22,6 +22,9 @@ import Foundation
 //     launch-preflight: candidate
 //     launch-preflight-basis: filesystem_check
 //     reachability: not_applicable
+//     interactive: declared_unverified
+//     resume: not_declared
+//     session-driver: cowork-session-v1
 //
 //     backend-display: ⟨FSI⟩grok⟨PDI⟩
 //     transport: cli
@@ -29,6 +32,8 @@ import Foundation
 //     configuration-rejection-display: ⟨FSI⟩task_delivery = stdin_json_stream_user⟨PDI⟩
 //     launch-preflight: not_performed(configuration_rejected)
 //     reachability: not_applicable
+//     interactive: not_declared
+//     resume: not_declared
 //
 //     backend-display: ⟨FSI⟩omlx⟨PDI⟩
 //     transport: endpoint
@@ -36,6 +41,8 @@ import Foundation
 //     endpoint-display: ⟨FSI⟩https://127.0.0.1:8062⟨PDI⟩
 //     launch-preflight: not_applicable
 //     reachability: not_checked
+//     interactive: not_declared
+//     resume: not_declared
 //
 // Rows are separated by a blank line and start at `backend-display`. Every
 // value that came out of somebody's configuration file travels under a
@@ -134,6 +141,13 @@ private let capabilityKeys: Set<String> = [
     "configuration-admission", "configuration-rejection-display",
     "configured-executable-display", "launch-path-display", "launch-path-truncated",
     "launch-preflight", "launch-preflight-basis", "reachability", "endpoint-display",
+    // The two conversation facts, and the driver a row selects. They are here
+    // because the GRAMMAR grew, not because an assertion needed help: this set
+    // is what the reader recognises at all, so a key missing from it is a line
+    // the wire carries and no journey can see — indistinguishable from a build
+    // that never emitted it. `interactive` and `resume` stay SEPARATE keys,
+    // because one never implies the other.
+    "interactive", "resume", "session-driver",
 ]
 
 // MARK: Asking

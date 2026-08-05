@@ -739,10 +739,33 @@ public actor Registry {
     ///
     /// `nil` means there is nothing here to wait for: no such dispatch, or a
     /// record this store cannot read.
+    ///
+    /// **Three clauses, and the third is the one running it found** (the
+    /// live-session design, v8):
+    ///
+    /// ```
+    ///   already terminal        → return AT ONCE. nothing will ever change.
+    ///   reaches awaiting_input  → return. it is the caller's turn.
+    ///   ALREADY awaiting_input  → WAIT. the state can still change, and a
+    ///                             caller who already holds the turn is asking
+    ///                             what happens NEXT — the next turn, or a bound.
+    /// ```
+    ///
+    /// The first two are this guard and the supervisor's release; the third is
+    /// what the guard deliberately does NOT cover. v7 said only that `wait`
+    /// returns when the dispatch can make no further progress without the
+    /// caller, and that was half a rule: a call that BEGINS in
+    /// `awaiting_input` would answer instantly with the state it was handed,
+    /// spinning a caller who asked a reasonable question and making two of the
+    /// three session bounds unobservable through the only tool that can see
+    /// them.
+    ///
+    /// A one-shot dispatch is untouched by all three: it never enters
+    /// `awaiting_input`, so its `wait` is the shipped one exactly.
 //: @use-case:dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     public func wait(_ id: DispatchID, for limit: Duration) async -> DispatchRecord? {
         guard let current = try? records.record(id) else { return nil }
-        guard !hasNothingLeftToDoWithoutTheCaller(current) else { return current }
+        guard !isFinished(current) else { return current }
 
         let ticket = nextTicket
         nextTicket += 1
@@ -1325,22 +1348,6 @@ public actor Registry {
         record.state.isTerminal && record.settlement != .pending
     }
 
-    /// Whether the dispatch can make no further progress WITHOUT THE CALLER.
-    ///
-    /// That is the sentence `wait` keeps, and terminal states and
-    /// `awaiting_input` both satisfy it: a live worker between turns will sit
-    /// there for as long as the input-wait bound allows, and holding a caller
-    /// against work that is waiting for that same caller is a wait that can
-    /// only expire.
-    ///
-    /// It is a WIDENING and not a change, and the claim is exactly this: a
-    /// one-shot dispatch never enters `awaiting_input`, so nothing shipped
-    /// moves. Deliberately separate from `isFinished` — a waiting session is
-    /// not over, and giving up its slot here would leave a live worker nothing
-    /// could stop.
-    private func hasNothingLeftToDoWithoutTheCaller(_ record: DispatchRecord) -> Bool {
-        isFinished(record) || record.state == .awaitingInput
-    }
 
     /// Try to write down that the evidence is not coming.
     ///

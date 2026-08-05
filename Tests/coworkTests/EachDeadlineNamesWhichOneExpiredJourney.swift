@@ -27,6 +27,19 @@ struct EachDeadlineNamesWhichOneExpiredJourney {
 
     /// Open a session against a worker and a set of bounds, then hold for
     /// whatever ending arrives.
+    ///
+    /// **Two waits, not one**, and the second is the instrument (the design's
+    /// v8). A worker that takes its first turn reaches `awaiting_input` in a
+    /// fifth of a second, and `wait` returns there because it is the caller's
+    /// turn — so one wait answers long before any bound could fire, and the
+    /// `status` behind it would report the session alive and make the bound
+    /// unobservable through the only tool that can see it. The second call
+    /// BEGINS in `awaiting_input`, which is the clause that holds: the caller
+    /// already has the turn and is asking what happens NEXT.
+    ///
+    /// A worker that never finishes its first turn never enters the state, so
+    /// its first wait holds for the bound and its second returns the ending at
+    /// once. One helper serves both, because both are asking one question.
     private func expiring(_ worker: String, named name: String,
                           bounds: [String: Int]) throws -> String {
         let environment = try stage.configured(stage.interactiveBackend(
@@ -39,9 +52,11 @@ struct EachDeadlineNamesWhichOneExpiredJourney {
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 40]) },
-            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 4, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 40]) },
+            { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
-        return try #require(replies[4]).text
+        return try #require(replies[5]).text
     }
 
     @Test func `a worker that never declares its turn times out in the execution phase`() throws {

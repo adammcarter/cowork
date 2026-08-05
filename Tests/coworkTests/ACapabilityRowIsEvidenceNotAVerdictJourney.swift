@@ -143,8 +143,10 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         executable = "\(try executable("present-agent"))"
         args = ["{task}"]
         task_delivery = "argv"
-        session = true
 
+        # No `session = true` beside the table: a scalar and a table cannot
+        # share one key, and the table is the declaration. The bare boolean is
+        # what the OTHER fixture uses, precisely because it declares nothing.
         [cli.present.session]
         driver = "cowork-session-v1"
 
