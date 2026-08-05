@@ -117,3 +117,58 @@ from taste.
    dispatch. Is that one channel with two meanings, or does a turn ending need
    its own verb — and what happens when a worker declares `needs_input`
    (terminal) during an interactive session?
+
+## v2 — after round 1 (no-build): an open pipe is not a protocol
+
+My spike proved the pipe SURVIVES. It proved nothing about where one message
+ends and the next begins — and a line-reading worker is not a general contract.
+Embedded newlines, two sends arriving back to back, a partial write, a message
+larger than the pipe buffer: every one of them is ambiguous on a bare pipe.
+
+**So the first change is a versioned interactive turn protocol**, not a held
+descriptor:
+
+```
+  FRAMING      explicit message boundaries — never "a line"
+  turn-id      durable, and carried by every part of the exchange
+  turn_complete(turn-id, outcome)   a TYPED declaration, its own verb
+  DELIVERY     bounded, cancellable, with defined acknowledgement
+```
+
+**Mode is the wrong axis and I had it wrong.** Mode selects the conversational
+LIFECYCLE. What stdin does is decided by transport, task delivery, session
+framing and the close protocol — an endpoint session has no stdin at all, and
+an argv-delivered first task may still use stdin for later turns.
+
+```
+  WRONG (v1)   one-shot → close        interactive → hold
+  RIGHT        transport + delivery + framing decide the descriptor;
+               mode decides the conversation
+```
+
+**`send` must not return the turn's output.** stdout, stderr and the
+declaration channel are separate descriptors; the order they become readable
+cannot establish where a turn's output stopped. `send` returns an
+acknowledgement, the current state, and the `turn-id`. Reading output stays
+`output`'s job — which is also why it was right to keep it out of this slice.
+
+**Three deadlines, because there are three risks:**
+
+```
+  per-turn      runs during delivery and execution
+  input-wait    runs in awaiting_input — a human is slow, not a hang
+  total         absolute, runs throughout
+```
+
+One timer paused and resumed cannot express all three.
+
+**`send` claims durably BEFORE it delivers.** `awaiting_input → running` has no
+truthful state for "accepted, partly written" — so a `delivering_input` state
+(or an orthogonal pending-turn record) exists for exactly that moment. And the
+pipe write must NOT happen on the station actor: a worker that stops reading
+would block the ordering point and prevent `cancel` from ever entering it.
+
+**One channel, a new verb.** `turn_complete` is distinct and correlated to the
+current turn. `needs_input` and `blocked` stay terminal during an interactive
+session and never become aliases for `awaiting_input` — the live-versus-ended
+distinction is the whole point of the state.
