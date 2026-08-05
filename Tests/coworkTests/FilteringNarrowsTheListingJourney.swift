@@ -158,8 +158,8 @@ struct FilteringNarrowsTheListingJourney {
         let replies = try ask([.initialize, .initialized,
                                .request(id: 2, method: "tools/list")],
                               environment: try stagedEnvironment())
-        let list = try #require(try #require(replies[2]).tool("list"),
-                                "no `list` tool in the listing")
+        let tools = try #require(replies[2])
+        let list = try #require(tools.tool("list"), "no `list` tool in the listing")
         let schema = try #require(list["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
 
