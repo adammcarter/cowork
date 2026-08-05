@@ -292,3 +292,78 @@ recovery evidence and to reject a stale event from a turn that is over.
 ```
 
 They are different promises and cannot share one vague "acknowledged".
+
+## v4 — after round 3: a reply names the turn it answers
+
+**The signature changes, and I had missed the reason entirely:**
+
+```
+  reply(id, expected-turn-id, message)
+  finish(id, expected-turn-id)
+```
+
+State gating is not enough. A delayed `reply` can arrive after ANOTHER caller
+has completed a whole turn and the session has returned to `awaiting_input` —
+the state check passes, and the message lands in the wrong conversational
+context. A delayed `finish` closes a later turn than the caller ever saw.
+
+```
+  caller A                     session                    caller B
+  ────────                     ───────                    ────────
+  observes turn 4              awaiting_input(4)
+  … slow …                                                reply → turn 5
+                               running
+                               awaiting_input(6)
+  reply "…"        ─────────▶  state says OK ✓
+                               and it answers a conversation
+                               that moved on twice
+```
+
+**Exactly one operation claims a given awaited turn.** A stale request is
+refused before persistence and before delivery — not after, because a claim
+that has already been written down is a turn somebody has to unwind.
+
+**The acknowledgement is A, and it says what it is** rather than being called
+acknowledged:
+
+```
+  reply-admission: committed
+  in-response-to-turn: 4
+  turn-id: 5
+  input-transfer: pending
+```
+
+Completing the pipe write would still not prove the worker read or parsed
+anything — it proves bytes reached a buffer — while making `reply` block on a
+worker that stopped reading, which is the failure we moved off the station
+actor to avoid. B buys a stronger-sounding word for identical uncertainty.
+
+**A later failure has no second response.** An EPIPE, a partial write, a
+delivery deadline: all arrive after `reply` returned, so they surface where
+every other asynchronous truth does — the durable record, `status`, `wait`.
+There is no callback and no amended reply.
+
+**A second reply is REFUSED, never queued**, while delivery or execution is
+active. Queuing would make cowork the owner of an ordering nobody asked it to
+keep.
+
+**The driver is visible where it helps and nowhere else:** the configured
+driver id and version in `capabilities`, the FROZEN driver and its
+compatibility fingerprint in `status`. Not in `list` — a row is a summary and
+this is a detail about one dispatch.
+
+**`interactive` and `resume` stay separate capability facts.** One never
+implies the other: a worker can hold a conversation and be unable to resume a
+finished one, or the reverse.
+
+**And the driver stays protocol-centric and code-owned.** No delimiters, no
+completion regexes, no shell fragments, no parser templates, no success
+strings may enter through configuration — the escape hatch this abstraction
+would become if any of them did.
+
+## Still open for round 4
+
+**What terminal state does a standalone input-control fault map to?** A
+delivery that fails on its own — not a worker that exited, not a deadline —
+has no obvious existing home. `failed` says the work failed; the work never
+got the message.
