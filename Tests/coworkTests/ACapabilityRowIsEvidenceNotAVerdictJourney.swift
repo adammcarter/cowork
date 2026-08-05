@@ -90,16 +90,34 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         }
     }
 
-    @Test func `keeps interactive support unverified however good the file looks`() throws {
-        // ADR 007 clause 8. The row's own `session = true` declaration and a
-        // present, executable file are both true and neither is a handshake.
+    @Test func `claims no capability the snapshot never recorded`() throws {
+        // This test USED to assert `interactive: configured_unverified` and
+        // `session: configured_unverified`. The naming audit killed both: they
+        // were hardcoded constants, and `Descriptor` records no session field
+        // at all, so a row for a backend whose configuration never mentioned
+        // sessions was claiming a declaration nobody wrote. ADR 007 clause 8
+        // makes DESCRIPTOR-DECLARED support unverified; it does not license
+        // inventing the declaration — and hardcoding `not_declared` would be
+        // the same lie facing the other way.
+        //
+        // So the fields are ABSENT until the snapshot can tell the two apart.
+        // The fixture still declares `session = true` and still has a present,
+        // executable file: both true, neither a handshake, and neither now
+        // reported as one.
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("present"), "\(answer.raw)")
-        #expect(row["launch-preflight"] == "candidate_by_metadata",
+        #expect(row["launch-preflight"] == "candidate",
                 "the fixture proves nothing unless the filesystem evidence is good")
-        #expect(row["interactive"] == "configured_unverified")
-        #expect(row["session"] == "configured_unverified")
+        #expect(row["interactive"] == nil, """
+            a capability nothing in the snapshot records must not be reported at all: \
+            \(answer.raw)
+            """)
+        #expect(row["session"] == nil, "\(answer.raw)")
+        #expect(!answer.raw.contains("configured_unverified"), """
+            the word survives nowhere, because there is nothing it could truthfully \
+            qualify: \(answer.raw)
+            """)
     }
 
     @Test func `states its evidence basis rather than a promise about the future`() throws {
@@ -111,7 +129,7 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
                     the answer says which: \(answer.raw)
                     """)
         let row = try #require(answer.row("present"), "\(answer.raw)")
-        #expect(row["launch-preflight-basis"] == "filesystem_look")
+        #expect(row["launch-preflight-basis"] == "filesystem_check")
 
         // The wording the v4 correction insisted on: an absolute path is
         // evidence ABOUT THE PATHNAME. Replacement and symlink races remain, so

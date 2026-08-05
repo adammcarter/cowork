@@ -71,14 +71,14 @@ struct ACapabilityRowIsRenderedAndBoundedJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("hostile"), "\(answer.raw)")
-        let framed = try #require(row["executable-display"])
+        let framed = try #require(row["launch-path-display"])
         #expect(framed.hasPrefix(firstStrongIsolate) && framed.hasSuffix(popDirectionalIsolate),
                 """
                     the renderer's own frame is what stops a strong-RTL run reordering the \
                     line around it
                     """)
 
-        let content = try #require(row.display("executable"))
+        let content = try #require(row.display("launch-path"))
         #expect(content.contains(canonicalEscape("\u{202E}")),
                 "the override arrived able to act: \(content.debugDescription)")
         #expect(content.contains(#"\\"#),
@@ -104,13 +104,13 @@ struct ACapabilityRowIsRenderedAndBoundedJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("oversized"), "\(answer.raw)")
-        let content = try #require(row.display("executable"))
+        let content = try #require(row.display("launch-path"))
         #expect(content.utf8.count <= 1024,
                 """
                     a row is frozen with a maximum, so a page budget in front of it is a \
                     budget: \(content.utf8.count) bytes
                     """)
-        #expect(row["executable-truncated"] == "true",
+        #expect(row["launch-path-truncated"] == "true",
                 """
                     and it says so, because a value cut without saying is a value a caller \
                     would copy back

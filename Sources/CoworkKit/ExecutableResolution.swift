@@ -124,7 +124,7 @@ enum ExecutableResolution {
 /// `runnable` overstated and is gone. A `stat` establishes that a pathname
 /// names an executable file at one instant; macOS can still refuse that image
 /// for a no-exec mount, a malformed binary, a missing interpreter or Gatekeeper
-/// quarantine, and a look sees none of it. `candidate_by_metadata` is the honest
+/// quarantine, and a look sees none of it. `candidate` is the honest
 /// ceiling of what looking buys.
 ///
 /// It is evidence about the PATHNAME and never about the bytes: replacement and
@@ -154,7 +154,7 @@ enum LaunchPreflight: Equatable {
     /// The fixed word this observation travels as.
     var wire: String {
         switch self {
-        case .candidateByMetadata: "candidate_by_metadata"
+        case .candidateByMetadata: "candidate"
         case let .unavailable(reason): "unavailable(\(reason.rawValue))"
         }
     }

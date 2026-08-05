@@ -87,8 +87,8 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("unbuildable"), "\(answer.raw)")
-        #expect(row["configuration"] == "rejected")
-        #expect(row.display("configuration-reason") == "task_delivery = stdin_json_stream_user",
+        #expect(row["configuration-admission"] == "rejected")
+        #expect(row.display("configuration-rejection") == "task_delivery = stdin_json_stream_user",
                 "the reason is the reader's own, carried across unchanged")
     }
 
@@ -100,9 +100,9 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("unbuildable"), "\(answer.raw)")
-        #expect(row["launch-preflight"] == "not_performed_due_to_configuration_rejection")
+        #expect(row["launch-preflight"] == "not_performed(configuration_rejected)")
         #expect(row["reachability"] == "not_applicable")
-        #expect(row["executable-display"] == nil,
+        #expect(row["launch-path-display"] == nil,
                 "a row with no admitted launch pathname has none to report")
     }
 
@@ -115,7 +115,7 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
 
         for row in answer.rows {
             let transport = row["transport"] ?? "missing"
-            let configuration = row["configuration"] ?? "missing"
+            let configuration = row["configuration-admission"] ?? "missing"
             let preflight = row["launch-preflight"] ?? "missing"
             let reachability = row["reachability"] ?? "missing"
             let shape = """
@@ -125,23 +125,23 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
 
             switch (transport, configuration) {
             case ("cli", "accepted"):
-                #expect(preflight == "candidate_by_metadata"
+                #expect(preflight == "candidate"
                     || preflight.hasPrefix("unavailable"), "\(shape)")
                 #expect(reachability == "not_applicable", "\(shape)")
                 // The invariant the whole slice turns on, read off the wire:
                 // an admitted CLI backend has a frozen ABSOLUTE pathname, so
                 // no later component can reinterpret it against a directory.
-                #expect(row.display("executable")?.hasPrefix("/") == true,
+                #expect(row.display("launch-path")?.hasPrefix("/") == true,
                         "an accepted CLI row without an absolute launch pathname: \(shape)")
             case ("cli", "rejected"):
-                #expect(preflight == "not_performed_due_to_configuration_rejection", "\(shape)")
+                #expect(preflight == "not_performed(configuration_rejected)", "\(shape)")
                 #expect(reachability == "not_applicable", "\(shape)")
             case ("endpoint", "accepted"):
                 #expect(preflight == "not_applicable", "\(shape)")
                 #expect(reachability == "not_checked", "\(shape)")
             case ("endpoint", "rejected"):
                 #expect(preflight == "not_applicable", "\(shape)")
-                #expect(reachability == "not_performed_due_to_configuration_rejection", "\(shape)")
+                #expect(reachability == "not_performed(configuration_rejected)", "\(shape)")
             default:
                 Issue.record("a row outside the state matrix: \(shape)")
             }
@@ -157,10 +157,10 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let looks = try lookTwice { try? FileManager.default.removeItem(atPath: path) }
 
         let before = try #require(looks.first.row("present"), "\(looks.first.raw)")
-        #expect(before["launch-preflight"] == "candidate_by_metadata")
+        #expect(before["launch-preflight"] == "candidate")
 
         let after = try #require(looks.second.row("present"), "\(looks.second.raw)")
-        #expect(after["configuration"] == "accepted",
+        #expect(after["configuration-admission"] == "accepted",
                 "the snapshot admitted this row and no file can un-admit it")
         let preflight = try #require(after["launch-preflight"])
         #expect(preflight.hasPrefix("unavailable"), "\(preflight)")
@@ -175,7 +175,7 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         }
 
         let after = try #require(looks.second.row("present"), "\(looks.second.raw)")
-        #expect(after["configuration"] == "accepted")
+        #expect(after["configuration-admission"] == "accepted")
         let preflight = try #require(after["launch-preflight"])
         #expect(preflight.hasPrefix("unavailable"), "\(preflight)")
         #expect(preflight.contains("executable"),
@@ -194,7 +194,7 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         """)
         let before = try capabilityAnswer(from: rejected)
         let rejectedRow = try #require(before.row("rewritten"), "\(before.raw)")
-        #expect(rejectedRow["configuration"] == "rejected",
+        #expect(rejectedRow["configuration-admission"] == "rejected",
                 "a relative image has no stable base and never enters a snapshot")
 
         let accepted = try stage.configured("""
@@ -206,7 +206,7 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let after = try capabilityAnswer(from: accepted)
 
         let acceptedRow = try #require(after.row("rewritten"), "\(after.raw)")
-        #expect(acceptedRow["configuration"] == "accepted")
+        #expect(acceptedRow["configuration-admission"] == "accepted")
         #expect(before.snapshotRevision != after.snapshotRevision,
                 "a different configuration is a different snapshot, and the answer says so")
     }

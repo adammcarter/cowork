@@ -70,7 +70,7 @@ struct NarrowingCapabilitiesToOneBackendJourney {
 
         #expect(!answer.isError, "a configured name is not an unknown one: \(answer.raw)")
         #expect(answer.backends == ["unbuildable"])
-        #expect(answer.row("unbuildable")?["configuration"] == "rejected")
+        #expect(answer.row("unbuildable")?["configuration-admission"] == "rejected")
     }
 
     @Test func `answers about an endpoint by name too`() throws {

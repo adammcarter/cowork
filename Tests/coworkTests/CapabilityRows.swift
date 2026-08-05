@@ -12,36 +12,30 @@ import Foundation
 // `list` already render, so a caller reading one after another does not have to
 // learn a third:
 //
-//     snapshot-revision: <opaque>
+//     configuration-snapshot-revision: <opaque>
 //
 //     backend-display: ⟨FSI⟩claude⟨PDI⟩
 //     transport: cli
-//     configuration: accepted
+//     configuration-admission: accepted
 //     configured-executable-display: ⟨FSI⟩claude⟨PDI⟩
-//     executable-display: ⟨FSI⟩/usr/local/bin/claude⟨PDI⟩
-//     launch-preflight: candidate_by_metadata
-//     launch-preflight-basis: filesystem_look
+//     launch-path-display: ⟨FSI⟩/usr/local/bin/claude⟨PDI⟩
+//     launch-preflight: candidate
+//     launch-preflight-basis: filesystem_check
 //     reachability: not_applicable
-//     interactive: configured_unverified
-//     session: configured_unverified
 //
 //     backend-display: ⟨FSI⟩grok⟨PDI⟩
 //     transport: cli
-//     configuration: rejected
-//     configuration-reason-display: ⟨FSI⟩task_delivery = stdin_json_stream_user⟨PDI⟩
-//     launch-preflight: not_performed_due_to_configuration_rejection
+//     configuration-admission: rejected
+//     configuration-rejection-display: ⟨FSI⟩task_delivery = stdin_json_stream_user⟨PDI⟩
+//     launch-preflight: not_performed(configuration_rejected)
 //     reachability: not_applicable
-//     interactive: configured_unverified
-//     session: configured_unverified
 //
 //     backend-display: ⟨FSI⟩omlx⟨PDI⟩
 //     transport: endpoint
-//     configuration: accepted
+//     configuration-admission: accepted
 //     endpoint-display: ⟨FSI⟩https://127.0.0.1:8062⟨PDI⟩
 //     launch-preflight: not_applicable
 //     reachability: not_checked
-//     interactive: configured_unverified
-//     session: configured_unverified
 //
 // Rows are separated by a blank line and start at `backend-display`. Every
 // value that came out of somebody's configuration file travels under a
@@ -107,7 +101,7 @@ struct CapabilityAnswer {
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let field = capabilityField(String(line)) else { continue }
             switch field.key {
-            case "snapshot-revision":
+            case "configuration-snapshot-revision":
                 revision = field.value
             case "backend-display":
                 if let current { rows.append(CapabilityRow(fields: current)) }
@@ -136,11 +130,10 @@ private func capabilityField(_ line: String) -> (key: String, value: String)? {
 
 /// Exactly the keys the grammar spells, matched exactly and case-sensitively.
 private let capabilityKeys: Set<String> = [
-    "snapshot-revision", "backend-display", "transport", "configuration",
-    "configuration-reason-display", "configured-executable-display",
-    "executable-display", "executable-truncated", "launch-preflight",
-    "launch-preflight-basis", "reachability", "endpoint-display", "interactive",
-    "session",
+    "configuration-snapshot-revision", "backend-id", "backend-display", "transport",
+    "configuration-admission", "configuration-rejection-display",
+    "configured-executable-display", "launch-path-display", "launch-path-truncated",
+    "launch-preflight", "launch-preflight-basis", "reachability", "endpoint-display",
 ]
 
 // MARK: Asking

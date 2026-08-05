@@ -15,15 +15,15 @@ import Testing
 /// evidence a row carries is exactly what looking buys and never more:
 ///
 /// ```
-///   configuration:     accepted | rejected(reason)      the READER's verdict,
+///   configuration-admission:     accepted | rejected(reason)      the READER's verdict,
 ///                                                        reported verbatim
-///   launch-preflight:  candidate_by_metadata            the FILESYSTEM's,
+///   launch-preflight:  candidate            the FILESYSTEM's,
 ///                    | unavailable(reason)               about the frozen
 ///                    | not_applicable                    absolute pathname
-///                    | not_performed_due_to_configuration_rejection
+///                    | not_performed(configuration_rejected)
 /// ```
 ///
-/// `candidate_by_metadata` is the honest ceiling: macOS can still refuse an
+/// `candidate` is the honest ceiling: macOS can still refuse an
 /// executable file for a no-exec mount, a malformed image, a missing
 /// interpreter or Gatekeeper quarantine, and a look sees none of it.
 ///
@@ -105,11 +105,37 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         let row = try #require(answer.row("bare"), "\(answer.raw)")
         #expect(row.display("configured-executable") == "sh",
                 "the row keeps what the configuration says, for diagnostics")
-        #expect(row.display("executable") == "/bin/sh",
+        #expect(row.display("launch-path") == "/bin/sh",
                 """
                     and the reviewed CHILD path is what resolved it — not the server's \
                     environment, and not a Homebrew prefix
                     """)
+    }
+
+    @Test func `hands back a name a caller can dispatch to, not only one to read`() throws {
+        // The naming audit's first finding, and the hole was functional rather
+        // than cosmetic. `backend-display` is escaped, framed presentation
+        // text: a name carrying a backslash renders transformed, and a caller
+        // copying it into `dispatch(backend:)` would name something else.
+        // `list` could send a caller to `status` for exact values; there is no
+        // such record here, because the entire point of this tool is that no
+        // dispatch has happened yet. A tool for CHOOSING a backend that cannot
+        // hand back a usable name has not done its job.
+        let environment = try configured()
+        let answer = try capabilityAnswer(from: environment)
+
+        let row = try #require(answer.row("present"), "\(answer.raw)")
+        let identifier = try #require(row["backend-id"], """
+            no exact identifier on the row: the only name here is rendered text \
+            nobody can safely dispatch to: \(answer.raw)
+            """)
+        #expect(identifier == "present", "the identifier is the configuration's own key")
+
+        // And it round-trips: the name the row hands out is the name the tool
+        // itself accepts, which is the whole claim.
+        let narrowed = try capabilityAnswer(from: environment, backend: identifier)
+        #expect(!narrowed.isError, "the identifier this tool handed out was not one it accepts")
+        #expect(narrowed.backends == ["present"], "\(narrowed.raw)")
     }
 
     @Test func `states what it looked at and what it cannot know`() throws {
@@ -119,14 +145,14 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
 
         let row = try #require(answer.row("present"), "\(answer.raw)")
         #expect(row["transport"] == "cli")
-        #expect(row["configuration"] == "accepted")
-        #expect(row["launch-preflight"] == "candidate_by_metadata",
+        #expect(row["configuration-admission"] == "accepted")
+        #expect(row["launch-preflight"] == "candidate",
                 "a stat cannot establish a launch, and this is the word that says so")
-        #expect(row["launch-preflight-basis"] == "filesystem_look",
+        #expect(row["launch-preflight-basis"] == "filesystem_check",
                 "the row states its evidence basis rather than leaving it to be assumed")
         #expect(row["reachability"] == "not_applicable",
                 "a CLI backend is not contacted, so `not_checked` would be about nothing")
-        #expect(row.display("executable") == frozen,
+        #expect(row.display("launch-path") == frozen,
                 "the row is about the pathname frozen in the snapshot")
     }
 
@@ -135,7 +161,7 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("absent"), "\(answer.raw)")
-        #expect(row["configuration"] == "accepted",
+        #expect(row["configuration-admission"] == "accepted",
                 "the reader stood behind this row; the filesystem is a separate fact")
         let preflight = try #require(row["launch-preflight"])
         #expect(preflight.hasPrefix("unavailable"),

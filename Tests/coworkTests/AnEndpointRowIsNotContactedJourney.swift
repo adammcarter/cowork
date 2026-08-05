@@ -55,11 +55,11 @@ struct AnEndpointRowIsNotContactedJourney {
 
         let row = try #require(answer.row("omlx"), "\(answer.raw)")
         #expect(row["transport"] == "endpoint")
-        #expect(row["configuration"] == "accepted")
+        #expect(row["configuration-admission"] == "accepted")
         #expect(row["launch-preflight"] == "not_applicable",
                 "there is no process image, so a filesystem word would be about nothing")
         #expect(row["reachability"] == "not_checked")
-        #expect(row["executable-display"] == nil, "an endpoint has no executable to report")
+        #expect(row["launch-path-display"] == nil, "an endpoint has no executable to report")
     }
 
     @Test func `reports the endpoint as scheme, host and port and nothing else`() throws {

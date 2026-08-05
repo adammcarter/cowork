@@ -87,7 +87,7 @@ public struct Capabilities: Sendable {
     /// The grammar is the `key: value` one `status` and `list` already render,
     /// so a caller reading one after another does not have to learn a third.
     /// Rows are separated by a blank line and start at `backend-display`; the
-    /// response-level `snapshot-revision` says which configuration snapshot both
+    /// response-level `configuration-snapshot-revision` says which configuration snapshot both
     /// the admission facts and the frozen pathnames came from.
     public func rendered(narrowedTo name: String? = nil) throws(Refused) -> String {
         var rows = self.rows()
@@ -97,7 +97,7 @@ public struct Capabilities: Sendable {
             }
             rows = rows.filter { $0.backend == name }
         }
-        return (["snapshot-revision: \(snapshotRevision)"] + rows.map(\.text))
+        return (["configuration-snapshot-revision: \(snapshotRevision)"] + rows.map(\.text))
             .joined(separator: "\n\n")
     }
 
@@ -142,47 +142,46 @@ public struct Capabilities: Sendable {
         let configured = configuration.configuredExecutables[name] ?? descriptor.executable
         return Row(backend: name, text: [
             display(name),
+            identifier(name),
             "transport: cli",
-            "configuration: accepted",
+            "configuration-admission: accepted",
             // Both, and neither substituted for the other.
             RenderedField(configured, within: Bound.pathBytes)
                 .displayLine("configured-executable"),
-            frozen.displayLine("executable"),
+            frozen.displayLine("launch-path"),
             // Said plainly rather than implied: a value cut without saying is a
             // value a caller would copy back.
-            "executable-truncated: \(frozen.truncated)",
+            "launch-path-truncated: \(frozen.truncated)",
             // The observation is about the exact pathname stored in the
             // snapshot — evidence about a NAME, never about the bytes behind it.
             "launch-preflight: \(LaunchPreflight.of(descriptor.executable).wire)",
-            "launch-preflight-basis: filesystem_look",
+            "launch-preflight-basis: filesystem_check",
             // Not `not_checked`: a CLI backend is never contacted, so claiming a
             // contact was even possible would be about nothing.
             "reachability: not_applicable",
-            interactive,
-            session,
         ].joined(separator: "\n"))
     }
 
     private func rejectedCLI(_ name: String, because reason: String) -> Row {
         Row(backend: name, text: [
             display(name),
+            identifier(name),
             "transport: cli",
-            "configuration: rejected",
+            "configuration-admission: rejected",
             // The reader's own words, carried across unchanged.
             RenderedField(reason, within: Bound.reasonBytes)
-                .displayLine("configuration-reason"),
+                .displayLine("configuration-rejection"),
             // No filesystem word on a row the configuration refused, however
             // flattering a fresh look would be — and no launch pathname either,
             // because a row the reader would not stand behind has none.
-            "launch-preflight: not_performed_due_to_configuration_rejection",
+            "launch-preflight: not_performed(configuration_rejected)",
             "reachability: not_applicable",
-            interactive,
-            session,
         ].joined(separator: "\n"))
     }
 
     private func endpoint(_ name: String, _ provider: Provider) -> Row {
-        var lines = [display(name), "transport: endpoint", "configuration: accepted"]
+        var lines = [display(name), identifier(name), "transport: endpoint",
+                     "configuration-admission: accepted"]
         // Scheme, host and port only. `base_url` is a free string somebody wrote
         // in a file: a caller could put `https://user:token@host/v1?key=…` there,
         // and diagnostics are a sink a secret may not enter (ADR 006 clause 4).
@@ -201,16 +200,39 @@ public struct Capabilities: Sendable {
             // would be a tool that reaches out to a host on a caller's behalf
             // without being asked.
             "reachability: not_checked",
-            interactive,
-            session,
         ]
         return Row(backend: name, text: lines.joined(separator: "\n"))
     }
 
-    /// ADR 007 clause 8, on every row of every shape: a declared capability is
-    /// never promoted to a proven one by anything a look can see.
-    private let interactive = "interactive: configured_unverified"
-    private let session = "session: configured_unverified"
+    /// `interactive` and `session` USED to be emitted here, both hardcoded to
+    /// `configured_unverified`, and the naming audit killed them: `Descriptor`
+    /// records no session field at all — the reader files a `session` key under
+    /// not-yet-built — so a row for a backend whose configuration never
+    /// mentioned sessions was claiming a declaration nobody wrote.
+    ///
+    /// ADR 007 clause 8 makes DESCRIPTOR-DECLARED support unverified. It does
+    /// not license inventing the declaration. Hardcoding `not_declared` instead
+    /// would be the same lie facing the other way, so the fields are absent
+    /// until the snapshot can tell the two apart, at which point they return as
+    /// `interactive` and `follow-up` — the name of the operation a caller
+    /// actually performs — over `not_declared | declared_unverified`.
+
+    /// The identifier itself, unrendered, beside the rendered one.
+    ///
+    /// The audit's first finding, and the hole was functional rather than
+    /// cosmetic: this tool exists to CHOOSE a backend before dispatching, and
+    /// `backend-display` is escaped presentation text — a name carrying a
+    /// backslash or a control renders transformed and would name a different
+    /// backend if it were copied back. `list` could send a caller to `status`
+    /// for exact values; there is no such record here, because the whole point
+    /// is that no dispatch has happened yet.
+    ///
+    /// Safe bare because the reader already refuses what could not travel: a
+    /// backend name is a TOML table key, and one carrying a newline or a
+    /// control could not have been admitted to the snapshot in the first place.
+    private func identifier(_ name: String) -> String {
+        "backend-id: \(name)"
+    }
 
     private func display(_ name: String) -> String {
         RenderedField(name, within: Bound.backendBytes).displayLine("backend")
