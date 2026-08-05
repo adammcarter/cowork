@@ -117,3 +117,49 @@ field is needed.
 Open for round 2: whether the first slice's space-flattened newline rendering
 was a stable promise (the journeys assert one-row-stays-one-row, not the
 space), and whether the token walk has any remaining unbounded unit.
+
+## v3 — after round 2 (no-build: the row was still visually forgeable)
+
+**1 · Trusted bidi isolation, because escaping controls was never enough.**
+Ordinary Hebrew or Arabic letters reorder neighbouring ASCII — identifiers,
+punctuation, field syntax — through the bidi algorithm itself, no control
+character required (UTS #55 documents exactly this). So after escaping and
+bounding, the renderer wraps EVERY untrusted field in its own FSI…PDI frame,
+owned by cowork: the row's fixed syntax stays in an LTR context, a
+caller-supplied isolate is still escaped like any other Cf, and only the
+renderer's own framing is ever active. The framing bytes live OUTSIDE the
+field's content budget. RTL text stays readable — it is isolated, not
+mangled.
+
+**2 · The wire keys stay; the SEMANTICS are declared, and the types enforce
+them.** Round 2 wanted `workspaceRendered`/`backendRendered`. Renaming keys
+on a surface that shipped yesterday churns every consumer for a distinction
+the schema can carry: the tool description now states that every string field
+in a list row is a DISPLAY value — a rendering of another caller's words —
+and that exact operational values (the real path, the real backend name, the
+real task) live behind `status`. In Swift the boundary is structural: the
+renderer consumes raw record data exactly once at row construction, rendered
+fields live in their own type, and no renderer over arbitrary strings is
+exposed — which is also the whole of the double-escaping defence (finding
+3): a value that CANNOT reach the renderer twice never renders twice.
+
+**3 · `budget >= 10` is a checked invariant** for every field that promises
+progress on non-empty input — the largest token is the ten-byte
+`\u{10FFFF}`, and a budget under one token would truthfully emit an empty
+preview, which is a bound honoured and a purpose defeated. The generic
+walker stays total for any budget; the FIELD budgets check the floor.
+
+**4 · The grammar is canonical and versioned.** A backslash token is exactly
+`\\`; an unsafe scalar is exactly `\u{HEX}`, uppercase, no leading
+zeroes. The red suite computes the predicate INDEPENDENTLY from
+`Unicode.Scalar.Properties` and proves: every unsafe scalar escaped, every
+safe scalar byte-identical, every token ≤ 10 bytes, decode∘encode = identity.
+The Unicode profile is the toolchain's; the tests pin the grammar so a table
+upgrade that moves a scalar between classes fails a named fixture rather
+than drifting silently.
+
+**Accepted as-is from round 2's survivals:** no ZWJ carve-out (`👩‍💻`
+renders as `👩\u{200D}💻`, and the family is whole behind `status`);
+noncharacters stay in the profile (they are real scalars a Swift String can
+carry); `task-truncated` keeps its single meaning; newline unification
+stands.
