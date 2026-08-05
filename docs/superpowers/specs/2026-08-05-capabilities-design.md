@@ -237,3 +237,29 @@ launch.
   state matrix is explicit, including `not_applicable` and
   `not_performed_due_to_configuration_rejection`, so a caller cannot read a
   verdict where there is only evidence.
+
+### A second, smaller finding: a comment that advertises a forbidden capability
+
+`Invocation.overriding(_:)` merges a backend's declared environment over a base
+with **the backend's entries winning**, and its comment says so approvingly:
+
+```
+  /// This invocation laid over a base environment. The backend's own entries
+  /// win, which is how a row puts its own bin directory at the head of PATH.
+```
+
+**A row cannot do that, and must not be able to.** `PATH` is in
+`ChildEnvironment.protectedExactly` — refused at config load and filtered again
+at environment-build time, precisely so a row cannot choose which program runs.
+The method is also DEAD: production builds the child environment only through
+`ChildEnvironment.built(declaring:)` (`Guardian.swift:357`), which applies the
+filter; `overriding` is called nowhere.
+
+So this is not a live hole — it is a comment describing a forbidden behaviour
+as a feature, attached to unreachable code. That is how somebody later
+"restores" it. The method goes, or its comment does.
+
+`standingFile` and `workspaceArguments` carry workspace-token substitution but
+are not paths cowork itself opens, so neither is a second route to the
+executable defect. Confirmed by search rather than assumed: neither name
+appears in `Guardian` or `ProcessControl`.
