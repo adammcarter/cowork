@@ -199,8 +199,22 @@ public struct DispatchRecord: Equatable, Sendable {
 
     /// This record, ended. Used only by a store that has already established
     /// under its own lock that this is the ending that won.
+    ///
+    /// A transfer still in flight is settled HERE, riding along with the
+    /// terminal claim rather than becoming a write of its own — which is what
+    /// the design asked for, and it has to be here because there is nowhere
+    /// later. The writer is abandoned as the worker is contained, so anything
+    /// it records afterwards is unreachable, and a record left `pending` for
+    /// ever tells a reader a message is still on its way to a worker that has
+    /// been gone for hours.
+    ///
+    /// `uncertain` and never something firmer: nothing observed whether the
+    /// worker received it, `complete` would vouch for a delivery nobody saw and
+    /// `fault` would throw away one that may well have happened. A transfer
+    /// already settled — the `fault` an ending was claimed FOR, most of all —
+    /// crosses untouched.
     func settled(as verdict: Verdict, with output: RetainedOutput? = nil) -> DispatchRecord {
-        var settled = self
+        var settled = forgettingAnUnsettledTransfer()
         settled.state = verdict.state
         settled.verdict = verdict
         settled.output = output

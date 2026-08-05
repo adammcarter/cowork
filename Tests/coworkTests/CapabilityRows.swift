@@ -24,7 +24,7 @@ import Foundation
 //     reachability: not_applicable
 //     interactive: declared_unverified
 //     resume: not_declared
-//     session-driver: cowork-session-v1
+//     session-driver-display: ⟨FSI⟩cowork-session-v1⟨PDI⟩
 //
 //     backend-display: ⟨FSI⟩grok⟨PDI⟩
 //     transport: cli
@@ -147,7 +147,11 @@ private let capabilityKeys: Set<String> = [
     // the wire carries and no journey can see — indistinguishable from a build
     // that never emitted it. `interactive` and `resume` stay SEPARATE keys,
     // because one never implies the other.
-    "interactive", "resume", "session-driver",
+    //
+    // The driver travels under `-display` like every other value somebody wrote
+    // in a configuration file: it is a free string and rows here are separated
+    // by a blank line, so an unrendered one could forge a field or a whole row.
+    "interactive", "resume", "session-driver-display",
 ]
 
 // MARK: Asking

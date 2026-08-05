@@ -205,13 +205,12 @@ public final class Ownership: Sendable {
                 // mid-launch cowork does not even know whether a spawn happened
                 // (ADR 018 clause 16).
                 guard current.state.canEnd(as: .cancelled) else { return nil }
-                // A transfer that was still in flight is `uncertain` and never
-                // anything more definite. The process that would have settled
-                // it is gone, so `complete` vouches for a delivery nobody
-                // observed and `fault` throws away one that may well have
-                // happened — the same discipline as `persistence_uncertain`.
-                return current.forgettingAnUnsettledTransfer()
-                    .settled(as: Self.ownerLost(owner), with: nil)
+                // A transfer still in flight becomes `uncertain`, and `settled`
+                // now does that for EVERY ending rather than for this one
+                // alone. The process that would have settled it is gone here,
+                // and gone by containment everywhere else — one fact, so one
+                // place that acts on it.
+                return current.settled(as: Self.ownerLost(owner), with: nil)
                     .settling(nil, containment: .unchecked, sawEOF: .unknown)
             }
             // The ending that won is not revisited. Only its evidence is

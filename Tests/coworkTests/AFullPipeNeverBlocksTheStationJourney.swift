@@ -120,8 +120,14 @@ struct AFullPipeNeverBlocksTheStationJourney {
                 "the caller's ending won the race against a stuck write. \(stopped.text)")
         #expect(fact("cancellation-cause", in: stopped.text) == "caller_requested",
                 "and it is the caller's, not the transfer's. \(stopped.text)")
-        #expect(fact("input-transfer", in: stopped.text) != "complete",
-                "no build may call a write it abandoned a delivery. \(stopped.text)")
+        // `uncertain` exactly, and not merely "not complete". A write cowork
+        // abandoned mid-kernel is one nobody observed the end of, so `complete`
+        // vouches for a delivery nobody saw — but `pending` is just as wrong,
+        // and a `!=` check lets it straight through: it says a message is still
+        // on its way to a worker that was killed seconds ago, and nothing is
+        // ever coming back to correct it.
+        #expect(fact("input-transfer", in: stopped.text) == "uncertain",
+                "an abandoned transfer is unaccounted for, and says so. \(stopped.text)")
     }
 
     @Test func `a delivery nobody drains expires in the input-delivery phase`() throws {

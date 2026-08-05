@@ -618,8 +618,13 @@ public actor Guardian {
     /// Every turn result the worker has declared so far.
     ///
     /// Read from the journal each time rather than remembered, so a result that
-    /// arrived while nobody was looking is not lost — and sealed with this
-    /// dispatch's own secret, so a sibling worker cannot declare for it.
+    /// arrived while nobody was looking is not lost. The seal is checked, and
+    /// what it is worth is worth stating exactly: it tells this dispatch's
+    /// results from a leftover journal or a worker that wrote to the wrong
+    /// path. It is NOT a defence against a hostile sibling — every worker here
+    /// runs as the same user, so a token in a file is a bearer token any of
+    /// them can read — and that is acceptable only because such an attacker
+    /// already owns the record store outright.
     public func turnResults() -> [SessionProtocol.TurnResult] {
         guard let conversation else { return [] }
         return SessionProtocol.results(inJournalAt: conversation.journal,
@@ -1004,9 +1009,21 @@ private final class SessionInput: @unchecked Sendable {
     private var settlements: [(turn: Int, settlement: InputTransfer)] = []
     private var abandoned = false
     private var finished = false
-    /// Held strongly and closed exactly once, by this thread. The guardian's
-    /// `Pipe` owns the other end of the same descriptor, so closing it anywhere
-    /// else would be closing a number this thread may be inside a write on.
+    /// The worker's stdin, held as an OBJECT rather than as a descriptor, and
+    /// that distinction is where the safety actually comes from.
+    ///
+    /// Two paths end this writer and only one of them closes anything. A clean
+    /// `finish` closes here, on this thread, once. An abandoned session closes
+    /// nothing: the thread may be blocked inside a write, and pulling the
+    /// descriptor from under it would have it write to whatever number the
+    /// kernel hands out next — so the close is left to `FileHandle`'s own
+    /// deinit, which runs when this object goes and cannot run while the thread
+    /// that captured it is still alive.
+    ///
+    /// That is still exactly once, but not because a rule says so: it is
+    /// because nothing else holds this handle. The guardian's `Pipe` would have
+    /// closed the same descriptor when it was released, and holding the object
+    /// here is what stops it.
     private let handle: FileHandle
 
     init(writing handle: FileHandle) {

@@ -89,9 +89,13 @@ public protocol DispatchRecords: Sendable {
     /// owner-carrying forms are: callers hold this protocol, and an extension
     /// method would bind at compile time and quietly drop the decision on the
     /// way to a store that does keep it.
+    ///
+    /// `decide` answers `nil` for a record that needs nothing, and then nothing
+    /// is installed — which is what lets a poll ASK under the lock without
+    /// paying a durable write every time the answer is no.
     @discardableResult
     func amending(_ id: DispatchID, owner: Epoch?,
-                  _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability
+                  _ decide: (DispatchRecord) throws -> DispatchRecord?) throws -> Durability
     func record(_ id: DispatchID) throws -> DispatchRecord?
 }
 
@@ -185,7 +189,7 @@ public extension DispatchRecords {
     /// is exactly what an uncommitted answer tells the caller to do.
     @discardableResult
     func amending(_ id: DispatchID, owner: Epoch?,
-                  _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability {
+                  _ decide: (DispatchRecord) throws -> DispatchRecord?) throws -> Durability {
         .notCommitted("\(id.value) is held by a store that keeps no conversation; "
             + "nothing was installed")
     }

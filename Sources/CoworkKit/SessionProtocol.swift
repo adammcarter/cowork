@@ -56,17 +56,27 @@ public enum SessionProtocol {
     /// is append-only and a reader can arrive mid-write, so a half-written last
     /// line is the ordinary case and not damage. It will parse on the next look.
     ///
-    /// The token is compared before anything in a line is believed. Every
-    /// worker on this machine runs as the same user and the temporary directory
-    /// is listable, so the directory mode does not keep a SIBLING out — the
-    /// secret is what makes this journal one dispatch wide, exactly as it makes
-    /// the declaration channel one dispatch wide.
+    /// The token is compared before anything in a line is believed, and what it
+    /// is worth is worth stating exactly. It stops a MIX-UP: a worker that
+    /// wrote to the wrong path, or a leftover journal from an earlier dispatch,
+    /// cannot have its results read as this dispatch's. It is not a defence
+    /// against a hostile sibling, and nothing here should imply otherwise —
+    /// every worker on this machine runs as the same user, so a sibling can
+    /// simply read another dispatch's token out of its own environment's
+    /// neighbour or off the disk. That is acceptable only because such an
+    /// attacker already owns the record store outright, which is a far larger
+    /// key than this one.
     public static func results(inJournalAt path: URL, sealedWith token: String)
         -> [TurnResult] {
-        guard let bytes = try? Data(contentsOf: path),
-              let text = String(data: bytes, encoding: .utf8) else { return [] }
-        return text.split(separator: "\n", omittingEmptySubsequences: true).compactMap {
-            guard let line = try? JSONSerialization.jsonObject(with: Data($0.utf8)),
+        guard let bytes = read(path) else { return [] }
+        // Split over BYTES and decoded per line. Decoding the whole file as
+        // UTF-8 first threw the entire journal away the moment one invalid byte
+        // appeared anywhere in it — and permanently, because the consumed index
+        // never advances past results nobody saw, so the conversation stalls
+        // until a bound kills it. The per-line skip below was written for
+        // exactly that hazard and could not reach it.
+        return bytes.split(separator: 0x0A, omittingEmptySubsequences: true).compactMap {
+            guard let line = try? JSONSerialization.jsonObject(with: Data($0)),
                   let fields = line as? [String: Any],
                   let turn = fields["turn"] as? Int,
                   let outcome = fields["outcome"] as? String,
@@ -76,6 +86,31 @@ public enum SessionProtocol {
             else { return nil }
             return TurnResult(turn: turn, succeeded: outcome == "succeeded")
         }
+    }
+
+    /// What a whole journal may take. Generous for a conversation of any length
+    /// anybody will hold, and small enough that reading it every twenty-five
+    /// milliseconds costs nothing.
+    static let journalBytes = 1 << 20
+
+    /// The journal, up to its bound.
+    ///
+    /// Bounded for the reason retained output is bounded, and against the same
+    /// hazard one door along: this is read on a LOOP, and an uncapped read
+    /// takes whatever is there — a worker appending a hundred megabytes, or
+    /// pointing the path at a character device, turns a poll into sustained
+    /// reads measured in gigabytes per second. The worker's stdout has been
+    /// capped since `RetainedOutput` existed; this channel never was.
+    ///
+    /// The head is kept and not the tail, unlike a transcript, and the reason
+    /// is what each is for: a transcript's failure is at the end essentially by
+    /// definition, where a turn result matters in the ORDER it was appended.
+    /// A journal past this bound is a worker that has stopped speaking the
+    /// protocol rather than one with a long conversation behind it.
+    private static func read(_ path: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: path) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: journalBytes)
     }
 
     /// One JSON string, escaping exactly what JSON requires and nothing more.

@@ -403,6 +403,11 @@ public enum TurnRefusal: Error, Equatable, Sendable {
     /// a frame handed to a worker on an admission no reader can see would be a
     /// turn nothing could later account for.
     case couldNotBeRecorded(String)
+    /// The conversation's turn numbering cannot advance. Only reachable from a
+    /// record carrying a turn no writer of this build could have produced, and
+    /// refused rather than trapped: an overflow would take the station down
+    /// with every other dispatch's worker still running.
+    case turnCountExhausted(DispatchID, at: Int)
 
     /// Refused BY NAME, so a caller branches on the cause without reading
     /// English — and so four causes stay four answers.
@@ -432,6 +437,10 @@ public enum TurnRefusal: Error, Equatable, Sendable {
         case let .couldNotBeRecorded(because):
             "couldNotBeRecorded: the turn was not written down, so nothing was released "
                 + "to the worker: \(because)"
+        case let .turnCountExhausted(id, at):
+            "turnCountExhausted: \(id.value) records turn \(at) and cannot mint another; "
+                + "no build of cowork writes a conversation that long, so this record "
+                + "is not one a reply may be admitted against"
         }
     }
 }

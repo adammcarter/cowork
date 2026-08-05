@@ -288,9 +288,14 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     ///
     /// A record that has ENDED is refused by name. The first ending wins, and
     /// a conversation cannot be advanced past one.
+    /// `decide` answers `nil` for a record that turns out to need nothing, and
+    /// then NOTHING is installed — no generation is minted and no bytes move.
+    /// A caller that had to return the record unchanged would pay a durable
+    /// write per poll, and would bump a generation other claimants compare
+    /// against.
     @discardableResult
     public func amending(_ id: DispatchID, owner: Epoch?,
-                         _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability {
+                         _ decide: (DispatchRecord) throws -> DispatchRecord?) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -298,7 +303,11 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             guard !existing.state.isTerminal else {
                 throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
             }
-            return try install(decide(existing).owned(by: owner))
+            guard let amended = try decide(existing) else {
+                return .notCommitted(
+                    "\(id.value) had nothing to change; nothing was installed")
+            }
+            return try install(amended.owned(by: owner))
         }
     }
 

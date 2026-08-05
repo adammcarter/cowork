@@ -240,8 +240,17 @@ public struct Capabilities: Sendable {
         // choosing a backend needs to know which protocol it speaks, and the
         // frozen fingerprint is a detail about one dispatch that belongs to
         // `status`.
+        //
+        // THROUGH THE RENDERER, like every other free string somebody wrote in
+        // a file. `backend-id` travels bare and is the exception rather than
+        // the rule — a backend name is a TOML table key, so it could not have
+        // carried a newline into the snapshot in the first place — but `driver`
+        // is a VALUE, and rows here are joined by a blank line. Unrendered, a
+        // configured driver could forge fields and whole rows in the one
+        // surface a caller uses to decide what to run.
         if let session {
-            lines.append("session-driver: \(session.driver)")
+            lines.append(RenderedField(session.driver, within: Bound.reasonBytes)
+                .displayLine("session-driver"))
         }
         return "\n" + lines.joined(separator: "\n")
     }

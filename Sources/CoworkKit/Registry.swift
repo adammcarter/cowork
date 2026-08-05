@@ -900,7 +900,10 @@ public actor Registry {
             // a later turn than the caller ever saw.
             _ = try records.amending(id, owner: owner) { current in
                 _ = try Self.claimable(current, id: id, answering: expected)
-                return current
+                // `nil`, so nothing is installed: `finish` closes the
+                // conversation and does not add to it, and a write here would
+                // mint a generation for a record that did not change.
+                return nil
             }
         } catch let refusal as TurnRefusal {
             return .failure(refusal)
@@ -969,6 +972,16 @@ public actor Registry {
         guard expected == session.currentTurn else {
             throw .staleTurn(named: expected, awaiting: session.currentTurn)
         }
+        // The turn number comes off DISK, and the next one is this plus one.
+        // A record carrying `Int.max` — planted, or written by a build nobody
+        // has yet — is echoed by `status` as the turn to answer, handed back by
+        // a caller following the documented flow, and would trap on the
+        // addition. A trap takes the whole station down, with every other
+        // dispatch's worker still running: a refusal is the only proportionate
+        // answer to a conversation whose numbering cannot advance.
+        guard session.currentTurn < Int.max else {
+            throw .turnCountExhausted(id, at: session.currentTurn)
+        }
         return expected
     }
 
@@ -1004,10 +1017,30 @@ public actor Registry {
         var observedTurn = 1
         var consumed = 0
 
+        var unreadable = 0
+
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(25))
-            guard let current = try? records.record(id), !current.state.isTerminal else { return }
-            guard let session = current.session else { return }
+
+            // Three answers, and the old `try?` collapsed them into one exit.
+            // A record that is absent or terminal has nothing left to
+            // supervise; one that could not be read RIGHT NOW is a different
+            // fact, and abandoning the loop for it stops all three bounds
+            // being enforced with nothing to restart them —
+            // `relinquishIfSettled` reasons the opposite way on exactly this
+            // question, and for exactly this reason. Bounded, because a store
+            // that has genuinely gone is not something to poll for ever.
+            let current: DispatchRecord
+            do {
+                guard let read = try records.record(id) else { return }
+                current = read
+            } catch {
+                unreadable += 1
+                guard unreadable < Self.readsBeforeAbandoningASession else { return }
+                continue
+            }
+            unreadable = 0
+            guard !current.state.isTerminal, let session = current.session else { return }
 
             // A new turn resets the per-turn bound, and only a new turn does. A
             // bound re-armed by anything else would be one a caller could keep
@@ -1019,18 +1052,31 @@ public actor Registry {
             waitingSince = current.state == .awaitingInput ? (waitingSince ?? .now) : nil
 
             // 1 · what became of the bytes of a turn already admitted.
+            //
+            // Matched against the record as it reads INSIDE the lock, never
+            // against the snapshot above. `transferSettlements()` is a
+            // destructive take, and the read here suspends to reach the
+            // guardian — so a `reply` committing the next turn in that window
+            // would have a settlement for turn N+1 compared against a stale
+            // N, dropped, and dropped PERMANENTLY: the `input_delivery_fault`
+            // ending would never happen and a turn timeout would be reported
+            // in its place. The converse writes `complete` over whatever the
+            // record says now. `admitReply` documents this rule for itself;
+            // this is the same rule, and it was missing here.
             for settled in await guardian.transferSettlements() {
                 guard settled.settlement != .pending else { continue }
-                guard settled.turn == session.currentTurn else { continue }
-                guard settled.settlement != .fault else {
-                    // The settlement rides WITH the terminal claim rather than
-                    // vanishing: written first so the record says which turn's
-                    // transfer broke, then the ending that broke it.
-                    amend(id) { $0.transferring(.fault) }
-                    _ = await end(id, Self.transferFaulted, causing: .cancelled)
-                    return
+                var claimed = false
+                amend(id) { current in
+                    guard current.session?.currentTurn == settled.turn else { return nil }
+                    claimed = true
+                    return current.transferring(settled.settlement)
                 }
-                amend(id) { $0.transferring(settled.settlement) }
+                guard claimed, settled.settlement == .fault else { continue }
+                // The settlement rides WITH the terminal claim rather than
+                // vanishing: written first, under the lock, so the record says
+                // which turn's transfer broke — then the ending that broke it.
+                _ = await end(id, Self.transferFaulted, causing: .cancelled)
+                return
             }
 
             // 2 · what the worker said about the turn it was given.
@@ -1038,10 +1084,20 @@ public actor Registry {
             if consumed < results.count {
                 let result = results[consumed]
                 consumed += 1
-                // A result for a turn that is over is a stale event, and the
-                // durable turn identity is exactly what lets it be rejected
-                // rather than acted on.
-                if result.turn == session.currentTurn {
+                // Matched under the lock for the same reason. A result for a
+                // turn that is over is a stale event, and durable turn
+                // identity is exactly what lets it be rejected — but only if
+                // the identity it is compared against is the one on disk now.
+                var matched = false
+                amend(id) { current in
+                    guard current.session?.currentTurn == result.turn else { return nil }
+                    matched = true
+                    // A failed turn installs nothing here: the ending is a
+                    // CLAIM, and claiming it inside an amend would be two
+                    // writers deciding one record's ending.
+                    return result.succeeded ? current.awaitingInput(after: result.turn) : nil
+                }
+                if matched {
                     guard result.succeeded else {
                         // ADR 018 clause 2: only a SUCCESSFUL turn returns the
                         // dispatch to the caller. The station still claims —
@@ -1050,7 +1106,6 @@ public actor Registry {
                         _ = await end(id, Self.turnFailed, causing: .cancelled)
                         return
                     }
-                    amend(id) { $0.awaitingInput(after: result.turn) }
                     // Released here, because `awaiting_input` is a point at
                     // which the dispatch can make no further progress without
                     // the caller — which is the sentence `wait` keeps.
@@ -1105,9 +1160,19 @@ public actor Registry {
     /// the supervision loop, and a record that has ended underneath it is the
     /// ordinary way this loop finds out it is done. The next pass reads the
     /// ending and leaves.
-    private func amend(_ id: DispatchID, _ change: (DispatchRecord) -> DispatchRecord) {
+    private func amend(_ id: DispatchID, _ change: (DispatchRecord) -> DispatchRecord?) {
         _ = try? records.amending(id, owner: owner) { change($0) }
     }
+
+    /// How many consecutive unreadable reads a session supervisor tolerates
+    /// before it stops.
+    ///
+    /// A count rather than for ever, and a count rather than one. A store that
+    /// is momentarily unreadable is a fact about right now — the record is
+    /// renamed into place, so a reader can lose one race — and abandoning three
+    /// bounds over it leaves a worker nothing enforces. A store that is
+    /// genuinely gone is not something to poll until the process dies.
+    private static let readsBeforeAbandoningASession = 40
 
     // MARK: -
 
