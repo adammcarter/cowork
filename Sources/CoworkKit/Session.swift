@@ -243,21 +243,46 @@ public enum TerminalCause: Equatable, Sendable {
         }
     }
 
+    /// The schema version from which a cause is DEMANDED.
+    ///
+    /// The rule was right and it was applied to bytes that predate it. Every
+    /// `cancelled` or `timed_out` dispatch already on a user's disk was written
+    /// by a build that had no cause to write, so demanding one condemned real
+    /// history as damage — and the stored version had not moved, so nothing
+    /// could tell an old record from a broken new one.
+    ///
+    /// The rule stays total over everything any CURRENT writer produces, which
+    /// is all it ever needed to be.
+    public static let versionThatDemandsACause = 4
+
     /// The cause these stored spellings describe, or why they describe none.
     ///
     /// Every route into a record converges on this — recovery, a second
     /// process, a later build reading bytes nobody rendered — which is why the
     /// rule lives at the decoder and not at a renderer two paths happen to
-    /// share.
-    public static func decoded(state: DispatchState, timeoutLimit: String?,
-                               timeoutPhase: String?,
+    /// share. The WRITER runs it too, over what it is about to install: read
+    /// validation alone is the worst shape this rule could have, because the
+    /// damage is committed by the one component that could have prevented it
+    /// and discovered by every component that cannot.
+    ///
+    /// **`version` gates the DEMAND and never the contradiction.** A record
+    /// written before the rule existed may honestly carry no cause, and that is
+    /// history rather than damage. But nothing ever wrote a `succeeded` record
+    /// carrying a cancellation cause, or a bound outside the vocabulary, at any
+    /// version — so those stay refused whatever the bytes claim to be.
+    public static func decoded(state: DispatchState, version: Int,
+                               timeoutLimit: String?, timeoutPhase: String?,
                                cancellationCause: String?) throws(Invalid) -> TerminalCause? {
+        let demanded = version >= versionThatDemandsACause
         switch state {
         case .timedOut:
             guard cancellationCause == nil else {
                 throw .stateCannotCarryACause(state)
             }
-            guard let spelling = timeoutLimit else { throw .stateNeedsACause(state) }
+            guard let spelling = timeoutLimit else {
+                guard demanded else { return nil }
+                throw .stateNeedsACause(state)
+            }
             guard let limit = TimeoutLimit(rawValue: spelling) else {
                 throw .boundOutsideVocabulary(spelling)
             }
@@ -265,7 +290,10 @@ public enum TerminalCause: Equatable, Sendable {
                 guard timeoutPhase == nil else { throw .boundHasNoPhases(limit) }
                 return .timedOut(limit: limit, phase: nil)
             }
-            guard let phaseSpelling = timeoutPhase else { throw .perTurnBoundNeedsAPhase }
+            guard let phaseSpelling = timeoutPhase else {
+                guard demanded else { return .timedOut(limit: limit, phase: nil) }
+                throw .perTurnBoundNeedsAPhase
+            }
             guard let phase = TimeoutPhase(rawValue: phaseSpelling) else {
                 throw .phaseOutsideVocabulary(phaseSpelling)
             }
@@ -274,7 +302,10 @@ public enum TerminalCause: Equatable, Sendable {
             guard timeoutLimit == nil, timeoutPhase == nil else {
                 throw .stateCannotCarryACause(state)
             }
-            guard let spelling = cancellationCause else { throw .stateNeedsACause(state) }
+            guard let spelling = cancellationCause else {
+                guard demanded else { return nil }
+                throw .stateNeedsACause(state)
+            }
             guard let cause = CancellationCause(rawValue: spelling) else {
                 throw .causeOutsideVocabulary(spelling)
             }

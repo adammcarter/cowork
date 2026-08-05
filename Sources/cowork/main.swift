@@ -496,13 +496,30 @@ func expectedTurn(_ arguments: [String: Value], _ tool: String) -> ExpectedTurn 
     }
 }
 
-/// Whether cowork has a record under this identifier at all.
+/// The refusal or fault a conversation tool owes for an identifier it cannot
+/// act on, or `nil` when the dispatch is there.
 ///
 /// Asked before any conversation rule, so a caller holding an identifier nobody
 /// minted reads that rather than a refusal about a turn of a conversation that
 /// does not exist.
-func exists(_ id: DispatchID) async -> Bool {
-    (try? await registry.record(id)) != nil
+///
+/// **Three answers and never two.** "This never happened" and "cowork cannot
+/// tell you what happened" are different statements and only one of them is
+/// true — the store's own decoder calls that distinction the whole product. A
+/// `try?` collapsed them, so a record that demonstrably exists and cannot be
+/// read came back as one nobody ever minted, sending whoever read it after a
+/// lost identifier instead of a damaged record.
+///
+/// Unreadable is a FAULT and not a refusal: the caller's request was fine and
+/// cowork could not do its part, which is the line every other tool in this
+/// file already draws (ADR 016 clause 10).
+func unusable(_ id: DispatchID) async -> CallTool.Result? {
+    do {
+        guard try await registry.record(id) == nil else { return nil }
+        return failed("refused", "no such dispatch: \(id.value)")
+    } catch {
+        return failed("fault", "the dispatch could not be read: \(error)")
+    }
 }
 
 func replied(_ arguments: [String: Value]) async -> CallTool.Result {
@@ -527,9 +544,7 @@ func replied(_ arguments: [String: Value]) async -> CallTool.Result {
     // identifier nobody minted reads that rather than a turn refusal about a
     // conversation that does not exist.
     let id = DispatchID(value: value)
-    guard await exists(id) else {
-        return failed("refused", "no such dispatch: \(value)")
-    }
+    if let unusable = await unusable(id) { return unusable }
     switch await registry.admitReply(id, answering: turn, with: message) {
     case let .success(admission):
         // It says WHAT IT IS rather than being called acknowledged. The
@@ -563,9 +578,7 @@ func finished(_ arguments: [String: Value]) async -> CallTool.Result {
     case let .refused(refusal): return refusal
     }
     let id = DispatchID(value: value)
-    guard await exists(id) else {
-        return failed("refused", "no such dispatch: \(value)")
-    }
+    if let unusable = await unusable(id) { return unusable }
     switch await registry.finishSession(id, answering: turn) {
     case .success:
         // The record, as one reader renders it. A second rendering here would

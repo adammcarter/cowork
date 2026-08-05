@@ -634,6 +634,21 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// can already see it, and a throw there would report as "nothing happened"
     /// a write that plainly did.
     private func install(_ record: DispatchRecord) throws -> Durability {
+        // The rule at BOTH ends, over the same function and never a second
+        // spelling of it. Validated on read alone, a bad writer succeeds and
+        // every later read fails — the damage committed by the one component
+        // that could have prevented it, and discovered by every component that
+        // cannot. Nothing has been staged yet, so a refusal here leaves the
+        // record exactly as it was rather than half-changed.
+        let stored = Stored(record).terminalCause
+        do {
+            _ = try TerminalCause.decoded(state: record.state, version: Stored.currentVersion,
+                                          timeoutLimit: stored.timeoutLimit,
+                                          timeoutPhase: stored.timeoutPhase,
+                                          cancellationCause: stored.cancellationCause)
+        } catch {
+            throw DispatchRecordFault.cannotWrite("recording \(record.id.value): \(error.reason)")
+        }
         // Minted here rather than taken from the caller: a generation counts
         // successful installs, and one a caller could choose would let a stale
         // writer name the generation it wished it had.
@@ -835,8 +850,20 @@ private struct Stored: Codable {
     let sessionLastSuccessfulTurn: Int?
     let sessionInputTransfer: String?
 
+    /// The three cause fields as the validator reads them, so the writer and
+    /// the reader ask one function one question about one triple.
+    var terminalCause: (timeoutLimit: String?, timeoutPhase: String?, cancellationCause: String?) {
+        (timeoutLimit, timeoutPhase, cancellationCause)
+    }
+
     /// What this build writes.
-    private static let currentVersion = 3
+    ///
+    /// Bumped to 4 with the terminal-cause rule, and the bump IS the rule's
+    /// scope. Version 3 was the shape before a `cancelled` record had to say
+    /// whose ending it was, so a record claiming 3 is held to what its writer
+    /// could actually have written — and one claiming 4 is held to everything
+    /// this build knows.
+    static let currentVersion = TerminalCause.versionThatDemandsACause
 
     init(_ record: DispatchRecord) {
         version = Self.currentVersion
@@ -944,7 +971,8 @@ private struct Stored: Codable {
         // becomes a plausible lie.
         let cause: TerminalCause?
         do {
-            cause = try TerminalCause.decoded(state: state, timeoutLimit: timeoutLimit,
+            cause = try TerminalCause.decoded(state: state, version: version,
+                                              timeoutLimit: timeoutLimit,
                                               timeoutPhase: timeoutPhase,
                                               cancellationCause: cancellationCause)
         } catch {

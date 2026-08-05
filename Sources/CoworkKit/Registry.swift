@@ -1231,7 +1231,16 @@ public actor Registry {
             let judged = Verdict.of(run, declaring: nil)
             return Verdict(state: judged.state,
                            diagnostics: judged.diagnostics + [why],
-                           strength: judged.strength)
+                           strength: judged.strength,
+                           // The CAUSE travels too. This is the only site that
+                           // rebuilds a verdict field by field, which is
+                           // exactly why it was the only one that lost it: a
+                           // run that reached its ceiling AND had its channel
+                           // refused came out a bare `timed_out`, and a bare
+                           // timeout is a record no reader can rebuild.
+                           // Adding a diagnostic must not quietly remove an
+                           // ending's cause.
+                           cause: judged.cause)
         }
     }
 
