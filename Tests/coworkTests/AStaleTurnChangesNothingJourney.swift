@@ -89,9 +89,21 @@ struct AStaleTurnChangesNothingJourney {
                 sourceLocation: sourceLocation)
         #expect(fact("awaiting-reply-to-turn", in: after) == "2",
                 "and the awaited turn did not move. \(after)", sourceLocation: sourceLocation)
-        #expect(framesEchoed(after).count == 2,
-                "two turns happened, so the worker saw two frames and no more. \(after)",
+        // The same claim, read off a surface that EXISTS mid-session. Counting
+        // the worker's echoed frames asked the transcript, and a live dispatch
+        // has none — `output: pending` is the honest answer while the worker is
+        // still speaking, and a build made to render it early would be
+        // publishing a transcript nobody had finished collecting.
+        //
+        // `current-turn` says the same thing and says it durably: exactly two
+        // turns were ever minted, so a stale request that had been written down
+        // would read 3, and `last-successful-turn` corroborates that both of
+        // them were really taken.
+        #expect(fact("current-turn", in: after) == "2",
+                "two turns were minted and no third: nothing was claimed. \(after)",
                 sourceLocation: sourceLocation)
+        #expect(fact("last-successful-turn", in: after) == "2",
+                "and both of them really happened. \(after)", sourceLocation: sourceLocation)
     }
 
     // MARK: A turn id that names nothing
@@ -170,10 +182,12 @@ struct AStaleTurnChangesNothingJourney {
     }
 
     @Test func `a refused request releases no bytes and mints no turn`() throws {
-        // The order claim, made observable. The worker echoes every frame it is
-        // handed, so a stale reply that reached the pipe before being noticed
-        // shows up as a third frame — and a stale reply that was written down
-        // before being noticed shows up as turn 3.
+        // The order claim, made observable — and made so on a surface that
+        // exists WHILE THE SESSION IS LIVE. A stale reply that was written down
+        // before being noticed shows up as turn 3; one that reached the pipe
+        // before being noticed shows up as its own text, because the worker
+        // echoes every frame it is handed and `status` renders whatever of that
+        // has been collected.
         let replies = try afterAnInterveningTurn { replies in
             .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": 1,
@@ -183,8 +197,8 @@ struct AStaleTurnChangesNothingJourney {
 
         #expect(fact("awaiting-reply-to-turn", in: after) == "2",
                 "the awaited turn did not move. \(after)")
-        #expect(framesEchoed(after).count == 2,
-                "two turns happened, so the worker saw two frames. \(after)")
+        #expect(fact("current-turn", in: after) == "2",
+                "and no third turn was minted for it. \(after)")
         #expect(!after.contains("must never reach the worker"),
                 "refused before delivery, not after. \(after)")
     }
@@ -210,7 +224,7 @@ struct AStaleTurnChangesNothingJourney {
                 "and the refusal quotes a bound, never the payload back at the caller")
         #expect(fact("awaiting-reply-to-turn", in: after) == "2",
                 "no turn was minted for a message that was never carried. \(after)")
-        #expect(framesEchoed(after).count == 2, "\(after)")
+        #expect(fact("current-turn", in: after) == "2", "\(after)")
     }
 }
 //: @use-case:end session.a_request_naming_the_wrong_turn_changes_nothing

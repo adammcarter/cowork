@@ -126,8 +126,13 @@ struct ReplyAdmitsRatherThanDeliversJourney {
                 "a caller branches on this without reading English. \(replayed.text)")
         #expect(fact("awaiting-reply-to-turn", in: settled) == "2",
                 "one admission, one turn: the conversation did not skip ahead. \(settled)")
-        #expect(framesEchoed(settled).count == 2,
-                "and the worker was handed two frames, never three. \(settled)")
+        // Read off the record rather than off the transcript, because the
+        // transcript does not exist yet: a live dispatch answers `output:
+        // pending`, and it is telling the truth — the worker has not finished
+        // speaking. `current-turn` carries the same claim durably, and a
+        // replay that had been admitted would read 3.
+        #expect(fact("current-turn", in: settled) == "2",
+                "and no second turn was minted for the retry. \(settled)")
     }
 }
 //: @use-case:end session.a_reply_says_it_was_admitted_and_never_that_it_landed

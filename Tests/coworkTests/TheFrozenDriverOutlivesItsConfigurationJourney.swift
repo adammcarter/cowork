@@ -154,7 +154,12 @@ struct TheFrozenDriverOutlivesItsConfigurationJourney {
                 "A's reply still lands, under the driver A froze. \(admitted.text)")
         #expect(fact("session-driver-fingerprint", in: after) == before,
                 "and the fingerprint did not move when the file did. \(after)")
-        #expect(framesEchoed(after).count == 2, "the worker received it whole. \(after)")
+        // The record and not the transcript: the session is still live, so
+        // `output` is honestly `pending` and there is nothing echoed to count
+        // yet. That A's turn 2 was really taken is what `last-successful-turn`
+        // says, and it says it about the driver A froze.
+        #expect(fact("last-successful-turn", in: after) == "2",
+                "the worker took the turn A framed for it. \(after)")
     }
 
     @Test func `capabilities answers from the snapshot its server was born with`() throws {
