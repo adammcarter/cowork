@@ -298,6 +298,16 @@ func run(
 
     // A server that exited on its own keeps the status that says why. One still
     // running was behaving, and is stopped rather than reported.
+    //
+    // The patience is not politeness. EOF here means the child closed its pipes,
+    // NOT that the kernel has reaped it, and deciding inside that window reports
+    // a server that refused its configuration as one we had to stop — losing the
+    // 78 that says the configuration was what was wrong. The window is
+    // microseconds on an idle machine and long enough to lose under load, which
+    // is the worst shape a gate can have: it holds until the day it matters.
+    // `session` already waits for exactly this reason; this path did not.
+    let departure = Date().addingTimeInterval(10)
+    while cowork.isRunning, Date() < departure { usleep(2000) }
     let exitedAlone = !cowork.isRunning
     if !exitedAlone { cowork.terminate() }
     cowork.waitUntilExit()
