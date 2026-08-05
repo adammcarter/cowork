@@ -466,3 +466,75 @@ whose fingerprint freezes into the dispatch, a turn identity that every
 operation must name, an acknowledgement that says admission rather than
 delivery, three deadlines, a four-way terminal mapping whose cause is
 structurally required, and a journal that admits when it does not know.
+
+## v7 — the decisions the red set was silently making
+
+An independent coverage review bounced the red set, and the useful half of what
+it found was not missing tests: it was **five things the tests depended on that
+this design never decided.** A test written against an undecided thing gets
+"fixed" to match whatever the implementer chose, which is the same as never
+having written it. So they are decided here, before green.
+
+### 1 · `wait` wakes on `awaiting_input`
+
+Nine of the twelve red files use `wait` to reach a turn boundary. `Registry.wait`
+today wakes only on `isFinished` — so without this, they would each burn their
+timeout and then assert against a `running` record, and the whole set would go
+red for a reason that has nothing to do with what it tests.
+
+**`wait` returns when the dispatch can make no further progress without the
+caller.** That is the sentence; terminal states and `awaiting_input` both satisfy
+it. It is a widening, not a change: a one-shot dispatch never enters
+`awaiting_input`, so nothing shipped moves. That last part is a claim, and it
+needs its own test rather than an argument.
+
+### 2 · `COWORK_TURN_PATH` is injected only for an interactive dispatch
+
+The turn channel cannot reuse the declaration channel: `WorkerDeclaration` is one
+`declaration.json` per dispatch, and a session declares a result per turn.
+
+But `TheChildIsBornCleanJourney` pins the child environment to an exact list, and
+its comment says exactly why: *"nothing leaked" is satisfied by a build that
+quietly ADDS something nobody reviewed.* That test is right, and it is not to be
+moved. **The variable appears only when the dispatch is interactive** — so the
+shipped exact set stays true for one-shot workers, which is what it tests, and a
+sibling test pins the interactive set as those eight plus this one. A conditional,
+declared, tested addition is not the quiet one that test exists to catch.
+
+### 3 · The argument is `expected_turn_id`
+
+Snake case, because every argument cowork already takes is snake case
+(`max_rows`, `timeout_seconds`). Record LINES stay kebab (`in-response-to-turn`,
+`turn-id`). The two vocabularies are different surfaces and have never matched.
+
+### 4 · Four causes, four distinct refusals
+
+A build that refuses everything with one message must not pass. A turn of `0`, an
+absent turn and a wildcard are **not stale turns** — they are malformed
+arguments, refused at a different gate for a different reason, and a test
+demanding `staleTurn` for them would be demanding the wrong refusal.
+
+```
+  staleTurn      the session has moved past the turn named
+  unknownTurn    a turn number never minted — 0, negative, beyond current
+  malformedTurn  present, but not an integer
+  (no token)     absent entirely — the ordinary "needs an X, as a Y" refusal
+```
+
+### 5 · `cowork-session-v1` is the driver specification
+
+It was written down in a test file's comment. Line-delimited JSON frames on
+stdin, one whole frame per turn; the result appended to `COWORK_TURN_PATH` and
+sealed with the existing `COWORK_DECLARE_TOKEN`; the pipe closed only at the end.
+Every framing obligation is written against it, so if green picks a different
+frame the framing tests are rewritten wholesale — which is the same as not having
+had them. It satisfies the reviewed-driver requirement: a protocol family, not a
+vendor name.
+
+### And one thing the review found that is not a decision
+
+Nine red tests **passed against a tree where none of this exists**, because they
+assert that a refusal happened and the server refuses `reply` as an unknown tool.
+The fix is not to name the refusal harder. It is that each must first drive the
+session to a real `awaiting_input` and then assert **the session did not move** —
+which is the obligation those tests were always about.
