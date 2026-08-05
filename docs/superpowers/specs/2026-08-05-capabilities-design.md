@@ -170,3 +170,70 @@ query.
 2. **The narrowing argument** for an unconfigured name: refusal or empty?
 3. Whether `context_dependent` should exist at all given this build cannot
    reach it — a case that never fires is a case nothing tests.
+
+## v3 — after round 2, and the slice found a live defect in shipped code
+
+Round 2's first change went further than mine: **resolve each accepted
+executable once at config load, store the absolute path in the immutable
+snapshot, and have dispatch execute that stored path.** Validating a name and
+searching again later is not enough — directory contents change between the
+two searches, so `capabilities` could inspect one executable while `dispatch`
+launches another.
+
+Chasing that, I found something worse, and reproduced it.
+
+### ⚠ A bare executable name is resolved against the CALLER'S WORKSPACE
+
+```
+  ProcessControl.swift:182   posix_spawn(...)      ← NOT posix_spawnp
+                             no PATH search, ever
+  the child's cwd            the WORKSPACE, via the fchdir file action
+  Configuration.swift:263    accepts ANY string as `executable`,
+                             expands `~`, requires nothing else
+```
+
+`posix_spawn` performs no PATH search, so a non-absolute executable is a path
+relative to the child's working directory — which this build deliberately sets
+to the caller's workspace. Reproduced in a scratch directory: an executable
+file named `claude` planted in the "workspace", `posix_spawn(b"claude")` with
+cowork's own reviewed PATH, cwd set to that directory:
+
+```
+  posix_spawn(b'claude') -> SUCCEEDED, status 0
+  IMPOSTOR-RAN
+```
+
+**A repository containing a file named `claude` decides which program runs.**
+The reviewed PATH — the whole mechanism that exists so a worker's command name
+cannot be redirected — is not consulted at all, because nothing searches it.
+
+This is live rather than latent: the reader accepts `executable = "claude"`
+today. It predates this slice; `capabilities` uncovered it by forcing the
+question "what does runnable MEAN for a bare name?", which is the argument for
+asking that question of every tool.
+
+**The fix belongs in this slice** because a capability row cannot be truthful
+while the thing it describes is decided by a directory: **the reader resolves
+`executable` to an absolute path at load, or rejects the row by name.** No
+relative executable survives into a snapshot, so nothing downstream can be
+redirected, and `capabilities` describes exactly the file `dispatch` will
+launch.
+
+### Round 2's other answers, accepted
+
+- **The check moves into the reader**, and its failure is snapshot-relative
+  rather than a timeless verdict: installing the executable afterwards needs a
+  configuration reload, and the row says that rather than implying the world
+  is fixed.
+- **No observation timestamp is required for correctness.** A response-level
+  `observed-at` is useful provenance; the snapshot revision and the evidence
+  basis carry more weight and are what a row states.
+- **A narrowed name that is not configured is REFUSED** as `unknownBackend`.
+  The vocabulary is the union of accepted and configuration-rejected backends
+  in the current snapshot — closed, so an empty answer would conceal a typo.
+- **`context_dependent` is DELETED.** This build cannot reach it, and shipping
+  an unreachable case is shipping an untested public promise.
+- **No aggregate status.** No `available`, no `usable`, no `recommended` — the
+  state matrix is explicit, including `not_applicable` and
+  `not_performed_due_to_configuration_rejection`, so a caller cannot read a
+  verdict where there is only evidence.
