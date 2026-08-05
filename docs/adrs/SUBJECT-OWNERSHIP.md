@@ -46,7 +46,7 @@ Every architectural question below has one canonical ADR. Other records may depe
 - **Capabilities versus implementation mechanisms:** Backend ADRs define real mechanisms; ADR 011 alone defines what callers are told and with what provenance.
 - **Profiles versus trust:** ADR 004 permits only project selection. ADR 012 alone computes and enforces the selected backend set.
 - **Workspace versus containment:** ADR 014 owns filesystem authority. ADR 022 owns local process lifetime. Neither implies the other.
-- **Tool surface versus control routing:** ADR 016 defines `send`, `finish`, and `cancel`; ADR 017 decides how those calls reach the live owner.
+- **Tool surface versus control routing:** ADR 016 defines `reply`, `finish`, and `cancel` (ADR 031 names them); ADR 017 decides how those calls reach the live owner.
 - **Lifecycle versus clocks:** ADR 019 defines measurements and diagnostics. ADR 018 decides which ending wins.
 - **Output versus lifecycle:** ADR 020 decides what evidence is retained and whether it is complete. ADR 018 decides the worker's lifecycle; output loss does not rewrite it.
 - **Persistence versus containment:** ADR 021 owns records and recovery ownership. ADR 022 owns which processes are searched, signalled, and verified.

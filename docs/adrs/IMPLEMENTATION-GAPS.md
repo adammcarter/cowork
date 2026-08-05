@@ -14,7 +14,7 @@ This file records the **decision delta from the supplied ADR archive**. It is no
 - Allow `queued` to end directly on setup failure, cancellation, owner loss, or total timeout; do not require a worker to have started before failure can be recorded.
 - Route all terminal competition through one supervisor or an exclusive recovery owner; cancellation and timeout must claim before causing transport termination.
 - Preserve lifecycle, control, output, containment, and persistence settlement as separate fields.
-- Document that `dispatch`, `send`, and `follow_up` are not caller-visible exactly-once after a lost MCP response.
+- Document that `dispatch`, `reply`, and `resume` are not caller-visible exactly-once after a lost MCP response.
 
 ## Configuration loading and trust
 
@@ -56,7 +56,7 @@ This file records the **decision delta from the supplied ADR archive**. It is no
 
 ## Profiles, capabilities, roles, and workspace
 
-- Apply profiles uniformly to CLI and endpoint backends and enforce them on `capabilities`, `dispatch`, `follow_up`, and role tools.
+- Apply profiles uniformly to CLI and endpoint backends and enforce them on `capabilities`, `dispatch`, `resume`, and role tools.
 - Fail static unknown profile/CLI/provider members but report a dynamically absent exact model as unavailable rather than silently dropping it.
 - Return provider-level diagnostics when model discovery fails.
 - Give every capability fact provenance and use tri-state values for configured-but-unverified support.
@@ -73,7 +73,7 @@ This file records the **decision delta from the supplied ADR archive**. It is no
 
 - Give every supervisor an owner-only Unix-domain control channel in its protected dispatch directory.
 - Publish supervisor PID, start time, generation, and readiness before work is reported manageable.
-- Route `send`, `finish`, and `cancel` through the supervisor, serialised with worker and timer events.
+- Route `reply`, `finish`, and `cancel` through the supervisor, serialised with worker and timer events.
 - Validate dispatch and supervisor generation on every control frame and deduplicate one local retry by operation ID.
 - Return `control_fault` when a live supervisor cannot be reached; never fabricate message delivery.
 - Implement bounded cancellation recovery through a durable request, identity recheck, supervisor termination, exclusive recovery lease, and containment.
