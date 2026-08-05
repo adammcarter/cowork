@@ -36,3 +36,37 @@ a hardening fix.
 C0/C1 — arrive visibly escaped in real rows over the real wire; clean tasks
 render unchanged; the forge journey still holds; the 14-placeholder baseline
 unmoved.
+
+## Spike findings (code discarded, findings kept)
+
+```
+  ANSI clear+rewrite   -> before\u{1B}[2J\u{1B}[Hafter
+  bidi RLO             -> fix auth\u{202E}test d_VICTIM
+  zero-width           -> fix\u{200B}auth\u{200D}test\u{FEFF}
+  C0 / C1 / DEL / tab  -> \u{7} \u{85} \u{7F} \u{9}
+  plain unicode        -> naive cafe, emoji, em-dash — UNTOUCHED
+```
+
+**The trap the spike caught: escaping inflates.** 2048 ESC characters render
+as 12,288 bytes — six times the preview bound. Bounding the RAW task and
+escaping afterwards reopens the oversized-row dead end through the escape
+path, which is the same shape round 5 caught in damage details. So the ORDER
+is a rule:
+
+```
+  THE BOUND APPLIES TO THE ESCAPED TEXT
+      escape first, then cut on a character boundary of the ESCAPED
+      rendering. task-bytes still reports the RAW task's true length.
+```
+
+**One mechanism, not two.** Newlines join the escape repertoire as \u{A}
+rather than staying space-flattened: two overlapping sanitisers is how a
+character slips between them. The forge journey's guarantee (one row stays
+one row) is unchanged; the rendering of a newline changes from a space to a
+visible escape.
+
+**The repertoire, exactly:** C0 (0x00-0x1F), DEL (0x7F), C1 (0x80-0x9F),
+zero-width (200B/200C/200D/2060/FEFF), bidi embedding and overrides
+(202A-202E), bidi isolates (2066-2069). Everything else passes through
+untouched — escaping ordinary text would make every non-ASCII task unreadable
+and the tool worse than the attack.
