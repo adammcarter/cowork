@@ -53,6 +53,44 @@ is the same oracle through a different door — `contains "sk-a"`, `contains
 material, and a filter that answers questions about it defeats the redaction the
 same tool promises.
 
+## Where the bytes live
+
+**`~/.cowork/dispatches/<id>/output/` — files under the existing gated root, with
+the record holding only metadata** (sequence, offsets, turn stamps, loss facts).
+
+Files rather than inline is the unlock: the 2000-byte budget exists because
+output sits inside `record.json` today, and nobody wants a 50 MB blob re-parsed
+on every `status`.
+
+Under `~/.cowork` rather than inside the project, and the alternative was
+considered rather than dismissed. Storing output in the workspace's own
+`.cowork/` reads well — the bytes live where the work happened — and four things
+kill it:
+
+```
+  ① workspace: null is FIRST-CLASS. "Start it wherever cowork is" is a
+     documented option, and those dispatches have no project to live in.
+
+  ② the workspace is CALLER-SUPPLIED. The previous slice found a workspace
+     hijack — a repo holding a file named `claude` decided which program ran.
+     Writing PROTECTED material into a directory the caller named runs that
+     trust the wrong way round.
+
+  ③ a `.cowork/` inside a repo gets COMMITTED. Worker output holds task text,
+     tool results and sometimes credentials; that is a leak waiting on one
+     forgotten ignore line.
+
+  ④ ONE RECORDS ROOT IS ONE TRUST DOMAIN, ownership- and symlink-checked and
+     refused by name before a single tool is served. A repo directory is far
+     likelier to be synced, shared or symlinked than `~/.cowork`, and
+     per-project roots multiply the domains that gate exists to protect.
+```
+
+Discoverability — finding a project's output where the project is — is answered
+without moving the bytes: the record already carries the workspace and `list`
+already filters on it, so `list --workspace <path>` then `output <id>` gets
+there.
+
 ## The four things I expect to be wrong
 
 ### 1 · An entry boundary is cowork's invention, and calling it a fact is a lie
