@@ -222,3 +222,36 @@ only then does the scan begin. The examination budget bounds decoding, not
 enumeration. This predates filtering — it is the shape of the stateless keyset
 walk — but a filter is the first feature that makes the cost visible, so it is
 recorded here rather than left for somebody to rediscover.
+
+## v4 — BUILDABLE (round 3, three rounds, no remaining blocker)
+
+Four closings, then the design is frozen:
+
+**The examination budget's scope is stated, not implied.** It bounds DECODING
+AND EVALUATION — not directory enumeration, not sorting, not memory, not total
+traversal work. Naming the enumeration debt is sufficient for this slice
+because the cost is pre-existing and unchanged by filtering; closing it means
+a durable index, which is its own deliverable and not this one.
+
+**The matching profile is named by algorithm AND Unicode data version.** A
+hash of the whole tables is unnecessary as long as a test fails mechanically
+when the data moves without the profile version moving with it — the same
+drift signal the escaping slice's exhaustive predicate test already provides.
+
+**`id` is always decidable, as a tested evaluator invariant** — it comes from
+the directory name, validated before a candidate exists — and NOT as a broad
+public promise. An invariant with a test behind it survives; a promise in
+prose rots.
+
+**`error:` and `filter-membership: unknown` are coherent together, and the
+combination is the useful one.** The first describes damage to the record; the
+second describes what that damage meant for THIS query; `filter-unknown-fields`
+is the connection between them. A damaged row under a filter says: this record
+is broken, here is what broke, and here is which of your questions it could
+not answer.
+
+The round-3 report carries the definitive **70-item red matrix** — typed
+parsing, exact comparison semantics, canonical fingerprints, Unicode matching,
+three-valued evaluation, every budget interaction, observable cursor progress,
+damaged rows, historical backends, weak consistency, the enumeration debt, and
+real MCP-wire journeys. The red station is audited against it by number.
