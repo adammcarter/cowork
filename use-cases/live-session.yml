@@ -529,3 +529,94 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: session.a_worker_that_stops_reading_never_blocks_the_station
+    title: A worker that stops reading cannot block the station that serves every other dispatch
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-017, adr-019, adr-022, session, resilience]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 017 — one station orders every live side effect, so anything that occupies it occupies every dispatch"}
+          - {kind: adr, ref: "ADR 019 clause 11 — the reason cowork stopped a worker beats the mechanism it used"}
+          - {kind: defect, ref: "the shipped guardian already writes the task on its own thread, because writing on the way to the wait let a worker that never read its stdin hold the spawn before the ceiling applied"}
+    actor: Every other caller on a machine where one worker has stopped reading
+    intent: Never let one wedged conversation cost anybody else theirs.
+    preconditions:
+      - A live session whose worker took its turn, declared it, and then stopped reading while holding its input open.
+    trigger: A caller replies with more bytes than a pipe buffer can hold.
+    scenarios:
+      - id: session.a_worker_that_stops_reading_never_blocks_the_station.main
+        kind: steps
+        steps:
+          - Reply with a message several times the pipe buffer, so the write cannot complete.
+          - Ask the same station for a status and a listing while that write is stuck.
+          - Cancel the session mid-transfer.
+          - Run the same fixture again under a short per-turn bound and let it expire.
+    observable_outcomes:
+      - "The reply RETURNS, admitted and honest that the transfer is pending — a writer on the station's ordering point could never return at all."
+      - The same station answers unrelated requests with the write still blocked in the kernel.
+      - Cancel is admitted while the transfer is stuck, ends the session `cancelled` with the caller's own cause, and no build calls the abandoned write a completed delivery.
+      - "A delivery nobody drains expires as `timeout-limit: turn` with `timeout-phase: input_delivery` — the phase is what stops the record claiming the worker overran, when the worker had already finished its turn and said so."
+      - The turn that really did succeed stays true evidence on the terminal record.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_transfer_cowork_cannot_account_for_says_so
+    title: A transfer interrupted between the write and its settlement is recorded uncertain, never complete
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-001, adr-018, adr-021, session, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success"}
+          - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
+          - {kind: adr, ref: "ADR 021 — a crash mid-flight leaves a record to reconcile rather than work nobody can account for"}
+    actor: A caller returning to a conversation whose cowork died mid-sentence
+    intent: Find out what is actually known, rather than a comfortable guess.
+    preconditions:
+      - A live session whose worker has stopped reading, and an admitted reply whose write is still in the kernel.
+    trigger: The owning cowork is killed before the transfer can settle.
+    scenarios:
+      - id: session.a_transfer_cowork_cannot_account_for_says_so.main
+        kind: steps
+        steps:
+          - Admit a reply larger than a pipe buffer to a worker that is not draining it.
+          - Kill the owning cowork with a signal, so none of its departure runs.
+          - Start a fresh cowork over the same records root and read the dispatch back.
+    observable_outcomes:
+      - "The transfer is recorded `uncertain`: cowork cannot infer receipt, and it says exactly that."
+      - "It is never `complete` — that word means cowork finished the reviewed frame write, which it did not — and never `pending`, because the process that would have settled it is gone."
+      - The admitted turn and the last successful turn both survive, so late evidence can still be correlated with the conversation it belongs to.
+      - The record still reaches an ending carrying its own cause, rather than being left running with its owner gone.
+      - Recovery evidence never echoes the reply body.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

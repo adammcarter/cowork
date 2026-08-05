@@ -1,3 +1,4 @@
+//: @use-case:session.a_request_naming_the_wrong_turn_changes_nothing
 import Foundation
 import Testing
 
@@ -55,46 +56,96 @@ struct AStaleTurnChangesNothingJourney {
         ], environment: try configuredEnvironment())
     }
 
+    /// What every refusal below has to prove, beyond having refused.
+    ///
+    /// A test that asserts only "an error came back" is satisfied by a server
+    /// that has never heard of `reply` at all — `main.swift` refuses an unknown
+    /// tool with the same `refused: ` prefix — so it passes green against a tree
+    /// where none of this exists. The obligation these tests were always about
+    /// is the SECOND half: the session is still there, still awaiting the turn
+    /// it always awaited, and nothing was written down or released.
+    private func refusedWithout(
+        moving replies: [Int: [String: Any]], carrying token: String?,
+        _ comment: Comment, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let refused = try #require(replies[6], sourceLocation: sourceLocation)
+        let after = try #require(replies[7], sourceLocation: sourceLocation).text
+
+        #expect(refused.isError, comment, sourceLocation: sourceLocation)
+        #expect(refused.text.hasPrefix("refused: "), "\(refused.text)",
+                sourceLocation: sourceLocation)
+        // The anchor. Without it every assertion here is answered by a build
+        // that serves no conversation tools whatsoever.
+        #expect(!refused.text.contains("no such tool"),
+                "this refusal is the unknown-tool arm, so it proves nothing about turns",
+                sourceLocation: sourceLocation)
+        if let token {
+            #expect(refused.text.contains(token),
+                    "four causes, four distinct refusals: \(refused.text)",
+                    sourceLocation: sourceLocation)
+        }
+        #expect(fact("state", in: after) == "awaiting_input",
+                "the session is still live, because nothing was claimed. \(after)",
+                sourceLocation: sourceLocation)
+        #expect(fact("awaiting-reply-to-turn", in: after) == "2",
+                "and the awaited turn did not move. \(after)", sourceLocation: sourceLocation)
+        #expect(framesEchoed(after).count == 2,
+                "two turns happened, so the worker saw two frames and no more. \(after)",
+                sourceLocation: sourceLocation)
+    }
+
     // MARK: A turn id that names nothing
 
-    @Test(arguments: [0, -1])
-    func `a turn id outside the minted range is refused`(turn: Int) throws {
+    @Test(arguments: [0, -1, 9])
+    func `a turn id that was never minted is refused as unknown`(turn: Int) throws {
+        // NOT `staleTurn`. A turn of 0, a negative one and one beyond the
+        // current are not turns the session has moved past — they were never
+        // minted at all, and a build that answered all four causes with one
+        // message would be telling a caller to go and re-read a conversation
+        // whose turn numbering they had simply got wrong.
         let replies = try afterAnInterveningTurn { replies in
             .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": turn,
                                    "message": sessionPayload("nowhere")])
         }
-        let refused = try #require(replies[6])
-
-        #expect(refused.isError,
-                "turn \(turn) was never minted; the initial task is turn 1. \(refused.text)")
-        #expect(refused.text.hasPrefix("refused: "), "\(refused.text)")
+        try refusedWithout(moving: replies, carrying: "unknownTurn",
+                           "turn \(turn) was never minted; the initial task is turn 1")
     }
 
     @Test func `a reply that names no turn at all is refused, never taken as the latest`() throws {
+        // The one refusal that carries NO token: an absent argument is the
+        // ordinary "needs an X, as a Y" refusal every other tool already gives,
+        // and dressing it up as a turn cause would invent a conversation fact
+        // out of a missing argument.
         let replies = try afterAnInterveningTurn { replies in
             .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
                                    "message": sessionPayload("nowhere")])
         }
-        let refused = try #require(replies[6])
+        try refusedWithout(moving: replies, carrying: nil,
+                           "an absent turn is the ambiguity the expected turn exists to remove")
 
-        #expect(refused.isError,
-                "an absent turn is the ambiguity the expected turn exists to remove")
-        #expect(refused.text.hasPrefix("refused: "), "\(refused.text)")
+        let refused = try #require(replies[6])
+        #expect(refused.text.contains("expected_turn_id"),
+                "it names the argument that was missing. \(refused.text)")
+        for token in ["staleTurn", "unknownTurn", "malformedTurn"] {
+            #expect(!refused.text.contains(token),
+                    "a missing argument is not a turn cause. \(refused.text)")
+        }
     }
 
     @Test(arguments: ["latest", "current", "any", "*"])
-    func `a wildcard turn is refused rather than resolved`(shortcut: String) throws {
+    func `a wildcard turn is refused as malformed rather than resolved`(shortcut: String) throws {
+        // Present, and not an integer. Every one of these is a shortcut whose
+        // whole appeal is that it saves the caller from knowing which turn they
+        // are answering — which is the ambiguity the expected turn exists to
+        // remove, reintroduced as a convenience.
         let replies = try afterAnInterveningTurn { replies in
             .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": shortcut,
                                    "message": sessionPayload("nowhere")])
         }
-        let refused = try #require(replies[6])
-
-        #expect(refused.isError,
-                "`\(shortcut)` is the ambiguity reintroduced as a convenience")
-        #expect(refused.text.hasPrefix("refused: "), "\(refused.text)")
+        try refusedWithout(moving: replies, carrying: "malformedTurn",
+                           "`\(shortcut)` is a word where a turn id belongs")
     }
 
     // MARK: A turn id that is real, and over
@@ -105,11 +156,8 @@ struct AStaleTurnChangesNothingJourney {
                                    "expected_turn_id": 1,
                                    "message": sessionPayload("answering turn one, far too late")])
         }
-        let refused = try #require(replies[6])
-
-        #expect(refused.isError, "turn 1 was claimed and is over. \(refused.text)")
-        #expect(refused.text.contains("staleTurn"),
-                "named, so a caller re-reads the record rather than parsing English. \(refused.text)")
+        try refusedWithout(moving: replies, carrying: "staleTurn",
+                           "turn 1 was claimed and is over")
     }
 
     @Test func `a finish closing a turn the caller never saw is refused`() throws {
@@ -117,13 +165,8 @@ struct AStaleTurnChangesNothingJourney {
             .call(id: 6, "finish", ["id": dispatched(replies, at: 2),
                                     "expected_turn_id": 1])
         }
-        let refused = try #require(replies[6])
-        let after = try #require(replies[7]).text
-
-        #expect(refused.isError,
-                "a delayed finish would close a later conversation turn. \(refused.text)")
-        #expect(fact("state", in: after) == "awaiting_input",
-                "and the session is still alive, because nothing was claimed. \(after)")
+        try refusedWithout(moving: replies, carrying: "staleTurn",
+                           "a delayed finish would close a later conversation turn")
     }
 
     @Test func `a refused request releases no bytes and mints no turn`() throws {
@@ -159,6 +202,8 @@ struct AStaleTurnChangesNothingJourney {
         }
         let refused = try #require(replies[6])
         let after = try #require(replies[7]).text
+        #expect(!refused.text.contains("no such tool"),
+                "the unknown-tool arm proves nothing about a bound. \(refused.text)")
 
         #expect(refused.isError, "\(refused.text)")
         #expect(!refused.text.contains(String(repeating: "H", count: 64)),
@@ -168,3 +213,4 @@ struct AStaleTurnChangesNothingJourney {
         #expect(framesEchoed(after).count == 2, "\(after)")
     }
 }
+//: @use-case:end session.a_request_naming_the_wrong_turn_changes_nothing

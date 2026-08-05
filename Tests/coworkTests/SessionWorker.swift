@@ -177,6 +177,52 @@ exec 0<&-
 while true; do sleep 1; done
 """
 
+/// A worker that takes turn 1 honestly, declares it, and then STOPS READING
+/// while holding its input open.
+///
+/// The fixture the review found, and it is worth the paragraph. A pipe holds
+/// 64 KiB; a reply larger than that cannot fit, and the worker is not draining
+/// it — so the transfer is **guaranteed** blocked in the kernel rather than
+/// probably blocked after a sleep. Three separate obligations fall out of one
+/// deterministic fact:
+///
+///   * `reply` must still RETURN, because the harness cannot send the next
+///     request until it does. A writer sitting on the station's ordering point
+///     would never let it, and the per-request deadline would fire instead.
+///   * `cancel` must still be admitted while that write is stuck.
+///   * the per-turn bound must expire in the `input_delivery` phase.
+///
+/// It records its own process group so a journey that deliberately kills its
+/// cowork can clean up after itself; nothing here may leave a blocked `sh`
+/// behind.
+func stubbornSessionWorker(recording pids: String) -> String {
+    """
+    printf '%s\\n' "$$" > '\(pids)'
+    IFS= read -r frame
+    printf '%s\\n' "$frame"
+    turn=`printf '%s' "$frame" | sed -n 's/^{"turn":\\([0-9][0-9]*\\).*/\\1/p'`
+    printf '{"turn":%s,"outcome":"succeeded","token":"%s"}\\n' \\
+      "$turn" "$COWORK_DECLARE_TOKEN" >> "$COWORK_TURN_PATH"
+    sleep 300 &
+    printf '%s\\n' "$!" >> '\(pids)'
+    wait
+    """
+}
+
+/// A worker whose FIRST act is to create a file in the stage.
+///
+/// `list` coming back empty proves no record was written; it does not prove no
+/// worker was started. A build that spawned, watched the handshake fail and
+/// then refused would pass that and still have run the user's backend. The
+/// sentinel is what tells those apart — the same job the canary does for the
+/// task text, one layer in.
+func sentinelPlantingWorker(_ sentinel: String) -> String {
+    """
+    printf 'started\\n' > '\(sentinel)'
+    exit 0
+    """
+}
+
 /// A worker that takes its turn and never declares anything. What the per-turn
 /// bound exists for: the phase it expires in is `worker_execution`, and saying
 /// so is what stops the record reading as though delivery were the problem.
@@ -251,13 +297,40 @@ func openingASession(task: String, backend: String)
 
 // MARK: Reading a fact back
 
-/// The value of one `key: value` line, from any of cowork's surfaces.
+/// The part of a rendering COWORK itself wrote.
+///
+/// The guard `ListedRows.keyed` keeps, for the same reason and a sharper one.
+/// Every fixture in these files echoes CALLER-CONTROLLED BYTES back through the
+/// worker's stdout, and `status` renders that stdout in the same `key: value`
+/// grammar it renders its own facts in — so without a cut, a reply whose text
+/// is `state: succeeded` forges a fact, and the forgery is indistinguishable
+/// from cowork having said it. `status` puts the worker's bytes last, under
+/// labelled banners: everything before the first banner is cowork's.
+///
+/// A CLOSED KEY SET was the other option and is deliberately not used. It would
+/// make `states(_:in:)` answer `false` for every key outside the set — which is
+/// exactly the set an overclaim like `delivered:` would come from — so the one
+/// assertion that most needs to be able to see a foreign key would silently
+/// stop being able to.
+///
+/// One residual, stated rather than hidden: `task:` renders a caller's task
+/// verbatim and is printed BEFORE `state:`, so a task carrying a newline and a
+/// well-formed line could still forge one. No fixture here puts an unvalidated
+/// payload in a task; the payloads a test cannot control the shape of are the
+/// REPLIES, and those come back through stdout, which this cut removes.
+private func spokenByCowork(_ text: String) -> Substring {
+    let banners = ["\n--- stdout ---", "\n--- stderr ---"]
+    let cut = banners.compactMap { text.range(of: $0)?.lowerBound }.min()
+    return text[text.startIndex..<(cut ?? text.endIndex)]
+}
+
+/// The value of one `key: value` line that COWORK stated.
 ///
 /// Exact and case-sensitive, and it matches a WHOLE key: `turn-id` must never
 /// be answered by `in-response-to-turn`, and `timeout-limit` must never be
 /// answered by a line that merely contains it.
 func fact(_ key: String, in text: String) -> String? {
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for line in spokenByCowork(text).split(separator: "\n", omittingEmptySubsequences: false) {
         guard let colon = line.firstIndex(of: ":") else { continue }
         guard line[line.startIndex..<colon] == Substring(key) else { continue }
         var value = String(line[line.index(after: colon)...])
@@ -287,6 +360,17 @@ func framesEchoed(_ status: String) -> [String] {
 /// would still not prove the worker read or parsed anything, so every one of
 /// these would be cowork stating something it has not established.
 let deliveryOverclaims = ["sent", "delivered", "received", "acknowledged"]
+
+/// Every overclaim the answer makes, as a KEY or in PROSE.
+///
+/// Obligation 92 says the words are absent, not absent-as-keys. Checking only
+/// the keys passes a build whose acknowledgement reads "the message has been
+/// sent to the worker" — which is the sentence the whole admission-versus-
+/// delivery distinction exists to prevent, in the place a caller actually reads.
+func overclaimsMade(in text: String) -> [String] {
+    let cowork = String(spokenByCowork(text)).lowercased()
+    return deliveryOverclaims.filter { cowork.contains($0) || states($0, in: text) }
+}
 
 /// A conspicuous, inert payload. Every reply below carries one, so a fixture
 /// that quietly became a command is caught by the canary rather than by the

@@ -1,3 +1,4 @@
+//: @use-case:session.a_reply_arrives_as_one_message_exactly_as_written
 import Foundation
 import Testing
 
@@ -153,3 +154,4 @@ struct AReplyIsOneWholeMessageJourney {
                 "the whole message reached the worker, not the first pipe buffer of it: \(bytes)")
     }
 }
+//: @use-case:end session.a_reply_arrives_as_one_message_exactly_as_written

@@ -1,3 +1,4 @@
+//: @use-case:session.a_terminal_record_names_the_cause_that_produced_it
 import Foundation
 import Testing
 
@@ -64,9 +65,14 @@ struct ATerminalRecordNamesItsCauseJourney {
         let replies = try replyingToADeafWorker()
         let ended = try #require(replies[5]).text
 
+        // The positive first. Three `!=` assertions on their own are all
+        // satisfied by a build that never notices EPIPE at all and leaves the
+        // session running for ever — which is a worse failure than the one they
+        // exist to catch, and they would call it a pass.
+        #expect(fact("state", in: ended) == "cancelled",
+                "the fault was noticed and claimed at all. \(ended)")
         #expect(fact("state", in: ended) != "failed",
                 "the work never got the message; it did not fail. \(ended)")
-        #expect(fact("state", in: ended) != "succeeded", "\(ended)")
         #expect(fact("verdict", in: ended)?.hasPrefix("failed") != true,
                 "no failure verdict is inferred from EPIPE. \(ended)")
     }
@@ -146,3 +152,4 @@ struct ATerminalRecordNamesItsCauseJourney {
                 "with a cause, whichever claimant won. \(stopped.text)")
     }
 }
+//: @use-case:end session.a_terminal_record_names_the_cause_that_produced_it

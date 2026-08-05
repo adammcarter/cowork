@@ -115,8 +115,8 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         #expect(row["launch-preflight"] == "candidate",
                 "the fixture proves nothing unless the filesystem evidence is good")
         #expect(row["interactive"] == "not_declared", """
-            a row that selects no reviewed driver cannot hold a conversation, and \
-            saying so is a fact the snapshot now holds: \(answer.raw)
+            this row's `session = true` selects no driver, and a bare boolean was \
+            never a protocol: \(answer.raw)
             """)
         #expect(row["resume"] == "not_declared", """
             and resume is a SEPARATE fact: a worker can hold a conversation and be \
@@ -128,6 +128,57 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         #expect(!answer.raw.contains("configured_unverified"), """
             and neither does the old spelling of the provenance: \(answer.raw)
             """)
+    }
+
+    /// The fixture above, plus one row that actually SELECTS a reviewed driver.
+    ///
+    /// Deliberately separate. A `[cli.x.session]` sub-table is a shape today's
+    /// reader refuses outright, so putting it in `configured()` would make the
+    /// whole file unservable and take nine shipped guarantees dark with it —
+    /// they would stop failing for their own reasons and start failing for this
+    /// one. One new test carries the cost instead.
+    private func configuredWithOneDeclaringRow() throws -> [String: String] {
+        try stage.configured("""
+        [cli.present]
+        executable = "\(try executable("present-agent"))"
+        args = ["{task}"]
+        task_delivery = "argv"
+        session = true
+
+        [cli.present.session]
+        driver = "cowork-session-v1"
+
+        [cli.absent]
+        executable = "\(stage.path("nowhere/agent"))"
+        args = ["{task}"]
+        task_delivery = "argv"
+
+        [cli.unbuildable]
+        executable = "/bin/sh"
+        args = ["-c", "true"]
+        task_delivery = "stdin_json_stream_user"
+
+        [provider.omlx]
+        base_url = "https://127.0.0.1:8062"
+        """)
+    }
+
+    @Test func `the interactive field is derived from the row rather than constant`() throws {
+        // The risk this test's own comment named and then did not test against.
+        // Hardcoding `not_declared` is "the same lie facing the other way" as
+        // hardcoding `configured_unverified` was — and a snapshot with one row
+        // that selects a reviewed driver and three that do not is the only
+        // fixture that can tell a derived field from a constant one.
+        let answer = try capabilityAnswer(from: try configuredWithOneDeclaringRow())
+
+        let declared = try #require(answer.row("present"), "\(answer.raw)")
+        #expect(declared["interactive"] == "declared_unverified", "\(answer.raw)")
+
+        for name in ["absent", "unbuildable", "omlx"] {
+            let row = try #require(answer.row(name), "\(answer.raw)")
+            #expect(row["interactive"] == "not_declared",
+                    "\(name) selects no driver, so it declares no session: \(answer.raw)")
+        }
     }
 
     @Test func `states its evidence basis rather than a promise about the future`() throws {

@@ -1,3 +1,4 @@
+//: @use-case:session.a_refused_conversation_never_takes_the_station_with_it
 import Foundation
 import Testing
 
@@ -83,3 +84,4 @@ struct TheStationSurvivesEveryRefusalJourney {
         #expect(canaryIsAbsent)
     }
 }
+//: @use-case:end session.a_refused_conversation_never_takes_the_station_with_it

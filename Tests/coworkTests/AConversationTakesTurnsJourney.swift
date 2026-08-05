@@ -1,3 +1,4 @@
+//: @use-case:session.a_caller_holds_a_conversation_with_a_live_worker
 import Foundation
 import Testing
 
@@ -104,6 +105,42 @@ struct AConversationTakesTurnsJourney {
         #expect(frames.last?.contains(sessionPayload("turn three")) == true, "\(frames)")
     }
 
+    @Test func `a one-shot dispatch never waits for a caller, so wait is unchanged for it`()
+        throws {
+        // `wait` is widened to return when the dispatch can make no further
+        // progress WITHOUT THE CALLER — terminal states and `awaiting_input`
+        // both satisfy it. That is the sentence, and the claim that makes it a
+        // widening rather than a change is this one: a one-shot dispatch never
+        // enters the state, so nothing shipped moves.
+        //
+        // It is written down because it was an argument. A build that woke
+        // `wait` on any pause would return a `running` record to every existing
+        // caller, and every one of them reads the answer as an ending.
+        let environment = try stage.configured(stage.oneShotBackend(
+            "brief", running: try stage.script("brief", """
+            sleep 2
+            printf 'SESSION JOURNEY: one shot, no turns\n'
+            exit 0
+            """)))
+        let replies = try liveSession([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": sessionPayload("no conversation here"), "backend": "brief",
+                          "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+        ], environment: environment)
+
+        let held = try #require(replies[3]).text
+        #expect(fact("state", in: held) == "succeeded",
+                "wait still holds for the ENDING of a dispatch nobody has to answer. \(held)")
+        #expect(!states("awaiting-reply-to-turn", in: held),
+                "a one-shot dispatch has no awaited turn to report. \(held)")
+        #expect(fact("state", in: held) != "running",
+                "and wait did not come back early on a mere pause. \(held)")
+    }
+
     @Test func `the pipe stays open across turns and closes only at the end`() throws {
         // The spike's finding B: closing stdin is what ends a turn-taking
         // worker. If cowork closed it after the first write — as every one-shot
@@ -118,3 +155,4 @@ struct AConversationTakesTurnsJourney {
                 "and it exited zero on the EOF finish gave it, rather than being killed")
     }
 }
+//: @use-case:end session.a_caller_holds_a_conversation_with_a_live_worker

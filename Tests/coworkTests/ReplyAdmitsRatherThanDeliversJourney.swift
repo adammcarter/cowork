@@ -1,3 +1,4 @@
+//: @use-case:session.a_reply_says_it_was_admitted_and_never_that_it_landed
 import Foundation
 import Testing
 
@@ -64,22 +65,35 @@ struct ReplyAdmitsRatherThanDeliversJourney {
                 "the transfer has not settled, and saying otherwise would be a promise")
     }
 
+    /// The positive anchor every absence assertion below needs.
+    ///
+    /// An answer made entirely of `!contains(…)` is satisfied by an answer that
+    /// contains nothing at all — and against a tree with no `reply` tool the
+    /// unknown-tool refusal satisfies every one of them. So the shape is: prove
+    /// the admission HAPPENED, then prove what it did not say.
+    private func admissionThatHappened(_ reply: [String: Any]) -> String {
+        #expect(!reply.isError, "there was no admission to inspect. \(reply.text)")
+        #expect(fact("reply-admission", in: reply.text) == "committed",
+                "and it is the committed admission, not some other answer. \(reply.text)")
+        return reply.text
+    }
+
     @Test func `an admission never says the worker has the message`() throws {
         let replies = try admitting(sessionPayload("please continue"))
-        let admitted = try #require(replies[4]).text
+        let admitted = admissionThatHappened(try #require(replies[4]))
 
-        for overclaim in deliveryOverclaims {
-            #expect(!states(overclaim, in: admitted),
-                    "`\(overclaim)` would claim a receipt nothing established. \(admitted)")
-        }
-        #expect(!admitted.lowercased().contains("delivered"),
-                "not in a key, and not in prose either. \(admitted)")
+        // As keys AND in prose. Obligation 92 says the words are ABSENT, not
+        // absent-as-keys: "the message has been sent to the worker" is exactly
+        // the sentence the admission-versus-delivery distinction exists to
+        // prevent, and a key-only check would pass it untouched.
+        #expect(overclaimsMade(in: admitted).isEmpty,
+                "\(overclaimsMade(in: admitted)) claims a receipt nothing established. \(admitted)")
     }
 
     @Test func `an admission carries metadata and never the message or the output`() throws {
         let secret = sessionPayload("the body of the reply itself")
         let replies = try admitting(secret)
-        let admitted = try #require(replies[4]).text
+        let admitted = admissionThatHappened(try #require(replies[4]))
 
         #expect(!admitted.contains(secret),
                 "the acknowledgement is evidence about a turn, not an echo of it. \(admitted)")
@@ -116,3 +130,4 @@ struct ReplyAdmitsRatherThanDeliversJourney {
                 "and the worker was handed two frames, never three. \(settled)")
     }
 }
+//: @use-case:end session.a_reply_says_it_was_admitted_and_never_that_it_landed

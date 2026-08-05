@@ -1,3 +1,4 @@
+//: @use-case:session.a_worker_that_has_gone_never_reads_as_one_still_waiting
 import Foundation
 import Testing
 
@@ -105,3 +106,4 @@ struct ATerminalDeclarationEndsTheSessionJourney {
                 "no bytes were released to a worker that has gone. \(after)")
     }
 }
+//: @use-case:end session.a_worker_that_has_gone_never_reads_as_one_still_waiting

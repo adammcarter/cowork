@@ -1,3 +1,4 @@
+//: @use-case:session.interactive_is_refused_unless_a_reviewed_driver_owns_it
 import Foundation
 import Testing
 
@@ -27,11 +28,24 @@ struct InteractiveNeedsAReviewedDriverJourney {
 
     // MARK: A backend that never claimed to hold a conversation
 
-    @Test func `interactive dispatch to a one-shot backend is refused by name`() throws {
+    /// A worker whose first act is to leave a mark, and the mark's path.
+    ///
+    /// `list` coming back empty proves NO RECORD was written. It does not prove
+    /// no worker was started — a build that spawned the backend, watched the
+    /// session handshake fail and then refused would pass `rows.isEmpty` having
+    /// already run the user's agent. That is a side effect, and obligation 7
+    /// says the refusal comes before any of them.
+    private func aBackendThatWouldLeaveAMark(_ name: String, sentinel: String) throws -> String {
+        stage.oneShotBackend(
+            name, running: try stage.script(name, sentinelPlantingWorker(sentinel)))
+    }
+
+    @Test func `interactive dispatch to a one-shot backend is refused before anything runs`()
+        throws {
         #expect(canaryIsAbsent)
-        let environment = try stage.configured(stage.oneShotBackend(
-            "quiet", running: try stage.script("quiet", slurpingOneShotWorker(
-                writingTo: stage.path("quiet-received")))))
+        let sentinel = stage.path("quiet-started")
+        let environment = try stage.configured(
+            try aBackendThatWouldLeaveAMark("quiet", sentinel: sentinel))
 
         let replies = try liveSession([
             { _ in .initialize },
@@ -49,7 +63,11 @@ struct InteractiveNeedsAReviewedDriverJourney {
         #expect(refused.text.contains("interactive"),
                 "and it says which operation this row cannot do. \(refused.text)")
         #expect(ListedPage(try #require(replies[3])).rows.isEmpty,
-                "refused BEFORE record creation and before launch, so nothing exists")
+                "no record was created")
+        #expect(!FileManager.default.fileExists(atPath: sentinel), """
+        and no worker was started either. A refusal that spawns first and decides \
+        second is not a refusal before side effects.
+        """)
         #expect(canaryIsAbsent)
     }
 
@@ -84,8 +102,9 @@ struct InteractiveNeedsAReviewedDriverJourney {
 
     @Test func `a session row naming an unreviewed driver is refused, naming the driver`() throws {
         #expect(canaryIsAbsent)
+        let sentinel = stage.path("pretender-started")
         let environment = try stage.configured(stage.interactiveBackend(
-            "pretender", running: try stage.script("pretender", echoingSessionWorker),
+            "pretender", running: try stage.script("pretender", sentinelPlantingWorker(sentinel)),
             driver: unreviewedDriver))
 
         let replies = try liveSession([
@@ -105,7 +124,62 @@ struct InteractiveNeedsAReviewedDriverJourney {
                 "and the caller learns which identifier was not found. \(refused.text)")
         #expect(ListedPage(try #require(replies[3])).rows.isEmpty,
                 "nothing was recorded for a session that could never be held")
+        #expect(!FileManager.default.fileExists(atPath: sentinel), """
+        and nothing was STARTED for it either: an identifier outside the closed \
+        registry is answerable without running anything.
+        """)
         #expect(canaryIsAbsent)
+    }
+
+    // MARK: What the interactive child is born holding
+
+    @Test func `an interactive child is born with exactly one variable more`() throws {
+        // The SIBLING of `TheChildIsBornCleanJourney`'s exact-set test, and that
+        // test is not to be moved. Its comment says why the set is named one by
+        // one rather than checked for absences: *"nothing leaked" is satisfied
+        // by a build that quietly ADDS something nobody reviewed.*
+        //
+        // A session needs a turn channel, and it cannot reuse the declaration
+        // channel — that is one `declaration.json` per dispatch, and a session
+        // declares a result per TURN. So the variable is added, and the shipped
+        // exact set stays exactly true for one-shot workers by the variable
+        // appearing ONLY when the dispatch is interactive. A conditional,
+        // declared, tested addition is not the quiet one that test catches.
+        //
+        // `env` itself with no shell between it and the spawn, for the reason
+        // the shipped test gives: a shell adds `PWD`, `SHLVL` and `_` of its
+        // own, and a journey that read those would be measuring bash.
+        let environment = try stage.configured("""
+        [cli.exposed]
+        executable = "/usr/bin/env"
+        args = []
+        task_delivery = "stdin_raw"
+
+        [cli.exposed.session]
+        driver = "\(sessionDriver)"
+
+        """)
+        let replies = try liveSession([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": sessionPayload("say what you were given"),
+                          "backend": "exposed", "workspace": NSNull(), "interactive": true]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
+        ], environment: environment)
+
+        let said = spokenOnStdout(try #require(replies[4]).text)
+        let keys = Set(said.split(separator: "\n").compactMap {
+            $0.split(separator: "=", maxSplits: 1).first.map(String.init)
+        })
+        #expect(keys == ["PATH", "HOME", "USER", "LANG",
+                         "COWORK_DISPATCH_ID", "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
+                         "COWORK_TURN_PATH"], """
+        the shipped set for a row that declares no env of its own, plus the turn \
+        channel, and nothing else: \(said)
+        """)
     }
 
     // MARK: A row trying to author the protocol itself
@@ -132,3 +206,4 @@ struct InteractiveNeedsAReviewedDriverJourney {
                 "EX_CONFIG, by the same route every other unknown key takes")
     }
 }
+//: @use-case:end session.interactive_is_refused_unless_a_reviewed_driver_owns_it

@@ -1,3 +1,4 @@
+//: @use-case:session.a_waiting_session_is_findable_by_its_state
 import Foundation
 import Testing
 
@@ -69,8 +70,14 @@ struct AWaitingSessionIsFoundByItsStateJourney {
         let replies = try aRootWithBoth()
         let gone = ListedPage(try #require(replies[7]))
 
+        // The control, and without it this test is empty for the wrong reason:
+        // a root that holds nothing live answers `needs_input` with nothing
+        // whatever the filter does. What makes the emptiness mean something is
+        // that the SAME root, asked the neighbouring question, is not empty.
+        #expect(ListedPage(try #require(replies[6])).rows.count == 1,
+                "there is a live session in this root to fail to be found")
         #expect(!gone.isError, "\(gone.raw)")
-        #expect(gone.rows.isEmpty, "nothing has gone anywhere. \(gone.raw)")
+        #expect(gone.rows.isEmpty, "and it is not one that has gone anywhere. \(gone.raw)")
     }
 
     @Test func `a listing row carries the live state and none of the conversation`() throws {
@@ -87,3 +94,4 @@ struct AWaitingSessionIsFoundByItsStateJourney {
                 "what it DOES carry is the shipped bounded summary. \(waiting.raw)")
     }
 }
+//: @use-case:end session.a_waiting_session_is_findable_by_its_state

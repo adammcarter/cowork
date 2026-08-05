@@ -1,3 +1,4 @@
+//: @use-case:session.every_timeout_names_the_bound_that_expired
 import Foundation
 import Testing
 
@@ -134,3 +135,4 @@ struct EachDeadlineNamesWhichOneExpiredJourney {
                 "a bare timeout is invalid on the authoritative surface. \(ended)")
     }
 }
+//: @use-case:end session.every_timeout_names_the_bound_that_expired
