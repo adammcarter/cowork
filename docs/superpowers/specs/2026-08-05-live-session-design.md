@@ -538,3 +538,29 @@ assert that a refusal happened and the server refuses `reply` as an unknown tool
 The fix is not to name the refusal harder. It is that each must first drive the
 session to a real `awaiting_input` and then assert **the session did not move** —
 which is the obligation those tests were always about.
+
+## v8 — `wait` needed one more clause, and the tests found it
+
+v7 said `wait` returns when the dispatch can make no further progress without
+the caller. Running it proved the sentence was half a rule. Two deadline
+journeys reached `awaiting_input` at roughly t=0.2s, `wait` returned there, and
+`status` was asked before either bound could fire — so a session that should
+have expired on its input-wait bound reported `awaiting_input` instead, and the
+bound became unobservable.
+
+The missing clause is about a call that begins where it would end:
+
+```
+  already terminal        → return AT ONCE. nothing will ever change.
+  reaches awaiting_input  → return. it is the caller's turn.
+  ALREADY awaiting_input  → WAIT. the state can still change, and a caller
+                            who already holds the turn is asking what
+                            happens NEXT — the next turn, or a bound.
+```
+
+Returning at once in that third case would spin a caller who asked a reasonable
+question, and it would make two of the three deadlines unreachable through the
+only tool that can observe them.
+
+One-shot dispatch is untouched by every clause: it never enters `awaiting_input`
+at all, and the test that pins that stays green.
