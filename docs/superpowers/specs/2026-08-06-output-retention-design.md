@@ -17,11 +17,10 @@ tool would have almost nothing to read.
   no turn context · frozen once, at the end
 ```
 
-A worker that emits 50 MB and fails leaves the **last 2 KB**. Paging is moot —
-there is not one page to walk. Cursors have nothing to number. Turn filtering
-cannot be added at the read end at all, because nothing records which turn a
-byte belonged to. Live polling is not supported by the shape: the transcript is
-frozen and handed out once, at the end.
+A worker that emits 50 MB and fails leaves the **last 2 KB**. Paging is moot.
+Cursors have nothing to number. Live polling is not supported by the shape: the
+transcript is frozen and handed out once, at the end. So the work is roughly
+**70% capture path, 30% tool**.
 
 The one thing already right is **tail-first**, and the reason is recorded in the
 code rather than assumed: truncation used to keep the HEAD, so a worker that
@@ -29,34 +28,190 @@ echoed its own prompt filled the budget with the caller's own words and dropped
 the actual error. That was measured on a real failure in the build being
 replaced.
 
-So the work is roughly **70% capture path, 30% tool**.
+---
 
-## What is being built
+# v2 — after round 1
 
-```
-  CAPTURE                          READ
-  ───────                          ────
-  entries, not blobs               channel filter
-  monotonic sequence per dispatch  turn filter
-  turn stamp as observed           tail-from-end
-  configured budget + bounds       cursor resume
-  per-entry loss accounting        since_sequence
-  tail-first eviction preserved    per-page loss facts
-```
+**Round 1 returned NO-BUILD with eleven findings, and it was right.** v1 asked
+four questions and got a straight answer to every one, plus seven problems it
+had not seen. The reframings below are the design now; v1's questions are kept
+at the bottom because the answers are what changed the shape.
 
-**Filters read cowork's own metadata and never the worker's content.** Channel
-and turn are safe for that reason. A `contains` filter is deliberately excluded:
-ADR 020 already refuses to publish a content digest of retained output because
-it "could reveal a low-entropy secret", and a yes/no filter over redacted bytes
-is the same oracle through a different door — `contains "sk-a"`, `contains
-"sk-ab"`, one character at a time. Output is the one surface holding redacted
-material, and a filter that answers questions about it defeats the redaction the
-same tool promises.
+## The feature I was most excited about is cut
+
+**Turn filtering is gone from v1.** Not renamed — cut.
+
+The stamp records the turn cowork was on when it **read** the bytes. Read time
+is a function of worker buffering, pipe scheduling, cross-descriptor callbacks
+and disk backpressure. It is not a causal boundary. So a worker that buffers
+during turn 1 and flushes after the caller's turn-2 reply produces bytes cowork
+would label "turn 2" that turn 1 caused.
+
+Cowork's central rule is that it refuses rather than guesses. A feature called
+"per-turn output" that attributes bytes by read time breaks that rule in the one
+place it would be most trusted. Renaming the field prevents one wording error;
+it does not make the feature honest.
+
+What survives is the weak fact, named so it cannot be mistaken for attribution:
+**`cowork_turn_observed`** — the turn cowork was on when these bytes were read,
+offered as context, never as "output from turn N", and absent entirely for a
+one-shot dispatch. Turn filtering returns only if a backend protocol supplies an
+authenticated turn boundary, and `cowork-session-v1`'s sealed turn declaration
+marks a turn's COMPLETION rather than which bytes belonged to it — so it does
+not qualify today.
+
+## The physical unit is a segment, and its boundary means nothing
+
+The missing fourth framing. Not per-read, not per-line, not windowed:
+
+**Fixed-maximum-size capture segments.** Raw bytes, an explicitly cowork-created
+boundary, and the record says outright that the boundary is semantically
+meaningless. A segment carries its descriptor provenance and an absolute
+byte/sequence range. An oversized single write is split before persistence, so
+segment size is bounded by construction.
+
+Lines and protocol frames become **derived views**, and only where cowork
+actually parsed and validated the boundary. Nothing is called a frame because it
+looked like one.
+
+Bytes leave over the wire as **base64 with an explicit `content_encoding`**, or
+as a clearly-marked lossy text view produced by a streaming decoder that carries
+state across segment boundaries and reports replacement and truncation. JSON
+cannot carry arbitrary bytes as a string, and a per-segment decode would emit
+replacement characters wherever a UTF-8 scalar spans two reads.
+
+## Capture completion is its own durable state
+
+**A terminal worker outcome and complete output are different facts, and the
+first must not imply the second.** Process exit, pipe EOF, callback quiescence,
+successful file writes, metadata publication and durable settlement are six
+different events. Freezing on process exit loses the late-drained final
+diagnostic — precisely the bytes tail-first retention exists to preserve.
+
+So `output_complete = false` may stand beside a terminal state. Output becomes
+immutable only once every captured descriptor has reached its defined close
+condition, every capture callback has drained, every accepted byte is durably
+published, and the final committed watermark is stored **with** the terminal
+claim.
+
+A descendant inheriting stdout keeps a pipe open after the supervised process
+exits. That case gets a stated boundary rather than an unbounded wait: contain
+it, force the close, or finish with an explicit `capture_incomplete` fact.
+
+## Files and metadata are two durable objects, so they need a commit protocol
+
+Segment files written to a temporary name carrying length, sequence range,
+descriptor source, checksum and schema version; `fsync`ed; atomically renamed;
+and only then published in the durable record. **Sequence numbers are assigned
+at that one serialized publication point** — never before the asynchronous
+write, or a stalled stdout write leaves sequence 42 unpublished behind a ceiling
+of 43 that a caller has already been handed.
+
+Every crash point gets a defined recovery, the next sequence derives from
+committed data rather than volatile state, and the whole set —
+write / rename / fsync / record-commit — is fault-injected.
+
+## Tail and follow are different operations
+
+Every response carries a committed **`retained_floor`** and
+**`published_ceiling`**. A cursor is opaque and bound to dispatch identity,
+filter set, direction, schema and redaction version, scan position, and a
+snapshot ceiling.
+
+- **Tail** freezes a ceiling and pages backward from it, so an append cannot
+  move the anchor underneath a caller.
+- **Follow** advances forward from an absolute committed sequence.
+
+A ceiling of N is never published until every accepted sequence at or below N
+has either committed or been durably recorded as loss. An empty filtered page
+advances the scan cursor past what it examined, rather than parking on the last
+returned item and rescanning the same range forever.
+
+v1's three-valued stale-cursor answer survives and is now sufficient: a cursor
+below the retained floor gets an explicit gap and the new floor, not a generic
+invalid-cursor error.
+
+## Draining is separate from persistence
+
+If a pipe-read callback waits on disk, the pipe fills and **the worker blocks** —
+cowork would be changing the dispatch it exists only to supervise. So draining
+and durable persistence are separated by a strictly bounded queue with a stated
+overload policy, and cowork never stops draining by accident.
+
+Storage failure is its own fact. `capture_fault`, with the affected sequence and
+byte ranges — distinct from budget eviction, queue overflow, write failure,
+corruption recovery and administrative deletion, because a caller acts on those
+differently. A partial write cannot be represented by one retained/lost bit.
+
+## stderr gets a reserve, because a global tail defeats its own purpose
+
+Tail-first exists to keep the final error. One global tail ordered across sources
+throws that away the moment a worker prints a fatal message on stderr and then
+floods stdout: the diagnostic is evicted by noise that arrived after it.
+
+So allocation is explicit rather than implied by one number, with a bounded
+reserve for stderr and for cowork's own capture facts. Where a global cap
+arbitrates, the eviction policy is written down and per-source loss ranges come
+back with the page.
+
+## Source and kind are orthogonal
+
+`stdout` and `stderr` establish **provenance** and nothing else. They do not
+establish that bytes are user-facing text, a protocol envelope, a declared
+result, a tool event, or a cowork-generated capture fault.
+
+So: **`source_descriptor`** for what was observed, and **`kind`** only where
+cowork has evidence for a classification. Raw bytes stay `raw_stream`. Something
+becomes `protocol_frame` only after a successful parse under a named backend
+contract. A declared result and cowork's own loss facts are first-class typed
+records, never synthetic stdout. A filter naming a semantic axis is refused when
+the backend cannot establish it.
+
+## The budget is a system-wide quota, not a per-dispatch number
+
+A per-dispatch cap times an unbounded number of dispatches is unbounded — and
+terminal immutability makes the accumulation permanent without a lifecycle. So:
+a system-wide quota, a per-dispatch cap, a maximum live capture commitment, a
+retained-dispatch count or age, a free-space reserve, and defined purge
+semantics.
+
+Metadata is budgeted too, or a worker emitting one byte at a time recreates the
+`record.json` problem in a new place. Fixed-size extents bound the metadata
+count by retained bytes, and old loss collapses into interval facts rather than
+one tombstone per evicted segment. Compaction's transient cost — old file plus
+new file plus arriving bytes — is budgeted rather than assumed free.
+
+Hard inequalities, validated at load rather than described as "coherent":
+`0 < segment_payload <= page_payload <= retained_payload`, with envelope
+overhead budgeted separately. Zero, negative and overflowing values are refused
+at configuration load. And a progress rule, so a reader can never be stuck:
+every successful non-terminal page call either advances the scan cursor, reports
+a loss gap, or states through a returned watermark that no committed data
+exists.
+
+## The threat model, stated rather than implied
+
+Excluding a `contains` filter was right and is not a confidentiality model.
+
+**Redaction here protects against accidental literal disclosure by a
+non-adversarial worker. It is not a defence against active exfiltration, and
+this design does not claim otherwise.** No content redactor can stop a worker
+that has secret access from encoding data into output length, descriptor choice,
+timing or exit behaviour.
+
+What follows concretely: raw file offsets are never public cursors — tokens are
+opaque and carry only what resume and loss reporting need. Page limits and counts
+are defined as applying before or after redaction rather than left ambiguous. The
+redaction policy version is pinned into the cursor and the snapshot. Exact raw
+lengths are suppressed or bucketed where they are not required, because raw
+coordinates reveal original lengths and redaction positions on their own.
+
+---
 
 ## Where the bytes live
 
 **`~/.cowork/dispatches/<id>/output/` — files under the existing gated root, with
-the record holding only metadata** (sequence, offsets, turn stamps, loss facts).
+the record holding only metadata.**
 
 Files rather than inline is the unlock: the 2000-byte budget exists because
 output sits inside `record.json` today, and nobody wants a 50 MB blob re-parsed
@@ -86,62 +241,20 @@ kill it:
      per-project roots multiply the domains that gate exists to protect.
 ```
 
-Discoverability — finding a project's output where the project is — is answered
-without moving the bytes: the record already carries the workspace and `list`
-already filters on it, so `list --workspace <path>` then `output <id>` gets
-there.
+Discoverability is answered without moving the bytes: the record already carries
+the workspace and `list` already filters on it, so `list --workspace <path>`
+then `output <id>` gets there. **The trust argument survived review; it does not
+prove the file-creation path is symlink-safe, and that needs its own test.**
 
-## The four things I expect to be wrong
+## What v1 asked, and what came back
 
-### 1 · An entry boundary is cowork's invention, and calling it a fact is a lie
-
-Bytes arrive in arbitrary chunks off a `DispatchSource`. A chunk boundary is
-where the kernel happened to wake a reader — it is not where the worker finished
-saying something. Three candidates, none obviously right:
-
-- **per read** — honest about provenance, meaningless as structure, and a fast
-  writer produces thousands of one-byte entries
-- **per line** — useful for every CLI agent, and a lie for binary output
-- **windowed by time and size** — no false structure, but the window is a knob
-  nobody can reason about
-
-Whatever is chosen, the record must say what an entry IS, or a caller will read
-structure into it that cowork never observed.
-
-### 2 · Tail-first eviction and a resumable cursor are in direct tension
-
-Retention keeps the tail. A cursor points into a sequence. Evict the head while
-a caller holds a cursor into it, and the cursor names bytes that no longer
-exist. Three-valued honesty is the shape `list` already reached for damaged
-records: the answer is not "here is your page" or "your cursor is invalid", it
-is **"your cursor pointed at bytes that have since been evicted, and here is
-where the retained window now starts."** A caller polling a loud worker must be
-able to tell "nothing new yet" from "you fell behind and lost some."
-
-### 3 · A turn stamp is an observation, not a claim about what the worker meant
-
-The turn stamped on an entry is the turn cowork was on **when it read those
-bytes**. A worker can emit turn 2's answer while cowork still thinks turn 1 is
-current, and cowork cannot know otherwise. ADR 020 clause 8 already refuses to
-claim stdout and stderr prove cross-descriptor emission order; the same caution
-applies here and the field should be named so it cannot be misread as the
-worker's own attribution.
-
-### 4 · The budget is now a resource contract, and 2000 bytes was hiding that
-
-A configured retention budget across many concurrent dispatches is a disk
-commitment. Bounds must be validated at load — ADR 020 clause 4 already says
-invalid or incoherent values fail configuration loading — and the interaction
-with the per-entry cap, the page cap and the total needs to be coherent rather
-than three numbers that can contradict each other.
-
-## Open, for the review to settle
-
-- Does `output` page forward from the retained window's start, or backward from
-  the end? Tail-first retention makes backward the natural reading and forward
-  the surprising one.
-- Is an entry's turn stamp present for a one-shot dispatch at all, or only for a
-  session? A field that is always `1` is noise.
-- Does a terminal dispatch's output become immutable, so a cursor into a
-  finished dispatch can never be invalidated? That would make the eviction
-  problem live-only, which is a much smaller problem.
+- **The entry boundary** — answered: fixed-size segments, boundary explicitly
+  meaningless, binary-safe representation on the wire. Per-read framing is
+  honest only as "one callback read event" and was not accepted as the model.
+- **Tail-first versus a resumable cursor** — the tension is real; terminal
+  immutability is *part* of the answer, not the whole of it, and it is unsafe to
+  treat process exit as proof of capture completion. Committed watermarks and
+  snapshot semantics are what close it.
+- **The turn stamp** — a mirage, and cut. See above.
+- **The excluded content filter** — correct, and insufficient on its own without
+  the threat model now written down.
