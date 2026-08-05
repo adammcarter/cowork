@@ -102,3 +102,71 @@ recompute or contradict it.
    endpoint URL. `list` had this argument about workspace paths and settled it
    with a trust invariant plus display escaping. Does that reasoning carry, or
    does a config-derived path differ from a caller-supplied one?
+
+## v2 — after round 1 (no-build), with one correction back
+
+**`runnable` overstates and is gone. Two evidence layers replace it:**
+
+```
+  configuration:     accepted | rejected(reason)
+  launch-preflight:  candidate_by_metadata
+                   | unavailable(reason)
+                   | context_dependent
+```
+
+A stat cannot establish a launch. macOS can still refuse an executable file
+for a no-exec mount, an invalid or malformed image, a missing interpreter, or
+Gatekeeper quarantine — none of which a look sees. `candidate_by_metadata` is
+the honest ceiling of what looking buys, and separating the config's verdict
+from the filesystem's keeps a backend the config REJECTED from being described
+by a filesystem word at all.
+
+**Correction to finding 2, verified in the source.** The reviewer's
+context-dependent case — a relative or empty PATH component making resolution
+workspace-dependent while `capabilities(backend?)` has no workspace argument —
+**cannot arise in this build.** `ChildEnvironment.reviewedPath` is a fixed
+constant, `/usr/bin:/bin:/usr/sbin:/sbin`, and PATH is in `protectedExactly`:
+refused at config load AND unable to be displaced at build time, because a row
+that could replace PATH could choose which program runs. There is no relative
+component, no empty component, and nothing workspace-dependent to resolve
+against. `context_dependent` stays in the vocabulary as a case the type admits
+and this build never emits — better a named unreachable case than a rule that
+has to be remembered.
+
+**And the correction has teeth.** The spike resolved bare `claude` to
+`/opt/homebrew/bin/claude` — on the HOST. The child's PATH does not contain
+`/opt/homebrew/bin`. So a descriptor naming a bare `claude` resolves for the
+person who wrote the config and NOT for the worker, and `capabilities` will
+say so. That is precisely the failure this tool exists to surface, and
+resolving against the server's environment would have hidden it.
+
+**Accepted from round 1 without argument:**
+
+- **The snapshot must be one snapshot.** `Configuration.unrunnableBackends`
+  already carries the reader's refusals with reasons; `capabilities` reports
+  those verbatim as `configuration: rejected(reason)` and never recomputes a
+  verdict that could contradict the config the running server actually holds.
+- **Rows are bounded and rendered safely.** An executable path, a rejection
+  reason and an endpoint URL are all strings from a file somebody edited. They
+  go through the shipped `RenderedField` — escaped, bounded, bidi-isolated —
+  exactly as a task preview does. The escaping slice's reasoning carries: the
+  question is not who wrote the string, it is who READS it.
+- **`reachability: not_checked` for endpoints**, stated rather than implied.
+- **Interactive support stays `configured_unverified`** (ADR 007 clause 8).
+
+**Credential disclosure — narrower than the reviewer feared, and closed
+anyway.** A `Provider` holds `baseURL` and a `CredentialReference` — a
+reference, not a secret, and the config reader already refuses a credential
+that is the literal secret (there is a shipped journey for it). So a row
+cannot leak a key through the credential field. But `baseURL` is a free string
+and a caller could write `https://user:token@host/`, so the row reports the
+endpoint's **scheme, host and port only** — never userinfo, never a path or
+query.
+
+## Open for round 2
+
+1. **TOCTOU wording.** Does a row carry the instant it looked, or is
+   "candidate_by_metadata" self-evidently a look rather than a promise?
+2. **The narrowing argument** for an unconfigured name: refusal or empty?
+3. Whether `context_dependent` should exist at all given this build cannot
+   reach it — a case that never fires is a case nothing tests.
