@@ -117,6 +117,19 @@ public struct RenderedField: Equatable, Sendable {
     }
 }
 
+extension RenderedField {
+    /// One whole wire line for this field: `<name>-display: ⟨FSI⟩…⟨PDI⟩`.
+    ///
+    /// Here, in `RenderedField`'s own file, because `wire` is `fileprivate` and
+    /// must stay that way — a reader that could take the text back out could
+    /// feed it through a renderer a second time, which is the one thing this
+    /// type exists to make impossible. A whole formatted line escapes instead of
+    /// a value, so `Capabilities` renders its rows through the shipped renderer
+    /// rather than growing a second escape grammar. Two of those is how a
+    /// character slips between them.
+    func displayLine(_ name: String) -> String { "\(name)-display: \(wire)" }
+}
+
 /// One row of a `list` page: what a caller holding no identifier is shown
 /// about one dispatch, with every field bounded and no exceptions
 /// (the 2026-08-04 `list` design, v6, rendered through the 2026-08-05

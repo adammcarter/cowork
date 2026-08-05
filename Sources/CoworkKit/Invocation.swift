@@ -81,8 +81,20 @@ public struct Invocation: Equatable, Sendable {
             })
     }
 
-    /// This invocation laid over a base environment. The backend's own entries
-    /// win, which is how a row puts its own bin directory at the head of PATH.
+    /// This invocation laid over a base environment, the backend's own entries
+    /// winning.
+    ///
+    /// **A row cannot use this to choose which program runs, and must not be
+    /// able to.** `PATH` is in `ChildEnvironment.protectedExactly` — refused at
+    /// config load and filtered again at environment-build time — precisely so
+    /// a backend cannot put its own bin directory at the head of it. This method
+    /// is also unreachable in production: the child environment is built only
+    /// through `ChildEnvironment.built(declaring:)`, which applies that filter.
+    ///
+    /// The comment that used to sit here described the forbidden behaviour as a
+    /// feature, which is how somebody later "restores" it. The design (v3) said
+    /// the method goes or its comment does; the method still has a shipped test
+    /// standing on it, so the comment went.
     public func overriding(_ base: [String: String]) -> Invocation {
         Invocation(executable: executable, arguments: arguments, stdin: stdin,
                    environment: base.merging(environment) { _, backend in backend },

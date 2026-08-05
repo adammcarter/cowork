@@ -17,12 +17,12 @@ feature:
     not establish. It never states a verdict, because there is only evidence.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: capabilities.a_caller_can_see_every_configured_backend_before_dispatching
     title: A caller can see every backend the running snapshot holds, without anything being run
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -67,7 +67,7 @@ use_cases:
 
   - id: capabilities.a_row_states_evidence_and_never_a_verdict
     title: A row states two separate pieces of evidence and never recombines them into a verdict
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -112,7 +112,7 @@ use_cases:
 
   - id: capabilities.a_row_never_contradicts_the_configuration_that_is_loaded
     title: A row reports the reader's own verdict verbatim, and a file changing underneath never re-decides admission
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -157,7 +157,7 @@ use_cases:
 
   - id: capabilities.narrowing_to_one_backend_is_a_closed_vocabulary
     title: Narrowing to a name outside the snapshot is refused, and a rejected name still gets its row
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
@@ -199,7 +199,7 @@ use_cases:
 
   - id: capabilities.an_endpoint_row_is_a_name_and_never_a_contact
     title: An endpoint row states that nothing was contacted, and discloses scheme, host and port only
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -243,7 +243,7 @@ use_cases:
 
   - id: capabilities.every_row_string_is_rendered_and_bounded
     title: Every configured string in a row is escaped, bounded and framed by the shipped renderer
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional

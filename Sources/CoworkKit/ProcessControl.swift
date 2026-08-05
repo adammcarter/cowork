@@ -12,6 +12,23 @@ public enum SpawnFailure: Error, Equatable {
     /// stdio — every containment promise silently absent while the run reported
     /// success (ADR 022).
     case couldNotContain(String, errno: Int32)
+    /// LAYER TWO of the cross-layer invariant (the 2026-08-05 capabilities
+    /// design, v4): a process image that is not an absolute pathname, refused
+    /// before the spawn.
+    ///
+    /// Its own case, and neither of the two above, because both of those would
+    /// misdescribe it: `couldNotStart` is how a `posix_spawn` that RAN reports
+    /// its errno — accepting this there would accept exactly the placement the
+    /// guard exists to rule out — and `couldNotContain` is a file action or
+    /// attribute call reporting an error number, which says nothing about the
+    /// process image.
+    ///
+    /// A TYPED FAILURE and never a precondition. Reaching it means an invariant
+    /// the configuration reader was supposed to keep has already been broken —
+    /// but killing the process would deny service to every other dispatch on
+    /// the strength of one bad row, so it surfaces as a launch failure carrying
+    /// its provenance and the resident server stays alive.
+    case invalidProcessImagePath(String)
 }
 
 /// The kernel calls containment is made of, behind something a test can drive.
@@ -87,9 +104,41 @@ public struct RealProcessControl: ProcessControl {
         }
     }
 
+    /// LAYER TWO of the cross-layer invariant, and the last place the guarantee
+    /// can be held: POSIX is explicit that a non-absolute `posix_spawn` pathname
+    /// is interpreted relative to the child working directory AFTER the file
+    /// actions run — and this build's file actions put the child into the
+    /// CALLER'S WORKSPACE. So a bare or relative image means the workspace
+    /// chooses which program runs.
+    ///
+    /// The reader freezing every accepted executable absolute is not enough on
+    /// its own: pre-fix snapshots, internal constructors, restored state and any
+    /// future path that bypasses configuration entirely are all unprotected by
+    /// it. This is checked before ANY of the spawn is set up, so refusing here
+    /// proves the child working directory was never changed and no
+    /// workspace-relative image was ever resolved.
+    ///
+    /// Ordinary `argv` is deliberately untouched. The audit covers every
+    /// pathname cowork, the kernel or a spawn file action interprets after the
+    /// cwd changes; an argument is the backend's business and MAY be
+    /// intentionally workspace-relative, and absolutising one would break
+    /// correct configurations to fix a problem they do not have.
+    private func demandAnAbsoluteProcessImage(_ image: String) throws {
+        guard !image.hasPrefix("/") else { return }
+        // Loud in every build, fatal in none. An assertion here would take a
+        // resident server down over one bad row — which is the whole reason
+        // this is a typed failure — but an invariant cowork failed to keep is
+        // still worth saying out loud where an operator can find it.
+        FileHandle.standardError.write(Data(
+            "cowork: refused a non-absolute process image before the spawn: \(image)\n".utf8))
+        throw SpawnFailure.invalidProcessImagePath(image)
+    }
+
     public func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                       environment: [String: String],
                       stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
+        // Before the grant is even opened, let alone applied.
+        try demandAnAbsoluteProcessImage(invocation.executable)
         guard let workspace else {
             return try start(invocation, movingInto: nil, environment: environment, stdio: stdio)
         }

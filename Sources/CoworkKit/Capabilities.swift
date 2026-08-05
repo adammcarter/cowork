@@ -1,0 +1,280 @@
+import Foundation
+
+/// What this cowork can be asked to dispatch to, and what is actually known
+/// about each option (ADR 016 clause 2; the 2026-08-05 capabilities design, v5).
+///
+/// **It looks; it does not run.** Read the configuration snapshot the running
+/// server is HOLDING and ask the filesystem about the frozen launch pathname —
+/// no process spawned, no record written, no endpoint contacted. Probing each
+/// backend with a harmless run was refused: it turns a read into a tool that
+/// executes things, costs seconds per call, and buys proof of one moment that is
+/// stale by the next.
+///
+/// **A row carries evidence and never a verdict.** Two layers, kept apart
+/// because they answer different questions and neither can overturn the other:
+///
+/// ```
+///   configuration     the READER's, about the snapshot this server holds.
+///                     Already computed — `Configuration.unrunnableBackends`
+///                     carries the refusals with their reasons — so it is
+///                     reported VERBATIM and never recomputed. A second opinion
+///                     here could contradict the configuration the running
+///                     server is actually serving from.
+///
+///   launch-preflight  the FILESYSTEM's, about the frozen absolute pathname, at
+///                     the instant of the look. Snapshot-relative: the file
+///                     changing does not change what was admitted, and what was
+///                     admitted does not change because a file changed.
+/// ```
+///
+/// There is deliberately NO aggregate — no `available`, no `usable`, no
+/// `runnable`, no `recommended`, and no ordering that ranks the rows — because a
+/// caller must not be able to read a verdict where there is only evidence.
+/// Interactive and session support stay `configured_unverified` however good the
+/// filesystem evidence looks (ADR 007 clause 8): a look can never promote a
+/// declared capability to a proven one.
+public struct Capabilities: Sendable {
+
+    /// The caller asked about something that is not in the snapshot's
+    /// vocabulary, and nothing was answered.
+    public enum Refused: Error, Equatable, Sendable {
+        /// A name outside accepted ∪ rejected ∪ endpoints.
+        ///
+        /// `list` settled the analogous question the other way and the answers
+        /// legitimately differ: `list(backend:)` narrows HISTORY, where a name
+        /// that matches nothing may simply never have been dispatched to, so an
+        /// empty page is honest. This vocabulary is the CONFIGURATION — closed —
+        /// and a name outside it can only mean the caller asked about something
+        /// that does not exist. An empty answer would conceal the typo.
+        case unknownBackend(named: String, configured: [String])
+
+        /// Refused BY NAME, so a caller can branch without reading English.
+        public var message: String {
+            switch self {
+            case let .unknownBackend(named, configured):
+                "unknownBackend: \(named) is not in this configuration snapshot. "
+                    + "Configured: \(configured.joined(separator: ", "))"
+            }
+        }
+    }
+
+    /// Every bound in one place, so the maximum row is a number a person can add
+    /// up. The row is frozen with a maximum for the reason `list` pays for too:
+    /// a budget in front of an unbounded row is not a budget.
+    enum Bound {
+        /// A backend name, in bytes — the same bound a list row's is under.
+        static let backendBytes = 256
+        /// A configured or frozen pathname, in bytes. `PATH_MAX` is 1024
+        /// including the terminator, so a real path always fits whole; only a
+        /// path no filesystem produced is ever cut, and the row says so.
+        static let pathBytes = 1024
+        /// The reader's own rejection reason, in bytes.
+        static let reasonBytes = 1024
+        /// A redacted endpoint, in bytes.
+        static let endpointBytes = 1024
+    }
+
+    private let configuration: Configuration
+
+    public init(configuration: Configuration) {
+        self.configuration = configuration
+    }
+
+    // MARK: The answer
+
+    /// Every row the snapshot holds, or exactly the one that was asked about.
+    ///
+    /// The grammar is the `key: value` one `status` and `list` already render,
+    /// so a caller reading one after another does not have to learn a third.
+    /// Rows are separated by a blank line and start at `backend-display`; the
+    /// response-level `snapshot-revision` says which configuration snapshot both
+    /// the admission facts and the frozen pathnames came from.
+    public func rendered(narrowedTo name: String? = nil) throws(Refused) -> String {
+        var rows = self.rows()
+        if let name {
+            guard rows.contains(where: { $0.backend == name }) else {
+                throw .unknownBackend(named: name, configured: rows.map(\.backend))
+            }
+            rows = rows.filter { $0.backend == name }
+        }
+        return (["snapshot-revision: \(snapshotRevision)"] + rows.map(\.text))
+            .joined(separator: "\n\n")
+    }
+
+    /// One row and the name it is about, kept beside its text so narrowing and
+    /// ordering are decided on the raw name rather than on the rendering — an
+    /// escaped name is for a reader, not for a comparison.
+    private struct Row {
+        let backend: String
+        let text: String
+    }
+
+    /// Every backend in the snapshot, in one stable order nobody can read a
+    /// preference into.
+    ///
+    /// Ordering is a summary too: a build that put candidates first would be
+    /// recommending one without ever writing the word. So the order is the
+    /// names', and the vocabulary is the whole snapshot — accepted, rejected and
+    /// endpoints alike, because a rejected row is exactly where a caller finds
+    /// out why they cannot use it.
+    private func rows() -> [Row] {
+        var rows: [Row] = []
+        for (name, descriptor) in configuration.backends {
+            rows.append(acceptedCLI(name, descriptor))
+        }
+        for (name, reason) in configuration.unrunnableBackends {
+            rows.append(rejectedCLI(name, because: reason))
+        }
+        // Endpoints are always accepted: the reader refuses a whole file over a
+        // provider it cannot read rather than carrying one into the snapshot, so
+        // there is no rejected-endpoint state for this build to render. A future
+        // reader that starts refusing provider rows by name owes this a case.
+        for (name, provider) in configuration.providers {
+            rows.append(endpoint(name, provider))
+        }
+        return rows.sorted { $0.backend < $1.backend }
+    }
+
+    // MARK: One row of each shape
+
+    private func acceptedCLI(_ name: String, _ descriptor: Descriptor) -> Row {
+        let frozen = RenderedField(descriptor.executable, within: Bound.pathBytes)
+        let configured = configuration.configuredExecutables[name] ?? descriptor.executable
+        return Row(backend: name, text: [
+            display(name),
+            "transport: cli",
+            "configuration: accepted",
+            // Both, and neither substituted for the other.
+            RenderedField(configured, within: Bound.pathBytes)
+                .displayLine("configured-executable"),
+            frozen.displayLine("executable"),
+            // Said plainly rather than implied: a value cut without saying is a
+            // value a caller would copy back.
+            "executable-truncated: \(frozen.truncated)",
+            // The observation is about the exact pathname stored in the
+            // snapshot — evidence about a NAME, never about the bytes behind it.
+            "launch-preflight: \(LaunchPreflight.of(descriptor.executable).wire)",
+            "launch-preflight-basis: filesystem_look",
+            // Not `not_checked`: a CLI backend is never contacted, so claiming a
+            // contact was even possible would be about nothing.
+            "reachability: not_applicable",
+            interactive,
+            session,
+        ].joined(separator: "\n"))
+    }
+
+    private func rejectedCLI(_ name: String, because reason: String) -> Row {
+        Row(backend: name, text: [
+            display(name),
+            "transport: cli",
+            "configuration: rejected",
+            // The reader's own words, carried across unchanged.
+            RenderedField(reason, within: Bound.reasonBytes)
+                .displayLine("configuration-reason"),
+            // No filesystem word on a row the configuration refused, however
+            // flattering a fresh look would be — and no launch pathname either,
+            // because a row the reader would not stand behind has none.
+            "launch-preflight: not_performed_due_to_configuration_rejection",
+            "reachability: not_applicable",
+            interactive,
+            session,
+        ].joined(separator: "\n"))
+    }
+
+    private func endpoint(_ name: String, _ provider: Provider) -> Row {
+        var lines = [display(name), "transport: endpoint", "configuration: accepted"]
+        // Scheme, host and port only. `base_url` is a free string somebody wrote
+        // in a file: a caller could put `https://user:token@host/v1?key=…` there,
+        // and diagnostics are a sink a secret may not enter (ADR 006 clause 4).
+        // A URL this cannot take apart is reported as no endpoint at all rather
+        // than echoed — the row loses a convenience; echoing it could lose a key.
+        if let redacted = Self.redacted(provider.baseURL) {
+            lines.append(RenderedField(redacted, within: Bound.endpointBytes)
+                .displayLine("endpoint"))
+        }
+        lines += [
+            // There is no process image, so a filesystem word would be about
+            // nothing.
+            "launch-preflight: not_applicable",
+            // Stated rather than implied: listing an endpoint says nothing about
+            // whether anything is listening, and a look that opened sockets
+            // would be a tool that reaches out to a host on a caller's behalf
+            // without being asked.
+            "reachability: not_checked",
+            interactive,
+            session,
+        ]
+        return Row(backend: name, text: lines.joined(separator: "\n"))
+    }
+
+    /// ADR 007 clause 8, on every row of every shape: a declared capability is
+    /// never promoted to a proven one by anything a look can see.
+    private let interactive = "interactive: configured_unverified"
+    private let session = "session: configured_unverified"
+
+    private func display(_ name: String) -> String {
+        RenderedField(name, within: Bound.backendBytes).displayLine("backend")
+    }
+
+    /// A configured endpoint as the three parts that identify it, and not one
+    /// part more — no userinfo, no path, no query, no fragment. `nil` when the
+    /// value is not a URL with a scheme and a host, because there is then no
+    /// safe way to say anything about it.
+    ///
+    /// A URL that named no port does not acquire one: 443 would be cowork
+    /// stating something the configuration did not.
+    static func redacted(_ baseURL: String) -> String? {
+        guard let parts = URLComponents(string: baseURL),
+              let scheme = parts.scheme, let host = parts.host, !host.isEmpty
+        else { return nil }
+        return "\(scheme)://\(host)" + (parts.port.map { ":\($0)" } ?? "")
+    }
+
+    // MARK: Provenance
+
+    /// Which configuration snapshot this answer came from — an opaque word that
+    /// changes when the snapshot does and not otherwise.
+    ///
+    /// It is what makes a row's facts checkable against each other: the
+    /// admission verdicts and the frozen launch pathnames in one answer are all
+    /// from this revision, and a resident server holding it keeps it until it
+    /// reloads. Deliberately NOT a timestamp — an observation time is useful
+    /// provenance, but the snapshot revision and the evidence basis are what
+    /// carry the weight, and a clock would suggest the look expires.
+    ///
+    /// Derived from the snapshot's own content rather than from a counter or a
+    /// process identity, so two servers holding the same configuration say the
+    /// same word and a changed file says a different one.
+    private var snapshotRevision: String {
+        var canonical = ""
+        for name in configuration.backends.keys.sorted() {
+            let descriptor = configuration.backends[name]
+            canonical += "cli\t\(name)\t"
+                + "\(configuration.configuredExecutables[name] ?? "")\t"
+                + "\(descriptor?.executable ?? "")\n"
+        }
+        for name in configuration.unrunnableBackends.keys.sorted() {
+            canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"
+        }
+        for name in configuration.providers.keys.sorted() {
+            canonical += "endpoint\t\(name)\t\(configuration.providers[name]?.baseURL ?? "")\n"
+        }
+        return "cw-snapshot-1-" + Self.digest(canonical)
+    }
+
+    /// FNV-1a, 64 bits, as sixteen hexadecimal digits.
+    ///
+    /// Written out rather than taken from `Hasher`, which is seeded per process:
+    /// two servers holding the same configuration would then disagree about
+    /// which snapshot they hold, which is the one thing this word is for. It is
+    /// not a security claim and is not called one — a revision only has to
+    /// change when the snapshot does.
+    private static func digest(_ text: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return String(format: "%016lx", hash)
+    }
+}

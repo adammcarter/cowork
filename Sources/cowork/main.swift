@@ -84,6 +84,11 @@ let registry = Registry(records: records, owner: ownership.epoch)
 let dispatcher = Dispatcher(configuration: configuration, registry: registry)
 let status = Status(records: records)
 let listing = Listing(records: records)
+/// Built from the same snapshot every other tool is served from (ADR 005 clause
+/// 2), which is what entitles a capability row to report the reader's verdict
+/// verbatim: a second read here could contradict the configuration this server
+/// is actually dispatching against.
+let capabilities = Capabilities(configuration: configuration)
 
 let server = Server(
     name: "cowork",
@@ -232,6 +237,39 @@ await server.withMethodHandler(ListTools.self) { _ in
                  ]),
                  // No required arguments: a caller holding nothing at all is
                  // exactly who calls `list`.
+                 "required": .array([]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "capabilities",
+             description: """
+             Which backends this cowork's configuration snapshot holds, and what \
+             is actually known about each — asked BEFORE any work is dispatched. \
+             It LOOKS and it does not RUN: no process is started, no dispatch is \
+             recorded, and no endpoint is contacted. Each row carries two \
+             separate pieces of evidence and no aggregate: `configuration` is \
+             the reader's own verdict on the row, reported word for word, and \
+             `launch-preflight` is what a filesystem look at the frozen \
+             pathname could establish at that instant — never a promise that a \
+             dispatch will succeed. Interactive and session support stay \
+             `configured_unverified`, because a look is not a handshake. Every \
+             `*-display` field is a rendering of a configured value, hostile \
+             characters shown as visible escapes, and never an operational \
+             value.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "backend": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Narrow the answer to one configured backend, by "
+                             + "name. The vocabulary is closed: a name outside "
+                             + "this snapshot is refused rather than answered "
+                             + "with nothing."),
+                     ]),
+                 ]),
+                 // Nothing required: a caller that has to CHOOSE a backend is
+                 // exactly who calls this, and it holds no name yet.
                  "required": .array([]),
                  "additionalProperties": .bool(false),
              ])),
@@ -440,6 +478,33 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     }
 }
 
+func enumerated(_ arguments: [String: Value]) -> CallTool.Result {
+    // A key nobody declared is a key nobody reads. Accepting one anyway would be
+    // the silent degradation ADR 016 clause 4 forbids: a caller that asked for a
+    // narrowing cowork does not offer would get the whole snapshot back and
+    // never know.
+    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+        return failed("refused",
+                      "capabilities reads `backend` and nothing else; `\(stray)` is not "
+                      + "an argument it declares")
+    }
+    let backend: String?
+    switch arguments["backend"] {
+    case let .string(value)?: backend = value
+    case .none: backend = nil
+    default:
+        return failed("refused", "capabilities needs backend as a string, or no backend at all")
+    }
+
+    do {
+        // The rendering is CoworkKit's, so what a caller is told is decided
+        // where it can be tested without a transport.
+        return succeeded(try capabilities.rendered(narrowedTo: backend))
+    } catch {
+        return failed("refused", error.message)
+    }
+}
+
 func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "cancel needs an id, as a string")
@@ -490,6 +555,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "dispatch": await dispatched(request.arguments ?? [:])
     case "status": reported(request.arguments ?? [:])
     case "list": listed(request.arguments ?? [:])
+    case "capabilities": enumerated(request.arguments ?? [:])
     case "cancel": await cancelled(request.arguments ?? [:])
     case "wait": await waited(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare

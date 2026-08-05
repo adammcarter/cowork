@@ -22,10 +22,12 @@ public struct Configuration: Equatable, Sendable {
         /// thing about it does not happen.
         case key(table: String, named: String)
         /// A whole row this build cannot run at all — its `task_delivery` is a
-        /// real one the format has and `Invocation` cannot yet carry. Reported
-        /// and left out of `backends`, rather than refusing the entire file: a
-        /// user with four agents configured should not lose the three that work
-        /// because the fourth needs a shape this build has not grown.
+        /// real one the format has and `Invocation` cannot yet carry, or its
+        /// `executable` cannot be frozen to an absolute pathname. Reported and
+        /// left out of `backends`, rather than refusing the entire file: a user
+        /// with four agents configured should not lose the three that work
+        /// because the fourth needs a shape this build has not grown, or names a
+        /// command the worker's own search path does not hold.
         case backend(named: String, because: String)
         /// Read faithfully into the descriptor and then acted on by nobody.
         /// The worst of the three to leave unsaid: the row looks implemented
@@ -82,6 +84,20 @@ public struct Configuration: Equatable, Sendable {
     /// answer "no such backend" while the row sits in the user's own file.
     /// The name exists; what is missing is a way to run it.
     public let unrunnableBackends: [String: String]
+    /// What each ACCEPTED backend's `executable` was spelled as in the file,
+    /// beside the absolute pathname it was frozen to rather than instead of it
+    /// (the 2026-08-05 capabilities design, v3).
+    ///
+    /// Both, because neither answers the other's question: the spelling is what
+    /// a person recognises in their own configuration, and the frozen pathname
+    /// is what a dispatch is actually given. A row showing only one of them
+    /// cannot answer "why is this not the command I meant?".
+    ///
+    /// Its own map rather than a field on `Descriptor` for the reason
+    /// `unrunnableBackends` is one: a descriptor is what a launch needs, and a
+    /// diagnostic spelling is not part of that. Every key here is a key of
+    /// `backends`.
+    public let configuredExecutables: [String: String]
     public let providers: [String: Provider]
     public let profiles: [Profile]
     /// What this project asked to see. Absent by default: a configuration with
@@ -94,6 +110,7 @@ public struct Configuration: Equatable, Sendable {
     public init(
         backends: [String: Descriptor] = [:],
         unrunnableBackends: [String: String] = [:],
+        configuredExecutables: [String: String] = [:],
         providers: [String: Provider] = [:],
         profiles: [Profile] = [],
         selection: ProfileSelection = .absent,
@@ -101,6 +118,7 @@ public struct Configuration: Equatable, Sendable {
     ) {
         self.backends = backends
         self.unrunnableBackends = unrunnableBackends
+        self.configuredExecutables = configuredExecutables
         self.providers = providers
         self.profiles = profiles
         self.selection = selection
@@ -177,6 +195,7 @@ public struct Configuration: Equatable, Sendable {
 
         var backends: [String: Descriptor] = [:]
         var unrunnable: [String: String] = [:]
+        var configuredExecutables: [String: String] = [:]
         var providers: [String: Provider] = [:]
         var profiles: [Profile] = []
         var unimplemented: [Unimplemented] = []
@@ -185,9 +204,12 @@ public struct Configuration: Equatable, Sendable {
             guard let table = value.table else {
                 throw .wrongType(table: "cli", key: name, wanted: "a table")
             }
-            let (descriptor, skipped) = try descriptor(named: name, from: table)
+            let (descriptor, spelling, skipped) = try descriptor(named: name, from: table)
             unimplemented += skipped
-            if let descriptor { backends[name] = descriptor }
+            if let descriptor {
+                backends[name] = descriptor
+                configuredExecutables[name] = spelling
+            }
             for report in skipped {
                 guard case let .backend(named, because) = report else { continue }
                 unrunnable[named] = because
@@ -207,6 +229,7 @@ public struct Configuration: Equatable, Sendable {
         }
 
         return Configuration(backends: backends, unrunnableBackends: unrunnable,
+                                 configuredExecutables: configuredExecutables,
                                  providers: providers,
                                  profiles: profiles.sorted { $0.name < $1.name },
                                  unimplemented: unimplemented.sorted())
@@ -235,10 +258,15 @@ public struct Configuration: Equatable, Sendable {
 
     // MARK: One row at a time
 
+    /// One `[cli.<name>]` row: the descriptor a launch needs, the executable
+    /// spelling the file carried, and everything about the row this build read
+    /// and did not act on. The spelling travels beside the descriptor rather
+    /// than inside it — see `configuredExecutables`.
     private static func descriptor(
         named name: String,
         from table: [String: CoworkTOML.Value]
-    ) throws(Invalid) -> (Descriptor?, [Unimplemented]) {
+    ) throws(Invalid) -> (descriptor: Descriptor?, configuredExecutable: String?,
+                          skipped: [Unimplemented]) {
         let source = "cli.\(name)"
         var unimplemented: [Unimplemented] = []
 
@@ -285,8 +313,8 @@ public struct Configuration: Equatable, Sendable {
             guard deliveriesNotYetBuilt.contains(deliveryName) else {
                 throw .unknownTaskDelivery(table: source, named: deliveryName)
             }
-            return (nil, unimplemented + [.backend(named: name,
-                                                   because: "task_delivery = \(deliveryName)")])
+            return (nil, path, unimplemented + [.backend(
+                named: name, because: "task_delivery = \(deliveryName)")])
         }
         // A row delivering its task in argv and naming no place to put it would
         // launch the worker with no task at all and report whatever it printed.
@@ -349,7 +377,7 @@ public struct Configuration: Equatable, Sendable {
                 guard let path = declaredSeed.string else {
                     throw .wrongType(table: "\(source).isolate", key: "seed", wanted: "a string")
                 }
-                seed = expandingTilde(path)
+                seed = ExecutableResolution.expandingTilde(path)
             }
             isolation = Descriptor.Isolation(variable: name, seed: seed)
         }
@@ -388,11 +416,34 @@ public struct Configuration: Equatable, Sendable {
             bound = ExecutionBound(total: .seconds(seconds))
         }
 
-        return (Descriptor(executable: expandingTilde(path), arguments: argv,
+        // LAYER ONE of the cross-layer invariant, last of all the row's checks
+        // so that a file which is genuinely malformed is still refused as a
+        // file: what a row NAMES is only worth deciding once everything it says
+        // parses. Nothing non-absolute survives into `backends` from here, and
+        // that is the statement the spawn seam is entitled to assume — and,
+        // because it is only an assumption, the statement layer two
+        // independently re-checks.
+        let frozen: String
+        switch ExecutableResolution.resolving(path) {
+        case let .frozen(pathname):
+            frozen = pathname
+        case let .refused(refusal):
+            // The ROW is refused, never the file. The name stays in
+            // `unrunnableBackends` with its reason, exactly as an unbuildable
+            // `task_delivery` does, so a dispatch to it can say why and a
+            // capability row can report `configuration: rejected(reason)`
+            // verbatim. A user with four backends does not lose the three that
+            // work because the fourth names a command their worker cannot reach.
+            return (nil, path, unimplemented + [.backend(named: name,
+                                                         because: refusal.reason)])
+        }
+
+        return (Descriptor(executable: frozen, arguments: argv,
                            taskDelivery: delivery, environment: environment,
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
                            isolation: isolation, output: output, verdict: verdict,
                            bound: bound),
+                path,
                 unimplemented)
     }
 
@@ -487,11 +538,5 @@ public struct Configuration: Equatable, Sendable {
             }
         }
         return Profile(name: name, members: members)
-    }
-
-    /// ADR 005 clause 5: tilde expansion uses the current account's home.
-    private static func expandingTilde(_ path: String) -> String {
-        guard path == "~" || path.hasPrefix("~/") else { return path }
-        return NSHomeDirectory() + String(path.dropFirst(1))
     }
 }
