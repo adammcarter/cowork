@@ -524,6 +524,412 @@ use_cases:
     approval_policy:
       mode: none
 
+  # ---------------------------------------------------------------------------
+  # FILTERING — the 2026-08-05 list-filtering design (v4, BUILDABLE after
+  # three adversarial rounds). Every row below is `planned`: written at RED,
+  # before the behaviour exists, and audited against the round-3 report's
+  # 70-item matrix by number.
+
+  - id: dispatch.enumeration.a_filter_narrows_the_listing_to_what_matches
+    title: A filter narrows the listing by any column a row carries, several AND together, and no match is an honest empty page
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, enumeration, filtering]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: spec, ref: "2026-08-05 list-filtering design v4 — the frozen operator table: id exact; state exact closed; backend exact open; task canonical caseless contains; workspace exact with explicit null"}
+          - {kind: review, ref: "round 3 obligations 5, 15, 53, 64, 70 — the operator table, untagged ordinary matches, the honest final empty page, AND conjunctions, and unfiltered listing unchanged"}
+          - {kind: defect, ref: "round 1 finding 4 — 'filter by any column' was not an implementable operator contract until the per-field table was frozen"}
+    actor: An orchestrating agent hunting specific work in a large records root
+    intent: Get back only the rows that answer the question, without paging everything through the model's attention.
+    preconditions:
+      - Records exist that differ in id, state, backend, task text and workspace.
+    trigger: The agent calls `list` with one or more of the five declared filter arguments.
+    scenarios:
+      - id: dispatch.enumeration.a_filter_narrows_the_listing_to_what_matches.main
+        kind: steps
+        steps:
+          - Plant records differing in every filterable column.
+          - Call `list` filtered by each column alone, then by conjunctions of two, three and five predicates.
+          - Call `list` with a valid filter nothing matches, and with no filter at all.
+    observable_outcomes:
+      - Each declared column narrows to exactly the matching records — id exactly, state exactly, backend exactly, task by caseless contains, workspace by exact path.
+      - Several filters AND together; a conjunction nothing satisfies returns zero rows and no cursor, the same honest empty answer an empty store gives, and never an error.
+      - A fully established match carries no `filter-membership` marker and no `filter-unknown-fields` line.
+      - The `list` schema declares `id`, `state`, `backend`, `task` and `workspace`, workspace admitting explicit null, with no filter required.
+      - With every filter argument absent, the shipped listing is byte-for-byte the shipped listing — no progress line, no filter vocabulary, nothing for an existing consumer to trip on.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_filter_cowork_cannot_answer_is_refused
+    title: A state outside the closed vocabulary, an empty task needle, or an over-bound input is refused by value — and a backend is never refused for being absent from today's config
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, enumeration, filtering, validation]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — cowork never silently degrades an operation; answering a malformed question with a well-formed empty answer is exactly that"}
+          - {kind: review, ref: "round 3 obligations 16–22 — closed state validation, open backend semantics, backend syntax bound, id syntax, empty and transformation-empty task refusal, raw input bounds"}
+          - {kind: defect, ref: "round 1 finding 5 — state and backend cannot share one invalid-value rule: a state typo conceals itself behind an empty page, while refusing an unconfigured backend makes retired backends' work permanently unfindable"}
+    actor: A caller whose filter carries a typo, an empty needle, or an oversized value
+    intent: Find out the question was malformed, instead of quietly reading a well-formed wrong answer.
+    preconditions:
+      - Records exist in known states under known backends.
+    trigger: The caller filters with values outside each field's own vocabulary, syntax or bounds.
+    scenarios:
+      - id: dispatch.enumeration.a_filter_cowork_cannot_answer_is_refused.main
+        kind: steps
+        steps:
+          - Filter by every valid lifecycle state, then by typos, case variants, whitespace variants and an empty string.
+          - Filter by an empty task needle, and by a needle of only ignorable scalars.
+          - Filter with a megabyte task needle, an oversized backend and an oversized workspace.
+          - Filter by malformed identifiers, a valid nonexistent identifier, an empty backend, and a syntactically valid backend today's config does not name.
+    observable_outcomes:
+      - Every state in the closed vocabulary is accepted; every spelling outside it is refused by value before any scan, never answered with an honest-looking empty page.
+      - An empty task filter is refused, because contains("") would silently mean "no filter"; an ignorable-scalar needle never degenerates into the unfiltered listing.
+      - Every string filter has a raw pre-transformation byte bound, and an over-bound input is refused before any folding work is spent on it.
+      - Malformed identifiers are refused by identifier syntax; a valid nonexistent identifier answers with the honest empty traversal.
+      - A syntactically valid backend absent from the current configuration is accepted and answered honestly — current capability is not the filter vocabulary; an empty backend is refused by syntax.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_workspace_filter_distinguishes_absent_null_and_path
+    title: A workspace filter has three shapes — omitted restricts nothing, null means an established absent workspace, and a path is exact — and the literal words `none applied` are never a sentinel
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, enumeration, filtering, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — the Swift `String?` collapsing 'missing' into 'explicitly null' is a named hazard; the discrimination proven at main.swift:262-268 is the shape the filter uses"}
+          - {kind: review, ref: "round 3 obligations 2, 3, 4, 66 — presence-preserving input, the null journey, the unknown journey, and null conjunctions"}
+    actor: An agent looking specifically for work that was, or was not, put anywhere
+    intent: Ask about workspace absence as a value, without absence of the question being read as the question.
+    preconditions:
+      - Records exist with a real workspace path, with an established absent workspace, with a workspace path spelt literally `none applied`, and one whose workspace cannot be established.
+    trigger: The agent filters with the workspace key omitted, explicitly null, and as each path.
+    scenarios:
+      - id: dispatch.enumeration.a_workspace_filter_distinguishes_absent_null_and_path.main
+        kind: steps
+        steps:
+          - Plant the four records above.
+          - Filter with workspace omitted, with workspace null, with the real path, and with the literal string `none applied`.
+          - Conjoin workspace null with state and task predicates.
+    observable_outcomes:
+      - An omitted workspace key restricts nothing at all.
+      - Explicit null matches only records whose workspace is ESTABLISHED absent; a record whose workspace cannot be read is included as `filter-membership unknown` naming `workspace`, never treated as absent.
+      - The literal string `none applied` is an exact path comparison that matches only a record whose persisted path is those bytes; it never matches the established-absent record.
+      - Null conjoins with other predicates under three-valued AND, and a known-false workspace predicate excludes.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.task_matching_is_canonical_caseless_over_the_raw_task
+    title: Task matching is canonical caseless contains under a pinned locale-independent profile, over the raw task and never the rendering
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, enumeration, filtering, unicode]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 3 obligations 25–29 — the canonical-caseless fixtures (sharp S, sigma, composed/decomposed, Cherokee, Turkic I), no ambient locale, raw-task matching, matches beyond the preview, casefold-only visible mismatches"}
+          - {kind: defect, ref: "round 1 finding 6 — ASCII lowercasing is wrong for every non-ASCII task; the process locale would make the same filter mean different things on two hosts"}
+          - {kind: spec, ref: "2026-08-05 list-filtering design — matching runs against the RAW task; searching the rendering would make the filter an artefact of how the row is drawn"}
+    actor: A caller searching for their own words in any language
+    intent: Search the words that were written, predictably, on every host.
+    preconditions:
+      - Records exist whose tasks carry sharp S, Greek sigma forms, precomposed and decomposed spellings, Cherokee, Turkic dotted I, escape-laden text, and a match beyond the preview bound.
+    trigger: The caller filters by task under varied needles and varied process locales.
+    scenarios:
+      - id: dispatch.enumeration.task_matching_is_canonical_caseless_over_the_raw_task.main
+        kind: steps
+        steps:
+          - Plant the Unicode fixture records.
+          - Filter with folded, decomposed, final-sigma, Cherokee-lowercase and Turkic needles.
+          - Filter for words hidden behind escapes and beyond the preview.
+          - Repeat identical calls under different LANG/LC_ALL settings.
+    observable_outcomes:
+      - STRASSE finds Straße, a final-sigma needle finds capital sigmas, a decomposed lowercase needle finds the precomposed record, and Cherokee case pairs fold together — the full profile, not ASCII lowercasing.
+      - "Plain `istanbul` finds ISTANBUL and does not find İstanbul, and a dotless-ı needle finds neither: the default, deliberately non-Turkic, locale-independent profile."
+      - Matching runs on the raw task — a task opening with a real ESC is found by its words, and the literal escape-token text matches nothing; one raw backslash matches and the doubled display spelling does not.
+      - A match beyond the preview returns the row, truncation marked, the proof legitimately invisible — the exact text is behind `status`.
+      - The same records and needles answer identically under different process locales, including a Turkic one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.exact_filters_compare_exact_bytes
+    title: id, state, backend and workspace filters compare the persisted value's exact bytes — no case folding, no normalisation, no filesystem identity
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, enumeration, filtering, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 3 obligations 30–32 — the exact comparator is byte equality, exact Unicode forms stay distinct, and path comparison is lexical rather than filesystem identity"}
+          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — folding backend Claude and claude to one fingerprint would let a cursor minted under one resume under the other and silently skip valid earlier matches"}
+    actor: A caller whose records carry values differing only in case, Unicode form, or path spelling
+    intent: Ask exact questions and get exact answers.
+    preconditions:
+      - Records exist whose backends differ only in case, whose values differ only in Unicode composition, and whose workspace paths differ only in spelling of the same directory.
+    trigger: The caller filters by each exact field with each variant spelling.
+    scenarios:
+      - id: dispatch.enumeration.exact_filters_compare_exact_bytes.main
+        kind: steps
+        steps:
+          - Plant case-variant backends, composed and decomposed values, dotted and plain path spellings, and a symlink alias of a recorded workspace.
+          - Filter by each spelling and read which records answer.
+    observable_outcomes:
+      - Backend `Claude` and backend `claude` are different questions with different answers.
+      - Precomposed and decomposed spellings of one visible word stay distinct — canonical equivalence is not byte equality.
+      - A workspace path matches only its persisted byte spelling; a `.` segment, a trailing slash and a symlink alias of the same directory match nothing, because filtering resolves no paths.
+      - An identifier matches by its exact bytes; the uppercase spelling of a lowercase identifier is valid syntax and matches nothing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_retired_backends_work_is_ordinary_history
+    title: A dispatch recorded under a backend today's configuration no longer names is found by an exact backend filter, as ordinary history
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, enumeration, filtering, recovery]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 3 obligations 17 and 67 — open backend semantics, proven with a record created under a config the serving process does not hold"}
+          - {kind: spec, ref: "2026-08-05 list-filtering design v2 — `list` covers the WHOLE ROOT, including records written by a cowork running a different config; refusing an absent backend would make retired backends' work permanently unfindable"}
+    actor: An operator hunting work an old configuration's backend carried
+    intent: Find yesterday's work under yesterday's backend name, from today's cowork.
+    preconditions:
+      - A dispatch ended under a backend that has since been removed from the configuration.
+    trigger: Today's cowork, configured without that backend, answers a backend filter naming it.
+    scenarios:
+      - id: dispatch.enumeration.a_retired_backends_work_is_ordinary_history.main
+        kind: steps
+        steps:
+          - Dispatch and settle work under a configured backend.
+          - Replace the configuration with one that does not name it.
+          - Filter the listing by the retired backend's exact name.
+    observable_outcomes:
+      - The filter is accepted, not refused — the current capability snapshot is never the filter vocabulary.
+      - The retired backend's dispatch is returned as a confirmed ordinary match carrying its recorded backend name.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_damaged_record_answers_a_filter_with_unknown
+    title: A damaged record's filter membership is unknown, not false — included, tagged, naming exactly the requested predicates it could not answer — and its id is always decidable
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-001, enumeration, filtering, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 1 finding 1 — filtering introduced a binary decision over records with no answer: dropping a damaged row states it does not match, returning it plainly states it does, and either violates 'cowork never states what it has not established'"}
+          - {kind: review, ref: "round 3 obligations 6–15, 55, 65 — three-valued AND, false dominates unknown, the bounded deterministic unknown-field set, id decidability, id-only damaged matches, error and membership coexisting, and the all-damaged root"}
+    actor: An agent recovering lost work whose record may be the damaged one
+    intent: See every candidate the filter could not rule out, told apart from the ones it confirmed.
+    preconditions:
+      - The root holds a confirmed match, an undecodable record, an unreadable record, a reserved-but-uninstalled directory, and a confirmed non-match.
+    trigger: The agent filters by task, by state, by conjunctions, and by exact id.
+    scenarios:
+      - id: dispatch.enumeration.a_damaged_record_answers_a_filter_with_unknown.main
+        kind: steps
+        steps:
+          - Plant the menagerie and filter by a task needle only the healthy match carries.
+          - Filter by one predicate, then by three, and read the unknown-field lines.
+          - Filter by the damaged record's own id, by a different record's id, and by an id conjoined with a task.
+          - Fill a root with nothing but damaged records and walk a filtered traversal.
+    observable_outcomes:
+      - "Any known-false predicate excludes; all-true is an ordinary untagged row; no-false-plus-unknown is included with `filter-membership: unknown`."
+      - "`filter-unknown-fields` names exactly the requested predicates that had no answer — never an unrequested field — once each, in the fixed canonical field order id, state, backend, task, workspace."
+      - A damaged row keeps its `error` and `detail` lines beside the membership lines; neither fact absorbs the other.
+      - An exact id is always decidable — a mismatching id excludes a damaged candidate outright, an id-only match returns the damage row as a CONFIRMED match, and an id match conjoined with an unreadable predicate is unknown naming only that predicate.
+      - A root of nothing but damaged records pages like the unfiltered case — every row tagged, every page's progress equal to its appended rows, terminating without a budget deadlock.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.a_filtered_cursor_resumes_only_its_own_question
+    title: A cursor is bound to a canonical filter fingerprint — the same question resumes across processes, any changed question is cursorInvalid, and the token never carries the question in readable form
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, enumeration, filtering, cursor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "round 1 finding 3 — a cursor resumed under another filter silently skips valid matches; the traversal's meaning changes mid-flight and nothing says so"}
+          - {kind: review, ref: "round 3 obligations 35–37, 40, 44–46 — task-only transformation in the fingerprint, equivalent task filters sharing meaning, exact filters staying distinct, a stable non-process-randomised fingerprint, mismatch refusal by name, and no raw query disclosure"}
+    actor: A caller carrying a continuation while adjusting its search
+    intent: Be told the cursor no longer names this question, instead of silently losing matches behind the position.
+    preconditions:
+      - Enough matching records exist that one-row filtered pages must continue.
+    trigger: Cursors are minted under one filter and presented under the same, an equivalent, and several changed filters, from fresh processes.
+    scenarios:
+      - id: dispatch.enumeration.a_filtered_cursor_resumes_only_its_own_question.main
+        kind: steps
+        steps:
+          - Mint a filtered cursor and resume it under the identical filter in a new process.
+          - Resume it under a changed needle, an added predicate, a removed predicate, a workspace null/absent switch, and a case-changed exact field.
+          - Resume a caseless-equivalent task needle's cursor.
+          - Resume an unfiltered cursor under a filter and a filtered cursor without one.
+          - Decode a token minted under distinctive filter values and search its octets.
+    observable_outcomes:
+      - The identical semantic filter resumes exactly where it left off, in a process that has never seen the cursor before — the fingerprint is a stable value, never a process-randomised hash.
+      - Every changed question — different needle, added, removed or switched predicate, exact-case change, filter added to an unfiltered cursor or dropped from a filtered one — is refused by the established name `cursorInvalid`, with no rows.
+      - Two canonically caseless-equivalent task needles are one semantic filter and share one fingerprint; only the task is folded before fingerprinting, and exact fields fingerprint their exact bytes.
+      - The decoded token does not contain the caller's task, backend or workspace filter values in readable form.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.filtered_paging_proves_its_own_progress
+    title: A filtered page proves its progress — advanced-this-page counts candidates the cursor crossed, an empty page with a cursor is provable progress, and an examined-but-unfitted row is not counted
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, enumeration, filtering, bounds]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "the filtering spike — both shipped budgets advance only when a row is APPENDED, so a filter matching nothing over 100,000 records does 100,000 decodes and returns []; the scan behind the bounded page was never bounded"}
+          - {kind: review, ref: "round 3 obligations 47–58, 63, 69 — charging, advancement versus examination, unfitted rows, append-before-crossing, the positive-progress invariant, empty continuations, the final page, termination, mixed budget stops, the maximum row first, the no-match ceiling, page-locality, and the wire vocabulary"}
+          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — advanced-this-page, not examined: a candidate evaluated but left before the cursor is not progress, and a count including it would assert progress that had not happened"}
+    actor: A caller walking a filtered traversal over a root mostly full of other work
+    intent: Distinguish a scan that is advancing through non-matching ground from the stall the previous design forbade.
+    preconditions:
+      - Roots exist with interleaved matches and non-matches, a large no-match flood with one terminal match, maximum-size matching rows, and stores that mutate between pages.
+    trigger: The caller walks filtered traversals under each budget's stopping condition.
+    scenarios:
+      - id: dispatch.enumeration.filtered_paging_proves_its_own_progress.main
+        kind: steps
+        steps:
+          - Walk a filtered traversal and read the advanced-this-page line on every page.
+          - Walk a flood of definite non-matches with one match at the end, and the same flood with a needle nothing carries.
+          - Walk maximum-size matching rows past the byte budget's cuts.
+          - Mutate the store between pages and read the resumed page's count.
+    observable_outcomes:
+      - Every filtered page carries `advanced-this-page`; any page with a cursor has a strictly positive count and its cursor strictly after the input position.
+      - A discarded definite non-match is crossed and counted; a row appended is crossed and counted; a candidate decoded and evaluated whose row did not fit the remaining budget is NOT counted and opens the next page.
+      - A page may return zero rows WITH a cursor only while crossing definitively false candidates, its positive count the observable difference from the forbidden stall; one call over a large no-match root decodes no more than the examination budget.
+      - The final page of a finite unchanged no-match traversal has zero rows, no cursor, and a page-local count; repeated resumption strictly advances and terminates.
+      - Row, byte and examination stops each leave the cursor exactly where the returned rows end; a maximum matching row first on a fresh page always fits.
+      - The count is page-local evidence under weak consistency — insertions and deletions between pages change no earlier page's reported value.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.enumeration.hostile_scalars_arrive_visibly_escaped
     title: Every hostile scalar in a row arrives as a visible canonical escape, and clean text arrives byte-identical
     lifecycle: active

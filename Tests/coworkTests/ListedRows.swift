@@ -105,11 +105,17 @@ func byteIdentical(_ a: String?, _ b: String) -> Bool {
     return Array(a.utf8) == Array(b.utf8)
 }
 
-/// One page: its rows, its continuation if there is one, and the raw text, so a
-/// failure can quote what actually came back rather than "nil".
+/// One page: its rows, its continuation if there is one, the progress it
+/// claims, and the raw text, so a failure can quote what actually came back
+/// rather than "nil".
 struct ListedPage {
     let rows: [ListedRow]
     let cursor: String?
+    /// The 2026-08-05 filtering design's `advanced-this-page` line: how many
+    /// candidates the cursor actually CROSSED on this page. `nil` when the
+    /// page does not carry the line — which is the contract for an unfiltered
+    /// page, and a defect for a filtered one.
+    let advanced: Int?
     let isError: Bool
     let raw: String
 
@@ -126,6 +132,7 @@ struct ListedPage {
         self.isError = isError
         var rows: [ListedRow] = []
         var cursor: String?
+        var advanced: Int?
         var current: (id: String, fields: [String: String])?
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let field = keyed(String(line)) else { continue }
@@ -133,6 +140,8 @@ struct ListedPage {
             switch key {
             case "cursor":
                 cursor = value
+            case "advanced-this-page":
+                advanced = Int(value)
             case "id":
                 if let current { rows.append(ListedRow(id: current.id, fields: current.fields)) }
                 current = (value, [:])
@@ -143,6 +152,7 @@ struct ListedPage {
         if let current { rows.append(ListedRow(id: current.id, fields: current.fields)) }
         self.rows = rows
         self.cursor = cursor
+        self.advanced = advanced
     }
 }
 
@@ -162,10 +172,16 @@ private func keyed(_ line: String) -> (key: String, value: String)? {
 /// sensitively. The old `task`, `workspace` and `backend` keys are NOT here:
 /// they are removed from the wire, not aliased, and a parser that quietly kept
 /// accepting them would be the compatibility path the design forbids.
+///
+/// The last three are the 2026-08-05 filtering design's additions:
+/// `filter-membership` and `filter-unknown-fields` on a row whose membership
+/// cowork could not establish, and `advanced-this-page` once per filtered
+/// page as the observable progress count.
 private let rowKeys: Set<String> = [
     "id", "backend-display", "state", "generation", "verdict", "containment",
     "settlement", "persistence", "task-display", "task-bytes", "task-truncated",
     "workspace-display", "workspace-truncated", "error", "detail", "cursor",
+    "filter-membership", "filter-unknown-fields", "advanced-this-page",
 ]
 
 // MARK: Asking for a page
@@ -201,6 +217,50 @@ func everyListedPage(from environment: [String: String], maxRows: Int? = nil,
     repeat {
         let page = try listedPage(from: environment, after: cursor, maxRows: maxRows)
         pages.append(page)
+        cursor = page.cursor
+    } while cursor != nil && pages.count < cap
+    return pages
+}
+
+// MARK: Asking for a FILTERED page (the 2026-08-05 filtering design)
+
+/// One filtered page, from one whole cowork process.
+///
+/// `filter` carries the five declared predicate arguments — `id`, `state`,
+/// `backend`, `task`, `workspace` — spelled exactly as the caller would spell
+/// them. A workspace of `NSNull()` travels as JSON null, which the contract
+/// distinguishes from the key being absent: null means "only records with an
+/// established absent workspace"; absence means no workspace restriction.
+func filteredListedPage(from environment: [String: String], filter: [String: Any],
+                        after cursor: String? = nil, maxRows: Int? = nil) throws -> ListedPage {
+    var arguments = filter
+    if let cursor { arguments["cursor"] = cursor }
+    if let maxRows { arguments["max_rows"] = maxRows }
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
+                          environment: environment)
+    guard let reply = replies[2] else {
+        return ListedPage(text: "", isError: true)
+    }
+    return ListedPage(reply)
+}
+
+/// Every page of one filtered traversal, each from its own process.
+///
+/// The cap is higher than the unfiltered helper's because a filtered traversal
+/// legitimately returns empty pages while the examination budget walks
+/// non-matching ground — but it is still a cap, because a filtered cursor that
+/// stops advancing is the stall the design forbids, and a hang would report a
+/// timeout instead of the defect. A traversal that stops on an error page
+/// returns it, so the failure can quote what came back.
+func everyFilteredListedPage(from environment: [String: String], filter: [String: Any],
+                             maxRows: Int? = nil, upTo cap: Int = 80) throws -> [ListedPage] {
+    var pages: [ListedPage] = []
+    var cursor: String?
+    repeat {
+        let page = try filteredListedPage(from: environment, filter: filter,
+                                          after: cursor, maxRows: maxRows)
+        pages.append(page)
+        if page.isError { return pages }
         cursor = page.cursor
     } while cursor != nil && pages.count < cap
     return pages
