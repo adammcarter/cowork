@@ -208,3 +208,87 @@ Until that ADR exists there are two honest routes and no third:
 ```
 
 Neither is mine to pick.
+
+## v3 — after round 2: reviewed session DRIVERS, owned by code
+
+The framing question resolves the way the verdict rules already did.
+
+```
+  ✘ the row DECLARES its framing      config that can define a protocol
+                                      can define success, and can lie
+  ✔ the row SELECTS a reviewed DRIVER exactly ADR 007 clause 5's shape
+  ~ only cowork-protocol workers      too narrow, and unnecessary
+```
+
+**A driver is one reviewed unit and owns the whole conversation**, not a
+delimiter: initial-task delivery, reply framing, the turn-result declaration,
+close semantics, bounds, and transport. Configuration selects an identifier and
+authors nothing.
+
+**A vendor CLI is interactive only when its EXISTING behaviour matches a
+reviewed driver, or a reviewed adapter implements that contract.** Otherwise it
+stays one-shot and `dispatch(interactive: true)` is refused by name — the
+refusal ADR 016 clause 4 already requires.
+
+**The driver's versioned fingerprint is frozen INTO the dispatch**, so a
+configuration reload cannot change a live session's protocol underneath it.
+The same discipline as the config snapshot, one layer down.
+
+**The turn declaration is neutral about who decides:**
+
+```
+  turn_result(turn-id, outcome: succeeded | failed)
+
+  succeeded → awaiting_input        the worker reports; the STATION claims
+  failed    → terminal failed
+```
+
+One verb, because the worker is reporting an outcome rather than choosing a
+destination — the station remains the claimant, so this stays one claimant
+among cancellation, timeout and owner loss under ADR 018 clause 8.
+`needs_input` and `blocked` stay terminal inside an interactive session.
+
+**Input-wait expiry is `timed_out`, with `input_wait` provenance, mandatory.**
+The word is right — a bound was set and exceeded — and the provenance is what
+stops it claiming the worker was computing. Same discipline as a verdict
+carrying its strength.
+
+**The durable claim stays, and may be cheaper than a record rewrite.** A
+compact turn journal is enough; the durability BARRIER is not. And the turn-id
+must survive a restart even though the worker cannot — not to resume it, but as
+recovery evidence and to reject a stale event from a turn that is over.
+
+### What this collides with in shipped code — all of it real
+
+```
+  capabilities   `interactive` and `resume` provenance must come from the
+                 FROZEN DESCRIPTOR, not the constants I removed in the
+                 naming audit. The fields return when the driver exists.
+
+  list           its CLOSED state vocabulary must gain awaiting_input and
+                 any pending-delivery state — and the filter refuses a
+                 state outside that vocabulary, so this is not optional.
+
+  bounds         framed-size limits apply AFTER session encoding, not
+                 before. Encoding inflates, exactly as escaping did.
+
+  escaping       a raw reply must NOT pass through the display renderer.
+                 Only diagnostics and rendered copies do. Escaping a
+                 message on its way to a worker would corrupt it.
+
+  launch guard   any adapter executable is a process image, so the
+                 absolute-path guard applies to it too.
+```
+
+## The one contract decision left open
+
+**What does `reply` acknowledge?**
+
+```
+  A · durable admission into a cancellable writer
+        fast · a caller learns the turn was accepted, not that it landed
+  B · complete pipe delivery AND a durable running state
+        slow · a caller learns the worker actually has the message
+```
+
+They are different promises and cannot share one vague "acknowledged".
