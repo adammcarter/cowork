@@ -98,3 +98,63 @@ two days ago.
    the rows it already gets? My position: yes, because the cost being avoided
    is the transfer and the model's attention, not the caller's loop — but that
    is the argument to break if it is breakable.
+
+## v2 — after round 1 (no-build, and it found the thing I missed entirely)
+
+**A damaged record has no answer to a filter, and I had no case for that.**
+When a task, state, backend or workspace cannot be read, membership is not
+false — it is UNKNOWN. Discarding the row could hide the very dispatch
+somebody is recovering; returning it as an ordinary match claims something
+cowork never established. This is the repo's oldest invariant — cowork never
+states what it has not established — and filtering walked straight past it.
+
+**So the evaluator is three-valued, and the row says so:**
+
+```
+  any predicate KNOWN FALSE          → excluded
+  every predicate TRUE               → included, an ordinary row
+  no false, at least one UNKNOWN     → included, tagged
+                                       filter-membership: unknown
+```
+
+A caller hunting lost work sees the candidate AND sees that cowork could not
+confirm it matches. Neither silence nor a false claim.
+
+**The examination budget survives — but progress must be OBSERVABLE.** The
+reviewer accepts that an empty page with a cursor differs from v6's forbidden
+stall only when it is provable: at least one candidate crossed, the cursor
+strictly after it, and a finite unchanged traversal that terminates. So the
+page carries an **`examined`** count. Without it the distinction is words; with
+it a caller can see the scan advancing through work that matched nothing.
+
+**The cursor binds to a canonical filter fingerprint.** Resuming a position
+under a different filter silently skips earlier matches — the traversal's
+meaning changes mid-flight and nothing says so. A fingerprint mismatch is
+`cursorInvalid`, by the name the tool already refuses with.
+
+**Operators are frozen per field**, no clever inference:
+
+```
+  id         exact
+  state      exact, from a CLOSED vocabulary
+  backend    exact, from an OPEN one
+  task       canonical caseless CONTAINS
+  workspace  exact, with explicit null semantics for "none applied"
+```
+
+**A `state` typo is refused; an unknown `backend` is NOT** — and the reviewer
+is right in a way I would have got wrong. `state` is a closed enum, so
+`runing` is a question cowork cannot answer and ADR 016 clause 4 obliges a
+refusal. But `list` covers the WHOLE ROOT, including records written by a
+cowork running a different config: a backend absent from today's snapshot is
+ordinary history, and refusing it would make retired backends' work
+permanently unfindable. Enumerable is not the same as closed.
+
+**Case folding is a pinned, locale-independent canonical profile** — full
+Unicode case folding plus normalisation, not ASCII lowercasing (wrong for
+every non-ASCII task) and not the machine's locale (the same filter would
+mean different things on two hosts).
+
+**Filter inputs are bounded twice** — raw bytes in, and post-transformation
+bytes after folding and normalisation, because folding can change length. A
+count of candidates alone does not bound the work.
