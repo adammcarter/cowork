@@ -39,7 +39,7 @@ struct RegistryClaimTests {
         let registry = try registry()
         let id = try await live(registry)
 
-        let first = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        let first = await registry.claim(id, callerCancelled)
         let second = await registry.claim(id, Verdict(state: .failed, strength: .exitCodeOnly))
 
         guard case .won = first else { Issue.record("the first claim did not win"); return }
@@ -74,7 +74,7 @@ struct RegistryClaimTests {
         let registry = Registry(records: RefusingStore(), owner: Epoch(value: "epoch-ours"))
 
         let outcome = await registry.claim(DispatchID(value: "d_X"),
-                                           Verdict(state: .cancelled, strength: .exitCodeOnly))
+                                           callerCancelled)
 
         guard case .persistenceFault = outcome else {
             Issue.record("a failed write was reported as \(outcome)"); return
@@ -90,7 +90,7 @@ struct RegistryClaimTests {
         let registry = try registry(flushingDirectory: .failing)
         let id = try await live(registry)
 
-        let outcome = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        let outcome = await registry.claim(id, callerCancelled)
 
         guard case let .won(_, durability) = outcome else {
             Issue.record("a visible ending did not authorise termination: \(outcome)"); return
@@ -110,7 +110,7 @@ struct RegistryClaimTests {
 
         async let waited = registry.wait(id, for: .seconds(5))
         try await Task.sleep(for: .milliseconds(50))
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
         // Still draining at this point; the transcript arrives afterwards.
         try await Task.sleep(for: .milliseconds(50))
         await registry.settleEvidence(
@@ -129,7 +129,7 @@ struct RegistryClaimTests {
         // waiter forever. A fault is an answer; silence is not.
         let registry = try registry()
         let id = try await live(registry)
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
 
         async let waited = registry.wait(id, for: .seconds(5))
         try await Task.sleep(for: .milliseconds(50))
@@ -183,7 +183,7 @@ struct RegistryClaimTests {
         // is a matter of scheduling, so the answer cannot depend on it.
         let registry = try registry()
         let id = try await live(registry)
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
 
         await registry.settleEvidence(
             id, output: RetainedOutput(standardOutput: Transcript(text: "what it said")),

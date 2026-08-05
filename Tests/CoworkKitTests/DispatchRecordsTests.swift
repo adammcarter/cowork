@@ -117,9 +117,7 @@ struct DispatchRecordsTests {
         // `concurrentPerform` rather than a task group because the cooperative
         // pool can run tasks one after another on a quiet machine — a race
         // test that never actually races proves even less than this one does.
-        let verdicts: [Verdict] = [succeeded, failed,
-                                   Verdict(state: .cancelled, strength: .exitCodeOnly),
-                                   Verdict(state: .timedOut, strength: .exitCodeOnly)]
+        let verdicts: [Verdict] = [succeeded, failed, callerCancelled, ranOutOfTime]
 
         for _ in 0..<200 {
             let id = try write()

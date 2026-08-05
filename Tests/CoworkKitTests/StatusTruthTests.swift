@@ -53,7 +53,7 @@ struct StatusTruthTests {
         let records = try store()
         try running(records)
         let registry = Registry(records: records, owner: Epoch(value: "epoch-status"))
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
         await registry.settleEvidence(id, output: nil, containment: held, sawEOF: .yes)
 
         #expect(try read(records).containment.rawValue == held.rawValue)
@@ -80,7 +80,7 @@ struct StatusTruthTests {
         let records = try store()
         try running(records)
         let registry = Registry(records: records, owner: Epoch(value: "epoch-status"))
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
         await registry.settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown)
 
         let status = try read(records)
@@ -129,7 +129,7 @@ struct StatusTruthTests {
         let records = try store()
         try running(records)
         let registry = Registry(records: records, owner: Epoch(value: "epoch-status"))
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
         await registry.settleEvidence(id, output: nil, containment: .fault, sawEOF: .unknown)
 
         let rendered = try read(records).rendered

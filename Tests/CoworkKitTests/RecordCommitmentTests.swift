@@ -44,7 +44,7 @@ struct RecordCommitmentTests {
         let writing = try store(flushingDirectory: .failing)
         let id = try seeded(writing)
 
-        let outcome = try writing.settle(id, as: Verdict(state: .cancelled, strength: .exitCodeOnly),
+        let outcome = try writing.settle(id, as: callerCancelled,
                                          with: nil)
 
         guard case .installedButNotFlushed = outcome else {
@@ -91,7 +91,7 @@ struct RecordCommitmentTests {
         let id = try seeded(writing)
 
         // Cancel commits with nothing retained: the guardian is still draining.
-        let ending = try writing.settle(id, as: Verdict(state: .cancelled, strength: .exitCodeOnly),
+        let ending = try writing.settle(id, as: callerCancelled,
                                         with: nil)
         guard case let .committed(generation) = ending else {
             Issue.record("the ending was not committed"); return
@@ -115,9 +115,15 @@ struct RecordCommitmentTests {
         // the diagnostics and the strength are the evidence a caller reads.
         let writing = try store()
         let id = try seeded(writing)
+        // Its own verdict rather than the shared one, because the unusual pair
+        // IS the fixture: what this test proves is that the diagnostics and the
+        // strength survive a settlement. The cause travels beside them for the
+        // same reason — it is part of the ending a later reader must be able to
+        // rebuild, and a record that lost it would not decode at all.
         let verdict = Verdict(state: .cancelled,
                               diagnostics: ["cancelled.requested", "signal=9"],
-                              strength: .declared)
+                              strength: .declared,
+                              cause: .cancelled(.callerRequested))
         guard case let .committed(generation) = try writing.settle(id, as: verdict, with: nil) else {
             Issue.record("not committed"); return
         }
@@ -137,7 +143,7 @@ struct RecordCommitmentTests {
         let writing = try store()
         let id = try seeded(writing)
         guard case let .committed(generation) = try writing.settle(
-            id, as: Verdict(state: .cancelled, strength: .exitCodeOnly), with: nil) else {
+            id, as: callerCancelled, with: nil) else {
             Issue.record("not committed"); return
         }
         _ = try writing.settleEvidence(

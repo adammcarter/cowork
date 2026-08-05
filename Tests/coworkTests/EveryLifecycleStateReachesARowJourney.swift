@@ -63,11 +63,24 @@ struct EveryLifecycleStateReachesARowJourney {
                                     generation: 1, containment: "pending", settlement: "pending"),
                       under: records)
         } else {
+            // Two of the six endings cannot be written down bare, so a fixture
+            // for them names its cause. `timed_out` says which of the three
+            // measured bounds expired; `cancelled` says whose ending it was.
+            // That is the rule working rather than a fixture inconvenience —
+            // the word alone was two facts, and a row reading `timed_out`
+            // could not say whether a worker wedged or a person was slow.
+            //
+            // `input_wait` needs no phase, and deliberately: a phase belongs
+            // to the per-turn limit and to nothing else, so naming one here
+            // would put back the distinction the phase exists to draw.
             try plant(PlantedRecord(id: plantedIdentifier(rank),
                                     task: "LIST JOURNEY: recorded \(state)",
                                     state: state, verdictState: state,
                                     verdictStrength: Self.declaredEndings.contains(state)
                                         ? "declared" : "exit_code_only",
+                                    timeoutLimit: state == "timed_out" ? "input_wait" : nil,
+                                    cancellationCause: state == "cancelled"
+                                        ? "caller_requested" : nil,
                                     generation: 1),
                       under: records)
         }

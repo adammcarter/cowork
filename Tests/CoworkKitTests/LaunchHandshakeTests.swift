@@ -60,7 +60,7 @@ struct LaunchHandshakeTests {
         // no later kill takes it back.
         let registry = try registry()
         let id = try await admitted(registry)
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
 
         let authorisation = await registry.authorizeLaunch(id)
 
@@ -82,7 +82,7 @@ struct LaunchHandshakeTests {
         }
 
         // The claim lands while the guardian is inside `posix_spawn`.
-        _ = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        _ = await registry.claim(id, callerCancelled)
 
         let registration = await registry.registerSpawn(id, token: token)
 

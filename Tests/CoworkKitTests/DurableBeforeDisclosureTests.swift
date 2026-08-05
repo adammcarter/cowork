@@ -82,7 +82,7 @@ struct DurableBeforeDisclosureTests {
         try await admitted(registry)
         _ = try await registry.handedOver(id)
 
-        let outcome = await registry.claim(id, Verdict(state: .cancelled, strength: .exitCodeOnly))
+        let outcome = await registry.claim(id, callerCancelled)
 
         guard case let .won(_, durability) = outcome else {
             Issue.record("a visible ending did not authorise termination: \(outcome)"); return

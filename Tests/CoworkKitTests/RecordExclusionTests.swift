@@ -64,7 +64,7 @@ struct RecordExclusionTests {
                          within patience: Duration) -> Bool {
         let done = DispatchSemaphore(value: 0)
         Thread {
-            _ = try? store.settle(self.id, as: Verdict(state: .cancelled, strength: .exitCodeOnly),
+            _ = try? store.settle(self.id, as: callerCancelled,
                                   with: nil)
             done.signal()
         }.start()
@@ -137,7 +137,7 @@ struct RecordExclusionTests {
         try seeded(store)
         let before = try identity(of: store.lockFile(of: id))
 
-        _ = try store.settle(id, as: Verdict(state: .cancelled, strength: .exitCodeOnly), with: nil)
+        _ = try store.settle(id, as: callerCancelled, with: nil)
 
         #expect(try identity(of: store.lockFile(of: id)) == before,
                 "the same inode a moment ago and now, or exclusion means nothing")

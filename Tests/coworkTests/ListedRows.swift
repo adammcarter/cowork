@@ -306,6 +306,14 @@ struct PlantedRecord {
     var verdictState: String? = "succeeded"
     var verdictStrength: String? = "exit_code_only"
     var verdictDiagnostics: [String]?
+    /// The cause a `timed_out` or `cancelled` record must carry, because each
+    /// of those two words does two jobs and a bare one is two facts wearing
+    /// one. Absent by default, and that is right for every other state:
+    /// demanding a cause from `succeeded` would be the same damage facing the
+    /// other way, and the store refuses that too.
+    var timeoutLimit: String?
+    var timeoutPhase: String?
+    var cancellationCause: String?
     var generation = 3
     var containment = "unchecked"
     var sawEOF = "unknown"
@@ -373,6 +381,9 @@ func plant(_ record: PlantedRecord, under records: URL) throws -> String {
     if let verdictState = record.verdictState { stored["verdictState"] = verdictState }
     if let strength = record.verdictStrength { stored["verdictStrength"] = strength }
     if let diagnostics = record.verdictDiagnostics { stored["verdictDiagnostics"] = diagnostics }
+    if let limit = record.timeoutLimit { stored["timeoutLimit"] = limit }
+    if let phase = record.timeoutPhase { stored["timeoutPhase"] = phase }
+    if let cause = record.cancellationCause { stored["cancellationCause"] = cause }
     if let owner = record.owner { stored["owner"] = owner }
 
     try reserve(record.id, under: records)
