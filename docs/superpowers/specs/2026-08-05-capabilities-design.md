@@ -327,3 +327,54 @@ reader must reject them rather than describe them.
 ```
 
 Both belong in the handoff, not only in the commit message.
+
+## v5 — BUILDABLE (round 4), with the post-fchdir audit done
+
+**The spawn-seam guard is a NAMED TYPED FAILURE, never a precondition crash.**
+Reaching it means an invariant the reader was supposed to keep has already
+been broken — but killing the server denies service to every other dispatch on
+the strength of one bad row. So it surfaces as a launch failure carrying its
+invariant provenance, and the resident server stays alive.
+
+**Layer 2 is proven independently, and the test the reviewer specifies is the
+right one.** A direct `Invocation` unit test proves only that a guard exists.
+The decisive test bypasses the reader entirely, plants an executable in the
+workspace, drives the REAL spawn seam, and proves four things together:
+
+```
+  ✔ the named refusal comes back
+  ✔ posix_spawn is never called
+  ✔ the planted executable leaves no sentinel and no output
+  ✔ the server is still usable afterwards
+```
+
+The third is what distinguishes "we refused" from "we ran it and then said no".
+
+### The post-fchdir audit, done rather than promised
+
+Every path interpreted after the working directory changes:
+
+```
+  file actions      ONLY addfchdir, and it takes a DESCRIPTOR, not a path
+                    (ProcessControl.swift:84) — there is no addopen anywhere
+  spawn attributes  signal mask, signal dispositions, flags, process group
+                    — no path among them
+  loader variables  DYLD_ and LD_ are in protectedPrefixes, filtered at
+                    environment-build time
+  argv              opaque BY DESIGN, and may legitimately be
+                    workspace-relative
+```
+
+**So the process image path is the only workspace-interpretable path today**,
+and the guard covers exactly it.
+
+**And the reason the audit is clean is itself a finding.** `standingFile`
+appears only in `Configuration`, `Descriptor` and `Invocation` — never in
+`Guardian` or `ProcessControl`; `isolation` is declared and not wired.
+Standing instructions and worktree provisioning are among the deliberate
+placeholders. They are paths cowork WILL interpret, and they do not exist yet
+— so this invariant is a precondition of building them, not something to
+retrofit afterwards. That belongs in the handoff.
+
+The round-4 report carries the **76-item red matrix**: the two-layer tests,
+the impossible-state refusals, the state matrix, and the operational cases.
