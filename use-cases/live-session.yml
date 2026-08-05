@@ -1,0 +1,531 @@
+schema_version: 1
+# THE LIVE SESSION — a dispatch that stays alive between turns.
+#
+# ADR 016's messaging tool, named `reply` since ADR 031, and the three things
+# that have to exist before it means anything: a dispatch that CAN be
+# interactive, a state for a worker waiting on a person, and a way to end a
+# conversation cleanly.
+#
+# The rows are written from the 2026-08-05 live-session design (v6, BUILDABLE
+# after five adversarial rounds) and the 242-item red matrix that closed it.
+# Every row is `planned` until a performed journey against the built executable
+# verifies it — and every journey here spawns a REAL worker, because the pieces
+# of a conversation can each be correct while the conversation never happens.
+feature:
+  id: session
+  name: Holding a conversation with a live worker
+  summary: >-
+    A dispatch that stays alive between turns, a caller that answers it by
+    naming the turn it is answering, and a `finish` that closes the
+    conversation rather than killing it. The protocol is a reviewed driver
+    owned by code: configuration selects an identifier and authors nothing, so
+    no file can define where a message ends or what success means.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: session.a_caller_holds_a_conversation_with_a_live_worker
+    title: A dispatch stays alive between turns, and a caller answers it turn by turn until they finish it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-018, adr-031, session]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 1 — awaiting_input exists only for a live interactive dispatch between completed turns, and is NOT terminal"}
+          - {kind: adr, ref: "ADR 018 clause 2 — a turn ending is not a dispatch ending; finish from awaiting_input closes the worker and commits the successful last turn"}
+          - {kind: adr, ref: "ADR 016 clause 2 — the conversation tools take an identifier cowork minted"}
+          - {kind: spike, ref: "spike B — closing stdin is what ends a turn-taking worker, so stdin lifetime belongs to the driver and finish is not a nicety"}
+    actor: An orchestrating agent that needs to steer a worker while it is still working
+    intent: Give a worker more to go on without starting the work again from nothing.
+    preconditions:
+      - A backend whose row selects a reviewed session driver whose behaviour it matches.
+    trigger: The agent dispatches interactively, then answers each turn as it completes.
+    scenarios:
+      - id: session.a_caller_holds_a_conversation_with_a_live_worker.main
+        kind: steps
+        steps:
+          - Dispatch interactively and read the record back.
+          - Reply to the turn the record says is awaiting an answer, twice.
+          - Finish from the turn the record last named.
+          - Read what the worker was actually handed across the whole conversation.
+    observable_outcomes:
+      - A live session reports `awaiting_input`, which is a worker still running and never an ending.
+      - The initial task is turn 1, explicitly, and the record names the turn awaiting an answer.
+      - Each accepted reply mints exactly the next turn; identifiers are monotonic and never reused within one conversation.
+      - A successful turn returns the session to `awaiting_input` rather than ending the dispatch.
+      - Finish from the exact awaited turn closes the worker and commits the successful last turn as the terminal outcome.
+      - The worker is handed one whole message per turn — three turns arrive as three messages, never as two merged or four split.
+      - The worker's input stays open across turns and closes only through finish, cancel, a deadline or a fault; a one-shot worker's EOF contract is untouched.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_reply_says_it_was_admitted_and_never_that_it_landed
+    title: A reply acknowledges durable admission, and never claims the worker has the message
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-001, adr-016, session, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+          - {kind: adr, ref: "ADR 016 clause 10 — a fault is never returned as an acknowledgement"}
+          - {kind: design, ref: "live-session design v4 — the acknowledgement is admission, and it says what it is rather than being called acknowledged"}
+    actor: An orchestrating agent that has just answered a waiting worker
+    intent: Know exactly what cowork has committed to, and what is still uncertain.
+    preconditions:
+      - A live session is awaiting a reply to a known turn.
+    trigger: The agent replies.
+    scenarios:
+      - id: session.a_reply_says_it_was_admitted_and_never_that_it_landed.main
+        kind: steps
+        steps:
+          - Reply to the awaited turn and read the acknowledgement.
+          - Read the record for the same facts, which is where a lost response is recovered from.
+          - Send the identical reply a second time, the way a client with a lost response would.
+    observable_outcomes:
+      - The acknowledgement states the admission was committed, which turn it answers, which turn it minted, and that the input transfer is still pending.
+      - No field and no prose says the message was sent, delivered, received or acknowledged — completing a pipe write would prove bytes reached a buffer, not that a worker read anything.
+      - "The acknowledgement carries metadata only: never the message body, and never the worker's stdout or stderr."
+      - The same facts are readable from the record afterwards, so a caller whose response was lost recovers rather than guesses.
+      - A blind retry of the same reply is refused; it mints no second turn, and it is not quietly treated as exactly-once.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_request_naming_the_wrong_turn_changes_nothing
+    title: A reply or finish naming a turn the conversation has left is refused before anything is written down or sent
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-017, adr-018, session, concurrency]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported or malformed request is refused by name, never silently degraded"}
+          - {kind: adr, ref: "ADR 017 — live side effects are ordered through the station"}
+          - {kind: design, ref: "live-session design v4 — state gating is not enough: a delayed reply passes the state check and answers a conversation that moved on twice"}
+    actor: Two callers, or one slow caller, over the same conversation
+    intent: Never have a message land in a conversational context nobody was looking at.
+    preconditions:
+      - A live session that has completed at least one whole turn since the caller last looked.
+    trigger: A request arrives naming a turn that is no longer the awaited one.
+    scenarios:
+      - id: session.a_request_naming_the_wrong_turn_changes_nothing.main
+        kind: steps
+        steps:
+          - Take one whole turn so the awaited turn has moved on.
+          - Reply naming the turn that is now over, and finish naming it too.
+          - Reply naming a turn id that was never minted, one that is absent, and one spelt as a wildcard.
+          - Reply with a message far over the bound.
+          - Read the record and what the worker was handed.
+    observable_outcomes:
+      - A reply whose expected turn is stale is refused by name, so a caller branches on it without reading English.
+      - A finish naming a turn the caller never saw cannot close a later conversation turn.
+      - Turn id zero, a negative turn, an absent turn and every wildcard spelling — latest, current, any — are refused rather than resolved to something convenient.
+      - "A refused request mints no turn, writes no journal entry, and releases no byte: the awaited turn does not move and the worker never sees the message."
+      - An oversized message is refused before durable admission, and the refusal quotes a bound rather than the payload.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.interactive_is_refused_unless_a_reviewed_driver_owns_it
+    title: A conversation is refused unless a reviewed driver owns the protocol, and configuration authors none of it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-005, adr-007, adr-016, session, configuration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 5 — configuration selects a tested rule and may never write a new one"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error prevents initialisation"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name"}
+          - {kind: spike, ref: "spike C — a one-shot worker that slurps its stdin waits for ever if the pipe is held open, so interactive support cannot be a blanket generalisation"}
+    actor: A user configuring a backend, and an agent trying to talk to it
+    intent: Never let a file define a protocol, and never let a backend that cannot converse pretend it can.
+    preconditions:
+      - A configuration holding a backend with no session row, one selecting a reviewed driver, and one selecting a driver nobody reviewed.
+    trigger: An agent asks for an interactive dispatch, or a file is loaded.
+    scenarios:
+      - id: session.interactive_is_refused_unless_a_reviewed_driver_owns_it.main
+        kind: steps
+        steps:
+          - Ask for an interactive dispatch against a backend with no session row.
+          - Dispatch to the same backend one-shot.
+          - Ask for an interactive dispatch against a row naming a driver nobody reviewed.
+          - Load a file whose session row carries a delimiter, a completion regex, a success string, a frame template or a shell fragment.
+    observable_outcomes:
+      - Interactive dispatch to a backend with no reviewed driver is refused by name, before any record is created and before any launch.
+      - The same backend is unaffected one-shot — the task reaches it and the EOF that its contract depends on still arrives.
+      - A driver identifier outside the closed reviewed registry is refused, and the refusal names the identifier so a plausible-looking name is not mistaken for a reviewed one.
+      - A session row that tries to AUTHOR framing, completion or success stops the server at EX_CONFIG rather than being tolerated, ignored or filed under not-yet-built.
+      - Bounded numbers are the only thing a session row may carry beyond the identifier — a number is inert data, a delimiter is grammar.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_live_session_keeps_the_driver_it_started_with
+    title: A live conversation keeps the driver it was launched with, whatever the configuration file says afterwards
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-005, adr-007, session, provenance]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 2 — configuration is read once and served from one snapshot"}
+          - {kind: adr, ref: "ADR 007 clause 8 — declared capability support is reported as unverified without a reviewed handshake"}
+          - {kind: design, ref: "live-session design v3 — the driver's versioned fingerprint is frozen INTO the dispatch, the same discipline as the config snapshot one layer down"}
+    actor: An operator editing configuration while conversations are running
+    intent: Never have a live session's protocol change underneath it.
+    preconditions:
+      - A live interactive session, and a configuration file that then changes.
+    trigger: The file is rewritten while the session is between turns.
+    scenarios:
+      - id: session.a_live_session_keeps_the_driver_it_started_with.main
+        kind: steps
+        steps:
+          - Open a session and read the driver facts the dispatch froze.
+          - Rewrite the configuration to select a different driver.
+          - Reply to the live session and read the driver facts again.
+          - Read the same session on the listing surface and in capabilities.
+    observable_outcomes:
+      - The record names the driver identifier, its reviewed version, and a compatibility fingerprint — the first two explain the protocol, the third proves exact equality.
+      - The frozen fingerprint does not move when the file underneath it does, and a reply still lands under the driver the session was launched with.
+      - The fingerprint carries no task text, no credential and no free-form configuration.
+      - Capabilities reports what is CONFIGURED — the driver identity, with `interactive` and `resume` as separate `not_declared | declared_unverified` facts — because a look is never a handshake.
+      - "The listing surface absorbs none of it: a row is orientation, and the frozen driver is a detail about one dispatch."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_terminal_record_names_the_cause_that_produced_it
+    title: A cancelled or timed-out session names the closed cause that produced it, and a bare record is invalid
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-001, adr-018, session, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 5 — the first ending wins, and evidence explains an ending rather than revising it"}
+          - {kind: adr, ref: "ADR 001 clause 8 — measurements, never diagnoses"}
+          - {kind: design, ref: "live-session design v6 — the cause is STRUCTURALLY required: two facts wearing one word, resting on a field nobody must read, is what round 5 refused"}
+    actor: An agent reading back a conversation that ended without it asking
+    intent: Learn which thing went wrong, not merely that something did.
+    preconditions:
+      - A live session whose input channel breaks, and one a caller stops.
+    trigger: A reply is delivered into a channel that has gone, or a caller cancels.
+    scenarios:
+      - id: session.a_terminal_record_names_the_cause_that_produced_it.main
+        kind: steps
+        steps:
+          - Reply to a worker that took its turn honestly and then closed its own input while staying alive.
+          - Read the terminal record, what it kept, and what it says about the transfer.
+          - Cancel a different session outright, and cancel one mid-delivery.
+    observable_outcomes:
+      - A non-timeout input-delivery fault ends the session `cancelled` with the cause `input_delivery_fault` — cowork's own ending, claimed and then contained.
+      - "No failure verdict is inferred from a closed input pipe: the work never got the message, so it did not fail."
+      - The transfer that broke is recorded as `fault`, and the turn it belonged to stays identifiable.
+      - What the worker already said is kept — captured output and the last successful turn stay retained, because the conversation really did happen up to the point the channel broke.
+      - A caller's cancellation stays `cancelled` with the cause `caller_requested`, so a bare cancellation record is invalid on the new path and on the shipped one alike.
+      - "Cancel needs no expected turn: it targets whatever current work exists."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.every_timeout_names_the_bound_that_expired
+    title: A timed-out session names which of the three measured bounds expired, and which phase of the turn it expired in
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-019, adr-018, session, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 4 — bounds are per row, because backends differ by an order of magnitude"}
+          - {kind: adr, ref: "ADR 019 clause 11 — the reason cowork stopped a worker beats the mechanism it used"}
+          - {kind: design, ref: "live-session design v2 — three deadlines because there are three risks; one timer paused and resumed cannot express all three"}
+    actor: An operator working out why a conversation ended on its own
+    intent: Tell a slow person apart from a wedged worker.
+    preconditions:
+      - A session backend carrying a per-turn bound, an input-wait bound and an absolute total.
+    trigger: One of the three bounds expires.
+    scenarios:
+      - id: session.every_timeout_names_the_bound_that_expired.main
+        kind: steps
+        steps:
+          - Let a worker take a turn and never declare its result.
+          - Let a session sit waiting for a caller who never replies.
+          - Let a session outlive its absolute ceiling.
+          - Reply to a session well after its per-turn bound would have expired, while it was waiting.
+    observable_outcomes:
+      - A worker that never declares its turn times out with limit `turn` and phase `worker_execution`.
+      - A session nobody answers times out with limit `input_wait` — the provenance is what stops it claiming the worker was computing.
+      - A session that outlives its ceiling times out with limit `total`, and carries no phase, because a phase belongs to the per-turn limit and to nothing else.
+      - The per-turn bound does not run while the session waits for a caller, so a reply arriving three turn-bounds later is still admitted.
+      - The record never says `timed_out` without saying which bound was measured and exceeded.
+      - The turn that really did succeed stays true evidence on the timed-out record.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_reply_arrives_as_one_message_exactly_as_written
+    title: A reply reaches the worker as one whole message, in the caller's own bytes, however it was written
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-020, session, escaping, framing]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 2 — which channel said a thing is part of what it means"}
+          - {kind: design, ref: "live-session design v2 — an open pipe is not a protocol: embedded newlines, back-to-back messages and partial writes are all ambiguous on a bare pipe"}
+          - {kind: design, ref: "the 2026-08-05 list-escaping design v5 — the display renderer exists for values being SHOWN, and a worker-bound frame is not one"}
+    actor: An agent replying with text it did not write itself
+    intent: Have the worker receive the message that was actually sent.
+    preconditions:
+      - A live session against a worker that reports each message it receives.
+    trigger: The agent replies with text containing line breaks, protocol syntax, hostile scalars, or far more bytes than a pipe holds.
+    scenarios:
+      - id: session.a_reply_arrives_as_one_message_exactly_as_written.main
+        kind: steps
+        steps:
+          - Reply with a message containing line feeds and carriage returns.
+          - Reply with a message that spells the frame syntax itself.
+          - Reply with a message containing a bidi override scalar.
+          - Reply twice in a row, and once with a message several times a pipe buffer.
+    observable_outcomes:
+      - A message containing line breaks is still exactly one message; nothing a caller writes can create an extra one.
+      - A message that quotes the protocol at cowork cannot forge a frame boundary or a turn nobody minted.
+      - "The worker-bound message is NOT put through the display renderer: no visible escape token and no bidi isolate reaches the worker, because escaping a message on its way to a worker would corrupt it."
+      - Two replies in a row stay two messages at the worker's parser.
+      - A message several times larger than a pipe buffer arrives whole, so a short write is never mistaken for a complete delivery.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_worker_that_has_gone_never_reads_as_one_still_waiting
+    title: A worker that declared a terminal stop ends the dispatch, and never reads as a conversation still waiting
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-026, session, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 2 — only a SUCCESSFUL interactive turn moves to awaiting_input; a failed turn ends the dispatch"}
+          - {kind: adr, ref: "ADR 018 clause 13 — an illegal transition is refused AND recorded"}
+          - {kind: adr, ref: "ADR 026 clause 8 — a declaration is one claimant among several and never overrides a claim already committed"}
+    actor: An orchestrating agent deciding whether a dispatch can still be talked to
+    intent: Know whether replying is possible at all, rather than only that somebody is waiting.
+    preconditions:
+      - A live interactive session whose worker declares something terminal on a turn.
+    trigger: The worker declares needs_input, blocked, or a failed turn result.
+    scenarios:
+      - id: session.a_worker_that_has_gone_never_reads_as_one_still_waiting.main
+        kind: steps
+        steps:
+          - Let a worker declare needs_input during an interactive turn, and read the state.
+          - Let another declare blocked, and another declare its turn failed.
+          - Reply to the ended session anyway.
+    observable_outcomes:
+      - needs_input and blocked stay terminal inside an interactive session; neither becomes an alias for awaiting_input, and the dispatch does not await another reply.
+      - A declared question still carries its question, and the verdict is worth more than an exit code because the worker said it.
+      - A failed turn result ends the dispatch `failed`, with the station remaining the claimant.
+      - Replying to a session that has ended is refused, the ending that stood is untouched, and no bytes are released to a worker that has gone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_waiting_session_is_findable_by_its_state
+    title: A caller holding no identifier can list exactly the conversations waiting for them
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-018, session, enumeration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — a filter value outside a closed vocabulary is refused rather than answered with an empty page"}
+          - {kind: adr, ref: "ADR 018 clause 1 — awaiting_input is a live worker; needs_input is a worker that has gone"}
+          - {kind: design, ref: "live-session design v3 — list's CLOSED state vocabulary must gain awaiting_input, so this is not optional work"}
+    actor: An orchestrating agent returning to work it started earlier
+    intent: Find the conversations that need an answer, holding nothing but the records root.
+    preconditions:
+      - A records root holding one live session and one ended one-shot dispatch.
+    trigger: The agent lists, narrowed by state.
+    scenarios:
+      - id: session.a_waiting_session_is_findable_by_its_state.main
+        kind: steps
+        steps:
+          - List narrowed to awaiting_input.
+          - List narrowed to needs_input.
+          - Read the row that came back.
+    observable_outcomes:
+      - awaiting_input is accepted by the closed state vocabulary rather than refused as a spelling nobody knows.
+      - The narrowing returns exactly the live session, and not the one-shot dispatch that already ended.
+      - Narrowing to needs_input returns nothing, because the two words are the live-versus-gone distinction rather than synonyms.
+      - The row carries the live state and the shipped bounded summary, and absorbs neither the frozen driver nor the awaited turn — a row is orientation, and those are read where they can be acted on.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_refused_conversation_never_takes_the_station_with_it
+    title: Every invariant refusal the conversation adds leaves the resident station serving every other dispatch
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-016, adr-017, session, resilience]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — a refusal is about the request and is never a fault"}
+          - {kind: adr, ref: "ADR 017 — one station orders every live side effect, so a crash there is a crash for every dispatch"}
+          - {kind: defect, ref: "the spawn-seam absolute-path guard is a typed failure rather than a precondition for exactly this reason: killing the process would deny service to every other dispatch over one bad row"}
+    actor: A caller getting several things wrong in a row, and every other caller on the machine
+    intent: Never have one bad request cost somebody else their conversation.
+    preconditions:
+      - A resident station holding one live session and serving other tools.
+    trigger: A stale turn, a turn nobody minted, an unreviewed driver, an unknown dispatch and a malformed turn arrive in sequence.
+    scenarios:
+      - id: session.a_refused_conversation_never_takes_the_station_with_it.main
+        kind: steps
+        steps:
+          - Send every refusable conversation request in one session, one after another.
+          - Read the live session back, and list the root.
+          - Close the client's input and watch the station leave.
+    observable_outcomes:
+      - Every one of the refusals comes back as a refusal about the request rather than as a cowork fault.
+      - The session the bad requests were aimed at is untouched, and still awaits the turn it always awaited.
+      - Exactly one dispatch exists in the root — the refused ones were refused before any record was created.
+      - The station leaves through the front door, draining the worker it was holding, rather than dying under one of the refusals.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

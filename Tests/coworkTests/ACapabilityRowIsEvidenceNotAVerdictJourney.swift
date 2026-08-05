@@ -100,23 +100,33 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         // inventing the declaration — and hardcoding `not_declared` would be
         // the same lie facing the other way.
         //
-        // So the fields are ABSENT until the snapshot can tell the two apart.
-        // The fixture still declares `session = true` and still has a present,
-        // executable file: both true, neither a handshake, and neither now
-        // reported as one.
+        // The fields were absent while the snapshot could not tell the two
+        // apart. The live-session design is what makes it able to: a row either
+        // SELECTS a reviewed session driver or it does not, so `not_declared`
+        // is now a fact about the snapshot rather than a lie facing the other
+        // way — and the fields return under ADR 031's names, `interactive` and
+        // `resume`, over `not_declared | declared_unverified`.
+        //
+        // This fixture's `session = true` declares no driver, so it declares no
+        // session. A bare boolean was never a protocol.
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("present"), "\(answer.raw)")
         #expect(row["launch-preflight"] == "candidate",
                 "the fixture proves nothing unless the filesystem evidence is good")
-        #expect(row["interactive"] == nil, """
-            a capability nothing in the snapshot records must not be reported at all: \
-            \(answer.raw)
+        #expect(row["interactive"] == "not_declared", """
+            a row that selects no reviewed driver cannot hold a conversation, and \
+            saying so is a fact the snapshot now holds: \(answer.raw)
             """)
-        #expect(row["session"] == nil, "\(answer.raw)")
+        #expect(row["resume"] == "not_declared", """
+            and resume is a SEPARATE fact: a worker can hold a conversation and be \
+            unable to resume a finished one, or the reverse: \(answer.raw)
+            """)
+        #expect(row["session"] == nil, """
+            the old aggregate word does not come back beside them: \(answer.raw)
+            """)
         #expect(!answer.raw.contains("configured_unverified"), """
-            the word survives nowhere, because there is nothing it could truthfully \
-            qualify: \(answer.raw)
+            and neither does the old spelling of the provenance: \(answer.raw)
             """)
     }
 

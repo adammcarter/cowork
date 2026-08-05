@@ -45,8 +45,13 @@ struct DispatchToolTests {
                               environment: try sandbox(twoBackends))
 
         let tools = try #require(replies[2])
+        // `reply` and `finish` join the surface with the live session: a
+        // dispatch that stays alive between turns is unreachable without a way
+        // to answer it and a way to end it, and ADR 016 clause 4 refuses an
+        // operation by name rather than leaving it unserved.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "dispatch", "list", "status", "wait"])
+            == ["cancel", "capabilities", "dispatch", "finish", "list", "reply",
+                "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
@@ -56,7 +61,11 @@ struct DispatchToolTests {
                 "a key nobody declared is a key nobody reads")
 
         let properties = try #require(schema["properties"] as? [String: Any])
-        #expect(properties.keys.sorted() == ["backend", "task", "workspace"])
+        #expect(properties.keys.sorted() == ["backend", "interactive", "task", "workspace"], """
+        `interactive` is DECLARED, so asking for a conversation is something a \
+        caller can do rather than a key that is silently dropped.
+        """)
+        #expect((properties["interactive"] as? [String: Any])?["type"] as? String == "boolean")
         #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")
         #expect((properties["backend"] as? [String: Any])?["type"] as? String == "string")
         #expect((properties["workspace"] as? [String: Any])?["type"] as? [String]
@@ -85,6 +94,65 @@ struct DispatchToolTests {
         #expect(waitSchema["additionalProperties"] as? Bool == false)
         #expect((waitSchema["properties"] as? [String: Any])?.keys.sorted()
             == ["id", "timeout_seconds"])
+    }
+
+    @Test func `the conversation tools both require the turn they are answering`() throws {
+        // State gating is not enough and this is where the requirement has to
+        // be structural: a delayed request whose expected turn were OPTIONAL
+        // would pass the state check and land in a conversation that had moved
+        // on. There is no absent, zero, wildcard or latest shortcut, so the
+        // schema cannot let one be omitted.
+        let replies = try ask([.initialize, .initialized,
+                               .request(id: 2, method: "tools/list")],
+                              environment: try sandbox(twoBackends))
+        let tools = try #require(replies[2])
+
+        let reply = try #require(tools.tool("reply"))
+        let replySchema = try #require(reply["inputSchema"] as? [String: Any])
+        #expect(replySchema["required"] as? [String] == ["id", "expected_turn_id", "message"])
+        #expect(replySchema["additionalProperties"] as? Bool == false)
+        let replyProperties = try #require(replySchema["properties"] as? [String: Any])
+        #expect((replyProperties["expected_turn_id"] as? [String: Any])?["type"] as? String
+            == "integer", "a concurrency token, and a number — never a word like `latest`")
+        #expect(reply["description"] != nil, "a tool nobody can read is a tool nobody calls")
+
+        let finish = try #require(tools.tool("finish"))
+        let finishSchema = try #require(finish["inputSchema"] as? [String: Any])
+        #expect(finishSchema["required"] as? [String] == ["id", "expected_turn_id"],
+                "finish carries no message: it closes the conversation, it does not add to it")
+        #expect(finishSchema["additionalProperties"] as? Bool == false)
+        #expect((finishSchema["properties"] as? [String: Any])?.keys.sorted()
+            == ["expected_turn_id", "id"])
+    }
+
+    @Test(arguments: ["interactive", "sesion", "expected_turn_id"])
+    func `a dispatch argument nobody declared is refused rather than ignored`(
+        key: String
+    ) throws {
+        // The gap the session slice cannot be built over. `list` and
+        // `capabilities` both refuse a stray key by name; `dispatch` reads the
+        // three it knows and passes silently over everything else — so a caller
+        // that asked for a CONVERSATION, against a build that does not serve
+        // one, would be given an ordinary one-shot dispatch and an identifier,
+        // and would never learn the difference. ADR 016 clause 4 forbids
+        // exactly that silent degradation.
+        //
+        // `interactive` is included on purpose: once it is declared this row
+        // stops testing the stray-key arm for that spelling and starts testing
+        // that a declared key is honoured, which the schema test above pins.
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "dispatch",
+                                     ["task": "work", "backend": "yes",
+                                      "workspace": NSNull(), key: "1"])],
+                              environment: try sandbox(twoBackends))
+
+        let answered = try #require(replies[2])
+        if key == "interactive" {
+            #expect(answered.isError, "a string is not a boolean: \(answered.text)")
+        } else {
+            #expect(answered.isError, "`\(key)` was accepted and quietly ignored")
+            #expect(answered.text.hasPrefix("refused: "), "\(answered.text)")
+        }
     }
 
     @Test func `list declares a schema a caller can read, and no required argument`() throws {
