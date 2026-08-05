@@ -52,10 +52,15 @@ public enum ChildEnvironment {
     /// identifies a process as this dispatch's when the process group no longer
     /// does — a vendor CLI may put a helper in another group, or let launchd
     /// adopt it, and group membership then says nothing.
+    ///
+    /// `holdingAConversation` adds the turn channel and NOTHING else, and only
+    /// when it is true. The shipped exact set stays exactly true for a one-shot
+    /// worker, which is what pins it — see `DeclarationChannel.sessionEnvironment`.
     public static func built(
         declaring declared: [String: String],
         marking dispatch: DispatchID? = nil,
         offering channel: DeclarationChannel? = nil,
+        holdingAConversation interactive: Bool = false,
         from host: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         var environment = [String: String]()
@@ -82,7 +87,9 @@ public enum ChildEnvironment {
         // last: a row that could set these could point a worker at another
         // dispatch's channel, or at a path of its choosing.
         if let channel {
-            environment.merge(channel.environment) { _, mine in mine }
+            environment.merge(interactive ? channel.sessionEnvironment : channel.environment) {
+                _, mine in mine
+            }
         }
         return environment
     }

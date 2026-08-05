@@ -30,9 +30,10 @@ import Foundation
 /// There is deliberately NO aggregate — no `available`, no `usable`, no
 /// `runnable`, no `recommended`, and no ordering that ranks the rows — because a
 /// caller must not be able to read a verdict where there is only evidence.
-/// Interactive and session support stay `configured_unverified` however good the
-/// filesystem evidence looks (ADR 007 clause 8): a look can never promote a
-/// declared capability to a proven one.
+/// `interactive` stays `declared_unverified` however good the filesystem
+/// evidence looks (ADR 007 clause 8): a look can never promote a declared
+/// capability to a proven one, and `resume` is a separate fact that one never
+/// implies.
 public struct Capabilities: Sendable {
 
     /// The caller asked about something that is not in the snapshot's
@@ -159,7 +160,8 @@ public struct Capabilities: Sendable {
             // Not `not_checked`: a CLI backend is never contacted, so claiming a
             // contact was even possible would be about nothing.
             "reachability: not_applicable",
-        ].joined(separator: "\n"))
+        ].joined(separator: "\n")
+            + Self.conversation(descriptor.session))
     }
 
     private func rejectedCLI(_ name: String, because reason: String) -> Row {
@@ -176,7 +178,11 @@ public struct Capabilities: Sendable {
             // because a row the reader would not stand behind has none.
             "launch-preflight: not_performed(configuration_rejected)",
             "reachability: not_applicable",
-        ].joined(separator: "\n"))
+        ].joined(separator: "\n")
+            // A row the reader would not stand behind declares nothing this
+            // build will act on, whatever its session sub-table said — the
+            // descriptor it would have travelled in was never made.
+            + Self.conversation(nil))
     }
 
     private func endpoint(_ name: String, _ provider: Provider) -> Row {
@@ -201,21 +207,44 @@ public struct Capabilities: Sendable {
             // without being asked.
             "reachability: not_checked",
         ]
-        return Row(backend: name, text: lines.joined(separator: "\n"))
+        // An endpoint holds no conversation this build can drive: a session
+        // driver frames a worker's stdin, and an endpoint has none. Said as
+        // `not_declared` rather than left out, so every row answers the same
+        // two questions.
+        return Row(backend: name, text: lines.joined(separator: "\n") + Self.conversation(nil))
     }
 
-    /// `interactive` and `session` USED to be emitted here, both hardcoded to
-    /// `configured_unverified`, and the naming audit killed them: `Descriptor`
-    /// records no session field at all — the reader files a `session` key under
-    /// not-yet-built — so a row for a backend whose configuration never
-    /// mentioned sessions was claiming a declaration nobody wrote.
+    /// What this row DECLARES about holding a conversation, and about resuming
+    /// a finished one.
     ///
-    /// ADR 007 clause 8 makes DESCRIPTOR-DECLARED support unverified. It does
-    /// not license inventing the declaration. Hardcoding `not_declared` instead
-    /// would be the same lie facing the other way, so the fields are absent
-    /// until the snapshot can tell the two apart, at which point they return as
-    /// `interactive` and `resume` — the name of the operation a caller actually
-    /// performs, per ADR 031 — over `not_declared | declared_unverified`.
+    /// The fields were absent while the snapshot could not tell a declaration
+    /// from its absence: `Descriptor` recorded no session at all, so
+    /// `configured_unverified` claimed a declaration nobody wrote, and
+    /// `not_declared` would have been the same lie facing the other way. A row
+    /// either SELECTS a reviewed session driver or it does not, so the answer
+    /// is now a fact about the snapshot.
+    ///
+    /// `declared_unverified` however good the evidence looks (ADR 007 clause
+    /// 8): a look at a file is never a handshake with a worker, and this tool
+    /// looks and does not run.
+    ///
+    /// `resume` is a SEPARATE fact and one never implies the other — a worker
+    /// can hold a conversation and be unable to resume a finished one, or the
+    /// reverse. It is `not_declared` for every row because no row can declare
+    /// it yet, which is a fact about the format and not a verdict about the
+    /// backend.
+    private static func conversation(_ session: SessionSelection?) -> String {
+        var lines = ["interactive: \(session == nil ? "not_declared" : "declared_unverified")",
+                     "resume: not_declared"]
+        // Which driver, when there is one. The identifier alone: a caller
+        // choosing a backend needs to know which protocol it speaks, and the
+        // frozen fingerprint is a detail about one dispatch that belongs to
+        // `status`.
+        if let session {
+            lines.append("session-driver: \(session.driver)")
+        }
+        return "\n" + lines.joined(separator: "\n")
+    }
 
     /// The identifier itself, unrendered, beside the rendered one.
     ///
@@ -273,7 +302,12 @@ public struct Capabilities: Sendable {
             let descriptor = configuration.backends[name]
             canonical += "cli\t\(name)\t"
                 + "\(configuration.configuredExecutables[name] ?? "")\t"
-                + "\(descriptor?.executable ?? "")\n"
+                + "\(descriptor?.executable ?? "")\t"
+                // The selected driver too: a file that changed which protocol a
+                // row speaks is a different snapshot, and a revision that said
+                // otherwise would let two servers holding different contracts
+                // claim the same word.
+                + "\(descriptor?.session?.driver ?? "")\n"
         }
         for name in configuration.unrunnableBackends.keys.sorted() {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"

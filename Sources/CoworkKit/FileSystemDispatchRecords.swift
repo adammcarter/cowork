@@ -275,6 +275,33 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Change the LIVE facts of a record — the conversation it is holding —
+    /// under that record's own lock.
+    ///
+    /// The one path allowed to install a non-terminal state change after the
+    /// launch handshake, and it exists because a turn claim has to be decided
+    /// where an ending is: several cowork servers run over one root, so a
+    /// caller that read the awaited turn, decided, and then wrote would let two
+    /// replies read one turn and both be admitted. `decide` is handed the
+    /// record as it reads INSIDE the lock, and whatever it throws travels out
+    /// unchanged — a refusal decided on stale bytes is not a refusal.
+    ///
+    /// A record that has ENDED is refused by name. The first ending wins, and
+    /// a conversation cannot be advanced past one.
+    @discardableResult
+    public func amending(_ id: DispatchID, owner: Epoch?,
+                         _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            guard !existing.state.isTerminal else {
+                throw DispatchRecordRefusal.alreadyTerminal(id, state: existing.state)
+            }
+            return try install(decide(existing).owned(by: owner))
+        }
+    }
+
     /// Write down that the evidence for an ending that already stands could not
     /// be kept.
     ///
@@ -788,6 +815,25 @@ private struct Stored: Codable {
     /// value, because it has to be readable by a person deciding which process
     /// to look for.
     let owner: String?
+    /// The cause a `timed_out` or `cancelled` record carries. Three fields
+    /// rather than one nested object, because the rule that validates them is
+    /// about the COMBINATION and reads better against the flat spellings a
+    /// person sees in the file.
+    ///
+    /// camelCase, matching `verdictState` and `sawEOF`; the record LINES a
+    /// caller reads stay kebab, which has always been a different surface.
+    let timeoutLimit: String?
+    let timeoutPhase: String?
+    let cancellationCause: String?
+    /// The conversation, if this dispatch is holding one. The driver is stored
+    /// with its fingerprint rather than only its name, so a process that cannot
+    /// supply the driver can still report exactly what was frozen.
+    let sessionDriver: String?
+    let sessionDriverVersion: String?
+    let sessionDriverFingerprint: String?
+    let sessionCurrentTurn: Int?
+    let sessionLastSuccessfulTurn: Int?
+    let sessionInputTransfer: String?
 
     /// What this build writes.
     private static let currentVersion = 3
@@ -810,6 +856,16 @@ private struct Stored: Codable {
         sawEOF = record.sawEOF
         settlement = record.settlement
         owner = record.owner?.value
+        let cause = record.verdict?.cause?.stored
+        timeoutLimit = cause?.timeoutLimit
+        timeoutPhase = cause?.timeoutPhase
+        cancellationCause = cause?.cancellationCause
+        sessionDriver = record.session?.driver.identifier
+        sessionDriverVersion = record.session?.driver.version
+        sessionDriverFingerprint = record.session?.driver.fingerprint
+        sessionCurrentTurn = record.session?.currentTurn
+        sessionLastSuccessfulTurn = record.session?.lastSuccessfulTurn
+        sessionInputTransfer = record.session?.inputTransfer?.rawValue
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -849,6 +905,21 @@ private struct Stored: Codable {
         settlement = try stored.decodeIfPresent(Settlement.self, forKey: .settlement)
             ?? (state.isTerminal ? .complete : .pending)
         owner = try stored.decodeIfPresent(String.self, forKey: .owner)
+        // Read as STRINGS and validated in `record()`, never decoded straight
+        // into their enums. A spelling outside the vocabulary has to be
+        // refusable as the damage it is, with the word quoted back; a decode
+        // failure here would say only that some key somewhere was wrong.
+        timeoutLimit = try stored.decodeIfPresent(String.self, forKey: .timeoutLimit)
+        timeoutPhase = try stored.decodeIfPresent(String.self, forKey: .timeoutPhase)
+        cancellationCause = try stored.decodeIfPresent(String.self, forKey: .cancellationCause)
+        sessionDriver = try stored.decodeIfPresent(String.self, forKey: .sessionDriver)
+        sessionDriverVersion = try stored.decodeIfPresent(String.self, forKey: .sessionDriverVersion)
+        sessionDriverFingerprint = try stored.decodeIfPresent(
+            String.self, forKey: .sessionDriverFingerprint)
+        sessionCurrentTurn = try stored.decodeIfPresent(Int.self, forKey: .sessionCurrentTurn)
+        sessionLastSuccessfulTurn = try stored.decodeIfPresent(
+            Int.self, forKey: .sessionLastSuccessfulTurn)
+        sessionInputTransfer = try stored.decodeIfPresent(String.self, forKey: .sessionInputTransfer)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -863,6 +934,23 @@ private struct Stored: Codable {
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace)
 
+        // The cause, before anything else about the ending is believed. A
+        // `timed_out` that does not say which bound and a `cancelled` that does
+        // not say whose are two facts wearing one word, and the matrix says
+        // UNREPRESENTABLE rather than unrendered — so the rule lives here,
+        // where recovery, a second process and a later build all arrive holding
+        // nothing but the file. It is the same discipline as the state-versus-
+        // verdict check below: reading past a contradiction is how damage
+        // becomes a plausible lie.
+        let cause: TerminalCause?
+        do {
+            cause = try TerminalCause.decoded(state: state, timeoutLimit: timeoutLimit,
+                                              timeoutPhase: timeoutPhase,
+                                              cancellationCause: cancellationCause)
+        } catch {
+            throw DispatchRecordFault.cannotRead("\(id): \(error.reason)")
+        }
+
         guard let verdictState, let verdictStrength else {
             // Enumerated, not "anything non-terminal". Naming `running` alone
             // rejected exactly the queued record ADR 021 clause 4 exists to
@@ -872,6 +960,11 @@ private struct Stored: Codable {
             // faithfully is one it must refuse to rebuild at all.
             switch state {
             case .queued: return restoring(rebuilt)
+            // A live conversation between turns, rebuilt as itself. It is not
+            // resolved into `running`: a reader that did so would report a
+            // worker waiting for a person as one that is working, which is the
+            // exact distinction the state exists to carry.
+            case .awaitingInput: return restoring(rebuilt.restored(state: .awaitingInput))
             // Rebuilt as itself and never resolved into `queued` or `running`.
             // A record caught mid-launch may mean nothing was spawned, a worker
             // is running, or one has already finished, and reading it as either
@@ -890,8 +983,30 @@ private struct Stored: Codable {
         }
         return restoring(rebuilt.settled(as: Verdict(state: verdictState,
                                                      diagnostics: verdictDiagnostics ?? [],
-                                                     strength: verdictStrength),
+                                                     strength: verdictStrength,
+                                                     cause: cause),
                                          with: output))
+    }
+
+    /// The conversation these bytes describe, or `nil` for the one-shot
+    /// dispatch that never held one.
+    ///
+    /// A stored driver whose identifier this build has never reviewed is still
+    /// rebuilt, from the identifier, version and fingerprint that were written
+    /// down. Refusing it would make a record unreadable for the one reason the
+    /// frozen fingerprint exists to survive — and a reader that cannot SUPPLY a
+    /// driver can still say truthfully which one was frozen.
+    private var conversation: LiveSession? {
+        guard let sessionDriver, let sessionDriverVersion else { return nil }
+        let driver = sessionDriverFingerprint.map {
+            SessionDriver(identifier: sessionDriver, version: sessionDriverVersion,
+                          fingerprint: $0)
+        } ?? SessionDriver(identifier: sessionDriver, version: sessionDriverVersion)
+        return LiveSession(
+            driver: driver,
+            currentTurn: sessionCurrentTurn ?? 1,
+            lastSuccessfulTurn: sessionLastSuccessfulTurn,
+            inputTransfer: sessionInputTransfer.flatMap { InputTransfer(rawValue: $0) })
     }
 
     /// Put back what was stored, LAST — after the transitions that rebuild the
@@ -904,5 +1019,6 @@ private struct Stored: Codable {
         record.carrying(generation: Generation(value: generation), containment: containment,
                         sawEOF: sawEOF, settlement: settlement,
                         owner: owner.map { Epoch(value: $0) })
+            .carrying(session: conversation)
     }
 }

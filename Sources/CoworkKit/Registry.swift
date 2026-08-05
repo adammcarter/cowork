@@ -142,6 +142,15 @@ public actor Registry {
     /// in the same place, so the three cannot drift apart.
     private var supervisors: [DispatchID: Task<Void, Never>] = [:]
 
+    /// The task watching each live conversation: its turns, its declarations
+    /// and its three bounds.
+    ///
+    /// Its own table beside the ceiling's rather than folded into it, because
+    /// the two enforce different things and one must not stop while the other
+    /// runs. It is given up with the slot and the guardian, on the same rule
+    /// and in the same place, so the three cannot drift apart.
+    private var sessions: [DispatchID: Task<Void, Never>] = [:]
+
     /// Whether this registry has begun leaving. Set in the same turn as the
     /// shutdown snapshot and never cleared: a registry that is going does not
     /// come back, and a dispatch admitted after the snapshot would be one
@@ -581,6 +590,13 @@ public actor Registry {
         // left sleeping would outlive the drain it was meant to protect.
         for supervisor in supervisors.values { supervisor.cancel() }
         supervisors.removeAll()
+        // The conversations go with them, and for the same reason: every
+        // dispatch this registry holds is about to be ended outright, so no
+        // bound here has anything left to enforce and no turn is going to be
+        // taken. One left polling would outlive the drain it was meant to
+        // protect.
+        for session in sessions.values { session.cancel() }
+        sessions.removeAll()
         var commanding: [(id: DispatchID, guardian: Guardian)] = []
         for id in live.keys {
             guard case .won = claim(id, Self.abandoned) else { continue }
@@ -726,7 +742,7 @@ public actor Registry {
 //: @use-case:dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     public func wait(_ id: DispatchID, for limit: Duration) async -> DispatchRecord? {
         guard let current = try? records.record(id) else { return nil }
-        guard !isFinished(current) else { return current }
+        guard !hasNothingLeftToDoWithoutTheCaller(current) else { return current }
 
         let ticket = nextTicket
         nextTicket += 1
@@ -759,6 +775,315 @@ public actor Registry {
     /// is decided on how fresh it was.
     public func record(_ id: DispatchID) throws -> DispatchRecord? {
         try records.record(id)
+    }
+
+    // MARK: The live session
+
+    /// What a caller is told when a reply is ADMITTED.
+    ///
+    /// Admission and never delivery. Completing the pipe write would still not
+    /// prove the worker read or parsed anything — it proves bytes reached a
+    /// buffer — while making `reply` block on a worker that stopped reading,
+    /// which is the failure the asynchronous writer exists to avoid. A stronger
+    /// word would buy identical uncertainty.
+    public struct Admission: Equatable, Sendable {
+        /// Which conversation this answers. The state check alone cannot say:
+        /// a delayed reply can arrive after another caller completed a whole
+        /// turn and the session returned to `awaiting_input`.
+        public let inResponseTo: Int
+        /// The turn this reply became, so the next call can name it.
+        public let turnID: Int
+    }
+
+    /// Watch this session: its turns, its declarations and its three bounds.
+    ///
+    /// Its own supervisor beside the ceiling's, rather than folded into it,
+    /// because they enforce different things and one of them must not stop
+    /// while the other runs. It holds the registry weakly, so watching a
+    /// conversation never keeps alive the thing it is watching.
+    public func beginSupervisingSession(of id: DispatchID) {
+        guard live[id] != nil, guardians[id]?.conversation != nil else { return }
+        sessions[id] = Task { [weak self] in
+            await self?.superviseSession(of: id)
+        }
+    }
+
+    /// A caller answers the turn this session is waiting on.
+    ///
+    /// **The claim is durable BEFORE any byte moves**, and the whole validation
+    /// happens inside the store's own per-dispatch lock. Deciding outside it
+    /// would let two replies read one awaited turn and both be admitted, which
+    /// is the race the expected turn exists to close — and a claim already
+    /// written down is a turn somebody has to unwind, while a byte already
+    /// released is one nobody can recall.
+    public func admitReply(_ id: DispatchID, answering expected: Int,
+                           with message: String) async -> Result<Admission, TurnRefusal> {
+        // Bounded before durable admission, so the request itself cannot become
+        // the resource attack — the same discipline the list filter's bounds
+        // keep in front of the record walk.
+        let bytes = message.utf8.count
+        guard bytes <= SessionBound.messageBytes else {
+            return .failure(.messageOversized(bytes: bytes, limit: SessionBound.messageBytes))
+        }
+        guard let guardian = guardianSpeakingFor(id) else {
+            return .failure(cannotSupplyTheDriver(of: id))
+        }
+        var minted = 0
+        do {
+            let durability = try records.amending(id, owner: owner) { current in
+                let turn = try Self.claimable(current, id: id, answering: expected)
+                minted = turn + 1
+                return current.running(turn: minted)
+            }
+            if case let .notCommitted(because) = durability {
+                // Nothing was written down, so nothing may be released. A frame
+                // handed to the worker on an admission no reader can see is a
+                // turn nothing could later account for.
+                return .failure(.couldNotBeRecorded(because))
+            }
+        } catch let refusal as TurnRefusal {
+            return .failure(refusal)
+        } catch let refusal as DispatchRecordRefusal {
+            guard case let .alreadyTerminal(_, state) = refusal else {
+                return .failure(.notASession(id))
+            }
+            return .failure(.sessionOver(id, state: state))
+        } catch {
+            return .failure(.notASession(id))
+        }
+        // Handed over only once the claim stood, and it returns at once: the
+        // write is the writer thread's, off this actor entirely, because a
+        // worker that stopped reading would otherwise hold the station's
+        // ordering point and `cancel` would never be admitted.
+        await guardian.deliver(turn: minted, message: message)
+        return .success(Admission(inResponseTo: expected, turnID: minted))
+    }
+
+    /// A caller closes the conversation at the turn they were told it awaited.
+    ///
+    /// **Closing stdin IS how an interactive worker is told the conversation is
+    /// over** (the spike's finding B), so this is a clean ending rather than a
+    /// kill: the worker leaves on its own account and its own exit decides the
+    /// verdict. That is why nothing here claims one.
+    public func finishSession(_ id: DispatchID, answering expected: Int) async
+        -> Result<DispatchRecord?, TurnRefusal> {
+        guard let guardian = guardianSpeakingFor(id) else {
+            return .failure(cannotSupplyTheDriver(of: id))
+        }
+        do {
+            // Validated under the record's lock like a reply, and installing
+            // nothing: `finish` closes the conversation, it does not add to it.
+            // A read-and-then-decide outside the lock would let a `finish` close
+            // a later turn than the caller ever saw.
+            _ = try records.amending(id, owner: owner) { current in
+                _ = try Self.claimable(current, id: id, answering: expected)
+                return current
+            }
+        } catch let refusal as TurnRefusal {
+            return .failure(refusal)
+        } catch let refusal as DispatchRecordRefusal {
+            guard case let .alreadyTerminal(_, state) = refusal else {
+                return .failure(.notASession(id))
+            }
+            return .failure(.sessionOver(id, state: state))
+        } catch {
+            return .failure(.notASession(id))
+        }
+        await guardian.endConversation()
+        return .success(await settledAfterClosing(id))
+    }
+
+    // MARK: -
+
+    /// The guardian this process holds for a live session, or `nil`.
+    ///
+    /// `nil` is the honest answer for a second cowork over the same records
+    /// root: it can READ the conversation — refusing that would make another
+    /// server's work invisible rather than merely unmanageable — and it holds
+    /// no pipe, so it cannot carry a turn.
+    private func guardianSpeakingFor(_ id: DispatchID) -> Guardian? {
+        guard let guardian = guardians[id], guardian.conversation != nil else { return nil }
+        return guardian
+    }
+
+    /// The refusal a process that holds no worker for this session owes.
+    ///
+    /// It NAMES the driver the dispatch froze, because the alternative is the
+    /// quiet failure: framing the next turn under a protocol this process
+    /// happens to hold would deliver a message nobody sent, and the worker
+    /// would answer it.
+    private func cannotSupplyTheDriver(of id: DispatchID) -> TurnRefusal {
+        guard let record = try? records.record(id) else { return .notASession(id) }
+        guard let session = record.session else { return .notASession(id) }
+        guard !record.state.isTerminal else {
+            return .sessionOver(id, state: record.state)
+        }
+        return .driverUnavailable(session.driver.identifier)
+    }
+
+    /// Whether this record's conversation may be claimed at the turn named,
+    /// and the turn if it may.
+    ///
+    /// **Four causes, four distinct refusals.** A turn of zero, a negative one
+    /// and one beyond the current are not turns the session has moved past —
+    /// they were never minted at all, and answering all four with one message
+    /// would tell a caller to re-read a conversation whose numbering they had
+    /// simply got wrong.
+    private static func claimable(_ record: DispatchRecord, id: DispatchID,
+                                  answering expected: Int) throws(TurnRefusal) -> Int {
+        guard let session = record.session else { throw .notASession(id) }
+        guard record.state == .awaitingInput else {
+            guard record.state == .running else {
+                throw .sessionOver(id, state: record.state)
+            }
+            // A second reply is REFUSED, never queued: queuing would make cowork
+            // the owner of an ordering nobody asked it to keep.
+            throw .turnInFlight(id, turn: session.currentTurn)
+        }
+        guard expected > 0, expected <= session.currentTurn else {
+            throw .unknownTurn(named: expected, current: session.currentTurn)
+        }
+        guard expected == session.currentTurn else {
+            throw .staleTurn(named: expected, awaiting: session.currentTurn)
+        }
+        return expected
+    }
+
+    /// Hold until the worker cowork just said goodbye to has actually gone.
+    ///
+    /// Polled rather than waited on through `wait`, and the reason is exactly
+    /// the widening: `wait` returns on `awaiting_input`, which is the state
+    /// this record is still in — so it would answer instantly with the very
+    /// conversation the caller has just closed.
+    private func settledAfterClosing(_ id: DispatchID) async -> DispatchRecord? {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
+            if let current = try? records.record(id), isFinished(current) { return current }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return try? records.record(id)
+    }
+
+    /// One session, watched from its first turn to its ending.
+    ///
+    /// Polled rather than pushed, and that is a decision about trust as much as
+    /// about mechanism: the turn journal and the declaration channel are FILES
+    /// a worker appends to, so there is nothing to subscribe to and a reader
+    /// that arrived mid-write must simply look again. A line it cannot parse is
+    /// skipped rather than faulted, because a half-written last line is the
+    /// ordinary case and not damage.
+    private func superviseSession(of id: DispatchID) async {
+        guard let guardian = guardians[id], let conversation = guardian.conversation else { return }
+        let bounds = conversation.bounds
+        let opened = ContinuousClock.now
+        var turnBegan = opened
+        var waitingSince: ContinuousClock.Instant?
+        var observedTurn = 1
+        var consumed = 0
+
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(25))
+            guard let current = try? records.record(id), !current.state.isTerminal else { return }
+            guard let session = current.session else { return }
+
+            // A new turn resets the per-turn bound, and only a new turn does. A
+            // bound re-armed by anything else would be one a caller could keep
+            // pushing away by asking questions.
+            if session.currentTurn != observedTurn {
+                observedTurn = session.currentTurn
+                turnBegan = .now
+            }
+            waitingSince = current.state == .awaitingInput ? (waitingSince ?? .now) : nil
+
+            // 1 · what became of the bytes of a turn already admitted.
+            for settled in await guardian.transferSettlements() {
+                guard settled.settlement != .pending else { continue }
+                guard settled.turn == session.currentTurn else { continue }
+                guard settled.settlement != .fault else {
+                    // The settlement rides WITH the terminal claim rather than
+                    // vanishing: written first so the record says which turn's
+                    // transfer broke, then the ending that broke it.
+                    amend(id) { $0.transferring(.fault) }
+                    _ = await end(id, Self.transferFaulted, causing: .cancelled)
+                    return
+                }
+                amend(id) { $0.transferring(settled.settlement) }
+            }
+
+            // 2 · what the worker said about the turn it was given.
+            let results = await guardian.turnResults()
+            if consumed < results.count {
+                let result = results[consumed]
+                consumed += 1
+                // A result for a turn that is over is a stale event, and the
+                // durable turn identity is exactly what lets it be rejected
+                // rather than acted on.
+                if result.turn == session.currentTurn {
+                    guard result.succeeded else {
+                        // ADR 018 clause 2: only a SUCCESSFUL turn returns the
+                        // dispatch to the caller. The station still claims —
+                        // the worker reported an outcome, it did not choose a
+                        // destination.
+                        _ = await end(id, Self.turnFailed, causing: .cancelled)
+                        return
+                    }
+                    amend(id) { $0.awaitingInput(after: result.turn) }
+                    // Released here, because `awaiting_input` is a point at
+                    // which the dispatch can make no further progress without
+                    // the caller — which is the sentence `wait` keeps.
+                    release(id)
+                    waitingSince = .now
+                    continue
+                }
+            }
+
+            // 3 · a terminal declaration made INSIDE a session.
+            //
+            // `needs_input` and `blocked` never become aliases for
+            // `awaiting_input`: one says the worker has gone, the other says it
+            // is still there, and that is the whole feature. A statement cowork
+            // cannot yet parse is passed over rather than believed — the
+            // journal is append-only and a mid-write read is ordinary.
+            if case let .declared(statement) = await guardian.declarationSoFar() {
+                _ = await end(id, Verdict.declaring(statement), causing: .cancelled)
+                return
+            }
+
+            // 4 · the three bounds. Total first: it is the one a caller cannot
+            // extend, and a session that has outlived it has outlived every
+            // other question about it.
+            if opened.duration(to: .now) >= bounds.total {
+                _ = await end(id, Self.expired(.total), causing: .timedOut)
+                return
+            }
+            if current.state == .awaitingInput {
+                guard let since = waitingSince, since.duration(to: .now) >= bounds.inputWait
+                else { continue }
+                // A human is slow, not a hang. Reporting this as the turn limit
+                // would say the worker overran when the worker had finished.
+                _ = await end(id, Self.expired(.inputWait), causing: .timedOut)
+                return
+            }
+            if turnBegan.duration(to: .now) >= bounds.turn {
+                // The phase says which half of the turn ran out, and it is what
+                // settles input delivery as part of THIS bound rather than a
+                // fourth deadline wearing the same name.
+                let phase: TimeoutPhase =
+                    session.inputTransfer == .pending ? .inputDelivery : .workerExecution
+                _ = await end(id, Self.expired(.turn, phase: phase), causing: .timedOut)
+                return
+            }
+        }
+    }
+
+    /// Change this record's live conversation, best effort.
+    ///
+    /// Best effort on purpose and it never throws: every caller here is inside
+    /// the supervision loop, and a record that has ended underneath it is the
+    /// ordinary way this loop finds out it is done. The next pass reads the
+    /// ending and leaves.
+    private func amend(_ id: DispatchID, _ change: (DispatchRecord) -> DispatchRecord) {
+        _ = try? records.amending(id, owner: owner) { change($0) }
     }
 
     // MARK: -
@@ -892,7 +1217,8 @@ public actor Registry {
     /// dispatch is stopped.
     private static let cancelled = Verdict(state: .cancelled,
                                            diagnostics: ["cancelled.requested"],
-                                           strength: .exitCodeOnly)
+                                           strength: .exitCodeOnly,
+                                           cause: .cancelled(.callerRequested))
 
     /// The ending a shutdown commits. `cancelled`, never `failed`: no worker
     /// outcome was observed at all, and the loss of the process holding a
@@ -900,14 +1226,51 @@ public actor Registry {
     /// (ADR 018 clause 16).
     private static let abandoned = Verdict(state: .cancelled,
                                            diagnostics: ["cancelled.shutdown"],
-                                           strength: .exitCodeOnly)
+                                           strength: .exitCodeOnly,
+                                           cause: .cancelled(.shutdown))
 
     /// The ending the ceiling commits. `deadline` names which limit was
     /// reached, so the diagnostics carry the cause without a terminal state per
     /// bound (ADR 018 clause 8).
     private static let overran = Verdict(state: .timedOut,
                                          diagnostics: ["deadline"],
-                                         strength: .exitCodeOnly)
+                                         strength: .exitCodeOnly,
+                                         // The dispatch ceiling IS the total
+                                         // bound. A bare `timed_out` cannot be
+                                         // written down at all now, and naming
+                                         // it here is what stops a session that
+                                         // sat waiting for a person reading
+                                         // exactly like a worker that wedged.
+                                         cause: .timedOut(limit: .total, phase: nil))
+
+    /// The ending one of a session's three measured bounds commits.
+    ///
+    /// Built rather than constant, because which bound expired — and, for the
+    /// per-turn one, which half of the turn it expired in — is the whole of
+    /// what makes the state honest.
+    private static func expired(_ limit: TimeoutLimit, phase: TimeoutPhase? = nil) -> Verdict {
+        Verdict(state: .timedOut,
+                diagnostics: ["deadline", "limit=\(limit.rawValue)"]
+                    + (phase.map { ["phase=\($0.rawValue)"] } ?? []),
+                strength: .exitCodeOnly,
+                cause: .timedOut(limit: limit, phase: phase))
+    }
+
+    /// The ending a broken input channel commits.
+    ///
+    /// `cancelled`, and never `failed`: nothing about the WORKER went wrong —
+    /// it is alive and it did its turn — only the channel to it broke, and
+    /// `failed` would say the work failed when the work never got the message.
+    /// The station claims, and then it contains.
+    private static let transferFaulted = Verdict(
+        state: .cancelled, diagnostics: ["cancelled.input-delivery-fault"],
+        strength: .exitCodeOnly, cause: .cancelled(.inputDeliveryFault))
+
+    /// The ending a worker's own failed turn commits (ADR 018 clause 2). A
+    /// failed turn ends the dispatch rather than returning it to the caller.
+    private static let turnFailed = Verdict(state: .failed,
+                                            diagnostics: ["session.turn-failed"],
+                                            strength: .declared)
 
     /// Reserve the slot and mint the token that will register against it.
     ///
@@ -945,14 +1308,38 @@ public actor Registry {
         // worse of the two failures: an abandoned sleep costs memory, an
         // unenforced ceiling costs a worker that runs for ever.
         supervisors.removeValue(forKey: id)?.cancel()
+        // And the conversation's watcher with it, on the same rule: there is no
+        // session left to supervise once the dispatch is genuinely over, and a
+        // loop left polling a settled record is a resident server growing all
+        // day for no reader's benefit.
+        sessions.removeValue(forKey: id)?.cancel()
     }
 
-    /// Whether there is anything left to wait for.
+    /// Whether this dispatch is genuinely OVER: the ending AND its evidence.
     ///
     /// Both facts, not just the ending. A terminal record with a pending
-    /// settlement is the case `wait` exists to keep waiting through.
+    /// settlement is incomplete while looking final, and a worker may still be
+    /// draining into it — so this is what gives up the slot, the guardian and
+    /// the ceiling, and nothing weaker may.
     private func isFinished(_ record: DispatchRecord) -> Bool {
         record.state.isTerminal && record.settlement != .pending
+    }
+
+    /// Whether the dispatch can make no further progress WITHOUT THE CALLER.
+    ///
+    /// That is the sentence `wait` keeps, and terminal states and
+    /// `awaiting_input` both satisfy it: a live worker between turns will sit
+    /// there for as long as the input-wait bound allows, and holding a caller
+    /// against work that is waiting for that same caller is a wait that can
+    /// only expire.
+    ///
+    /// It is a WIDENING and not a change, and the claim is exactly this: a
+    /// one-shot dispatch never enters `awaiting_input`, so nothing shipped
+    /// moves. Deliberately separate from `isFinished` — a waiting session is
+    /// not over, and giving up its slot here would leave a live worker nothing
+    /// could stop.
+    private func hasNothingLeftToDoWithoutTheCaller(_ record: DispatchRecord) -> Bool {
+        isFinished(record) || record.state == .awaitingInput
     }
 
     /// Try to write down that the evidence is not coming.

@@ -14,6 +14,14 @@ public struct Verdict: Equatable, Sendable {
     /// `succeeded` came from an exit status alone rather than from a worker
     /// declaring it finished (ADR 001 clause 3).
     public let strength: Strength
+    /// The cause a `timed_out` or `cancelled` ending carries, because those two
+    /// words each do two jobs and neither can do its own alone.
+    ///
+    /// Not optional provenance a caller may ignore: the store's decoder refuses
+    /// a record whose state demands one and has none, and refuses one whose
+    /// state cannot carry the one it has. `nil` for the four endings that say
+    /// everything they mean in a word.
+    public let cause: TerminalCause?
 
     public enum Strength: String, Codable, Equatable, Sendable {
         /// The worker said how it went, in a protocol cowork reads.
@@ -23,10 +31,28 @@ public struct Verdict: Equatable, Sendable {
         case exitCodeOnly = "exit_code_only"
     }
 
-    public init(state: DispatchState, diagnostics: [String] = [], strength: Strength) {
+    public init(state: DispatchState, diagnostics: [String] = [], strength: Strength,
+                cause: TerminalCause? = nil) {
         self.state = state
         self.diagnostics = diagnostics
         self.strength = strength
+        self.cause = cause
+    }
+
+    /// The ending a worker's own statement amounts to, weighed against nothing
+    /// else.
+    ///
+    /// Split out because a live session reaches it by a different route: the
+    /// statement arrives mid-run, while the worker is still there, and there is
+    /// no exit code to weigh it against yet. `needs_input` and `blocked` stay
+    /// terminal inside a session and never become aliases for `awaiting_input`
+    /// — one says the worker has gone, the other says it is still there.
+    public static func declaring(_ declared: WorkerDeclaration) -> Verdict {
+        Verdict(state: declared.stop == .needsInput ? .needsInput : .blocked,
+                diagnostics: ["declared.\(declared.stop.rawValue)",
+                              "reason=\(declared.reason)"]
+                    + (declared.question.map { ["question=\($0)"] } ?? []),
+                strength: .declared)
     }
 
     /// The weakest honest rule there is: zero succeeded, anything else failed.
@@ -58,7 +84,13 @@ public struct Verdict: Equatable, Sendable {
             return Verdict(state: .timedOut,
                            diagnostics: run.terminatedBySignal
                                ? ["deadline", "signal=\(run.exitStatus)"] : ["deadline"],
-                           strength: .exitCodeOnly)
+                           strength: .exitCodeOnly,
+                           // The bound a guardian enforces for itself is the
+                           // total ceiling, and naming it is not decoration: a
+                           // bare `timed_out` is two facts wearing one word, so
+                           // the state cannot be reached without saying which
+                           // measured bound was exceeded.
+                           cause: .timedOut(limit: .total, phase: nil))
         }
         // After the deadline and before the exit rules. After, because a
         // declaration is one claimant among several and never overrides a claim
@@ -67,13 +99,7 @@ public struct Verdict: Equatable, Sendable {
         // as its own tidy question would hide that it wedged. Before, because
         // the whole point is that the worker's own account of why it stopped
         // beats an exit code's guess at it.
-        if let declared {
-            return Verdict(state: declared.stop == .needsInput ? .needsInput : .blocked,
-                           diagnostics: ["declared.\(declared.stop.rawValue)",
-                                         "reason=\(declared.reason)"]
-                               + (declared.question.map { ["question=\($0)"] } ?? []),
-                           strength: .declared)
-        }
+        if let declared { return declaring(declared) }
         if run.terminatedBySignal {
             // `signal=`, not `exit=`: for a killed worker the number IS the
             // signal, and calling it an exit code would report a measurement

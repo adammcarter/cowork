@@ -82,6 +82,16 @@ public protocol DispatchRecords: Sendable {
     @discardableResult
     func failSettlement(_ id: DispatchID, expecting generation: Generation,
                         because reason: String, owner: Epoch?) throws -> Durability
+    /// Change the live facts of a record — the conversation it is holding —
+    /// under that record's own lock, deciding from the bytes that read there.
+    ///
+    /// A requirement rather than a convenience on one store, for the reason the
+    /// owner-carrying forms are: callers hold this protocol, and an extension
+    /// method would bind at compile time and quietly drop the decision on the
+    /// way to a store that does keep it.
+    @discardableResult
+    func amending(_ id: DispatchID, owner: Epoch?,
+                  _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability
     func record(_ id: DispatchID) throws -> DispatchRecord?
 }
 
@@ -165,5 +175,18 @@ public extension DispatchRecords {
             \(id.value) is held by a store that keeps no settlement, so the fault \
             (\(reason)) was not written down
             """)
+    }
+
+    /// A store that holds no conversation decides nothing and installs nothing.
+    ///
+    /// `notCommitted` rather than a throw: nothing on disk is wrong, and the
+    /// caller asked for something this store does not keep. A conversation that
+    /// could not be written down is one no reply may be admitted against, which
+    /// is exactly what an uncommitted answer tells the caller to do.
+    @discardableResult
+    func amending(_ id: DispatchID, owner: Epoch?,
+                  _ decide: (DispatchRecord) throws -> DispatchRecord) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no conversation; "
+            + "nothing was installed")
     }
 }

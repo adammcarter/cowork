@@ -39,13 +39,25 @@ public struct DispatchRecord: Equatable, Sendable {
     /// licence to guess who wrote it, because the process that did may still be
     /// running the worker.
     public private(set) var owner: Epoch?
+    /// The conversation this dispatch is holding, if it is holding one. `nil`
+    /// for every one-shot dispatch, which has no turns to report — a build that
+    /// gave each of them a turn number would be inventing a conversation nobody
+    /// had.
+    public private(set) var session: LiveSession?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
     /// ended, because an ending is something a store commits rather than
     /// something a caller asserts — that is what makes "the first ending wins"
     /// a rule and not a convention.
-    public init(id: DispatchID, backend: String, task: String, workspace: ResolvedWorkspace?) {
+    ///
+    /// `session` is the driver a caller asked for a conversation under, FROZEN
+    /// at birth. It is here rather than attached later because a record that
+    /// existed for a moment without it is a record a reader could catch and
+    /// report as one-shot — and because a second write before the launch would
+    /// be a second chance for the file to have changed underneath it.
+    public init(id: DispatchID, backend: String, task: String,
+                workspace: ResolvedWorkspace?, session: LiveSession? = nil) {
         self.id = id
         self.backend = backend
         self.task = task
@@ -67,6 +79,83 @@ public struct DispatchRecord: Equatable, Sendable {
         // owner nobody granted would be reconcilable by whoever guessed the
         // epoch, which is the whole of what the lease refuses.
         self.owner = nil
+        self.session = session
+    }
+
+    // MARK: The conversation
+
+    /// This record, now that the worker has finished a turn and is waiting for
+    /// the caller.
+    ///
+    /// Only a SUCCESSFUL turn arrives here (ADR 018 clause 2), and only from a
+    /// live state: a turn result for a dispatch that has already ended is a
+    /// stale event from a conversation that is over.
+    func awaitingInput(after turn: Int) -> DispatchRecord {
+        guard !state.isTerminal, session != nil else { return self }
+        var waiting = self
+        waiting.state = .awaitingInput
+        waiting.session?.currentTurn = turn
+        waiting.session?.lastSuccessfulTurn = turn
+        // Whatever the last transfer came to has been settled by the worker
+        // having acted on it. Leaving `pending` here would report a message the
+        // worker demonstrably read as one still on its way.
+        if waiting.session?.inputTransfer == .pending {
+            waiting.session?.inputTransfer = .complete
+        }
+        return waiting
+    }
+
+    /// This record, now that a reply has been ADMITTED and a new turn minted.
+    ///
+    /// The claim is durable before any byte moves, which is the whole of what
+    /// `reply` acknowledges: `awaiting_input → running` has no truthful state
+    /// for "accepted, partly written", so the transfer settles separately and
+    /// says `pending` until it does.
+    func running(turn: Int) -> DispatchRecord {
+        guard state == .awaitingInput, session != nil else { return self }
+        var running = self
+        running.state = .running
+        running.session?.currentTurn = turn
+        running.session?.inputTransfer = .pending
+        return running
+    }
+
+    /// This record, with what became of the bytes of its current turn.
+    func transferring(_ settlement: InputTransfer) -> DispatchRecord {
+        guard session != nil else { return self }
+        var settled = self
+        settled.session?.inputTransfer = settlement
+        return settled
+    }
+
+    /// This record, admitting that nobody is left to say what became of the
+    /// bytes of its current turn.
+    ///
+    /// Only a transfer still `pending` moves: one already settled is a fact
+    /// somebody established, and overwriting it with uncertainty would throw
+    /// away evidence to look cautious.
+    func forgettingAnUnsettledTransfer() -> DispatchRecord {
+        guard session?.inputTransfer == .pending else { return self }
+        return transferring(.uncertain)
+    }
+
+    /// This record with the conversation a store rebuilt from disk put back.
+    /// Asserts nothing — a decoder putting back what was written.
+    func carrying(session: LiveSession?) -> DispatchRecord {
+        var carrying = self
+        carrying.session = session
+        return carrying
+    }
+
+    /// A live state put back exactly as it was written down.
+    ///
+    /// A decoder's tool and nobody else's, which is why it takes the state
+    /// rather than being one of the transitions above: those enforce a graph,
+    /// and a rebuild is not a transition — it is bytes being believed.
+    func restored(state: DispatchState) -> DispatchRecord {
+        var restored = self
+        restored.state = state
+        return restored
     }
 
     /// This record, now that a launch has been authorised and nobody yet knows

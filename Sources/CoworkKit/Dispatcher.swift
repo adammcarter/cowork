@@ -25,6 +25,17 @@ public struct Dispatcher: Sendable {
             case unusableConfiguration(String)
             case unrepresentableArgument
             case unusableWorkspace(because: String)
+            /// Asked for a conversation against a row that selects no session
+            /// driver. Refused BY NAME, which is what ADR 016 clause 4 requires
+            /// of any unsupported operation: the alternative is the silent
+            /// degradation where a caller asks for a conversation, is handed an
+            /// ordinary one-shot dispatch and an identifier, and never learns
+            /// the difference.
+            case interactiveNotSupported(named: String)
+            /// The row selects a driver no reviewed registry holds. The
+            /// registry is CLOSED, so this comes from membership and never from
+            /// a syntax check a plausible name would pass.
+            case sessionDriverNotReviewed(named: String, driver: String, reviewed: [String])
         }
 
         /// Cowork could not do its part. The caller did nothing wrong.
@@ -77,6 +88,18 @@ public struct Dispatcher: Sendable {
                 "the configuration could not be resolved: \(detail)"
             case .refused(.unrepresentableArgument):
                 "an argument contains a NUL byte, which argv cannot carry"
+            case let .refused(.interactiveNotSupported(named)):
+                """
+                interactive is not something \(named) can do: the row selects no reviewed \
+                session driver, so it holds no conversation. Dispatch it one-shot, or give \
+                the row a [cli.\(named).session] driver a reviewed registry holds.
+                """
+            case let .refused(.sessionDriverNotReviewed(named, driver, reviewed)):
+                """
+                interactive is refused for \(named): \(driver) is not a reviewed session \
+                driver, and the registry is closed — a plausible name is not a reviewed one. \
+                Reviewed drivers: \(reviewed.joined(separator: ", "))
+                """
             case let .refused(.unusableWorkspace(because)):
                 "unusable workspace: \(because)"
             case let .fault(.persistence(detail)):
@@ -168,6 +191,23 @@ public struct Dispatcher: Sendable {
         guard let backend = configuration.backends[name] else {
             throw .refused(.noSuchBackend(named: name, configured: offered))
         }
+        // Before the workspace is opened, before the record is written and
+        // before anything is spawned. Obligation 7: the refusal comes ahead of
+        // every side effect, and `list` coming back empty is not enough to
+        // prove that — a build that spawned the backend, watched a session
+        // handshake fail and then refused would have run the user's agent.
+        var driver: SessionDriver?
+        if interactive {
+            guard let selection = backend.session else {
+                throw .refused(.interactiveNotSupported(named: name))
+            }
+            guard let reviewed = SessionDriver.named(selection.driver) else {
+                throw .refused(.sessionDriverNotReviewed(
+                    named: name, driver: selection.driver,
+                    reviewed: SessionDriver.reviewed.map(\.identifier)))
+            }
+            driver = reviewed
+        }
         // Resolved before the task is disclosed to anything: a grant cowork
         // cannot open ends the dispatch rather than starting a worker somewhere
         // nobody named.
@@ -192,8 +232,14 @@ public struct Dispatcher: Sendable {
         // (ADR 016 clause 10), so the registry throws rather than answering.
         let id: DispatchID
         do {
-            id = try await registry.admit(DispatchRecord(id: DispatchID(), backend: name,
-                                                         task: task, workspace: granted))
+            // The driver is FROZEN into the record at its birth, so a
+            // configuration reload cannot change a live session's protocol
+            // underneath it — the same discipline as the configuration
+            // snapshot, one layer down. A second cowork asked about this
+            // dispatch reads it off the record rather than out of its own file.
+            id = try await registry.admit(
+                DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: granted,
+                               session: driver.map { LiveSession(driver: $0) }))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -224,9 +270,22 @@ public struct Dispatcher: Sendable {
             throw .fault(.persistence(because))
         }
 
+        // The initial task is turn 1, explicitly, and the driver carries it as
+        // a frame like every later turn. So the invocation's own stdin is left
+        // out of an interactive launch entirely: a task written raw and then
+        // framed would be the message twice, and a task written raw alone would
+        // be a frame the worker's parser cannot read.
+        let conversation = driver.flatMap { driver -> Guardian.Conversation? in
+            guard let channel else { return nil }
+            return Guardian.Conversation(driver: driver,
+                                         bounds: backend.session?.bounds ?? .default,
+                                         journal: channel.turnFile, token: channel.token,
+                                         firstTurn: task)
+        }
         let guardian = Guardian(invocation: Invocation.building(task, with: backend, in: granted),
                                 workspace: granted, bound: backend.bound, mark: id,
-                                channel: channel, control: control, events: events())
+                                channel: channel, control: control, events: events(),
+                                conversation: conversation)
         do {
             try await guardian.start()
         } catch {
@@ -287,6 +346,11 @@ public struct Dispatcher: Sendable {
         // every worker that finishes early — which is nearly all of them —
         // would leave an hour-long sleep behind it.
         await registry.beginSupervisingDeadline(of: id)
+        // And the conversation, if there is one. Beside the ceiling rather than
+        // inside it: they enforce different things, and the session's three
+        // bounds have to go on being measured while the dispatch ceiling is
+        // still nowhere near.
+        await registry.beginSupervisingSession(of: id)
         Task {
             // The channel goes with the run, whichever way it ends. A statement
             // left behind is one a later dispatch could read as its own.

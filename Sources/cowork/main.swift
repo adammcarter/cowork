@@ -123,6 +123,20 @@ await server.withMethodHandler(ListTools.self) { _ in
                              + "wherever cowork is. Neither bounds what the worker may "
                              + "reach, and neither says where it goes next."),
                      ]),
+                     // DECLARED, so asking for a conversation is something a
+                     // caller can do rather than a key that is silently
+                     // dropped. Optional, and false by default: a one-shot
+                     // dispatch is what saying nothing has always meant.
+                     "interactive": .object([
+                         "type": .string("boolean"),
+                         "description": .string(
+                             "Hold a conversation with the worker instead of giving it one "
+                             + "task. The dispatch stays alive between turns in "
+                             + "`awaiting_input`; answer it with `reply`, naming the turn "
+                             + "`status` says it awaits, and close it with `finish`. Refused "
+                             + "by name for a backend whose row selects no reviewed session "
+                             + "driver."),
+                     ]),
                  ]),
                  // ADR 016 clause 2: `workspace` is REQUIRED and may be null.
                  // Null has to be asked for. Letting it be omitted would make
@@ -250,11 +264,12 @@ await server.withMethodHandler(ListTools.self) { _ in
              the reader's own verdict on the row, reported word for word, and \
              `launch-preflight` is what a filesystem look at the frozen \
              pathname could establish at that instant — never a promise that a \
-             dispatch will succeed. Interactive and session support stay \
-             `configured_unverified`, because a look is not a handshake. Every \
-             `*-display` field is a rendering of a configured value, hostile \
-             characters shown as visible escapes, and never an operational \
-             value.
+             dispatch will succeed. `interactive` says whether the row selects \
+             a reviewed session driver and stays `declared_unverified`, because \
+             a look is not a handshake; `resume` is a separate fact and one \
+             never implies the other. Every `*-display` field is a rendering of \
+             a configured value, hostile characters shown as visible escapes, \
+             and never an operational value.
              """,
              inputSchema: .object([
                  "type": .string("object"),
@@ -299,6 +314,72 @@ await server.withMethodHandler(ListTools.self) { _ in
                  "required": .array([.string("id")]),
                  "additionalProperties": .bool(false),
              ])),
+        Tool(name: "reply",
+             description: """
+             Answer a dispatch that is waiting for you. It is admitted, not \
+             delivered: what comes back says the turn was committed durably \
+             and that its transfer is still pending, because completing a pipe \
+             write would not prove the worker read anything. Read `status` for \
+             what became of it. `expected_turn_id` is the turn `status` says \
+             the session awaits — a request naming any other turn changes \
+             nothing at all.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("A dispatch identifier."),
+                     ]),
+                     "expected_turn_id": .object([
+                         "type": .string("integer"),
+                         "description": .string(
+                             "The turn this answers, exactly as `status` or `wait` "
+                             + "reported it. The initial task is turn 1; there is no "
+                             + "absent, zero, wildcard or latest turn."),
+                     ]),
+                     "message": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "What to say next. It reaches the worker exactly as "
+                             + "written — a reply is handed to a worker, never "
+                             + "displayed, so nothing about it is escaped."),
+                     ]),
+                 ]),
+                 // Every one REQUIRED. State gating is not enough: a delayed
+                 // request whose expected turn were optional would pass the
+                 // state check and land in a conversation that had moved on.
+                 "required": .array([.string("id"), .string("expected_turn_id"),
+                                     .string("message")]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "finish",
+             description: """
+             Close a conversation cleanly. The worker's input is closed, which \
+             is how a turn-taking worker is told the session is over, so it \
+             leaves on its own account and its own ending is what comes back — \
+             this is not a kill, and `cancel` is still what stops one. It \
+             carries no message: it closes the conversation, it does not add \
+             to it.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("A dispatch identifier."),
+                     ]),
+                     "expected_turn_id": .object([
+                         "type": .string("integer"),
+                         "description": .string(
+                             "The turn the session awaits. A delayed finish that named "
+                             + "no turn would close a later conversation turn than the "
+                             + "caller ever saw."),
+                     ]),
+                 ]),
+                 "required": .array([.string("id"), .string("expected_turn_id")]),
+                 "additionalProperties": .bool(false),
+             ])),
     ])
 }
 
@@ -328,6 +409,19 @@ func succeeded(_ message: String) -> CallTool.Result {
 let standingWait = Duration.seconds(60)
 
 func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
+    // A key nobody declared is a key nobody reads — and `dispatch` was the one
+    // tool that read the arguments it knew and passed silently over the rest,
+    // where `list` and `capabilities` both refuse a stray key by name. That gap
+    // is the silent degradation ADR 016 clause 4 forbids in its sharpest form:
+    // a caller asking for a CONVERSATION against a build that serves none would
+    // be given an ordinary one-shot dispatch and an identifier, and would never
+    // learn the difference.
+    let declared: Set<String> = ["task", "backend", "workspace", "interactive"]
+    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "dispatch reads `task`, `backend`, `workspace` and `interactive`; "
+                      + "`\(stray)` is not an argument it declares")
+    }
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "dispatch needs a task, as a string")
     }
@@ -348,11 +442,137 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
                       + "directory action")
     }
 
+    // Present as a boolean, or absent. A string is refused rather than read as
+    // one: `"1"` and `"false"` are both truthy to a lenient reader, and the
+    // difference between a one-shot dispatch and a live session is not
+    // something to guess at.
+    let interactive: Bool
+    switch arguments["interactive"] {
+    case let .bool(value)?: interactive = value
+    case .none: interactive = false
+    default:
+        return failed("refused", "dispatch needs interactive as a boolean, or not at all")
+    }
+
     do {
         return succeeded(try await dispatcher.dispatch(task: task, backend: backend,
-                                                       workspace: workspace).value)
+                                                       workspace: workspace,
+                                                       interactive: interactive).value)
     } catch {
         return failed(error.kind, error.message)
+    }
+}
+
+/// The turn a conversation tool is answering.
+///
+/// Present as an INTEGER, or the request is refused — and the four ways it can
+/// be wrong are four different refusals. An absent argument is the ordinary
+/// "needs an X, as a Y" every other tool already gives: dressing it up as a
+/// turn cause would invent a conversation fact out of a missing argument.
+enum ExpectedTurn {
+    case named(Int)
+    case refused(CallTool.Result)
+}
+
+func expectedTurn(_ arguments: [String: Value], _ tool: String) -> ExpectedTurn {
+    switch arguments["expected_turn_id"] {
+    case let .int(turn)?:
+        return .named(turn)
+    case .none:
+        return .refused(failed("refused",
+                               "\(tool) needs an expected_turn_id, as an integer: the turn "
+                               + "`status` says this session awaits"))
+    case let .string(word)?:
+        // Named as MALFORMED and never resolved. Every one of `latest`,
+        // `current`, `any` and `*` is a shortcut whose whole appeal is saving
+        // the caller from knowing which turn they are answering, which is the
+        // ambiguity the expected turn exists to remove.
+        return .refused(failed("refused", TurnRefusal.malformedTurn(word).message))
+    default:
+        // A boolean, an object, a list. Present and not an integer, which is
+        // the same fault as a word and gets the same name.
+        return .refused(failed("refused",
+                               TurnRefusal.malformedTurn("a value that is not a number").message))
+    }
+}
+
+/// Whether cowork has a record under this identifier at all.
+///
+/// Asked before any conversation rule, so a caller holding an identifier nobody
+/// minted reads that rather than a refusal about a turn of a conversation that
+/// does not exist.
+func exists(_ id: DispatchID) async -> Bool {
+    (try? await registry.record(id)) != nil
+}
+
+func replied(_ arguments: [String: Value]) async -> CallTool.Result {
+    let declared: Set<String> = ["id", "expected_turn_id", "message"]
+    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "reply reads `id`, `expected_turn_id` and `message`; `\(stray)` is not "
+                      + "an argument it declares")
+    }
+    guard case let .string(value)? = arguments["id"] else {
+        return failed("refused", "reply needs an id, as a string")
+    }
+    guard case let .string(message)? = arguments["message"] else {
+        return failed("refused", "reply needs a message, as a string")
+    }
+    let turn: Int
+    switch expectedTurn(arguments, "reply") {
+    case let .named(named): turn = named
+    case let .refused(refusal): return refusal
+    }
+    // Named before anything else is attempted, so a caller holding an
+    // identifier nobody minted reads that rather than a turn refusal about a
+    // conversation that does not exist.
+    let id = DispatchID(value: value)
+    guard await exists(id) else {
+        return failed("refused", "no such dispatch: \(value)")
+    }
+    switch await registry.admitReply(id, answering: turn, with: message) {
+    case let .success(admission):
+        // It says WHAT IT IS rather than being called acknowledged. The
+        // acknowledgement carries evidence about a turn and never an echo of
+        // the message or of the worker's output — `reply` is not a read tool,
+        // and stdout stays `output`'s job.
+        return succeeded("""
+        reply-admission: committed
+        in-response-to-turn: \(admission.inResponseTo)
+        turn-id: \(admission.turnID)
+        input-transfer: pending
+        """)
+    case let .failure(refusal):
+        return failed("refused", refusal.message)
+    }
+}
+
+func finished(_ arguments: [String: Value]) async -> CallTool.Result {
+    let declared: Set<String> = ["id", "expected_turn_id"]
+    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "finish reads `id` and `expected_turn_id`; `\(stray)` is not an "
+                      + "argument it declares")
+    }
+    guard case let .string(value)? = arguments["id"] else {
+        return failed("refused", "finish needs an id, as a string")
+    }
+    let turn: Int
+    switch expectedTurn(arguments, "finish") {
+    case let .named(named): turn = named
+    case let .refused(refusal): return refusal
+    }
+    let id = DispatchID(value: value)
+    guard await exists(id) else {
+        return failed("refused", "no such dispatch: \(value)")
+    }
+    switch await registry.finishSession(id, answering: turn) {
+    case .success:
+        // The record, as one reader renders it. A second rendering here would
+        // be this file deciding something.
+        return reported(["id": .string(value)])
+    case let .failure(refusal):
+        return failed("refused", refusal.message)
     }
 }
 
@@ -558,6 +778,8 @@ await server.withMethodHandler(CallTool.self) { request in
     case "capabilities": enumerated(request.arguments ?? [:])
     case "cancel": await cancelled(request.arguments ?? [:])
     case "wait": await waited(request.arguments ?? [:])
+    case "reply": await replied(request.arguments ?? [:])
+    case "finish": await finished(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare
     // "unknown method" from the transport.
     default: failed("refused", "no such tool: \(request.name)")

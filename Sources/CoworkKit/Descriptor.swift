@@ -79,6 +79,16 @@ public struct Descriptor: Equatable, Sendable {
     /// in seconds where a coding agent works for many minutes, and one number
     /// for both is either useless or dangerous (ADR 019 clause 4).
     public let bound: ExecutionBound
+    /// Which reviewed session driver this row SELECTS, and the bounds it runs
+    /// a conversation under. `nil` is an ordinary one-shot backend, and
+    /// `dispatch(interactive: true)` against one is refused by name — the
+    /// refusal ADR 016 clause 4 already requires of any unsupported operation.
+    ///
+    /// A selection and never an authored protocol: the identifier picks a
+    /// reviewed unit that owns framing, delivery, the turn declaration and
+    /// close semantics together, and the only other thing the row may carry is
+    /// three bounded numbers.
+    public let session: SessionSelection?
 
     public init(
         executable: String,
@@ -90,7 +100,8 @@ public struct Descriptor: Equatable, Sendable {
         isolation: Isolation? = nil,
         output: Output = .raw,
         verdict: VerdictRule = .exitCode,
-        bound: ExecutionBound = .default
+        bound: ExecutionBound = .default,
+        session: SessionSelection? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -102,5 +113,6 @@ public struct Descriptor: Equatable, Sendable {
         self.output = output
         self.verdict = verdict
         self.bound = bound
+        self.session = session
     }
 }

@@ -135,6 +135,36 @@ public actor Guardian {
         case cancelled, timedOut, shutdown
     }
 
+    /// Everything a live session needs at the spawn, and nothing about what it
+    /// will become.
+    ///
+    /// It is handed in rather than derived here, because the driver is FROZEN
+    /// into the dispatch before the worker exists: a guardian that looked one
+    /// up would look it up in whatever configuration this process happens to
+    /// hold, which is the thing the freeze exists to stop mattering.
+    public struct Conversation: Sendable {
+        public let driver: SessionDriver
+        public let bounds: SessionBounds
+        /// Where the worker appends its per-turn results — `COWORK_TURN_PATH`.
+        public let journal: URL
+        /// The dispatch's own `COWORK_DECLARE_TOKEN`. A result sealed with any
+        /// other secret is not this dispatch's.
+        public let token: String
+        /// The initial task. It is turn 1 explicitly, and it is delivered as a
+        /// frame exactly like every later turn — the driver owns delivery, so
+        /// there is no second shape for the first message.
+        public let firstTurn: String
+
+        public init(driver: SessionDriver, bounds: SessionBounds, journal: URL,
+                    token: String, firstTurn: String) {
+            self.driver = driver
+            self.bounds = bounds
+            self.journal = journal
+            self.token = token
+            self.firstTurn = firstTurn
+        }
+    }
+
     /// The guardian was asked for something its phase cannot give.
     public enum Refusal: Error, Equatable, Sendable {
         /// An ending won before the spawn, so no spawn was made. Refused by
@@ -182,8 +212,24 @@ public actor Guardian {
     private let channel: DeclarationChannel?
     private let control: any ProcessControl
     private let events: any ProcessEventSource
+    /// The conversation this worker is holding, or `nil` for a one-shot.
+    ///
+    /// It decides the one thing the spike found cannot be generalised: stdin
+    /// lifetime. A one-shot worker's EOF is part of its contract — a worker
+    /// that slurps its task cannot start without it — and an interactive one's
+    /// pipe is how the next turn arrives.
+    ///
+    /// `nonisolated` because it is decided before the worker exists and never
+    /// changes: a registry deciding whether to supervise a conversation is
+    /// asking about the guardian's SHAPE, not about its phase, and making that
+    /// question suspend would serialise it behind whatever the worker is doing.
+    public nonisolated let conversation: Conversation?
 
     private var phase: Phase = .notSpawned
+
+    /// The writer holding this session's stdin open. `nil` for a one-shot,
+    /// whose stdin is written and closed on the way to the wait.
+    private var input: SessionInput?
 
     /// When this worker's total ceiling passes. Measured from the spawn and not
     /// from whenever somebody got round to waiting, because the bound is wall
@@ -235,7 +281,8 @@ public actor Guardian {
 
     public init(invocation: Invocation, workspace: ResolvedWorkspace?, bound: ExecutionBound,
                 mark: DispatchID?, channel: DeclarationChannel?,
-                control: any ProcessControl, events: any ProcessEventSource) {
+                control: any ProcessControl, events: any ProcessEventSource,
+                conversation: Conversation? = nil) {
         self.invocation = invocation
         self.workspace = workspace
         self.bound = bound
@@ -243,6 +290,7 @@ public actor Guardian {
         self.channel = channel
         self.control = control
         self.events = events
+        self.conversation = conversation
     }
 
     /// The worker this guardian holds, or `nil` when it holds none.
@@ -355,7 +403,8 @@ public actor Guardian {
 
         let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let environment = ChildEnvironment.built(declaring: invocation.environment,
-                                                 marking: mark, offering: channel)
+                                                 marking: mark, offering: channel,
+                                                 holdingAConversation: conversation != nil)
         let pid = try control.spawn(invocation, in: workspace, environment: environment,
                                     stdio: handles)
 
@@ -388,7 +437,19 @@ public actor Guardian {
         events.onReadable(descriptor: handles.errors.fileHandleForReading.fileDescriptor) {
             collected.errors.append($0)
         }
-        Self.deliver(invocation.stdin, to: handles.input.fileHandleForWriting)
+        // Stdin lifetime is the DRIVER's, and the spike is why it cannot be
+        // generalised either way. A one-shot worker that slurps its task waits
+        // for ever on a pipe held open for it; a turn-taking worker that sees
+        // EOF after the first write leaves, and turns two and three are written
+        // to nothing.
+        if let conversation {
+            let writer = SessionInput(writing: handles.input.fileHandleForWriting)
+            input = writer
+            writer.deliver(SessionProtocol.frame(turn: 1, message: conversation.firstTurn),
+                           asTurn: 1)
+        } else {
+            Self.deliver(invocation.stdin, to: handles.input.fileHandleForWriting)
+        }
 
         // The handler does one thing: hand the notice to this actor. It runs on
         // whatever thread the source delivers on — OUTSIDE the actor — so a
@@ -499,6 +560,70 @@ public actor Guardian {
                 return report(final)
             }
         }
+    }
+
+    // MARK: The conversation
+
+    /// Hand this worker the next turn, and answer immediately.
+    ///
+    /// **The write does not happen here and must not.** A pipe holds 64 KiB; a
+    /// reply larger than that cannot fit, and a worker that stopped reading
+    /// leaves it blocked in the kernel — so a writer sitting on this actor
+    /// would hold every other question anybody asks this guardian, and a writer
+    /// on the station's ordering point would stop `cancel` from ever being
+    /// admitted. What settles the transfer arrives later, through
+    /// `transferSettlements()`, because there is no second response to a reply
+    /// that has already returned.
+    public func deliver(turn: Int, message: String) {
+        input?.deliver(SessionProtocol.frame(turn: turn, message: message), asTurn: turn)
+    }
+
+    /// The conversation is over: close the worker's stdin.
+    ///
+    /// **Closing stdin IS how an interactive worker is told the conversation is
+    /// over** (the spike's finding B), which is what makes `finish` a clean
+    /// ending rather than a kill. Queued behind whatever is still being
+    /// written, so a close cannot overtake the last turn.
+    public func endConversation() {
+        input?.close()
+    }
+
+    /// What became of each turn's bytes since this was last asked.
+    ///
+    /// Taken rather than read, because a settlement is acted on exactly once —
+    /// a fault claims an ending, and claiming it twice would settle one record
+    /// over evidence whose waiters have already gone.
+    public func transferSettlements() -> [(turn: Int, settlement: InputTransfer)] {
+        input?.takeSettlements() ?? []
+    }
+
+    /// What the worker has put in its declaration channel SO FAR, while it is
+    /// still running.
+    ///
+    /// The one-shot path deliberately reads this only at the reap, because a
+    /// read taken mid-run cannot tell a finished statement from one being
+    /// replaced (ADR 026 clause 4). A session has no such luxury: a worker that
+    /// declares `needs_input` and then waits never exits, so a reader that
+    /// waited for the reap would wait for ever on a dispatch that is over.
+    ///
+    /// The cost is paid rather than hidden. A statement caught half-written
+    /// comes back `refused`, and a caller acts only on `declared` — so an
+    /// incomplete write is looked at again on the next pass instead of being
+    /// believed.
+    public func declarationSoFar() -> DeclarationChannel.Read {
+        guard conversation != nil else { return .none }
+        return channel?.read() ?? .none
+    }
+
+    /// Every turn result the worker has declared so far.
+    ///
+    /// Read from the journal each time rather than remembered, so a result that
+    /// arrived while nobody was looking is not lost — and sealed with this
+    /// dispatch's own secret, so a sibling worker cannot declare for it.
+    public func turnResults() -> [SessionProtocol.TurnResult] {
+        guard let conversation else { return [] }
+        return SessionProtocol.results(inJournalAt: conversation.journal,
+                                       sealedWith: conversation.token)
     }
 
     // MARK: -
@@ -682,6 +807,13 @@ public actor Guardian {
     private func relinquish() {
         guard !released else { return }
         released = true
+        // The session's writer goes first, and it is asked rather than told:
+        // it may be blocked in a write to a worker that stopped reading, and
+        // pulling the descriptor from under it would have it write to whatever
+        // number the kernel handed out next. It abandons what it was carrying
+        // and settles it as a fault, which is the truth — nobody delivered it.
+        input?.abandon()
+        input = nil
         // Registration outlives the thing it watches — a descriptor is closed
         // and its number handed to somebody else — so a source nobody stopped
         // is a handler running on a stranger's bytes.
@@ -839,6 +971,161 @@ public actor Guardian {
         exitStatus: ExitStatus.unreported.code,
         standardOutput: Transcript(text: ""),
         standardError: Transcript(text: ""))
+}
+
+/// The one open descriptor a live session is held together by, and the thread
+/// that feeds it.
+///
+/// **A thread rather than a task, and off the actor rather than on it.** A pipe
+/// holds 64 KiB. A frame larger than that cannot complete while the worker is
+/// not draining, so the write is blocked in the kernel — guaranteed, with no
+/// sleep and no timing luck. Three obligations fall out of that one fact: a
+/// `reply` must still return (or the caller cannot send the next request at
+/// all), `cancel` must still be admitted while the write is stuck, and the
+/// per-turn bound must be able to expire in the delivery phase. Every one of
+/// them fails if this write happens anywhere a caller is waiting.
+///
+/// A lock and a condition rather than actor isolation, for the reason `Stream`
+/// gives one door down: the work arrives from an actor and is performed on a
+/// thread that must be able to block, and an actor cannot have a member that
+/// blocks.
+private final class SessionInput: @unchecked Sendable {
+    /// What the thread has been asked to do, in the order it was asked.
+    private enum Work {
+        case frame(turn: Int, Data)
+        /// The conversation is over. EOF is the ending an interactive worker
+        /// is owed, and it is queued rather than immediate so it cannot
+        /// overtake the turn before it.
+        case close
+    }
+
+    private let gate = NSCondition()
+    private var queue: [Work] = []
+    private var settlements: [(turn: Int, settlement: InputTransfer)] = []
+    private var abandoned = false
+    private var finished = false
+    /// Held strongly and closed exactly once, by this thread. The guardian's
+    /// `Pipe` owns the other end of the same descriptor, so closing it anywhere
+    /// else would be closing a number this thread may be inside a write on.
+    private let handle: FileHandle
+
+    init(writing handle: FileHandle) {
+        self.handle = handle
+        // Best effort, and it stays that way: a descriptor that will not take
+        // the flag still gets the EPIPE check below. Without it a worker that
+        // shut its own stdin takes the whole station down with a signal, which
+        // is not a containment defect — it is cowork losing every other
+        // dispatch it was holding.
+        _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+        let thread = Thread { [self] in run() }
+        thread.name = "cowork.session-input"
+        thread.start()
+    }
+
+    /// Admit one frame. It returns at once, having promised nothing about
+    /// delivery — which is exactly what `reply` acknowledges.
+    func deliver(_ frame: Data, asTurn turn: Int) {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !abandoned, !finished else {
+            // Nothing is going to carry it. Saying so is the whole discipline:
+            // a frame silently dropped would leave a caller believing a message
+            // is in flight to a worker that will never see it.
+            settlements.append((turn, .fault))
+            return
+        }
+        queue.append(.frame(turn: turn, frame))
+        gate.signal()
+    }
+
+    /// End the conversation cleanly.
+    func close() {
+        gate.lock()
+        defer { gate.unlock() }
+        guard !abandoned, !finished else { return }
+        queue.append(.close)
+        gate.signal()
+    }
+
+    /// The worker is going or gone, so nothing queued will ever be delivered.
+    ///
+    /// It does not close the descriptor and must not: this may be called while
+    /// the thread is blocked inside a write, and the kernel will hand that
+    /// number to somebody else. The blocked write ends on its own when the
+    /// worker's end goes, which is what the containment is doing.
+    func abandon() {
+        gate.lock()
+        defer { gate.unlock() }
+        abandoned = true
+        for case let .frame(turn, _) in queue {
+            settlements.append((turn, .fault))
+        }
+        queue.removeAll()
+        gate.signal()
+    }
+
+    /// What became of each turn's bytes since this was last asked. Taken, so a
+    /// settlement is acted on exactly once.
+    func takeSettlements() -> [(turn: Int, settlement: InputTransfer)] {
+        gate.lock()
+        defer { gate.unlock() }
+        defer { settlements.removeAll() }
+        return settlements
+    }
+
+    private func run() {
+        while true {
+            gate.lock()
+            while queue.isEmpty, !abandoned, !finished { gate.wait() }
+            if abandoned || finished {
+                gate.unlock()
+                return
+            }
+            let work = queue.removeFirst()
+            gate.unlock()
+
+            switch work {
+            case let .frame(turn, bytes):
+                let settlement = write(bytes)
+                gate.lock()
+                settlements.append((turn, settlement))
+                gate.unlock()
+            case .close:
+                gate.lock()
+                finished = true
+                gate.unlock()
+                try? handle.close()
+                return
+            }
+        }
+    }
+
+    /// One whole frame, however many writes the kernel takes it in.
+    ///
+    /// A short write is not a delivery. Reporting one as complete would lose
+    /// the tail of a message larger than a pipe buffer while telling the caller
+    /// the worker had it, which is the sharpest form of stating what cowork has
+    /// not established.
+    private func write(_ frame: Data) -> InputTransfer {
+        let descriptor = handle.fileDescriptor
+        var remaining = frame
+        while !remaining.isEmpty {
+            let written = remaining.withUnsafeBytes {
+                Darwin.write(descriptor, $0.baseAddress, $0.count)
+            }
+            if written < 0 {
+                if errno == EINTR { continue }
+                // EPIPE, or a channel that has gone. Nothing about the WORKER
+                // went wrong — it may be alive and may have done its turn —
+                // only the channel to it broke, so this is a transfer fault and
+                // never a verdict about the work.
+                return .fault
+            }
+            if written == 0 { return .fault }
+            remaining.removeFirst(written)
+        }
+        return .complete
+    }
 }
 
 /// One of a worker's output channels, collected as the bytes arrive.

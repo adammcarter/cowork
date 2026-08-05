@@ -205,7 +205,13 @@ public final class Ownership: Sendable {
                 // mid-launch cowork does not even know whether a spawn happened
                 // (ADR 018 clause 16).
                 guard current.state.canEnd(as: .cancelled) else { return nil }
-                return current.settled(as: Self.ownerLost(owner), with: nil)
+                // A transfer that was still in flight is `uncertain` and never
+                // anything more definite. The process that would have settled
+                // it is gone, so `complete` vouches for a delivery nobody
+                // observed and `fault` throws away one that may well have
+                // happened — the same discipline as `persistence_uncertain`.
+                return current.forgettingAnUnsettledTransfer()
+                    .settled(as: Self.ownerLost(owner), with: nil)
                     .settling(nil, containment: .unchecked, sawEOF: .unknown)
             }
             // The ending that won is not revisited. Only its evidence is
@@ -227,7 +233,13 @@ public final class Ownership: Sendable {
     /// says what happened to it rather than implying somebody watched it end.
     private static func ownerLost(_ owner: Epoch) -> Verdict {
         Verdict(state: .cancelled, diagnostics: ["owner-lost", "epoch=\(owner.value)"],
-                strength: .exitCodeOnly)
+                strength: .exitCodeOnly,
+                // The station's loss, and it says so rather than borrowing the
+                // transfer's cause. A record left `running` with its owner gone
+                // is work no later reader can account for; one that named an
+                // input-delivery fault would blame a channel that may have been
+                // perfectly fine.
+                cause: .cancelled(.ownerLoss))
     }
 }
 //: @use-case:end dispatch.durability.a_record_whose_owner_is_alive_is_nobody_elses_to_settle

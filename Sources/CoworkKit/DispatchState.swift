@@ -35,6 +35,20 @@ public enum DispatchState: String, Codable, Sendable, CaseIterable {
     /// and would be less true for every dispatch that reaches it.
     case launching
     case running
+    /// A live interactive dispatch between completed turns (ADR 018 clause 1),
+    /// and NOT terminal.
+    ///
+    /// The distinction it carries is the whole live-session feature:
+    /// **`awaiting_input` is a worker still running; `needs_input` is a worker
+    /// that has gone.** They both mean "cowork is waiting for a person", and
+    /// they differ on the only thing an orchestrator needs to know — whether
+    /// replying is possible at all. A build that aliased them would leave a
+    /// caller replying into a dispatch whose worker exited minutes ago.
+    ///
+    /// Only a SUCCESSFUL interactive turn reaches it (clause 2): a failed turn
+    /// ends the dispatch, and the station claims either way — the worker
+    /// reports an outcome, it never chooses a destination.
+    case awaitingInput = "awaiting_input"
     case succeeded
     case failed
     case cancelled
@@ -63,6 +77,11 @@ public enum DispatchState: String, Codable, Sendable, CaseIterable {
         switch self {
         case .queued, .launching: return [.failed, .cancelled, .timedOut].contains(ending)
         case .running: return true
+        // Every ending an ending can be. A live worker holding an open pipe can
+        // be finished, can fail its turn, can be cancelled, and can run out of
+        // time on the input-wait bound — reaching none of them would make this
+        // state a trap, a record nothing could ever settle.
+        case .awaitingInput: return true
         default: return true
         }
     }
@@ -70,7 +89,7 @@ public enum DispatchState: String, Codable, Sendable, CaseIterable {
     /// True once the ending is committed and cannot change (ADR 018).
     public var isTerminal: Bool {
         switch self {
-        case .queued, .launching, .running: false
+        case .queued, .launching, .running, .awaitingInput: false
         case .succeeded, .failed, .cancelled, .timedOut, .needsInput, .blocked: true
         }
     }

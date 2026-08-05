@@ -24,6 +24,10 @@ public struct DispatchStatus: Equatable, Sendable {
     public let outputSettlement: OutputSettlement
     /// What the worker said. `nil` while it is still saying it.
     public let output: RetainedOutput?
+    /// The conversation this dispatch is holding, if it is holding one. `nil`
+    /// for every one-shot dispatch, which has no turn to report and must not be
+    /// given one.
+    public let session: LiveSession?
 
     /// Whether cowork established that the dispatch left nothing running.
     ///
@@ -91,8 +95,47 @@ public extension DispatchStatus {
                      // applied no directory-changing action, and whatever the
                      // worker can reach it could reach anyway.
                      "workspace: \(workspace?.path ?? "none applied")"]
+        // The conversation, before the ending, because a caller reading a live
+        // session is reading it to decide what to say next.
+        if let session {
+            // Which protocol this worker is speaking, in words a person reads,
+            // and then the two facts that make the word checkable: a mutable
+            // name alone cannot say which reviewed version was frozen, and the
+            // fingerprint is what proves exact compatibility to a process that
+            // never held the driver.
+            lines.append("session-driver: \(session.driver.identifier)")
+            lines.append("session-driver-version: \(session.driver.version)")
+            lines.append("session-driver-fingerprint: \(session.driver.fingerprint)")
+            lines.append("current-turn: \(session.currentTurn)")
+            if let last = session.lastSuccessfulTurn {
+                lines.append("last-successful-turn: \(last)")
+            }
+            if let transfer = session.inputTransfer {
+                lines.append("input-transfer: \(transfer.rawValue)")
+            }
+            // The turn a caller must NAME to answer this session, and only
+            // while there is one to answer. There is no absent, zero, wildcard
+            // or latest shortcut, so a caller reads the number here and hands
+            // exactly it back.
+            if state == .awaitingInput {
+                lines.append("awaiting-reply-to-turn: \(session.currentTurn)")
+            }
+        }
         if let verdict {
             lines.append("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
+            // The cause the word cannot carry alone. Rendered as its own lines
+            // rather than folded into the verdict, because a caller branches on
+            // them: `timed_out` does not mean the worker computed too long, and
+            // `cancelled` has never meant only that somebody asked.
+            switch verdict.cause {
+            case let .timedOut(limit, phase):
+                lines.append("timeout-limit: \(limit.rawValue)")
+                if let phase { lines.append("timeout-phase: \(phase.rawValue)") }
+            case let .cancelled(cause):
+                lines.append("cancellation-cause: \(cause.rawValue)")
+            case .none:
+                break
+            }
             // One diagnostic per line: they are separate observations, and
             // joining them loses where one ends and the next begins.
             lines += verdict.diagnostics.map { "diagnostic: \($0)" }
@@ -171,7 +214,8 @@ public struct Status: Sendable {
             // transcript was still coming, which it never was.
             containment: DispatchStatus.Containment(record.containment),
             outputSettlement: DispatchStatus.OutputSettlement(record.settlement),
-            output: record.output)
+            output: record.output,
+            session: record.session)
     }
 }
 

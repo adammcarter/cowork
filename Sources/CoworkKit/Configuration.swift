@@ -162,6 +162,24 @@ public struct Configuration: Equatable, Sendable {
         "stdin_json_stream_user",
     ]
 
+    /// What a `[cli.<name>.session]` sub-table may hold, and the line the
+    /// live-session design draws (v3).
+    ///
+    /// A driver identifier and three bounded numbers. **A bounded number is
+    /// inert data; a delimiter is grammar** — and grammar in a file is a file
+    /// that can define success. So `delimiter`, `completion_regex`,
+    /// `success_string`, `frame_template`, `result_path` and `shell` are not
+    /// tolerated, not ignored, and not filed under not-yet-built: every one of
+    /// them is a way for configuration to author a protocol, which is the
+    /// escape hatch this abstraction becomes the moment one of them arrives.
+    ///
+    /// They fall out of the closed set rather than being listed as forbidden,
+    /// which is the same reason the schema is closed anywhere else: a list of
+    /// bad keys has to be kept up to date with everybody's imagination.
+    private static let sessionKeys: Set<String> = [
+        "driver", "turn_seconds", "input_wait_seconds", "total_seconds",
+    ]
+
     private static let providerKeys: Set<String> = ["base_url", "kind", "chat_path", "credential"]
     private static let profileKeys: Set<String> = ["cli", "providers", "models"]
     private static let isolateKeys: Set<String> = ["var", "seed"]
@@ -279,6 +297,13 @@ public struct Configuration: Equatable, Sendable {
         for key in table.keys where !cliKeys.contains(key) {
             // A sub-table is a row of its own, handled below or not at all.
             if key == "env" || key == "isolate" { continue }
+            // A session sub-table that SELECTS A DRIVER is the live-session
+            // shape and is read below. Everything else called `session` — the
+            // legacy sub-table the format has always had, and the bare
+            // `session = true` boolean — stays exactly what it was: a key this
+            // build reads and acts on by nothing. A bare boolean was never a
+            // protocol, and a legacy table selects no driver.
+            if key == "session", table[key]?.table?["driver"] != nil { continue }
             guard key == "session" || cliKeysNotYetBuilt.contains(key) else {
                 throw .unknownKey(table: source, key: key)
             }
@@ -416,6 +441,37 @@ public struct Configuration: Equatable, Sendable {
             bound = ExecutionBound(total: .seconds(seconds))
         }
 
+        // The row's session selection, if it makes one. Read BEFORE the
+        // executable is frozen so a file that authors a protocol is refused as
+        // a FILE — ADR 005 clause 2 makes a configuration error a reason to
+        // refuse service, and a row that would merely be left out of
+        // `backends` would let the server come up serving a quietly different
+        // contract.
+        //
+        // A table with no `driver` is the LEGACY session shape the format has
+        // always carried — `protocol`, `args`, `resume_args` and the rest — and
+        // it is not validated here, because this build acts on none of it and
+        // the key loop above has already said so. What `driver` marks is a row
+        // speaking the new contract, and inside that contract nothing may be
+        // authored.
+        var session: SessionSelection?
+        if let declared = table["session"], let entries = declared.table,
+           let driver = entries["driver"] {
+            for key in entries.keys where !sessionKeys.contains(key) {
+                throw .unknownKey(table: "\(source).session", key: key)
+            }
+            guard let identifier = driver.string else {
+                throw .wrongType(table: "\(source).session", key: "driver", wanted: "a string")
+            }
+            let standing = SessionBounds.default
+            let measured = try Self.measuredBounds(named: "\(source).session", from: entries)
+            session = SessionSelection(
+                driver: identifier,
+                bounds: SessionBounds(turn: measured.turn ?? standing.turn,
+                                      inputWait: measured.inputWait ?? standing.inputWait,
+                                      total: measured.total ?? standing.total))
+        }
+
         // LAYER ONE of the cross-layer invariant, last of all the row's checks
         // so that a file which is genuinely malformed is still refused as a
         // file: what a row NAMES is only worth deciding once everything it says
@@ -442,9 +498,31 @@ public struct Configuration: Equatable, Sendable {
                            taskDelivery: delivery, environment: environment,
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
                            isolation: isolation, output: output, verdict: verdict,
-                           bound: bound),
+                           bound: bound, session: session),
                 path,
                 unimplemented)
+    }
+
+    /// The three measured session bounds, each optional and each refused where
+    /// it was written if it bounds nothing.
+    ///
+    /// Zero and negative are refused rather than clamped, exactly as
+    /// `timeout_seconds` is: a user who wrote one meant something, and cowork
+    /// guessing which would leave a conversation running under a limit nobody
+    /// chose (ADR 019 clause 9).
+    private static func measuredBounds(
+        named source: String, from entries: [String: CoworkTOML.Value]
+    ) throws(Invalid) -> (turn: Duration?, inputWait: Duration?, total: Duration?) {
+        var read: [String: Duration] = [:]
+        for key in ["turn_seconds", "input_wait_seconds", "total_seconds"] {
+            guard let declared = entries[key] else { continue }
+            guard let seconds = declared.integer else {
+                throw .wrongType(table: source, key: key, wanted: "a whole number of seconds")
+            }
+            guard seconds > 0 else { throw .unusableBound(table: source, seconds: seconds) }
+            read[key] = .seconds(seconds)
+        }
+        return (read["turn_seconds"], read["input_wait_seconds"], read["total_seconds"])
     }
 
     private static func provider(

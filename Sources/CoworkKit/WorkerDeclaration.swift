@@ -53,9 +53,34 @@ public struct DeclarationChannel: Sendable, Equatable {
     /// removing the channel removes the statement with it.
     public var file: URL { directory.appendingPathComponent("declaration.json") }
 
+    /// Where a SESSION worker declares the result of each turn. Beside
+    /// `declaration.json` in the same per-dispatch directory, so removing the
+    /// channel removes the turn journal with it.
+    ///
+    /// It cannot reuse the declaration channel and that is not a preference:
+    /// `declaration.json` is one statement per DISPATCH, and a session declares
+    /// a result per TURN. Appending several statements to a file whose whole
+    /// contract is "one whole statement, read once the worker has gone" would
+    /// make a mid-run read unable to tell a finished statement from one being
+    /// replaced.
+    public var turnFile: URL { directory.appendingPathComponent("turns.jsonl") }
+
     /// Exactly what the worker is given, and nothing else.
     public var environment: [String: String] {
         ["COWORK_DECLARE_PATH": file.path, "COWORK_DECLARE_TOKEN": token]
+    }
+
+    /// The same, plus the turn channel — and ONLY for an interactive dispatch.
+    ///
+    /// The conditional is the whole of why this is a second property rather
+    /// than a widened first one. `TheChildIsBornCleanJourney` pins the child
+    /// environment to an exact list, and its comment says exactly why:
+    /// *"nothing leaked" is satisfied by a build that quietly ADDS something
+    /// nobody reviewed.* That test is right. A one-shot worker's set stays
+    /// exactly what it was, and a conditional, declared, tested addition is not
+    /// the quiet one that test exists to catch.
+    public var sessionEnvironment: [String: String] {
+        environment.merging(["COWORK_TURN_PATH": turnFile.path]) { _, new in new }
     }
 
     /// What cowork found in the channel when the dispatch ended.
