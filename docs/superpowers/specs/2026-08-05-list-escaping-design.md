@@ -70,3 +70,50 @@ zero-width (200B/200C/200D/2060/FEFF), bidi embedding and overrides
 (202A-202E), bidi isolates (2066-2069). Everything else passes through
 untouched — escaping ordinary text would make every non-ASCII task unreadable
 and the tool worse than the attack.
+
+## v2 — after adversarial round 1 (no-build, accepted in full)
+
+The hand-written repertoire is dead. Four corrections, each one verified
+against the reviewer's reasoning rather than taken on faith:
+
+**1 · The repertoire is a PROPERTY SET, not a list.** U+2028 LINE SEPARATOR
+and U+2029 PARAGRAPH SEPARATOR forge rows and are neither C0, C1 nor Cf —
+they are Zl/Zp, and the hand-written list missed them, along with LRM/RLM,
+the Arabic letter mark, invisible operators, variation selectors, tag
+characters and the Hangul fillers. Unicode already defines the classes:
+
+```
+  ESCAPE when the scalar is any of:
+    Cc  (controls)          Zl / Zp  (line & paragraph separators)
+    Cf  (format chars)      Default_Ignorable_Code_Point
+    noncharacters           literal backslash  (see 3)
+  Everything else passes through untouched.
+```
+
+Swift exposes these as `Unicode.Scalar.Properties` (`generalCategory`,
+`isDefaultIgnorableCodePoint`, `isNoncharacterCodePoint`) — the compiler
+verifies the exact names at build; the snippet runner was down when this was
+written and that is recorded rather than hidden.
+
+**2 · The renderer emits INDIVISIBLE TOKENS, and the budget counts tokens.**
+A `Character`-boundary cut of already-escaped text can split my own `\u{1B}`
+into `\u{1` — the cut manufacturing the very malformation the escape exists
+to prevent. And one grapheme can carry ten thousand combining marks, so a
+Character is not a bounded unit at all. The primitive walks raw Unicode
+scalars and emits one token per scalar — the scalar's whole UTF-8 bytes, or
+one whole `\u{...}` escape — appending a token only if ALL of it fits.
+There is no post-render cut anywhere.
+
+**3 · Backslash escapes itself.** A real ESC and the six literal characters
+`\u{1B}` rendered identically — non-injective evidence, and a caller could
+WRITE what looks like an escape. `\\` restores injectivity: every rendered
+row now decodes to exactly one source text.
+
+**4 · `task-truncated` keeps one meaning:** true when not every raw scalar
+of the task is represented in the preview. A task that fits raw but
+overflows escaped is truncated — that is the truth, and no second reason
+field is needed.
+
+Open for round 2: whether the first slice's space-flattened newline rendering
+was a stable promise (the journeys assert one-row-stays-one-row, not the
+space), and whether the token walk has any remaining unbounded unit.
