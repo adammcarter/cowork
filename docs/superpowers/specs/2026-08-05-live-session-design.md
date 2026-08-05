@@ -367,3 +367,61 @@ would become if any of them did.
 delivery that fails on its own — not a worker that exited, not a deadline —
 has no obvious existing home. `failed` says the work failed; the work never
 got the message.
+
+## v5 — after round 4: the delivery fault splits by CAUSE
+
+My blanket `cancelled` was close and wrong on one arm. A deadline is not the
+same fact as a broken pipe, and one word for both would have buried the
+difference at exactly the moment somebody needs it.
+
+```
+  delivery DEADLINE expired      →  timed_out
+                                    provenance: input_delivery
+                                    a bound was set and exceeded — the
+                                    word it has always meant
+
+  EPIPE · partial write ·        →  cancelled
+  lost channel · writer fault       provenance: input_delivery_fault
+                                    the station claims, THEN contains.
+                                    cowork's own ending, not the worker's
+
+  worker ending already won      →  keep the worker-derived outcome
+  caller cancel · owner loss     →  keep their existing provenance
+```
+
+**The still-live worker is killed through the ordinary containment path**
+after a non-timeout fault — and what it already said is kept. Previously
+captured output and the last successful turn stay retained; the terminal
+cancellation does not reach back and rewrite them as worker failure. The
+conversation really did happen up to the point the channel broke.
+
+**The journal records BOTH admission and transfer settlement:**
+
+```
+  input-transfer:  pending  →  complete | fault | uncertain
+```
+
+The second durable write is unavoidable — but it rides along with the durable
+transition to `running`, or with the terminal claim, rather than becoming a
+third write of its own. The cost is a barrier, not an extra round trip.
+
+**And `uncertain` is a real member.** A crash after the pipe write but before
+durable settlement leaves cowork unable to say whether the worker received
+anything, and it says exactly that. The same discipline as
+`persistence_uncertain`: absent evidence is never filled in with success.
+
+**The initial task is turn 1, explicitly.** A caller obtains
+`awaiting-reply-to-turn: 1` from `status` or `wait`. There is no absent, zero,
+wildcard or "latest turn" shortcut — every one of those is the ambiguity the
+expected-turn-id exists to remove, reintroduced as a convenience.
+
+**Expected turn ids are concurrency tokens, NOT authorisation secrets.** Their
+guessability is harmless only because the trust domain already answers who may
+talk to this station — the same invariant `capabilities` wrote down. If
+unauthorised conversation access ever matters, it is prevented at the station
+boundary and never by making a turn id hard to guess.
+
+## Still open
+
+The terminal mapping above is round 4's answer and has not itself been
+reviewed. The numbered red matrix is deliberately withheld until it is.
