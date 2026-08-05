@@ -52,7 +52,14 @@ struct TaskMatchingIsCanonicalCaselessJourney {
 
         // The needle carries a FINAL sigma; the record carries capital sigmas.
         // Both fold to σ, or the fold is not the full one.
-        let odos = try filteredListedPage(from: environment, filter: ["task": "οδός"])
+        //
+        // The needle is UNACCENTED on purpose. It carried a tonos until the
+        // implementation ran: canonical caseless folding is about CASE, and an
+        // accent is content — U+03CC decomposes to omicron plus a combining
+        // acute the record never had, so the match failed for a reason this
+        // test was not about. Stripping accents to rescue it would have made
+        // `istanbul` find `İstanbul`, which the Turkic test below forbids.
+        let odos = try filteredListedPage(from: environment, filter: ["task": "οδος"])
         #expect(odos.identifiers == [sigma],
                 "ς, σ and Σ share one folding, so οδός finds ΟΔΟΣ: \(odos.raw)")
 

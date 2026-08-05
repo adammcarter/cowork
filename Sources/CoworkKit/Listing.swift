@@ -368,6 +368,48 @@ public struct Listing: Sendable {
         public let nextCursor: String?
     }
 
+    /// One FILTERED page (the 2026-08-05 list-filtering design, v4). Its own
+    /// type rather than a widened `Page`, because the two make different
+    /// promises: a filtered page may legitimately carry zero rows WITH a
+    /// continuation — the shape the unfiltered contract forbids — and it owes
+    /// the caller the proof, `advancedThisPage`, that the empty page is
+    /// progress and not the old stall.
+    public struct FilteredPage: Equatable, Sendable {
+        /// One row and what the filter established about it. `unknownFields`
+        /// is `nil` for a confirmed match; for a candidate whose membership
+        /// cowork could not establish it names exactly the requested
+        /// predicates that had no answer, in the frozen canonical field
+        /// order.
+        public struct Row: Equatable, Sendable {
+            public let row: DispatchRow
+            public let unknownFields: [ListFilter.Field]?
+
+            /// The row's lines plus, only when membership is unknown, the
+            /// filtering vocabulary: `filter-membership: unknown` and the
+            /// bounded `filter-unknown-fields` list. Damage lines stay —
+            /// what broke and what that meant for THIS query are different
+            /// facts, and the combination is the useful one.
+            public var rendered: String {
+                guard let unknownFields else { return row.rendered }
+                return row.rendered
+                    + "\nfilter-membership: unknown"
+                    + "\nfilter-unknown-fields: "
+                    + unknownFields.map(\.rawValue).joined(separator: ",")
+            }
+        }
+
+        public let rows: [Row]
+        public let nextCursor: String?
+        /// How many candidates the cursor actually CROSSED on this page: a
+        /// definitively false candidate discarded and passed, or a row
+        /// appended. NOT an examination count — a candidate decoded and
+        /// evaluated but left before the cursor because its row did not fit
+        /// is real work and no progress, and counting it would assert
+        /// progress that had not happened. Page-local evidence, never a
+        /// traversal total.
+        public let advancedThisPage: Int
+    }
+
     /// Every bound in one place, so the maximum row is a number a person can
     /// add up and check against the page budget below it.
     public enum Bound {
@@ -411,6 +453,23 @@ public struct Listing: Sendable {
         /// is what makes paging total: the budget can always afford one), and
         /// small enough that a page is always an answer rather than a dump.
         public static let pageBytes = 32 * 1024
+        /// The most candidates one FILTERED call will decode and evaluate
+        /// (the 2026-08-05 list-filtering design, v4).
+        ///
+        /// The third budget, and the one filtering forced into existence: the
+        /// row and byte budgets only advance when a row is APPENDED, so a
+        /// filter matching nothing over a large root would decode every
+        /// record in one call — the page bounded, the scan behind it not.
+        /// This bounds DECODING AND EVALUATION only: directory enumeration
+        /// and the lexical sort happen first and are the pre-existing
+        /// whole-root cost the design records as named debt, unchanged by
+        /// filtering.
+        ///
+        /// Two hundred and fifty-six: comfortably more than a page of rows
+        /// can ever hold, so a matching stretch is never cut short by it, and
+        /// small enough that a no-match flood is crossed a bounded slice per
+        /// call rather than swallowed whole.
+        public static let examinationBudget = 256
     }
 
     private let records: FileSystemDispatchRecords
@@ -495,12 +554,156 @@ public struct Listing: Sendable {
     /// its own bytes.
     private let separatorBytes = 2
 
+    // MARK: The filtered walk (the 2026-08-05 list-filtering design, v4)
+
+    /// The same stateless keyset walk, narrowed by `filter` — same
+    /// enumeration, same sort, same seek, one decode per candidate — plus the
+    /// two things a filter forces: a third budget and observable progress.
+    ///
+    /// The examination budget bounds how many candidates one call will decode
+    /// and evaluate, because the row and byte budgets only move when a row is
+    /// appended and a filter matching nothing would otherwise decode the
+    /// whole root in one call. Its consequence is the shape the unfiltered
+    /// contract forbids: a page of zero rows WITH a cursor. That is progress
+    /// here, not the old stall, and the page proves it — `advancedThisPage`
+    /// counts the candidates the cursor actually crossed, so a caller can
+    /// watch the scan advance through ground that matched nothing.
+    public func filteredPage(_ filter: ListFilter, after token: String? = nil,
+                             maxRows: Int? = nil) throws -> FilteredPage {
+        if let maxRows, maxRows < 1 {
+            throw Refused.pageSizeInvalid(maxRows)
+        }
+        let resumeAfter = try token.map { try filteredResumePoint(of: $0, under: filter) }
+
+        // Enumerate, validate, sort, seek: identical to the unfiltered walk,
+        // deliberately — filtering adds no second enumeration or sort pass,
+        // it narrows what the one walk appends.
+        var candidates = try records.identifiers()
+            .filter { Self.isDispatchIdentifier($0.value) }
+        candidates.sort { Self.precedesByBytes($0.value, $1.value) }
+        if let resumeAfter {
+            candidates.removeAll { !Self.precedesByBytes(resumeAfter, $0.value) }
+        }
+
+        var rows: [FilteredPage.Row] = []
+        var spentBytes = 0
+        // Candidates this call decoded or began evaluating — every attempt
+        // charges it, matched or not, damaged or vanished, because the work
+        // it bounds is the attempt and not the outcome.
+        var examined = 0
+        // Candidates the OUTPUT cursor has actually crossed. Diverges from
+        // `examined` exactly once: a row that did not fit the page stays
+        // before the cursor, examined and not advanced.
+        var advanced = 0
+        // Where the continuation resumes from: the last candidate crossed —
+        // discarded as definitively false, or appended. Never a candidate
+        // merely examined.
+        var lastCrossed: String?
+        let rowCap = maxRows ?? Int.max
+        var index = 0
+        walk: while index < candidates.count {
+            if !rows.isEmpty, rows.count >= rowCap { break }
+            if examined >= Bound.examinationBudget { break }
+            let candidate = candidates[index]
+
+            // The identifier predicate is decided from the validated
+            // directory name, before the record is read at all: known false
+            // dominates unknown, so a mismatching id excludes even a damaged
+            // candidate without a decode ever happening.
+            if filter.excludesByIdentifier(candidate.value) {
+                examined += 1
+                advanced += 1
+                lastCrossed = candidate.value
+                index += 1
+                continue
+            }
+
+            examined += 1
+            let membership: ListFilter.Membership
+            let row: DispatchRow
+            switch examine(candidate) {
+            case .vanished:
+                // Removed by somebody else between enumeration and the read:
+                // simply absent, exactly as the weak-consistency contract
+                // says. The attempt cost a stat, so it charged the budget; it
+                // crossed nothing, because there is nothing to cross.
+                index += 1
+                continue
+            case let .whole(record):
+                membership = filter.membership(of: record)
+                row = DispatchRow(id: candidate.value, kind: .dispatch(facts(of: record)))
+            case let .damaged(code, detail):
+                membership = filter.membership(ofDamagedCandidate: candidate.value)
+                row = DispatchRow(id: candidate.value, kind: .damaged(code, detail))
+            }
+
+            switch membership {
+            case .excluded:
+                // Definitively false: discarded AND crossed. This is the one
+                // move the unfiltered walk never makes, and the whole reason
+                // progress needs its own count.
+                advanced += 1
+                lastCrossed = candidate.value
+                index += 1
+            case .confirmed, .unknown:
+                var unknownFields: [ListFilter.Field]? = nil
+                if case let .unknown(fields) = membership { unknownFields = fields }
+                let filtered = FilteredPage.Row(row: row, unknownFields: unknownFields)
+                let cost = filtered.rendered.utf8.count + separatorBytes
+                // The byte budget, with the shipped first-row guarantee. A
+                // row that does not fit is left BEFORE the cursor: examined,
+                // not crossed, not counted — an unknown row in particular is
+                // progress only once APPENDED, which is what lets an
+                // all-damaged root degenerate into the unfiltered case
+                // instead of into a fight between two budgets.
+                if !rows.isEmpty, spentBytes + cost > Bound.pageBytes { break walk }
+                rows.append(filtered)
+                spentBytes += cost
+                advanced += 1
+                lastCrossed = candidate.value
+                index += 1
+            }
+        }
+
+        // A continuation only while candidates remain, minted from the last
+        // candidate CROSSED — not the last appended row, because on a
+        // filtered walk the ground provably covered can extend past the last
+        // row returned.
+        let more = index < candidates.count
+        let nextCursor = more
+            ? lastCrossed.map { mintFiltered(after: $0, under: filter) }
+            : nil
+        return FilteredPage(rows: rows, nextCursor: nextCursor, advancedThisPage: advanced)
+    }
+
     // MARK: One candidate, one row
+
+    /// What one enumeration name came to when its record was read: gone,
+    /// whole, or damaged in a way the row vocabulary names. The RAW record
+    /// travels here on purpose — the filtered walk evaluates predicates
+    /// against what the caller wrote, never against the escaped rendering,
+    /// so the examination has to see the record before it becomes a row.
+    private enum ExaminedCandidate {
+        case vanished
+        case whole(DispatchRecord)
+        case damaged(DispatchRow.Damage, DispatchRow.DamageDetail)
+    }
 
     /// What the reader does with what is on disk — the whole of the tolerance
     /// story. `nil` only for a candidate that stopped existing; everything
     /// else is a row, tagged when it must be.
     private func projected(_ id: DispatchID) -> DispatchRow? {
+        switch examine(id) {
+        case .vanished:
+            return nil
+        case let .whole(record):
+            return DispatchRow(id: id.value, kind: .dispatch(facts(of: record)))
+        case let .damaged(code, detail):
+            return DispatchRow(id: id.value, kind: .damaged(code, detail))
+        }
+    }
+
+    private func examine(_ id: DispatchID) -> ExaminedCandidate {
         let manager = FileManager.default
         let file = records.recordFile(of: id)
 
@@ -511,11 +714,9 @@ public struct Listing: Sendable {
             // "nothing to read yet" — or the whole dispatch was removed since
             // enumeration, which is an absence and not a row.
             guard manager.fileExists(atPath: records.dispatchDirectory(of: id).path) else {
-                return nil
+                return .vanished
             }
-            return DispatchRow(
-                id: id.value,
-                kind: .damaged(.initialising, .reservedNotInstalled))
+            return .damaged(.initialising, .reservedNotInstalled)
         }
 
         // The pre-decode limit, measured from the file's own metadata so the
@@ -526,35 +727,29 @@ public struct Listing: Sendable {
         if let attributes = try? manager.attributesOfItem(atPath: file.path),
            let size = (attributes[.size] as? NSNumber)?.uint64Value,
            size > Bound.recordFileBytes {
-            return DispatchRow(
-                id: id.value,
-                kind: .damaged(.unreadable, .overProjectionLimit(
-                    bytes: size, limit: Bound.recordFileBytes)))
+            return .damaged(.unreadable, .overProjectionLimit(
+                bytes: size, limit: Bound.recordFileBytes))
         }
 
         // The OPEN is checked apart from the decode, because the two tags send
         // a person after different problems: this one is usually a permission.
         guard manager.isReadableFile(atPath: file.path) else {
-            return DispatchRow(
-                id: id.value,
-                kind: .damaged(.unreadable, .couldNotBeOpened))
+            return .damaged(.unreadable, .couldNotBeOpened)
         }
 
         do {
             // The same unlocked read `status` uses, marker-joined and all: one
             // reader decides what a record means, and this read takes nothing
             // another process could be disturbed by.
-            guard let record = try records.record(id) else { return nil }
-            return DispatchRow(id: id.value, kind: .dispatch(facts(of: record)))
+            guard let record = try records.record(id) else { return .vanished }
+            return .whole(record)
         } catch {
             // A FIXED detail, deliberately not the underlying description: a
             // decoder quotes the value it could not use, so a raw error here
             // would carry the offending bytes into the row and recreate the
             // unbounded-row dead end through the error path. The closed
             // `DamageDetail` type is what makes the discipline structural.
-            return DispatchRow(
-                id: id.value,
-                kind: .damaged(.undecodable, .doesNotRebuild))
+            return .damaged(.undecodable, .doesNotRebuild)
         }
     }
 
@@ -592,9 +787,69 @@ public struct Listing: Sendable {
     /// durable state with its own permissions, rotation and multi-process
     /// story, and it would buy nothing this threat model needs.
     private static let cursorVersion = "cw-list-1"
+    /// The filtered continuation's own version word. Its own, deliberately:
+    /// an unfiltered token and a filtered one answer different questions, and
+    /// a version they shared would let one resume the other by accident.
+    private static let filteredCursorVersion = "cw-list-f1"
 
     private func mint(after identifier: String) -> String {
         Self.base64URL("\(Self.cursorVersion)\n\(rootIdentity)\n\(identifier)")
+    }
+
+    /// The filtered continuation: the filtered version word, this root, the
+    /// last candidate crossed, and the canonical filter FINGERPRINT — a
+    /// digest, never the filter's text, because a token lands in every log a
+    /// caller keeps. The fingerprint is what binds a position to its
+    /// question: resuming a position under a different filter silently skips
+    /// earlier matches, and nothing on the wire would say so.
+    private func mintFiltered(after identifier: String, under filter: ListFilter) -> String {
+        Self.base64URL("\(Self.filteredCursorVersion)\n\(rootIdentity)\n\(identifier)\n"
+            + filter.fingerprint)
+    }
+
+    /// The identifier a valid FILTERED token resumes after — valid meaning
+    /// this root, this build's filtered version, a real identifier, and a
+    /// fingerprint equal to the fingerprint of the filter this call carries.
+    /// Anything else is `cursorInvalid`, by the name the tool already
+    /// refuses with.
+    private func filteredResumePoint(of token: String, under filter: ListFilter)
+        throws -> String {
+        guard let decoded = Self.fromBase64URL(token) else {
+            throw Refused.cursorInvalid(
+                "the token does not decode into a continuation cowork mints")
+        }
+        let fields = decoded.split(separator: "\n", omittingEmptySubsequences: false)
+        if fields.count == 3, String(fields[0]) == Self.cursorVersion {
+            // An unfiltered continuation under a filtered call is a narrowing
+            // nothing announced: matches behind the position would silently
+            // never have been considered under this filter.
+            throw Refused.cursorInvalid(
+                "the token was minted without a filter; a filtered traversal "
+                + "resumes only a continuation carrying its own question")
+        }
+        guard fields.count == 4 else {
+            throw Refused.cursorInvalid(
+                "the token does not carry the four fields a filtered continuation has")
+        }
+        guard String(fields[0]) == Self.filteredCursorVersion else {
+            throw Refused.cursorInvalid(
+                "the token was minted by a build whose continuations this one does not read")
+        }
+        guard String(fields[1]) == rootIdentity else {
+            throw Refused.cursorInvalid(
+                "the token was minted against a different records root")
+        }
+        let identifier = String(fields[2])
+        guard Self.isDispatchIdentifier(identifier) else {
+            throw Refused.cursorInvalid(
+                "the token does not end on a dispatch identifier")
+        }
+        guard String(fields[3]) == filter.fingerprint else {
+            throw Refused.cursorInvalid(
+                "the token was minted under a different question; a continuation "
+                + "resumes only the filter it was minted under")
+        }
+        return identifier
     }
 
     /// The identifier a valid token resumes after — or `cursorInvalid`, by
@@ -606,6 +861,13 @@ public struct Listing: Sendable {
                 "the token does not decode into a continuation cowork mints")
         }
         let fields = decoded.split(separator: "\n", omittingEmptySubsequences: false)
+        if let version = fields.first, String(version) == Self.filteredCursorVersion {
+            // A filtered continuation resumed without its filter is a
+            // widening nothing announced — refused by name, exactly as the
+            // narrowing is on the other side.
+            throw Refused.cursorInvalid(
+                "the token was minted under a filter; resume it with the same filter")
+        }
         guard fields.count == 3 else {
             throw Refused.cursorInvalid(
                 "the token does not carry the three fields a continuation has")

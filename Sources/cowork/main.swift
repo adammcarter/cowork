@@ -187,6 +187,48 @@ await server.withMethodHandler(ListTools.self) { _ in
                              "The most rows one page may carry. At least 1; "
                              + "the page byte budget applies regardless."),
                      ]),
+                     // The five filter predicates (the 2026-08-05
+                     // list-filtering design, v4). All optional, and they AND
+                     // together; a filter matching nothing is an honest empty
+                     // page, not an error.
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Only the dispatch with exactly this identifier."),
+                     ]),
+                     "state": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Only dispatches in exactly this lifecycle "
+                             + "state. The vocabulary is closed; a spelling "
+                             + "outside it is refused."),
+                     ]),
+                     "backend": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Only dispatches recorded under exactly this "
+                             + "backend name — today's, or one a retired "
+                             + "configuration named."),
+                     ]),
+                     "task": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Only dispatches whose RAW task contains these "
+                             + "words, case-insensitively under a pinned "
+                             + "Unicode profile — never the escaped rendering."),
+                     ]),
+                     "workspace": .object([
+                         // Null is a VALUE here, exactly as `dispatch`
+                         // declares it: it means only records where no
+                         // directory action was applied. Omitting the key
+                         // restricts nothing.
+                         "type": .array([.string("string"), .string("null")]),
+                         "description": .string(
+                             "Only dispatches started in exactly this "
+                             + "directory, compared against the recorded "
+                             + "path's bytes — or null for only those where "
+                             + "no directory action was applied."),
+                     ]),
                  ]),
                  // No required arguments: a caller holding nothing at all is
                  // exactly who calls `list`.
@@ -298,9 +340,12 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     // would be the silent degradation ADR 016 clause 4 forbids: a caller that
     // asked for a narrowing cowork does not offer, or spelt `max_rows` the way
     // another tool spells it, would get the whole root back and never know.
-    if let stray = arguments.keys.first(where: { $0 != "cursor" && $0 != "max_rows" }) {
+    let declared: Set<String> = ["cursor", "max_rows", "id", "state", "backend",
+                                 "task", "workspace"]
+    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "list reads `cursor` and `max_rows`; `\(stray)` is not "
+                      "list reads `cursor`, `max_rows` and the filters `id`, "
+                      + "`state`, `backend`, `task` and `workspace`; `\(stray)` is not "
                       + "an argument it declares")
     }
     let cursor: String?
@@ -317,8 +362,52 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     default:
         return failed("refused", "list needs max_rows as an integer")
     }
+    // The four string predicates: present as a string, or absent. Anything
+    // else is refused rather than read as something the caller did not say.
+    var narrowings: [String: String] = [:]
+    for key in ["id", "state", "backend", "task"] {
+        switch arguments[key] {
+        case let .string(value)?: narrowings[key] = value
+        case .none: break
+        default:
+            return failed("refused", "list needs \(key) as a string")
+        }
+    }
+    // Required-shape discrimination, exactly as `dispatch` draws it: null is
+    // a VALUE that has to be asked for — it means only records where no
+    // directory action was applied — and absence restricts nothing. Anything
+    // else is refused rather than collapsed into either.
+    let workspace: ListFilter.Workspace
+    switch arguments["workspace"] {
+    case let .string(path)?: workspace = .exact(path)
+    case .null?: workspace = .none
+    case .none: workspace = .any
+    default:
+        return failed("refused",
+                      "list needs workspace as a path, or null for records "
+                      + "where no directory action was applied")
+    }
 
     do {
+        // One typed value, validated here and nowhere else — the same value
+        // the walk evaluates and the cursor fingerprints, so three readings
+        // of the caller's arguments cannot disagree.
+        let filter = try ListFilter(id: narrowings["id"], state: narrowings["state"],
+                                    backend: narrowings["backend"], task: narrowings["task"],
+                                    workspace: workspace)
+        if filter.narrows {
+            let page = try listing.filteredPage(filter, after: cursor, maxRows: maxRows)
+            // The filtered grammar: the rows, then the page's own proof of
+            // progress, then the continuation when more remain. The progress
+            // line appears on FILTERED pages only — an unfiltered page below
+            // stays byte-identical to what shipped.
+            var pieces = page.rows.map(\.rendered)
+            pieces.append("advanced-this-page: \(page.advancedThisPage)")
+            if let next = page.nextCursor {
+                pieces.append("cursor: \(next)")
+            }
+            return succeeded(pieces.joined(separator: "\n\n"))
+        }
         let page = try listing.page(after: cursor, maxRows: maxRows)
         // Rows apart by a blank line; one `cursor` line at the end, and ONLY
         // when more remain — its absence is how a traversal ends. The line
@@ -329,6 +418,11 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
             text += (text.isEmpty ? "" : "\n\n") + "cursor: \(next)"
         }
         return succeeded(text)
+    } catch let refusal as ListFilter.Refusal {
+        // A declared argument whose VALUE cowork cannot answer — a different
+        // contract from the stray-key refusal above, and the message keeps
+        // them apart.
+        return failed("refused", refusal.message)
     } catch let refusal as Listing.Refused {
         switch refusal {
         case let .cursorInvalid(reason):

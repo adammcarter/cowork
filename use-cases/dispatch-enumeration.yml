@@ -532,7 +532,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_filter_narrows_the_listing_to_what_matches
     title: A filter narrows the listing by any column a row carries, several AND together, and no match is an honest empty page
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -577,7 +577,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_filter_cowork_cannot_answer_is_refused
     title: A state outside the closed vocabulary, an empty task needle, or an over-bound input is refused by value — and a backend is never refused for being absent from today's config
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
@@ -623,7 +623,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_workspace_filter_distinguishes_absent_null_and_path
     title: A workspace filter has three shapes — omitted restricts nothing, null means an established absent workspace, and a path is exact — and the literal words `none applied` are never a sentinel
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -666,7 +666,7 @@ use_cases:
 
   - id: dispatch.enumeration.task_matching_is_canonical_caseless_over_the_raw_task
     title: Task matching is canonical caseless contains under a pinned locale-independent profile, over the raw task and never the rendering
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -712,7 +712,7 @@ use_cases:
 
   - id: dispatch.enumeration.exact_filters_compare_exact_bytes
     title: id, state, backend and workspace filters compare the persisted value's exact bytes — no case folding, no normalisation, no filesystem identity
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -754,7 +754,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_retired_backends_work_is_ordinary_history
     title: A dispatch recorded under a backend today's configuration no longer names is found by an exact backend filter, as ordinary history
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
@@ -795,7 +795,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_damaged_record_answers_a_filter_with_unknown
     title: A damaged record's filter membership is unknown, not false — included, tagged, naming exactly the requested predicates it could not answer — and its id is always decidable
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -840,7 +840,7 @@ use_cases:
 
   - id: dispatch.enumeration.a_filtered_cursor_resumes_only_its_own_question
     title: A cursor is bound to a canonical filter fingerprint — the same question resumes across processes, any changed question is cursorInvalid, and the token never carries the question in readable form
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
@@ -885,7 +885,7 @@ use_cases:
 
   - id: dispatch.enumeration.filtered_paging_proves_its_own_progress
     title: A filtered page proves its progress — advanced-this-page counts candidates the cursor crossed, an empty page with a cursor is provable progress, and an examined-but-unfitted row is not counted
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
