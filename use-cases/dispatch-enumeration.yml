@@ -523,3 +523,179 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.enumeration.hostile_scalars_arrive_visibly_escaped
+    title: Every hostile scalar in a row arrives as a visible canonical escape, and clean text arrives byte-identical
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, enumeration, security, escaping]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — the escape profile is a property set: Cc, Cf, Zl, Zp, Default_Ignorable_Code_Point, noncharacters, and literal backslash; everything else passes through untouched"}
+          - {kind: defect, ref: "escaping round 1 — the hand-written repertoire missed U+2028/U+2029 and every property-family sibling; and a real ESC rendered identically to the six literal characters \\u{1B}, so the grammar was non-injective until backslash escaped itself"}
+          - {kind: defect, ref: "escaping spike — ANSI clear+rewrite, bidi override, zero-width and C0/C1 payloads all arrived raw in rows an orchestrating model reads"}
+    actor: An orchestrating model reading a listing that another caller's words arrive inside
+    intent: Read every row as honest visible text, with nothing invisible, nothing reordered, and nothing executed by a terminal.
+    preconditions:
+      - Records exist whose task, workspace and backend carry control characters, ANSI sequences, bidi controls, zero-width characters, noncharacters, literal backslashes and escape-lookalike text.
+    trigger: The agent calls `list` over the real wire.
+    scenarios:
+      - id: dispatch.enumeration.hostile_scalars_arrive_visibly_escaped.main
+        kind: steps
+        steps:
+          - Plant records carrying each hostile family, and dispatch one hostile task through the front door.
+          - Call `list` and read the decoded tool output.
+          - Compare every rendered field against the canonical escape grammar, computed independently.
+    observable_outcomes:
+      - Every scalar in the profile renders as `\u{HEX}` — uppercase, no leading zeroes — and a literal backslash renders as `\\`. No alternate spelling is emitted.
+      - Clean text — ASCII, accented Latin, CJK, ordinary emoji, Hebrew, Arabic — arrives byte-identical inside the rendered field content.
+      - A real ESC, the literal source text `\u{1B}`, and a source backslash before it render distinctly, and a test decoder maps every rendered field back to exactly one source text.
+      - ANSI colour, cursor motion, clear-screen and OSC payloads arrive only as visible ASCII; no raw ESC or C1 byte reaches the wire.
+      - LF, CR, CRLF, NEL, U+2028 and U+2029 render as visible escapes and never add a physical or logical row, even followed by complete fake key lines.
+      - An emoji ZWJ sequence visibly renders its ZWJ as `\u{200D}`; the exact original stays behind `status`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.display_fields_are_structurally_display_only
+    title: Transformed caller values live behind `-display` keys; the old keys are removed, and the exact values stay behind `status`
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, decided, enumeration, truthfulness, escaping]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "escaping round 3 — a real path containing one backslash renders with two, and the rendered string can name a DIFFERENT valid path; an operational-looking field is a working trap for any machine consumer that copies it into dispatch(workspace:)"}
+          - {kind: defect, ref: "escaping round 4 — the task carve-out fell to the same argument: a transformed task under the exact name of an operational parameter with task-truncated: false beside it invites copying different words into dispatch(task:)"}
+          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — the final grammar: task-display, workspace-display, backend-display; old keys removed, never aliased"}
+    actor: A machine consumer that copies values out of rows into new calls
+    intent: Never mistake a rendering of a value for the value.
+    preconditions:
+      - A dispatch exists whose task and workspace contain literal backslashes, so the rendering and the value genuinely differ.
+    trigger: The consumer reads a page and the tool description.
+    scenarios:
+      - id: dispatch.enumeration.display_fields_are_structurally_display_only.main
+        kind: steps
+        steps:
+          - Dispatch work whose task carries literal backslashes; plant a record whose workspace path does.
+          - Call `list` and read the exact key spellings on the wire.
+          - Call `status` for the same dispatch and compare the exact value with the rendered one.
+    observable_outcomes:
+      - The wire carries exactly `task-display:`, `workspace-display:` and `backend-display:` for transformed caller values, and the old `task:`, `workspace:` and `backend:` keys appear nowhere — not as aliases, not beside the new keys.
+      - "`task-bytes`, `task-truncated` and `workspace-truncated` keep their names, and they state facts about the RAW values: a transformed but complete field is not marked truncated."
+      - A task with literal backslashes reads differently in `list` than the exact text behind `status`, and the tool description says display values are presentation only.
+      - Each display key appears exactly once per row; no prefix, suffix or case variant of a key is emitted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.bidi_text_cannot_reorder_a_row
+    title: Ordinary right-to-left text is isolated inside renderer-owned bidi frames, and caller-supplied bidi controls cannot reach or alter them
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, enumeration, security, escaping]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "escaping round 2 — ordinary Hebrew or Arabic letters reorder neighbouring ASCII through the bidi algorithm itself, no control character required (UTS #55); escaping controls was never enough"}
+          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — every untrusted field is wrapped in renderer-owned FSI…PDI after escaping and bounding; framing bytes sit outside the content budget; the containment guarantee is stated only for isolate-conforming renderers"}
+    actor: A person or model reading rows whose fields carry right-to-left text
+    intent: Read RTL tasks and paths as readable text that cannot visually rewrite the row's fixed syntax or its neighbours.
+    preconditions:
+      - Records exist whose fields carry plain Hebrew and Arabic, mixed-direction runs, digits, brackets and neutrals — and others that carry explicit bidi isolates, embeddings, overrides and marks.
+    trigger: The agent calls `list`.
+    scenarios:
+      - id: dispatch.enumeration.bidi_text_cannot_reorder_a_row.main
+        kind: steps
+        steps:
+          - Plant records with plain RTL fields, mixed runs, and every bidi control the profile escapes.
+          - Call `list` and read each field's frame and content on the wire.
+    observable_outcomes:
+      - Every untrusted display field is wrapped exactly once in FSI (U+2068) … PDI (U+2069), with the frame outside the field's content budget and the frames balanced.
+      - Caller-supplied FSI, PDI, LRI, RLI, embeddings, overrides, LRM, RLM and ALM are visible escape tokens inside the trusted frame; the only active isolates on the wire are the renderer's own.
+      - Plain RTL content arrives byte-identical inside its frame, so in an isolate-conforming renderer it cannot reorder fixed row syntax, identifiers, another field or another row.
+      - Stripping only the trusted frames from a rendered row demonstrates the stated fallback for non-conforming renderers — controls stay escaped and the row count stays fixed — and no stronger claim is made there.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.enumeration.the_bound_applies_to_the_escaped_text
+    title: The bound is enforced on escaped tokens, truncation reports raw scalars honestly, and the maximum row is measured on the final encoded wire
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, enumeration, bounds, escaping]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "escaping spike — escaping inflates: 2048 ESC characters render as 12288 bytes, six times the preview bound; bounding the raw task and escaping afterwards reopens the oversized-row dead end through the escape path"}
+          - {kind: defect, ref: "escaping round 1 — a Character-boundary cut of already-escaped text can split \\u{1B} into \\u{1, manufacturing the malformation the escape exists to prevent; and one grapheme can carry ten thousand combining marks, so a Character is not a bounded unit"}
+          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — indivisible tokens, no post-render cut, a checked ≥10-byte field budget floor, and a ceiling computed from the FINAL MCP-encoded row"}
+    actor: A caller paging a records root whose fields expand under escaping
+    intent: Get bounded pages whose truncation flags tell the truth about the raw values.
+    preconditions:
+      - Records exist whose fields fit raw but overflow escaped, whose graphemes carry combining floods, and whose every field is at its maximum simultaneously.
+    trigger: The caller walks the traversal.
+    scenarios:
+      - id: dispatch.enumeration.the_bound_applies_to_the_escaped_text.main
+        kind: steps
+        steps:
+          - Plant a task of nothing but ESC characters that fits raw and overflows escaped.
+          - Plant a grapheme flood, and a row whose task, workspace and backend are simultaneously hostile and at maximum expansion.
+          - Walk every page and measure rendered bytes, token boundaries and truncation flags.
+    observable_outcomes:
+      - Output bytes never exceed the content budget, and no field ends in a partial token — no dangling `\`, `\u{`, or unclosed hexadecimal.
+      - "`task-truncated` is true exactly when not every raw task scalar is represented, including a task that fits raw and overflows escaped; `task-bytes` still reports the raw length. `workspace-truncated` obeys the same rule."
+      - A base scalar under ten thousand combining marks stays bounded by scalar tokens, truncates between scalars, and stays valid UTF-8.
+      - A row with every field at maximum expansion — frames, doubled backslashes and JSON quoting included — fits the page budget on the final encoded wire, first, in the middle and last in a traversal, with the cursor advancing past it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

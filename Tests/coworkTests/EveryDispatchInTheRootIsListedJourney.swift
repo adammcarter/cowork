@@ -64,7 +64,7 @@ struct EveryDispatchInTheRootIsListedJourney {
                                      work, which is the only reason this tool exists: \
                                      \(page.raw)
                                      """)
-        #expect(found["backend"] == "list_journey_talker")
+        #expect(found.display("backend") == "list_journey_talker")
         #expect(found["state"] == "succeeded")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
@@ -92,16 +92,16 @@ struct EveryDispatchInTheRootIsListedJourney {
         let page = try listedPage(from: environment)
         let found = try #require(page.row(id), "the dispatch is not in the listing: \(page.raw)")
 
-        #expect(found["backend"] == "list_journey_talker",
+        #expect(found.display("backend") == "list_journey_talker",
                 "which backend it went to is half of recognising it")
         #expect(found["state"] == "succeeded")
-        #expect(found["task"]?.contains("port the parser") == true,
+        #expect(found.display("task")?.contains("port the parser") == true,
                 "a row with no task in it is a row nobody can recognise their own work in")
         #expect(found["task-bytes"] == String(task.utf8.count),
                 "the TRUE length, said plainly beside the preview rather than implied by it")
         #expect(found["task-truncated"] == "false",
                 "and whether the preview is the whole of it")
-        #expect(found["workspace"] == granted.path)
+        #expect(found.display("workspace") == granted.path)
         #expect(found["workspace-truncated"] == "false",
                 "a path well inside the bound is the whole of it, and the row says which")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
@@ -193,7 +193,7 @@ struct EveryDispatchInTheRootIsListedJourney {
         // directory-changing action is a choice somebody made, and it is not
         // `unconfined` — which would describe an authority cowork established
         // nothing about.
-        #expect(found["workspace"] == "none applied",
+        #expect(found.display("workspace") == "none applied",
                 "an absent line reads as a workspace nobody recorded: \(page.raw)")
         #expect(found["workspace-truncated"] == "false",
                 "and nothing was cut from a field with nothing in it")

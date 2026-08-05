@@ -143,7 +143,7 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                     "a preview standing in for two megabytes must say it is standing in")
             #expect(row["task-bytes"] == "\(Self.oversizedTaskBytes)",
                     "and the true length is said plainly rather than left to be guessed")
-            let preview = row["task"] ?? ""
+            let preview = row.display("task") ?? ""
             #expect(!preview.isEmpty,
                     "a preview of nothing is a row nobody can recognise their work in")
             #expect(preview.utf8.count <= Self.previewCeiling,
@@ -293,7 +293,7 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                     \(task.utf8.count) bytes, and the two are not interchangeable
                     """)
         #expect(row["task-truncated"] == "true")
-        let preview = try #require(row["task"])
+        let preview = try #require(row.display("task"))
         #expect(!preview.isEmpty)
         #expect(preview.utf8.count <= Self.previewCeiling)
         #expect(!preview.contains("\u{FFFD}"),
@@ -366,7 +366,7 @@ struct NoRowCanBeHiddenByItsSizeJourney {
         // field is the whole of the path, so it is read against the path
         // beside it rather than merely found.
         let atTheLimit = try #require(page.row(plantedIdentifier(7)))
-        let limitPath = try #require(atTheLimit["workspace"])
+        let limitPath = try #require(atTheLimit.display("workspace"))
         #expect(Self.pathAtThePlatformLimit.hasPrefix(limitPath),
                 "the path in the row is the opening of the one that was recorded")
         #expect(atTheLimit["workspace-truncated"]
@@ -381,7 +381,7 @@ struct NoRowCanBeHiddenByItsSizeJourney {
         let pastAnyBound = try #require(page.row(plantedIdentifier(10)))
         #expect(pastAnyBound["workspace-truncated"] == "true",
                 "four kilobytes of path came back as though it were the whole of it")
-        #expect(try #require(pastAnyBound["workspace"]).utf8.count <= 1024,
+        #expect(try #require(pastAnyBound.display("workspace")).utf8.count <= 1024,
                 "and what did come back is bounded, at no more than a path can be")
     }
 }

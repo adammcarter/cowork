@@ -14,17 +14,17 @@ import Foundation
 // the other should not have to learn two grammars.
 //
 //     id: d_0000...
-//     backend: list_journey
+//     backend-display: ⟨FSI⟩list_journey⟨PDI⟩
 //     state: succeeded
 //     generation: 3
 //     verdict: succeeded (exit_code_only)
 //     containment: unchecked
 //     settlement: complete
 //     persistence: committed
-//     task: LIST JOURNEY: a planted record
+//     task-display: ⟨FSI⟩LIST JOURNEY: a planted record⟨PDI⟩
 //     task-bytes: 31
 //     task-truncated: false
-//     workspace: none applied
+//     workspace-display: ⟨FSI⟩none applied⟨PDI⟩
 //     workspace-truncated: false
 //
 //     id: d_0001...
@@ -39,10 +39,25 @@ import Foundation
 // `undecodable` or `initialising`) and a bounded `detail`, never a raw
 // `localizedDescription`.
 //
-// The parser assumes a task preview is one line. That is an assumption about
-// the FIXTURES, not a claim about the product: escaping controls and bidi
-// characters at every render site is a later slice, and no journey here pretends
-// otherwise.
+// The 2026-08-05 list-escaping design (v5) makes every transformed caller value
+// structurally display-only: the wire keys are `task-display:`,
+// `workspace-display:` and `backend-display:`, the old `task:`, `workspace:`
+// and `backend:` keys are REMOVED and never aliased, and each display value is
+// wrapped in one renderer-owned FSI (U+2068) … PDI (U+2069) frame with every
+// hostile scalar inside rendered as a visible `\u{HEX}` escape (backslash as
+// `\\`). `task-bytes`, `task-truncated` and `workspace-truncated` keep their
+// names and their RAW-value meanings.
+//
+// A display field is therefore one line BY CONTRACT, not by fixture luck:
+// newlines are in the escape profile now, so nothing a caller wrote can put a
+// line break inside a rendered field.
+
+/// The trusted bidi frame the renderer owns: FIRST STRONG ISOLATE before every
+/// untrusted display value, POP DIRECTIONAL ISOLATE after it. Spelled once, so
+/// a journey asserting on the frame and a journey stripping it cannot disagree
+/// about which characters the frame is.
+let firstStrongIsolate = "\u{2068}"
+let popDirectionalIsolate = "\u{2069}"
 
 /// One row of a listing, as a caller reads it.
 struct ListedRow {
@@ -50,6 +65,44 @@ struct ListedRow {
     let fields: [String: String]
 
     subscript(_ key: String) -> String? { fields[key] }
+
+    /// The CONTENT of a display field: the value of `<field>-display` with one
+    /// renderer-owned FSI…PDI frame stripped when both halves are present.
+    ///
+    /// Lenient about an absent frame on purpose — renderer-owned words like
+    /// `none applied` are trusted text and the design does not require framing
+    /// them — so an assertion about the words is about the words. A journey
+    /// whose claim IS the frame asserts on the raw field instead.
+    ///
+    /// Stripped over SCALARS, not Characters: a frame beside a combining mark
+    /// is still a frame, and a grapheme-based drop would eat the mark with it.
+    func display(_ field: String) -> String? {
+        guard let value = fields["\(field)-display"] else { return nil }
+        var scalars = Array(value.unicodeScalars)
+        guard scalars.count >= 2, scalars.first == "\u{2068}", scalars.last == "\u{2069}"
+        else { return value }
+        scalars.removeFirst()
+        scalars.removeLast()
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars)
+        return String(view)
+    }
+}
+
+/// The canonical escape token for one scalar, computed independently of the
+/// build: `\\` for a backslash, otherwise `\u{HEX}` — uppercase, no leading
+/// zeroes. What a journey EXPECTS, so a build emitting any other spelling
+/// fails against this rather than against itself.
+func canonicalEscape(_ scalar: Unicode.Scalar) -> String {
+    scalar == "\\" ? #"\\"# : #"\u{"# + String(scalar.value, radix: 16, uppercase: true) + "}"
+}
+
+/// Equality over BYTES, because Swift's `==` on strings is canonical
+/// equivalence: a renderer that quietly normalised a caller's text would pass
+/// `==` and fail the promise, which is `byte-identical`.
+func byteIdentical(_ a: String?, _ b: String) -> Bool {
+    guard let a else { return false }
+    return Array(a.utf8) == Array(b.utf8)
 }
 
 /// One page: its rows, its continuation if there is one, and the raw text, so a
@@ -105,10 +158,14 @@ private func keyed(_ line: String) -> (key: String, value: String)? {
     return (key: key, value: value)
 }
 
+/// Exactly the keys the v5 grammar spells, matched exactly and case-
+/// sensitively. The old `task`, `workspace` and `backend` keys are NOT here:
+/// they are removed from the wire, not aliased, and a parser that quietly kept
+/// accepting them would be the compatibility path the design forbids.
 private let rowKeys: Set<String> = [
-    "id", "backend", "state", "generation", "verdict", "containment", "settlement",
-    "persistence", "task", "task-bytes", "task-truncated", "workspace",
-    "workspace-truncated", "error", "detail", "cursor",
+    "id", "backend-display", "state", "generation", "verdict", "containment",
+    "settlement", "persistence", "task-display", "task-bytes", "task-truncated",
+    "workspace-display", "workspace-truncated", "error", "detail", "cursor",
 ]
 
 // MARK: Asking for a page

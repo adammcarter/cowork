@@ -69,14 +69,14 @@ struct LookalikeDispatchesAreBothReturnedJourney {
         let a = try #require(page.row(first), "the first candidate is missing: \(page.raw)")
         let b = try #require(page.row(second), "the second candidate is missing: \(page.raw)")
 
-        #expect(a["task"] == b["task"],
+        #expect(a["task-display"] == b["task-display"],
                 "the previews really are identical, so the ambiguity under test is real")
         #expect(a["task-bytes"] == "\(Self.one.utf8.count)")
         #expect(b["task-bytes"] == "\(Self.other.utf8.count)")
         #expect(a["task-truncated"] == "true",
                 "and the row says recognition is incomplete rather than implying it is whole")
-        #expect(a["backend"] == b["backend"])
-        #expect(a["workspace"] == b["workspace"])
+        #expect(a["backend-display"] == b["backend-display"])
+        #expect(a["workspace-display"] == b["workspace-display"])
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 

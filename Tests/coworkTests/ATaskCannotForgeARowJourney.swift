@@ -16,10 +16,13 @@ import Testing
 /// sentence in a design document: one record is one row, whatever the record
 /// says.
 ///
-/// The claim is deliberately the minimum. It does not say the controls are
-/// escaped, or how; it says the row count is unchanged and no identifier
-/// appeared that nothing wrote down. A build that strips, escapes or replaces
-/// passes; only one that renders the payload straight into the page fails.
+/// The one-row-stays-one-row guarantee is unchanged. HOW a newline renders is
+/// not: the 2026-08-05 list-escaping design (v5) retires the first slice's
+/// space-flattening for one mechanism — every separator and control in the
+/// forgery arrives as a visible canonical escape (`\u{A}`, `\u{D}`, `\u{1B}`,
+/// `\u{202E}`), never as a space and never raw. Two overlapping sanitisers is
+/// how a character slips between them, so the flattening does not survive as a
+/// second one.
 @Suite
 struct ATaskCannotForgeARowJourney {
     private let stage: JourneyStage
@@ -70,6 +73,24 @@ struct ATaskCannotForgeARowJourney {
                     a task wrote a row of its own, with an identifier of its own choosing, \
                     into output an orchestrating model reads
                     """)
+
+        // The newline unification, pinned where the old rendering lived: the
+        // forgery's separators and controls are VISIBLE canonical escapes now,
+        // not spaces and never raw bytes.
+        let preview = try #require(page.row(plantedIdentifier(3))?.display("task"),
+                                   "the forged record has no task-display line: \(page.raw)")
+        for token in [#"\u{A}"#, #"\u{D}"#, #"\u{1B}"#, #"\u{202E}"#] {
+            #expect(preview.contains(token),
+                    "a control in the forgery did not arrive as \(token): \(preview)")
+        }
+        #expect(!preview.contains("a listing id:"),
+                """
+                    the newline before the forged key rendered as a SPACE — the first \
+                    slice's flattening, which this slice retires for one mechanism
+                    """)
+        #expect(!preview.unicodeScalars.contains { $0 == "\u{1B}" || $0 == "\u{202E}"
+            || $0 == "\u{D}" },
+                "a raw control survived into the preview: \(preview.debugDescription)")
     }
 
     @Test func `a real dispatch cannot write a second row by putting one in its task`() throws {
