@@ -1,7 +1,8 @@
-# The live session — `send`, and what it needs underneath
+# The live session — `reply`, and what it needs underneath
 
-cowork-v2, branch `send`. ADR 016's `send`, and the three things that have to
-exist before it means anything.
+cowork-v2, branch `live-session`. ADR 016's messaging tool — named `reply`
+since ADR 031 — and the three things that have to exist before it means
+anything.
 
 ## The frame (mine, and why)
 
@@ -15,7 +16,7 @@ conversation:
   dispatch(interactive: true)  →  running
                                      ↓  the worker declares its turn done
                                 awaiting_input      ← ALIVE, waiting for you
-       send(id, "now do X")    →  running
+       reply(id, "now do X")   →  running
                                      ↓
                                 awaiting_input
        finish(id)              →  succeeded
