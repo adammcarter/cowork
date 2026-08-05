@@ -31,6 +31,7 @@ adrs/027-provision-and-tear-down-dispatch-worktrees.md	5717	a8cc6d7f164a9e248bfb
 adrs/028-expose-dispatch-history-through-reader-commands.md	5515	7633e3fc978e2a0ef92e421ca2533ff5258b2249edf891d2383d75b520afc0ff
 adrs/029-run-one-resident-cowork-station-per-user.md	9851	f89366998afe37fa755a03b2864000b129b5d4817a4cfb72568dbdfdc40d0230
 adrs/030-maintain-a-private-station-written-lifecycle-log.md	10561	db6e13e930629786c3f9b590aa3a19fb1afbe57e003109a3a54d505be22758ae
+adrs/031-name-the-conversation-tools-for-liveness.md	5500	0c18161e9b6f5254ee6c502a40b50955e4010310d6319d3d7b513aeaa787c7ac
 IMPLEMENTATION-GAPS.md	10174	3ac360b61f535872df271aea16be7b8411797f52be0663fac6013a813523252c
 ORIGINAL-SOURCE-MANIFEST.tsv	1770	27e0b6eba64314698d7feff95acb9f2740e7ae6017a703643b30ad644d048041
 README.md	10488	682c06eed05c08379124fbce1e5327d70711bde13e24461c27c9aa0de6fd2e23

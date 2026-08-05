@@ -18,7 +18,7 @@ REQUIRED_SECTIONS = [
     "Confirmation",
     "Provenance",
 ]
-EXPECTED_COUNT = 31
+EXPECTED_COUNT = 32
 # Every record must be ACCEPTED. The date is per-record and deliberately not pinned:
 # records 029 and 030 were accepted a day after the rest, and back-dating them to keep
 # one literal string matching would falsify when the decision was actually taken.
