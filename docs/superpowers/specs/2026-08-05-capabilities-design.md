@@ -263,3 +263,67 @@ as a feature, attached to unreachable code. That is how somebody later
 are not paths cowork itself opens, so neither is a second route to the
 executable defect. Confirmed by search rather than assumed: neither name
 appears in `Guardian` or `ProcessControl`.
+
+## v4 — after round 3: the guarantee needs TWO layers, not one
+
+**The reader is not enough, and I had it as the whole fix.** Round 3's single
+first change is a cross-layer invariant:
+
+```
+  LAYER 1  the configuration reader     resolves a bare name against the
+                                        reviewed child PATH, freezes the
+                                        absolute result, or REFUSES the row
+
+  LAYER 2  the spawn seam               independently refuses ANY non-absolute
+                                        process-image path, BEFORE the
+                                        workspace fchdir is applied
+```
+
+A reader-only fix leaves pre-fix snapshots, internal constructors, restored
+state and any future path that bypasses configuration entirely unprotected.
+Layer 2 is where the guarantee actually has to hold, because it is the last
+place before the kernel resolves the name — and POSIX is explicit that a
+non-absolute `posix_spawn` pathname is interpreted relative to the child
+working directory AFTER file actions, which is exactly what the reproduction
+showed.
+
+**A relative path containing a slash is REFUSED, not resolved.** `./claude`,
+`tools/claude`, `../bin/claude` cannot be searched on a PATH, and there is no
+stable base to resolve them against that the owner has defined. Only a bare
+name — no slash — is resolvable, and only against the reviewed PATH, so a
+command that works in the operator's shell but lives outside those four
+directories is rejected rather than silently bound to a path the worker cannot
+reach.
+
+**Argv stays opaque, deliberately.** The audit covers every pathname cowork,
+the kernel, a spawn file action or an isolation wrapper interprets after the
+cwd changes — but ordinary arguments are the backend's business and MAY be
+intentionally workspace-relative. Absolutising them would break correct
+configurations to fix a problem they do not have.
+
+**I overclaimed in v3 and it is corrected here.** I wrote that a capability
+row "describes exactly the file dispatch will launch". It does not. An
+absolute path is truthful as evidence ABOUT THE PATHNAME; replacement and
+symlink races remain, so the row's claim stops at the name and never reaches
+the bytes. That is the same discipline as every other row in this codebase:
+state the evidence, never the conclusion.
+
+**And there was never a truthful row for a relative value.** Without a
+workspace argument, `capabilities` cannot know which file a relative executable
+denotes — so the honest row was impossible, which is further evidence the
+reader must reject them rather than describe them.
+
+## Blast radius — operational, and it does not end with the patch
+
+```
+  a resident server holding a PRE-FIX snapshot stays vulnerable
+      updating the binary or the config on disk does not repair
+      an already-loaded snapshot: it needs a restart, or a reload
+      through the fixed reader
+
+  work already dispatched through a relative descriptor
+      should be treated as potentially having executed
+      workspace-controlled code
+```
+
+Both belong in the handoff, not only in the commit message.
