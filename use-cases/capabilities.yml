@@ -1,0 +1,286 @@
+schema_version: 1
+# CHOOSING A BACKEND BEFORE ANY WORK IS SENT.
+#
+# The sixth of ADR 016's ten tools, and the first that answers a question asked
+# BEFORE a dispatch. It LOOKS and it does not RUN: read the configuration
+# snapshot, ask the filesystem about the frozen launch pathname, and report both
+# answers separately. Every row is `planned` until a journey against the built
+# executable proves it.
+feature:
+  id: capabilities
+  name: Seeing what can be dispatched to, before dispatching
+  summary: >-
+    A caller holding no identifier and no configuration file still has to choose
+    a backend. `capabilities` enumerates the ones the running server's snapshot
+    holds, with the provenance of every claim attached — what the configuration
+    reader decided, and what a filesystem look at that instant could and could
+    not establish. It never states a verdict, because there is only evidence.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: capabilities.a_caller_can_see_every_configured_backend_before_dispatching
+    title: A caller can see every backend the running snapshot holds, without anything being run
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-007, capabilities]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — capabilities(backend?) enumerates visible backends and capability provenance"}
+          - {kind: adr, ref: "ADR 007 clause 8 — declared session support is reported as configured_unverified unless a reviewed handshake was performed"}
+          - {kind: defect, ref: "measured in a spike: seven runnability checks in 6.3 ms, and a bare executable name resolved to a Homebrew path the CHILD's reviewed PATH does not contain"}
+    actor: A caller — a person or an orchestrating model — that has to pick a backend
+    intent: Find out where work can be sent, and what is actually known about each option.
+    preconditions:
+      - A configuration is loaded, holding CLI backends the reader accepted, CLI backends it refused, and endpoint providers.
+    trigger: A caller asks what this cowork can dispatch to.
+    scenarios:
+      - id: capabilities.a_caller_can_see_every_configured_backend_before_dispatching.main
+        kind: steps
+        steps:
+          - Ask for capabilities against a snapshot holding a present executable, an absent one, a row the reader refused, and an endpoint.
+          - Read each row's configuration verdict and its launch preflight separately.
+          - Look for anything that started, was recorded, or was contacted.
+    observable_outcomes:
+      - One row comes back for every backend in the snapshot, accepted and rejected alike.
+      - An accepted CLI row whose pathname names an executable file reads candidate_by_metadata, which is the ceiling a look can buy.
+      - An accepted CLI row whose pathname names nothing reads unavailable with the reason named — the case people actually hit.
+      - No process is started, no dispatch record is written, and no endpoint is contacted.
+      - Two calls answer the same way, because each one performs the promised point-in-time look rather than serving a memory.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.a_row_states_evidence_and_never_a_verdict
+    title: A row states two separate pieces of evidence and never recombines them into a verdict
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-007, capabilities, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 8 — session and follow-up support stay configured_unverified without a reviewed handshake"}
+          - {kind: defect, ref: "the design's own first draft said `runnable`, which a stat cannot establish: a no-exec mount, a malformed image, a missing interpreter or Gatekeeper quarantine are all invisible to a look"}
+          - {kind: defect, ref: "`context_dependent` was deleted after review — this build cannot reach it, and an unreachable case is an untested public promise"}
+    actor: An orchestrating model reading tool output and deciding where to send work
+    intent: Understand exactly how much is known before committing work to a backend.
+    preconditions:
+      - A snapshot holds backends of every shape, including one declaring session support.
+    trigger: A caller reads a capability row.
+    scenarios:
+      - id: capabilities.a_row_states_evidence_and_never_a_verdict.main
+        kind: steps
+        steps:
+          - Read every row of a mixed snapshot end to end.
+          - Look for an aggregate word, a summary field, or an ordering that ranks the backends.
+          - Read the interactive and session claims for a backend that declares them and whose file looks perfect.
+    observable_outcomes:
+      - The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire.
+      - No row carries a status, verdict or other aggregate that recombines the two evidence layers.
+      - Interactive and session support read configured_unverified however good the filesystem evidence is, because a look is not a handshake.
+      - Each row states its evidence basis, and the answer names the configuration snapshot both the admission facts and the frozen pathnames came from.
+      - Nothing in the answer claims the exact file, the same binary, or that a dispatch will run — a pathname is evidence about a name and never about bytes.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.a_row_never_contradicts_the_configuration_that_is_loaded
+    title: A row reports the reader's own verdict verbatim, and a file changing underneath never re-decides admission
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-005, capabilities, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 2 — configuration is read once, before any tool is served"}
+          - {kind: existing-row, ref: "Configuration.unrunnableBackends already carries the reader's refusals with their reasons"}
+          - {kind: defect, ref: "a second opinion computed here could contradict the configuration the running server is actually serving from"}
+    actor: A user whose configuration has a row this build cannot run, and whose files change while cowork is up
+    intent: Be told why a backend cannot be used, in the words of whatever actually refused it.
+    preconditions:
+      - A snapshot holds a row the reader refused and an accepted row whose file is present.
+    trigger: A caller asks for capabilities, and the filesystem changes between two asks.
+    scenarios:
+      - id: capabilities.a_row_never_contradicts_the_configuration_that_is_loaded.main
+        kind: steps
+        steps:
+          - Read the row for a backend the configuration reader refused.
+          - Delete an accepted backend's executable between two looks in one server, then remove execute permission from another in the same way.
+          - Restart over a changed configuration file and read the same backend again.
+    observable_outcomes:
+      - A refused row carries the reader's reason word for word, and no competing reason computed here.
+      - A refused row's launch preflight says it was not performed because of the configuration rejection — a rejected backend is never described by a filesystem word.
+      - Deleting or un-executing an accepted backend's file changes the preflight and never the configuration verdict, because the snapshot admitted the row and no file can un-admit it.
+      - Every row obeys the state matrix for its transport and configuration verdict; a combination outside it is a defect and not a variant.
+      - A reload re-evaluates admission and answers from a new snapshot, which is what the blast-radius note in the handoff turns on.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.narrowing_to_one_backend_is_a_closed_vocabulary
+    title: Narrowing to a name outside the snapshot is refused, and a rejected name still gets its row
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-016, capabilities]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — capabilities(backend?) may be narrowed to one identifier"}
+          - {kind: existing-row, ref: "the list slice settled the analogous question the other way, because history is an open vocabulary and configuration is a closed one"}
+    actor: A caller narrowing to one backend, or mistyping one
+    intent: Ask about one backend and find out immediately when the name is not one.
+    preconditions:
+      - A snapshot holds an accepted CLI backend, a rejected CLI backend and an endpoint.
+    trigger: A caller narrows the question to a single identifier.
+    scenarios:
+      - id: capabilities.narrowing_to_one_backend_is_a_closed_vocabulary.main
+        kind: steps
+        steps:
+          - Narrow to an accepted backend, a rejected backend and an endpoint in turn.
+          - Narrow to a near miss — the wrong case, a trailing space, a truncation — and to a name that is nothing like one.
+    observable_outcomes:
+      - A narrowed answer carries exactly the row asked about and no neighbours.
+      - A backend the configuration rejected still gets its row, because the row is where the caller finds out why they cannot use it.
+      - A name outside accepted-union-rejected is refused as unknownBackend rather than answered with an empty result, so a typo cannot read as an absence.
+      - The refusal names itself, so a caller can branch on it without parsing English.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.an_endpoint_row_is_a_name_and_never_a_contact
+    title: An endpoint row states that nothing was contacted, and discloses scheme, host and port only
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-006, capabilities, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 4 — diagnostics are a sink a secret may not enter"}
+          - {kind: adr, ref: "ADR 005 clause 4 — a provider being unreachable is a fact about right now, not a mistake in a file"}
+          - {kind: defect, ref: "base_url is a free string, so a row could carry https://user:token@host/ or an API key in a query"}
+    actor: A user whose provider row carries credentials in its URL, as a real one can
+    intent: See which endpoints are configured without leaking how to authenticate to them.
+    preconditions:
+      - A provider row names a URL carrying userinfo, a path, a query and a fragment, and a credential reference.
+    trigger: A caller asks for capabilities.
+    scenarios:
+      - id: capabilities.an_endpoint_row_is_a_name_and_never_a_contact.main
+        kind: steps
+        steps:
+          - Read the endpoint row for a provider whose URL carries a secret in every part that can hold one.
+          - Read the same fields on a CLI row.
+    observable_outcomes:
+      - The endpoint row says its launch preflight is not applicable — there is no process image — and that reachability was not checked, stated rather than implied.
+      - The endpoint is reported as scheme, host and port only, so userinfo, path, query and fragment never reach the caller.
+      - "The credential reference does not travel either: it names where a secret lives."
+      - A URL that named no port does not acquire a default one, because that would be cowork stating something the configuration did not.
+      - A CLI row never wears the endpoint vocabulary, and an endpoint row never wears the filesystem one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.every_row_string_is_rendered_and_bounded
+    title: Every configured string in a row is escaped, bounded and framed by the shipped renderer
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, capabilities, security, escaping]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: existing-row, ref: "the 2026-08-05 list-escaping design, v5 — RenderedField is the whole of the double-escaping defence"}
+          - {kind: defect, ref: "ordinary Hebrew or Arabic reorders neighbouring ASCII through the bidi algorithm itself, no control character required"}
+    actor: An orchestrating model reading tool output, and a terminal drawing it
+    intent: Read a capability row without a configured value being able to forge, colour or reorder it.
+    preconditions:
+      - A configuration names a path carrying an override and a backslash, a backend name in a right-to-left script, and a path longer than any filesystem produces.
+    trigger: A caller asks for capabilities.
+    scenarios:
+      - id: capabilities.every_row_string_is_rendered_and_bounded.main
+        kind: steps
+        steps:
+          - Read the rendered executable path for a backend whose file name carries hostile scalars.
+          - Read the rendered backend name for a row named in Hebrew.
+          - Read a row whose configured path is four thousand bytes long.
+    observable_outcomes:
+      - Every configured value travels under a display key, wrapped in one renderer-owned isolate frame.
+      - Hostile scalars arrive as visible escapes and a backslash renders as two, so a rendered field decodes to exactly one source text.
+      - Ordinary right-to-left text is framed and not escaped, because escaping real text would make the tool worse than the attack.
+      - An oversized path is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.
+      - Every encoded row stays under the row ceiling, which is what makes any budget in front of it a budget.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,0 +1,206 @@
+schema_version: 1
+# WHICH PROGRAM ACTUALLY RUNS — and who gets to decide.
+#
+# A live defect, reproduced rather than reasoned about: `ProcessControl` calls
+# `posix_spawn` (no PATH search, ever) with the child's working directory set to
+# the caller's workspace, and the configuration reader accepted any string as
+# `executable`. A non-absolute process image is therefore resolved by the KERNEL
+# against the workspace — so a repository containing a file named `claude`
+# decided which program ran.
+#
+# The fix is a cross-layer invariant and both layers are rows here: the reader
+# freezes an absolute pathname or refuses the row, and the spawn seam
+# independently refuses any non-absolute image BEFORE the workspace fchdir is
+# applied. A reader-only fix leaves pre-fix snapshots, internal constructors and
+# every future path that bypasses configuration unprotected.
+feature:
+  id: dispatch.launch
+  name: The program a dispatch launches
+  summary: >-
+    Cowork builds a worker's PATH rather than inheriting one, precisely so a
+    command name cannot be redirected. That mechanism was not consulted at all,
+    because nothing searched it — the kernel resolved the name against the
+    caller's workspace instead. Every launch pathname is now absolute by the
+    time anything can act on it, and two independent layers say so.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.launch.a_workspace_cannot_choose_which_program_runs
+    title: A repository containing a file named after an agent never becomes the worker
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-006, adr-014, security, containment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "reproduced: posix_spawn(image=claude) with an addfchdir file action into a workspace holding an executable named claude returned rc=0 and the impostor ran"}
+          - {kind: adr, ref: "ADR 006 clause 6 — execution-sensitive keys are not configurable, because a row that could replace PATH could choose which program runs"}
+          - {kind: adr, ref: "ADR 014 — the workspace is caller-selected and says nothing about what the worker may reach"}
+    actor: Anyone dispatching work into a repository they did not write
+    intent: Send work to the agent they configured, not to whatever the repository is carrying.
+    preconditions:
+      - A workspace holds an ordinary executable file named after a configured agent.
+      - A configuration row names its executable as a bare or relative value, as the format allowed.
+    trigger: A dispatch to that row, granted that workspace.
+    scenarios:
+      - id: dispatch.launch.a_workspace_cannot_choose_which_program_runs.main
+        kind: steps
+        steps:
+          - Dispatch to a row whose executable is a bare name, granting a workspace that contains a file of that name.
+          - Dispatch to a row whose executable is a relative path with a slash in it.
+          - Dispatch to a row naming a command that resolves only in the operator's own shell.
+          - Dispatch to an ordinary row in the same server and the same workspace.
+    observable_outcomes:
+      - The file the workspace was carrying is never executed, and leaves no output and no trace.
+      - A relative executable is refused as the caller's configuration to fix, rather than discovered as a launch fault after the launch was authorised.
+      - A command that resolves in the operator's shell and not in the worker's reviewed search path is refused, not silently bound to a path the worker cannot reach.
+      - One unusable row costs a user that row and not the rest of their configuration, and the server keeps serving.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.launch.a_configured_executable_is_frozen_absolute_or_the_row_is_refused
+    title: The reader freezes an absolute launch pathname into the snapshot, or refuses the row by name
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-005, adr-006, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Configuration.swift accepted any string as executable, expanded ~, and required nothing else"}
+          - {kind: adr, ref: "ADR 005 clause 5 — tilde expansion uses the current account's home"}
+          - {kind: defect, ref: "validating a name and searching again later is not enough: directory contents change between the two searches, so capabilities could inspect one executable while dispatch launched another"}
+    actor: A user writing a backend row, and reading it back later
+    intent: Have the row they wrote mean one file, decided once, and be told plainly when it cannot.
+    preconditions:
+      - A configuration names executables as absolute paths, tilde paths, bare names and relative paths.
+    trigger: The configuration is read.
+    scenarios:
+      - id: dispatch.launch.a_configured_executable_is_frozen_absolute_or_the_row_is_refused.main
+        kind: steps
+        steps:
+          - Load rows naming an absolute path, a tilde path, a bare name the reviewed child path holds, and a bare name it does not.
+          - Load rows naming relative paths with a slash, and empty or blank values.
+          - Read back every accepted backend's launch pathname.
+    observable_outcomes:
+      - An absolute pathname is frozen into the snapshot unchanged, and a tilde form is expanded before it is admitted.
+      - A bare name resolves against the reviewed CHILD search path only — never the server's environment, the operator's login shell or a Homebrew prefix — and the absolute result is what is frozen.
+      - A bare name the reviewed path does not hold is refused, and a relative path containing a slash is refused because no stable base exists for it.
+      - An empty or blank executable never reaches resolution or spawn.
+      - No accepted backend holds a non-absolute executable afterwards, and a refused row costs its own name only, keeping its reason so a dispatch can say why.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.launch.the_spawn_seam_refuses_a_non_absolute_process_image
+    title: The spawn seam independently refuses any non-absolute process image, before the workspace is entered
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-022, security, containment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "POSIX is explicit that a non-absolute posix_spawn pathname is interpreted relative to the child working directory AFTER file actions, which is exactly what the reproduction showed"}
+          - {kind: defect, ref: "a reader-only fix leaves pre-fix snapshots, internal constructors, restored state and any future path that bypasses configuration unprotected"}
+          - {kind: adr, ref: "ADR 022 — the spawn is where every containment promise is actually made"}
+    actor: Cowork itself, defending an invariant something upstream already broke
+    intent: Never hand a workspace-resolvable name to the kernel, whatever produced it.
+    preconditions:
+      - An invocation reaches the spawn seam carrying a non-absolute process image, as a pre-fix snapshot or an internal constructor can produce.
+      - The granted workspace contains a working executable of that name.
+    trigger: The launch is attempted.
+    scenarios:
+      - id: dispatch.launch.the_spawn_seam_refuses_a_non_absolute_process_image.main
+        kind: steps
+        steps:
+          - Drive the real spawn seam with a bare name, a dotted relative path, a nested relative path and a parent-relative path, each with a matching executable planted where it would resolve.
+          - Drive it with a non-absolute image and no directory action at all.
+          - Drive it with an absolute image, and then with another one after a refusal.
+    observable_outcomes:
+      - A named invariant failure comes back — not a kernel error number, which would mean the image reached the syscall, and not a containment setup fault.
+      - No child is created, the planted executable leaves no sentinel, and nothing speaks on the dispatch's streams.
+      - The guard is about the pathname and not about the grant, so a non-absolute image is refused with no workspace too.
+      - An absolute image still launches exactly as before, and the seam is still usable after a refusal — the resident server survives one bad row rather than dying on a precondition.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.launch.a_refused_launch_ends_the_dispatch_rather_than_the_server
+    title: A launch refused by the invariant ends its own dispatch as a fault, and leaves no record waiting for a worker
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-018, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 14 — `launching` names the window between authorising a launch and knowing what came of it"}
+          - {kind: defect, ref: "a release-build precondition would let one stale snapshot, internal constructor or restored object kill the station and deny service to every other dispatch"}
+    actor: A caller whose dispatch reached an invariant nothing upstream kept
+    intent: Get a truthful ending for the dispatch that failed, and keep the server for the rest.
+    preconditions:
+      - A descriptor built below the reader carries a bare executable, and the granted workspace holds a file of that name.
+    trigger: A dispatch against that descriptor.
+    scenarios:
+      - id: dispatch.launch.a_refused_launch_ends_the_dispatch_rather_than_the_server.main
+        kind: steps
+        steps:
+          - Dispatch against the descriptor and read what the caller is told.
+          - Read the record the dispatch left behind.
+    observable_outcomes:
+      - The caller is told the worker could not be started — a fault, with the invariant's provenance — and never a verdict about a worker, because there was none.
+      - The file the workspace planted did not run.
+      - The record ends rather than sitting at launching, waiting for something that will never come back to finish it.
+      - Nothing about the ending reads as success.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
