@@ -113,7 +113,7 @@ verdict = "exit_code"
 
 # ---------------------------------------------------------------------------
 # Shape 4: one-shot only. No [session] block, so `supports_message` is false and
-# `send` is refused with `cli.session-code-only` — never silently degraded into
+# `reply` is refused with `cli.session-code-only` — never silently degraded into
 # a fresh one-shot that would remember nothing.
 #
 # This is also the row that answers the small-local-model problem: an agent

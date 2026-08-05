@@ -296,16 +296,19 @@ struct DispatchToolTests {
     }
 
     @Test func `an unknown tool is refused by name`() throws {
-        // `resume` rather than `cancel`, which this build now serves. A name
-        // the surface really does not have is the only thing that tests the
-        // default arm at all.
+        // A name the surface really does not have is the only thing that tests
+        // the default arm at all — and it must be one that can NEVER become a
+        // tool. This test used `resume`, which ADR 031 has just made a real
+        // name: the day it is served, this stops testing the unknown arm and
+        // starts calling a live tool while still asserting a refusal. A
+        // deliberate nonsense verb cannot be overtaken that way.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "resume", ["id": "d_1"])],
+                               .call(id: 2, "telepathy", ["id": "d_1"])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
         #expect(refused.isError)
-        #expect(refused.text.contains("resume"),
+        #expect(refused.text.contains("telepathy"),
                 "a caller sees which tool they asked for, not a bare unknown-method")
     }
 

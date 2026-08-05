@@ -214,8 +214,8 @@ public struct Capabilities: Sendable {
     /// not license inventing the declaration. Hardcoding `not_declared` instead
     /// would be the same lie facing the other way, so the fields are absent
     /// until the snapshot can tell the two apart, at which point they return as
-    /// `interactive` and `follow-up` — the name of the operation a caller
-    /// actually performs — over `not_declared | declared_unverified`.
+    /// `interactive` and `resume` — the name of the operation a caller actually
+    /// performs, per ADR 031 — over `not_declared | declared_unverified`.
 
     /// The identifier itself, unrendered, beside the rendered one.
     ///
