@@ -74,6 +74,15 @@ public struct Configuration: Equatable, Sendable {
         /// negative meant something, and cowork guessing which would leave them
         /// running under a limit nobody chose (ADR 019 clause 9).
         case unusableBound(table: String, seconds: Int)
+        /// A retention budget that bounds nothing — zero, negative, or a number
+        /// no ring could ever be. Refused where it was written for the reason a
+        /// ceiling is: guessing which one the user meant would be a limit
+        /// nobody chose.
+        case unusableBudget(table: String, key: String)
+        /// One channel promised more than every channel together may hold. The
+        /// inequality that makes the aggregate bound real, checked at load
+        /// rather than described as coherent.
+        case incoherentBudget(perSource: Int, total: Int)
     }
 
     public let backends: [String: Descriptor]
@@ -106,6 +115,10 @@ public struct Configuration: Equatable, Sendable {
     /// Keys this build read and did not act on, in a stable order so a caller
     /// can report them the same way twice.
     public let unimplemented: [Unimplemented]
+    /// What this machine may spend keeping what its workers said. The standing
+    /// budget when the file names no `[retention]` table — absent is a machine
+    /// that made no choice, never a machine that chose no bound.
+    public let retention: RetentionBudget
 
     public init(
         backends: [String: Descriptor] = [:],
@@ -114,8 +127,10 @@ public struct Configuration: Equatable, Sendable {
         providers: [String: Provider] = [:],
         profiles: [Profile] = [],
         selection: ProfileSelection = .absent,
-        unimplemented: [Unimplemented] = []
+        unimplemented: [Unimplemented] = [],
+        retention: RetentionBudget = .default
     ) {
+        self.retention = retention
         self.backends = backends
         self.unrunnableBackends = unrunnableBackends
         self.configuredExecutables = configuredExecutables
@@ -201,7 +216,7 @@ public struct Configuration: Equatable, Sendable {
     /// What the global file may contain at the top level. Anything else is a
     /// misspelling or a table this build has never heard of, and either way it
     /// would take effect as silence.
-    private static let topLevelTables: Set<String> = ["cli", "provider", "profile"]
+    private static let topLevelTables: Set<String> = ["cli", "provider", "profile", "retention"]
 
     public static func read(_ document: [String: CoworkTOML.Value]) throws(Invalid) -> Configuration {
         // The boundary the rest of this only matters inside: without it a
@@ -250,7 +265,51 @@ public struct Configuration: Equatable, Sendable {
                                  configuredExecutables: configuredExecutables,
                                  providers: providers,
                                  profiles: profiles.sorted { $0.name < $1.name },
-                                 unimplemented: unimplemented.sorted())
+                                 unimplemented: unimplemented.sorted(),
+                                 retention: try retention(document["retention"]))
+    }
+
+    /// The `[retention]` table, or the standing budget when the file names none.
+    ///
+    /// Every number is refused where it was written if it bounds nothing, and
+    /// the one inequality that makes the aggregate bound real is checked here
+    /// rather than described as coherent and left to whoever writes the file.
+    private static func retention(_ declared: CoworkTOML.Value?) throws(Invalid) -> RetentionBudget {
+        guard let declared else { return .default }
+        guard let table = declared.table else {
+            throw .wrongType(table: "", key: "retention", wanted: "a table")
+        }
+        for key in table.keys where !RetentionBudget.keys.contains(key) {
+            throw .unknownKey(table: "retention", key: key)
+        }
+
+        var read: [String: Int] = [:]
+        for key in RetentionBudget.keys.sorted() {
+            guard let value = table[key] else { continue }
+            // A number too large for the platform's own integer never reaches
+            // here — the format's reader refuses it as the file it is — so what
+            // is left to check is the whole of what a budget can be wrong in.
+            guard let bytes = value.integer else {
+                throw .wrongType(table: "retention", key: key, wanted: "a whole number of bytes")
+            }
+            guard bytes > 0 else { throw .unusableBudget(table: "retention", key: key) }
+            read[key] = bytes
+        }
+
+        let budget = RetentionBudget(
+            liveBytesPerSource: read["live_bytes_per_source"]
+                ?? RetentionBudget.default.liveBytesPerSource,
+            liveBytesTotal: read["live_bytes_total"] ?? RetentionBudget.default.liveBytesTotal,
+            sealedBytesTotal: read["sealed_bytes_total"]
+                ?? RetentionBudget.default.sealedBytesTotal)
+        // One source may never promise more than every source together may
+        // hold: with that inequality broken the aggregate bound is a number
+        // nothing enforces, and the first dispatch admitted would exceed it.
+        guard budget.liveBytesPerSource <= budget.liveBytesTotal else {
+            throw .incoherentBudget(perSource: budget.liveBytesPerSource,
+                                    total: budget.liveBytesTotal)
+        }
+        return budget
     }
 
     /// The project's own `./cowork.toml` — untrusted, and carrying exactly one

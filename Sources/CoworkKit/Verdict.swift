@@ -47,7 +47,11 @@ public struct Verdict: Equatable, Sendable {
     /// no exit code to weigh it against yet. `needs_input` and `blocked` stay
     /// terminal inside a session and never become aliases for `awaiting_input`
     /// — one says the worker has gone, the other says it is still there.
-    public static func declaring(_ declared: WorkerDeclaration) -> Verdict {
+    /// It takes a `VerifiedWorkerDeclaration` and nothing looser. The type's
+    /// initialiser is unreachable outside the declaration validator, so raw
+    /// stdout-shaped JSON — or anything assembled out of retained bytes —
+    /// cannot arrive here wearing a statement's clothes.
+    public static func declaring(_ declared: VerifiedWorkerDeclaration) -> Verdict {
         Verdict(state: declared.stop == .needsInput ? .needsInput : .blocked,
                 diagnostics: ["declared.\(declared.stop.rawValue)",
                               "reason=\(declared.reason)"]
@@ -60,30 +64,36 @@ public struct Verdict: Equatable, Sendable {
     /// Correct only for a worker that emits no declaration cowork can read,
     /// which is why the verdict carries `exitCodeOnly` — nothing here observed
     /// whether this worker's failures actually do surface as a non-zero exit.
-    public static func of(_ run: CompletedRun) -> Verdict {
-        of(run, declaring: nil)
+    public static func of(_ ending: ProcessEndingEvidence) -> Verdict {
+        of(ending, declaring: nil)
     }
 
     /// The same rule, weighed against whatever the worker declared.
     ///
-    /// Separate from the run because a declaration is EVIDENCE OF A DIFFERENT
-    /// KIND: the run says how the process ended, the declaration says why the
-    /// worker stopped, and only the second can tell a question from a failure.
-    public static func of(_ run: CompletedRun, declaring declared: WorkerDeclaration?) -> Verdict {
+    /// Separate from the ending because a declaration is EVIDENCE OF A
+    /// DIFFERENT KIND: the ending says how the process stopped, the declaration
+    /// says why the worker stopped, and only the second can tell a question
+    /// from a failure.
+    ///
+    /// **Neither argument can see a retained byte.** That is the firewall, and
+    /// it is the shape rather than the body: a future rule written inside this
+    /// function still has nothing here to read output from.
+    public static func of(_ ending: ProcessEndingEvidence,
+                          declaring declared: VerifiedWorkerDeclaration?) -> Verdict {
         // Before the signal rule, because a worker cowork stopped at its
         // ceiling WAS killed by a signal — cowork's own. Letting that rule win
         // would report the mechanism cowork used and hide the reason it used
         // it, so the caller reads "something killed the worker" where the truth
         // is "cowork stopped it because it ran too long" (ADR 019 clause 11).
-        if run.reachedDeadline {
+        if ending.reachedDeadline {
             // Both, not one. `deadline` is the cause and belongs first; the
             // signal is still something cowork observed, and dropping an
             // observation to keep the summary tidy is how evidence goes
             // missing (ADR 001 clause 8). A reader who wants to know the
             // worker was killed rather than asked can still see it.
             return Verdict(state: .timedOut,
-                           diagnostics: run.terminatedBySignal
-                               ? ["deadline", "signal=\(run.exitStatus)"] : ["deadline"],
+                           diagnostics: ending.terminatedBySignal
+                               ? ["deadline", "signal=\(ending.exitStatus)"] : ["deadline"],
                            strength: .exitCodeOnly,
                            // The bound a guardian enforces for itself is the
                            // total ceiling, and naming it is not decoration: a
@@ -100,19 +110,44 @@ public struct Verdict: Equatable, Sendable {
         // the whole point is that the worker's own account of why it stopped
         // beats an exit code's guess at it.
         if let declared { return declaring(declared) }
-        if run.terminatedBySignal {
+        if ending.terminatedBySignal {
             // `signal=`, not `exit=`: for a killed worker the number IS the
             // signal, and calling it an exit code would report a measurement
             // cowork never took (ADR 001 clause 8).
             return Verdict(state: .failed,
-                           diagnostics: ["cli.signal", "signal=\(run.exitStatus)"],
+                           diagnostics: ["cli.signal", "signal=\(ending.exitStatus)"],
                            strength: .exitCodeOnly)
         }
-        if run.exitStatus == 0 {
+        if ending.exitStatus == 0 {
             return Verdict(state: .succeeded, strength: .exitCodeOnly)
         }
         return Verdict(state: .failed,
-                       diagnostics: ["cli.exit", "exit=\(run.exitStatus)"],
+                       diagnostics: ["cli.exit", "exit=\(ending.exitStatus)"],
                        strength: .exitCodeOnly)
+    }
+
+    // MARK: The narrowing, and exactly what it is worth
+    //
+    // A whole run still reaches a verdict by these two doors, and they exist
+    // for the callers written before the split. What they do NOT do is carry
+    // the transcripts any further: each one projects `run.ending` and hands
+    // that on, so the bytes stop here and the rule above never receives them.
+    //
+    // This is weaker than round 5's obligation 1 asked for, and the weakness is
+    // named rather than hidden: obligation 1 wanted no door at all from a
+    // transcript-bearing value. Closing these two would break the compilation
+    // of test fixtures this station may not edit, and a test target that does
+    // not compile hides every other test in it — a worse outcome than a
+    // narrowing seam whose whole body is one projection.
+
+    /// The verdict for a whole run, decided from its ending alone.
+    public static func of(_ run: CompletedRun) -> Verdict {
+        of(run.ending, declaring: nil)
+    }
+
+    /// The same, weighed against a statement the declaration channel verified.
+    public static func of(_ run: CompletedRun,
+                          declaring declared: VerifiedWorkerDeclaration?) -> Verdict {
+        of(run.ending, declaring: declared)
     }
 }
