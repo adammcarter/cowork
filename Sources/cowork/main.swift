@@ -80,25 +80,15 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
-/// The age sweep, on the way up.
+/// The ceiling is not enforced by the startup sweep, and the asymmetry is the
+/// point. Only a seal adds bytes to this root and every seal enforces the
+/// ceiling before it returns, so a root cowork comes back to is already under
+/// it. Nothing enforces the passage of time, and passing is all it did while
+/// cowork was not running.
 ///
-/// The other moment is a seal, and a seal is not enough on its own: nothing in
-/// cowork wakes up on a schedule, so a machine that comes back after a fortnight
-/// off has a root full of expired transcripts and no seal coming. This is that
-/// machine's moment. It walks the records root and reads one bounded header per
-/// generation — the same walk the quota performs at a seal, so it is not new
-/// work, but at startup it is new LATENCY on every launch. Accepted with its
-/// eyes open: if launch time ever becomes the complaint, the fix is to sweep on
-/// a schedule rather than on every start, which changes WHEN it runs and not
-/// what it does.
-///
-/// The ceiling is not enforced here, and the asymmetry is the point. Only a
-/// seal adds bytes to this root and every seal enforces the ceiling before it
-/// returns, so a root cowork comes back to is already under it. Nothing
-/// enforces the passage of time, and passing is all it did while cowork was not
-/// running.
-SealedTranscriptAge.sweep(under: URL(fileURLWithPath: recordsPath),
-                          olderThan: configuration.retention.ttlSeconds)
+/// The sweep itself is started further down, once tools are being served —
+/// housekeeping does not get to hold the handshake.
+let expiryRoot = URL(fileURLWithPath: recordsPath)
 
 /// The sealed ceiling and the age reach the registry because the registry is
 /// what seals. They come from the same snapshot every tool is served from
@@ -946,6 +936,24 @@ await server.withMethodHandler(CallTool.self) { request in
 }
 
 try await server.start(transport: StdioTransport())
+
+/// The age sweep, on the way up but behind the handshake.
+///
+/// The other moment is a seal, and a seal is not enough on its own: nothing in
+/// cowork wakes up on a schedule, so a machine that comes back after a fortnight
+/// off has a root full of expired transcripts and no seal coming. This is that
+/// machine's moment.
+///
+/// Started HERE, after the transport is serving, because the walk grows with the
+/// root and a caller waiting on a handshake should not be paying for cowork's
+/// housekeeping. Detached at background priority so it yields to a dispatch, a
+/// page or a seal rather than competing with them, and awaited at the barrier
+/// below, so a session that starts and immediately leaves still sweeps.
+let expiry = Task.detached(priority: .background) {
+    SealedTranscriptAge.sweep(under: expiryRoot,
+                              olderThan: configuration.retention.ttlSeconds)
+}
+
 await server.waitUntilCompleted()
 
 // The barrier, and the reason `main` does not simply return. Cowork's workers
@@ -955,3 +963,9 @@ await server.waitUntilCompleted()
 // signals anything, so what a caller reads afterwards is the ending cowork
 // committed rather than the exit its own kill produced (ADR 018 clause 7).
 await registry.shutdown()
+
+// And the sweep, which the barrier waits for rather than abandons. Cowork is
+// often a short session — started, greeted, gone — and the startup arm of the
+// age rule would otherwise only run on the roots whose sessions happened to
+// live long enough, which is not a rule at all.
+await expiry.value

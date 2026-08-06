@@ -62,17 +62,41 @@ exactly that way. The rest of the record encodes camelCase, so this needs
 explicit `CodingKeys` — a durable file format's field name is contract, and the
 encoder's default is not a decision anybody made.
 
-## The startup sweep's cost, named
+## The startup sweep's cost, and where it was moved to
 
 It walks the records root and reads one bounded header per generation. That is
-the same walk the quota already performs at seal, so it is not new work — but at
-startup it is new *latency*, on every `cowork` launch, and a root with thousands
-of dispatches is exactly the root TTL exists for.
+the same walk the quota already performs at seal, so it is not new work — but it
+is a walk that grows with the root, and a root with thousands of dispatches is
+exactly the root TTL exists for. Measured on a synthetic root, warm cache:
 
-Accepted, because the header read is bounded and the walk is already paid for
-elsewhere. If launch time ever becomes the complaint, the fix is to sweep on a
-schedule rather than on every start — and that is a change to when it runs, not
-to what it does.
+```
+  empty root                          0.08s
+  5,001 records, no transcripts       0.59s   ownership reconciliation, pre-existing
+  5,001 records + sealed transcripts  0.85s   the age sweep's share is ~0.25s
+  1 record, 8,001 generations         0.35s   ~34µs per generation, the sweep alone
+```
+
+**So it does not run ahead of the handshake.** The sweep is started after the
+transport is serving, as a detached task at background priority, and awaited at
+the shutdown barrier. Housekeeping does not get to hold the work cowork exists
+to do, and the age rule never promised a deadline — a sweep that lands a second
+late lands.
+
+**The barrier is what keeps the startup arm honest.** Cowork is often a short
+session: started, greeted, gone. A detached sweep nobody waited for would run
+only on the roots whose sessions happened to live long enough, which is not a
+rule. Awaiting it at shutdown makes the arm unconditional.
+
+**Known and accepted: no test pins that barrier.** Removing `await expiry.value`
+was tried against the suite and every test still passed — on a fixture root the
+sweep wins the race by luck. The race only opens on a root large enough to
+matter, and pinning it would cost a multi-second, load-sensitive timing test.
+The cheap alternative was judged worse than the gap.
+
+**The bigger startup cost is not this.** Ownership reconciliation walks the same
+root before a single tool is served and is roughly twice the sweep's share at
+5,000 records. It predates TTL and is out of this slice's scope; it is the thing
+to look at if launch latency ever becomes a complaint.
 
 ## Why this is smaller than four rounds of review suggested
 
