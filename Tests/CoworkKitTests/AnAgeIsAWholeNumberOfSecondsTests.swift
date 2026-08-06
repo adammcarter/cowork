@@ -94,6 +94,28 @@ struct AnAgeIsAWholeNumberOfSecondsTests {
         }
     }
 
+    @Test func `an age of zero is refused rather than read as delete everything`() throws {
+        // The one gap the spec called out by name as where a wrong guess ships
+        // silent destruction — and then nobody wrote the test for it, so the
+        // behaviour shipped correct and unguarded.
+        //
+        // Zero is a legal unsigned integer, so the parser has no reason to
+        // object. It is refused because a bound that bounds nothing is a
+        // configuration mistake, not an instruction: read as an age, `0` means
+        // every transcript is already older than its limit, and the first sweep
+        // takes the lot. Rounding it UP to the ninety-day default would be just
+        // as wrong in the other direction — cowork would be honouring a number
+        // the user never wrote.
+        #expect(throws: Never.self) { try read(coherent) }
+        #expect(throws: (any Error).self, """
+        `ttl_seconds = 0` loaded. an age of zero makes every transcript ever sealed \
+        older than its limit, so the next sweep deletes all of them — and the user who \
+        typed it was far likelier to mean `disabled`.
+        """) {
+            try read(aged("0"))
+        }
+    }
+
     @Test func `an age nobody spelled is not a key the schema opens`() throws {
         // A misspelt age takes effect as silence, which here is silence meaning
         // ninety days — the closed schema exists for exactly this.
