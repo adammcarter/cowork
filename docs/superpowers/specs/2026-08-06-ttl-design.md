@@ -82,17 +82,28 @@ a preview of the generations and bytes it makes immediately eligible.**
 
 Status reports both requested and effective policy.
 
-## Enabling TTL fences old writers
+## Old writers cannot be fenced — spiked, and they cannot
 
 A pre-v3 writer sealing into a TTL-enabled root manufactures a new permanent
-exemption every time. So enabling TTL establishes a **root compatibility floor**:
-a writer without the version-3 manifest contract fails before committing output,
-not after.
+exemption every time. The obvious fix is a root compatibility floor that makes
+such a writer fail before committing output.
 
-If that fence cannot be built with the machinery available, **the product must
-say TTL is unenforceable while legacy writers can reach the root**, and expose
-that state persistently. Silence there is a configured TTL that quietly does
-nothing.
+**It cannot be built, and the spike says why.** There is exactly one root-level
+coordination point every sealer must pass — the `.output.claim` lock. A floor
+can live beside it, and a writer that knows to read it can refuse itself. But a
+writer that predates the floor **does not know to look**: it takes the claim and
+seals, exactly as it always did. A fence only stops writers built after the
+fence, which are the writers that were never the problem.
+
+So the contract is detection, not prevention:
+
+- Every seal that produces a version < 3 manifest into a TTL-enabled root is
+  **counted and surfaced** as `legacy_exempt`, with its bytes.
+- While that count is non-zero, status states **TTL is not fully enforceable on
+  this root**, and names the number of generations it cannot reach.
+
+That is a footgun with a label, and the label is the only honest thing
+available. Silence would be a configured TTL that quietly does nothing.
 
 ## Reporting never claims compliance
 
