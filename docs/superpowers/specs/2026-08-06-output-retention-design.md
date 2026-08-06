@@ -528,3 +528,101 @@ enqueue-to-persistence on that path, so a persistence layer that ever blocks in
 So the invariant to build and test is narrower than "fair draining": **the
 delivery closure must never block**, and the maximum service latency per active
 descriptor must be asserted under a stdout flood with a fatal stderr burst.
+
+---
+
+# v5 — SIMPLIFY. This supersedes the machinery above.
+
+I asked round 4 whether four rounds of accreted fixes had become the wrong
+shape, and said I would rather ship a smaller honest thing than a large one that
+is only correct on paper. The answer was **simplify before build**, and it is
+right.
+
+**Everything above this line that exists to serve LIVE output is cut.**
+
+```
+  CUT                                  because
+  ───                                  ───────
+  live follow                          every hard problem below was in
+  moving cursors                       service of it
+  continuity barriers
+  emergency gap publication            four rounds of machinery, each fix
+  post-gap hidden segments             justified, and the sum unbuildable
+  cross-process currentness claims
+```
+
+## What ships instead
+
+```
+  DURING EXECUTION        bounded per-source in-memory tail ring
+                          nothing public. no reads. no cursors.
+
+  AT EOF + SETTLEMENT     ONE atomically sealed generation
+
+  AFTER                   paging over an IMMUTABLE generation
+```
+
+That is the whole model. It keeps the part that was actually worth having — a
+worker emits 50 MB, fails, and you can read what it said, by channel, from the
+end — and it deletes the part that generated every critical finding in four
+rounds.
+
+**What is genuinely lost:** you cannot watch a running worker. `since_sequence`
+and cursor-resume-while-live go with it. That is a real reduction against what
+was framed, and it is the one thing to approve at sign-off rather than assume.
+Live follow can come back as its own slice, on top of a sealed model that is
+sound — which is the right order, because live follow built on an unsound
+sealed model is what the last four rounds were describing.
+
+**What the simplification buys, concretely:** no cursor can be invalidated
+mid-read, because the generation is immutable. No gap can be overtaken by later
+bytes, because nothing publishes until everything is sealed. No process can
+claim currentness it cannot establish, because there is no live view to be
+current about. The tail ring is memory-bounded by construction, so a disk that
+stalls cannot block a worker — it can only cost retained bytes, and it says so.
+
+## The state model is a sum type, not three enums
+
+Round 4's finding 1: three freely-combinable axes have **no truthful value** for
+ordinary states. A capture that just opened must pick a `final accounting` that
+is not yet final; a sealed idle capture must pick an `ownership` when it is
+neither owned nor abandoned. v3 had `pending` and v4 deleted the word without
+deleting the state from reality.
+
+So the cases carry only the data that is legal in them:
+
+```
+  active(owner, perSourceContinuity)
+  sealing(owner, perSourceContinuity)
+  orphaned(previousEpoch, unknownFrom)
+  recovering(owner, basis)
+  sealed(accounting)
+```
+
+A sealed record has no standing owner. A mutation like purge takes a short-lived
+mutation lease rather than rewriting the capture's historical ownership.
+
+## A deadline is not a decode invariant
+
+v4 rejected a terminal worker with capture pending past its settlement deadline
+**at decode**. That is wrong: the record was structurally valid when written and
+became overdue only because time passed — machine sleep, process suspension,
+scheduler starvation and owner death all produce it without corrupting a byte.
+Rejecting it converts a recoverable timeout into record corruption, and stops
+the reconciler making the very transition that would fix it.
+
+**Decoders reject impossible encodings, not overdue work.** Decode the state,
+then let the fenced owner or the recovery reconciler evaluate the deadline and
+perform a durable transition. Which clock establishes expiry, and what sleep and
+reboot do to it, are stated rather than assumed.
+
+## The verdict evidence, made structural
+
+Round 4 accepted that `Verdict.of` does not read the transcripts today but
+correctly refused to accept my word for it, and made a sharper point: since
+`CompletedRun` still *exposes* both transcripts to verdict construction, a
+documentation table cannot stop a future backend introducing the dependency.
+
+So the guard is structural rather than documentary: **the verdict constructor
+does not receive the transcripts at all.** A type that cannot see the bytes
+cannot come to depend on them, and no table has to be trusted or maintained.
