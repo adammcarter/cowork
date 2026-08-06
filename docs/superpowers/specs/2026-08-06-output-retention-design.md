@@ -692,3 +692,74 @@ So the shape v1 shipped ports directly: read `params._meta?.progressToken`, and
 if the caller sent one, emit a heartbeat per poll while the wait blocks. No new
 dependency, no transport work, and a caller that sends no token gets exactly
 today's behaviour.
+
+---
+
+# v7 — BUILD, after five rounds
+
+Round 5 returned **BUILD** with 16 numbered obligations
+(`docs/superpowers/reviews/adversarial-findings-output-retention-round-5-final.md`).
+The sealed-only architecture survived, and so did the decision not to spill
+periodically. Four corrections land before any code.
+
+## The crash cost, stated plainly
+
+**A cowork or host crash before the seal commits yields OUTPUT UNAVAILABLE from
+the source start — never an empty transcript and never a complete one.** A
+worker crash while cowork survives is different: cowork still drains and seals
+the retained tail.
+
+That cost also falls on a long-lived interactive session that never finishes,
+and it stays explicit rather than buried.
+
+## The verdict firewall was behavioural, not structural
+
+I claimed a compile-time prohibition and it does not exist. `CompletedRun` still
+exposes both transcripts, both `Verdict.of` overloads still take the whole
+thing, `Verdict` has an unrestricted public initialiser, and
+`Verdict.declaring(_:)` accepts an unverified declaration value.
+
+The algorithm genuinely does not read the transcripts today — that part of my
+evidence held. But **today's behaviour is not tomorrow's guarantee**, which was
+the whole point of making it structural.
+
+So: a transcript-free `ProcessEndingEvidence` carrying only exit status,
+signal/deadline facts and supervisor provenance; verdict construction accepting
+only that plus a `VerifiedWorkerDeclaration` whose initialiser is unreachable
+outside the declaration validator; and the raw `Verdict` initialiser restricted
+to the validation boundary. No verdict RULE changes — only who can reach one.
+
+## The read path cannot tell EOF from a fault
+
+`ProcessEventSource` exposes only `deliver(Data)`, and the source cancels
+silently for both a hard read failure and EOF. A sealer therefore cannot
+establish whether it drained everything or lost an unknown suffix — and that is
+the one question sealing exists to answer.
+
+Delivery becomes typed and ordered: `.bytes(Data)`, `.eof`, `.failed(errno)`,
+`.cutoff(reason)`, with **exactly one terminal event after all preceding
+bytes**. A source is capture-complete only after `.eof`; a failure or a
+supervisor cutoff carries an unknown suffix.
+
+## Raw bytes, and no enqueue
+
+Two things I would have got wrong:
+
+- **`Transcript` cannot be the store.** It holds a `String`, so invalid UTF-8 is
+  replaced and the original bytes are gone — `isValidText: false` marks the
+  damage honestly but cannot undo it. The rings and the sealed generation hold
+  **raw bytes**; `Transcript` survives only as a derived text view after sealing.
+- **My "the delivery closure must never block" was necessary and not
+  sufficient.** A per-chunk enqueue that returns immediately still retains every
+  pending `Data`, so memory grows without bound *before* the bounded ring — and
+  bounding that queue restores the machinery v5 deleted. So there is **no
+  enqueue**: append synchronously into a preallocated per-source circular buffer
+  on the source's own queue, with no filesystem I/O, no actor hop, no task join,
+  no lock whose owner can do slow work.
+
+Aggregate live memory is admitted globally too — per-dispatch rings are bounded
+while the sum of them is not.
+
+Cursors carry **generation identity**, because an immutable generation is not an
+immortal one: purge can remove it, and a cursor must name which generation it
+belongs to rather than assume the only one.
