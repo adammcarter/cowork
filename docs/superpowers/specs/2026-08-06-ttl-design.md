@@ -1,126 +1,123 @@
-# TTL — delete transcripts by age, and never on a clock cowork doubts
+# TTL — lazy age purging of sealed transcripts
 
-## The frame
-
-Store a timestamp when a generation is sealed. Delete transcripts older than
-**90 days**, configurable. If the timestamp is impossible, **skip it** — never
-act on it. **Transcript only**: the dispatch record and its verdict stay for
-ever, exactly as the quota already behaves.
-
-## The governing rule
-
-**A wrong clock may only ever make output live LONGER than asked, never
-shorter.** Deleting early because a clock lied is unrecoverable; keeping too
-long is a disk problem, and the disk already has a working answer — the quota
-shipped this morning. So every ambiguous case resolves towards keeping.
-
-## What the spike found
-
-**No migration is needed, and the pattern is already in the file.** The manifest
-carries `sequence: Int?` — added at version 2, where absent means "sealed before
-this counter existed", read as a fact about the build rather than as damage.
-A sealed-at time is the same shape at version 3.
-
-**And absence lands on the right side of the governing rule by construction.**
-A generation with no recorded time has no age, so it is never aged out. Every
-generation sealed by an older build is simply immune to TTL — which is the
-conservative answer, and it needs no special case to get there.
-
-## What "impossible" means
-
-Two, and only two:
-
-```
-  a time in the FUTURE            the clock was wrong when it was written
-  a time before cowork v2 existed the record was hand-edited or restored
-```
-
-Both are skipped, not deleted, not corrected. Cowork does not guess what the
-time should have been.
-
-Note what is deliberately NOT here: clock skew, DST, timezones, and a machine
-that slept. None of those produce a time outside those two windows, and treating
-them as suspicious would be cowork inventing doubt it has no evidence for.
-
-## Where it runs
-
-The same place the quota does — at seal, under the same root-wide claim. One
-sweep, two rules, one lock. TTL is not a schedule, a timer or a daemon; a
-records root nobody dispatches into never ages, and that is correct: nothing is
-watching it either.
-
-## What I expect to be wrong
-
-- **Sealing is the only trigger.** A quiet machine keeps 90-day-old transcripts
-  until the next dispatch. Consistent with the quota, and arguably the wrong
-  promise for a rule sold as "not keeping transcripts around".
-- **Two deleters, one `output` answer.** Aged out and squeezed out both render
-  `purged` / `generation_deleted`. Cheaper to reason about; loses the ability to
-  tell a user *why* their bytes went.
-- **`90 days` needs a unit that cannot be misread.** Seconds in the config is
-  unambiguous and unreadable; a duration string is readable and parseable
-  wrongly.
-- **The floor constant is a fact about cowork's own history** and will look
-  arbitrary to whoever reads it in a year.
+**This section is the whole contract.** Two review rounds are recorded in
+`ttl-design-history.md`, which is non-normative: where it disagrees with this
+file, this file is right. The previous draft kept its history inline and ended
+up holding two live contracts that contradicted each other — the first thing
+round 2 found.
 
 ---
 
-# v2 — the promise was not keepable, so the promise changed
+## What it does
 
-Round 1 returned NO-BUILD and broke the governing rule directly. **A clock 91
-days slow when sealing — or 91 days fast when sweeping — passes both
-"impossible" checks and deletes a fresh transcript as expired.** My two windows
-catch only wild values; a moderately wrong clock is undetectable.
+A sealed transcript becomes **eligible for deletion** once the machine's clock
+says `ttl_seconds` have passed since it was sealed. Eligible generations are
+deleted by the next sweep that runs.
 
-And the fix I was reaching for does not work either, which the review said
-before I could try it: the seal counter can detect some non-monotonic
-observations, **but it cannot establish elapsed age.** Ordering is not duration.
-Knowing A sealed before B says nothing about whether ninety days passed.
+**Only the transcript.** The dispatch record, its task text and its verdict
+survive for ever. **This is not data minimisation and must never be described as
+such.**
 
-Two honest options existed — find trusted elapsed time, which cowork cannot
-have, or weaken the promise. **The user chose to weaken the promise.**
+## What it does NOT promise
 
-## What TTL now claims, and what it does not
+**Best effort, on the machine's own clock.** A badly wrong clock can delete a
+recent transcript, and cowork cannot detect it. A clock 91 days slow at seal, or
+fast at sweep, is indistinguishable from a correct one.
 
-**Best-effort wall-clock retention.** A transcript becomes eligible for deletion
-once the machine's clock says ninety days have passed.
+**No deletion deadline.** Nothing guarantees a sweep will ever run. Sweeps
+happen when work happens — at seal, and at startup — so a root nobody touches
+never expires. There is a manual sweep as an escape hatch; it is not automatic
+liveness. Config help and status say this in those words.
 
-**It is NOT a guarantee against early deletion.** A badly wrong clock can delete
-a recent transcript, and cowork cannot detect that. This is stated, not implied,
-because the alternative is a promise the code cannot keep.
+Both were promised in the first draft and neither is keepable. Trusted elapsed
+time would fix the first, and cowork has no source of it: a stored observation
+from an untrusted clock, compared against another observation from the same
+untrusted clock, is not evidence. The seal counter orders generations but
+**ordering is not duration**.
 
-The `never delete early` rule is withdrawn. What survives of it is narrower and
-true: an **absent or unreadable** time is never aged out, because there is no
-age to compare.
+## The persisted fact
 
-## The seven other findings
+`sealed_at_unix_seconds: UInt64`, at manifest **version 3**.
 
-- **A seal-only sweep has no liveness.** So the contract is "eligible for
-  deletion on the next successful sweep after ninety days", never "deleted at
-  ninety days" — and the sweep runs at startup as well as at seal, so a resident
-  process that stops dispatching still expires on its next start.
-- **Absence must be read through the version, not through optionality.** For
-  `version < 3` an absent time is history; for `version >= 3` the field must be
-  present and valid before the seal commits. A malformed current-version
-  manifest is quarantined and surfaced, never silently reclassified as legacy.
-  And **the count and bytes of TTL-exempt generations are reported**, so a
-  configured TTL is never mistaken for full compliance.
-- **A shared root gets one retention authority.** The policy is persisted
-  root-scoped under the same claim; a second writer with a shorter TTL cannot
-  become an unannounced deletion authority over someone else's output.
-- **TTL runs before quota, once.** Validate and select TTL victims, subtract
-  their bytes, then apply quota only to the survivors and only if still over.
-  One deduplicated plan, each generation deleted at most once, accounting
-  updated once — otherwise the two rules over-delete between them.
-- **"Impossible" means skip this sweep, not permanently disproved.** Cowork
-  observed a value it could not use; it did not establish that the value is
-  false. The floor is the first instant a version-3 writer could have committed
-  the field.
-- **One canonical unit, in the field name**: `ttl_seconds`, unsigned integer.
-  Disabled is represented separately rather than overloaded onto zero. Negative,
-  fractional, out-of-range and trailing-junk values are refused rather than
-  falling back to something shorter. "Older than" is strict, and subtraction is
-  checked only after proving `now >= sealedAt`.
-- **The record still survives its transcript for ever**, so this is not data
-  minimisation and must not be described as such. It deletes transcripts. The
-  task text and the outcome remain.
+- **`version == 3`** may be TTL-evaluated.
+- **`version < 3`** is legacy: no time was recorded, so there is no age, so it
+  is never deleted by TTL.
+- **`version > 3`, missing, or unparseable** is **retained**, surfaced as
+  `unsupported_manifest_version`, and counted in reporting. A sweeper must never
+  delete a manifest whose timestamp semantics it cannot establish — a future
+  schema could mean something else entirely by that field.
+
+Structural validity and sweep eligibility are separate. A structurally valid
+time outside the credible window commits, and is then skipped and reported —
+`skipped_future` or `skipped_pre_floor`. The floor is the first instant a
+version-3 writer could have committed the field.
+
+## The sweep
+
+One `sweep_now` sampled once per sweep and used for every generation, so a clock
+that moves mid-sweep cannot make two generations disagree about what "now" was.
+
+Under the existing root claim, **TTL selects before quota**, in one deduplicated
+plan, and **execution is success-aware**: the working total is decremented only
+after a victim is confirmed absent, never on a planned deletion. Quota then
+applies to the confirmed survivors, and only if still over.
+
+A failed victim stays accounted. Deletion is idempotent across crashes. **A
+sweep with any unhandled deletion or accounting failure is not recorded as
+successful.**
+
+## The authority
+
+Retention policy is a **versioned root record, atomically persisted** under the
+same claim.
+
+On an initialised root, a missing, malformed or unknown-version authority
+**disables TTL deletion and surfaces an error**. It is never recreated from
+local defaults — that would let a fresh install silently become the deletion
+authority over someone else's output.
+
+A requested policy differing from the effective root policy is refused; changing
+it is an explicit operation. **Shortening retention requires acknowledgement and
+a preview of the generations and bytes it makes immediately eligible.**
+
+Status reports both requested and effective policy.
+
+## Enabling TTL fences old writers
+
+A pre-v3 writer sealing into a TTL-enabled root manufactures a new permanent
+exemption every time. So enabling TTL establishes a **root compatibility floor**:
+a writer without the version-3 manifest contract fails before committing output,
+not after.
+
+If that fence cannot be built with the machinery available, **the product must
+say TTL is unenforceable while legacy writers can reach the root**, and expose
+that state persistently. Silence there is a configured TTL that quietly does
+nothing.
+
+## Reporting never claims compliance
+
+It reports the effective policy, the last attempted and last successful sweep,
+the sweep's clock sample, and counts and bytes **by outcome**:
+
+```
+  deleted_by_ttl        skipped_future
+  deleted_by_quota      skipped_pre_floor
+  legacy_exempt         unsupported_manifest_version
+  delete_failed         quarantined_invalid
+```
+
+A zero `legacy_exempt` must not collapse those categories into "compliant".
+
+## Configuration
+
+`ttl_seconds`, unsigned integer, unit in the name. **Disabled is a separate
+representation, never zero.** Negative, fractional, exponent-notation,
+out-of-range, duplicate-key and trailing-junk values are refused — never
+silently rounded to something shorter. "Older than" is strict, and subtraction
+is checked only after proving `now >= sealed_at`.
+
+## Open
+
+- **Liveness is lazy by choice.** A resident process that never seals again and
+  never restarts retains for ever. Named here rather than hidden behind a
+  timer nobody asked for.
