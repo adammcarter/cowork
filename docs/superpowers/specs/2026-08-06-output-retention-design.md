@@ -673,3 +673,22 @@ into a dispatch with two lines already emitted, `status` and `wait` both report
 **This is added scope for this slice**, small and deliberate: `wait` gains a
 progress heartbeat, ported from a shape v1 has already shipped. `output` stays
 sealed-only, which is what keeps it correct.
+
+### The progress heartbeat is feasible on v2's SDK — checked, not assumed
+
+`wait` carrying a live glimpse is new scope, so it got its own spike rather than
+an assumption. The MCP Swift SDK v2 already depends on (`swift-sdk` 0.12.x) has
+every piece:
+
+```
+  ProgressNotification            "notifications/progress"
+  Metadata.progressToken          the caller's token
+  CallTool.Parameters._meta       public let _meta: Metadata?   ← the handler
+                                  can read the token off the request
+  Server.notify<N: Notification>  the emit path
+```
+
+So the shape v1 shipped ports directly: read `params._meta?.progressToken`, and
+if the caller sent one, emit a heartbeat per poll while the wait blocks. No new
+dependency, no transport work, and a caller that sends no token gets exactly
+today's behaviour.
