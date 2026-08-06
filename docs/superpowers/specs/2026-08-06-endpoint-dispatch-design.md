@@ -68,6 +68,58 @@ Its constructor takes a validated protocol finish and nothing looser, for the
 reason `VerifiedWorkerDeclaration` has one: raw JSON must not reach a verdict
 wearing a statement's clothes.
 
+**An endpoint dispatch never carries `exit_code_only`, in any ending.** There is
+no exit code to have read, including when cowork cancels it or its deadline
+expires. RED extended this from the deadline to cancellation by analogy and
+flagged that it was doing so; the analogy is right and is now stated rather than
+inferred.
+
+### The words, fixed
+
+RED found three claims the design demanded and never gave words to, which would
+have left the implementer guessing:
+
+```
+  endpoint.finish=<reason>          the provider's own finish reason
+  endpoint.http=<status>            a status that is not 200
+  endpoint.transport=<code>         the transport fault, by its own code
+  endpoint.dialect=<what was wrong> a 200 that is not a completion
+  endpoint.oversize                 the ingress bound cancelled the receive
+  endpoint.redirect=<status>        a redirect, refused rather than followed
+  endpoint.no_response              nothing at all arrived. said ONLY then
+  endpoint.remote_outcome=unknown   cowork stopped waiting. carried by every
+                                    cancelled and timed_out endpoint dispatch,
+                                    because that is the whole claim it can make
+```
+
+### Two vocabularies that already fit, and were not obviously going to
+
+**`containment: unchecked`** — and it is exactly right rather than a shrug. There
+is no local process to contain, and cowork genuinely does not know whether the
+provider stopped generating. `unchecked` says nothing was established, which is
+the truth; `endpoint.remote_outcome=unknown` says which thing.
+
+**`CaptureEnding`** — an HTTP body that ended normally is `eof`: the channel
+ended and nothing follows. A body cut short by the ingress bound or a transport
+fault is `forcedCutoff`: the bytes are good and what nobody observed is what came
+after them. Neither case needed inventing.
+
+### Which channel the bytes land on
+
+**`standardOutput` is exactly what the endpoint sent. `standardError` is cowork's
+own note about it.** RED found the earlier wording ambiguous for a 200 carrying
+an error object — under this rule there is nothing to decide: the body is what
+arrived, so it is stdout, and cowork's observation that it was not a completion
+is stderr. Provider-native evidence is preserved, not sorted (ADR 009 clause 5).
+
+### One implementation shape is forced, and it should be said out loud
+
+Retaining a partial body after a transport fault and bounding ingress are both
+unreachable through `URLSession.data(for:)` — RED measured it: an interrupted
+body returns `-1005` having discarded everything received. Both require a
+streaming receive (`URLSession.bytes` or a delegate). That is not a preference;
+it is what two of the rules above require to be implementable at all.
+
 **HTTP 200 decides nothing** (ADR 009 clause 4). The spike returned
 `finish_reason: "length"` inside a 200, carrying half an answer.
 
@@ -169,9 +221,18 @@ answer for.
 
 ## The bounds
 
-**One request, one deadline.** `ExecutionBound.total` governs the whole dispatch
-as it does a CLI worker; there is no separate request bound in this slice
-because there is exactly one request.
+**One request, one deadline, and no new configuration key.** RED found that
+`timeout_seconds` is a `[cli.<name>]` key and `providerKeys`
+(`Configuration.swift:198`) closes the provider table to four names, so a
+provider declaring a timeout is refused at load. The answer is not to widen the
+schema for a knob nobody asked for: an endpoint dispatch gets
+`ExecutionBound.default`, exactly as a CLI backend that declares no timeout does.
+A per-provider deadline is out of this bite, and named as out.
+
+**The ingress bound is a constant, not a key**, for the same reason. It exists so
+that nothing unbounded ever reaches the JSON decoder; what it is set to is not a
+decision a user has asked to make. **8 MiB** — an answer larger than that is not
+one a caller was going to read, and the retention ceiling would cut it anyway.
 
 **Two different bounds, and conflating them was a real gap.** The existing
 `CapturedOutput` ceiling is a RETENTION bound — it decides what is kept after

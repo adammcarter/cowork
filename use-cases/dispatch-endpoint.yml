@@ -1,0 +1,411 @@
+schema_version: 1
+# ONE BOUNDED ANSWER FROM A CONFIGURED MODEL.
+#
+# `dispatch` to a backend named `provider/model` sends the task as ONE chat
+# request to the provider's configured base URL and records the reply as the
+# dispatch's transcript. No local process is spawned; there is nothing to spawn.
+#
+#   THE DECISION THIS SLICE EXISTS TO MAKE. There was no word for how an
+#   endpoint dispatch ends. `Verdict.Strength` had two cases and both were about
+#   a local process — `declared` is a worker's own written statement, and
+#   `exit_code_only` requires a process exit status an endpoint does not have.
+#   So a third: `finish_reason_only`, naming the strongest evidence channel this
+#   worker kind offers, exactly as `exit_code_only` names the CLI's.
+#
+#       CLI        exitStatus == 0            → succeeded, exit_code_only
+#       ENDPOINT   finish_reason == "stop"    → succeeded, finish_reason_only
+#
+#   It is NOT called `protocol_declared`: a finish reason is a termination fact
+#   the provider emitted, not a claim that the task was done.
+#
+# THREE ADVERSARIAL ROUNDS, and what each one moved:
+#
+#   round 1  the acceptance matrix was incomplete enough to permit false
+#            success — a valid-looking completion inside an HTTP 500. The prose
+#            "200 decides nothing" became an ORDER that stops at the first
+#            disqualifier.
+#   round 2  a `202 Accepted` carrying a completion-shaped body was still
+#            eligible; a tool call labelled `finish_reason: "stop"` could
+#            launder itself into success; and a transport fault was made to mean
+#            "no response existed" while the ingress rule counted bytes as they
+#            arrived.
+#   round 3  BUILD — with one watchpoint: claiming the ending and closing the
+#            evidence path are TWO things, and a build can have every written
+#            rule present and still compose them wrongly.
+#
+# EXPLICITLY OUT, so nobody assumes otherwise: tool calls (a continuation this
+# build has no authority to take), streaming, interactive, follow_up handles,
+# and model discovery — the model is named in configuration and `capabilities`
+# reports it `notCurrentlyDiscovered`.
+feature:
+  id: dispatch.endpoint
+  name: Dispatching to a configured model over HTTP
+  summary: >-
+    A model named `provider/model` becomes something a caller can dispatch to.
+    The task goes out as one non-streaming chat request, the reply becomes the
+    dispatch's transcript, and the ending is judged in a fixed order that stops
+    at the first thing disqualifying the response. Cowork never states more than
+    it observed: the verdict carries a strength naming the one evidence channel
+    an endpoint has, a cancellation claims only that cowork stopped waiting, and
+    a missing credential refuses before the task can leave the machine.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.endpoint.a_model_answers_and_the_reply_is_the_transcript
+    title: A dispatch to provider/model sends one chat request and records the reply as its transcript
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, endpoint, verdict, adr-009]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-06 endpoint dispatch design — `dispatch` to a backend named provider/model sends the task as ONE chat request and records the reply as the transcript"}
+          - {kind: design, ref: "the same design — a third strength, `finish_reason_only`, naming the strongest evidence channel this worker kind offers"}
+          - {kind: code, ref: "Configuration.swift:148 — visibleCLIBackends() excludes endpoints because dispatching to a model needs the turn loop; that is the line this slice moves"}
+          - {kind: adr, ref: "ADR 001 clause 3 — a verdict carries its strength, so a succeeded from a weak channel can never read as a strong one"}
+    actor: An orchestrating agent with a local model server configured
+    intent: Give a bounded question to a named model and read back what it said.
+    preconditions:
+      - A `[provider.<name>]` row names a base URL, and the project's profile makes its models visible.
+      - The provider needs no credential, or the one it names resolves.
+    trigger: A caller dispatches to the backend `provider/model`.
+    scenarios:
+      - id: dispatch.endpoint.a_model_answers_and_the_reply_is_the_transcript.main
+        kind: steps
+        steps:
+          - "Dispatch a task to `provider/model` against an endpoint that answers HTTP 200 with one plain assistant message and `finish_reason: 'stop'`."
+          - Read the dispatch's status, its row in `list`, and its transcript through `output`.
+          - Inspect what actually reached the endpoint.
+    observable_outcomes:
+      - The dispatch ends `succeeded`, and the verdict says it is worth exactly one finish reason — `finish_reason_only`, never `declared` and never `exit_code_only`.
+      - The finish reason the provider emitted is in the record as a diagnostic, so what the ending actually was is readable rather than implied.
+      - The model's own words are the transcript; there is no other output an endpoint dispatch can have.
+      - Exactly one request reaches the endpoint, addressed at the dialect's own chat path — there is no retry and no continuation in this build.
+      - "`status`, `list` and `output` answer for it exactly as they do for a CLI dispatch, and no local process was ever spawned."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_response_is_judged_in_one_order_and_stops_at_the_first_disqualifier
+    title: A response is judged in a fixed order, and a completion-shaped body inside an error is never decoded
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, endpoint, truthfulness, adversarial-round-1, adversarial-round-2]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 4 — an implementation conforming to the prose can decode a valid-looking body on 500 and apply stop → succeeded"}
+          - {kind: review, ref: "adversarial round 2 finding 2 — a completion-shaped 202 means accepted for processing, not finished; 200 is the only status this dialect declares"}
+          - {kind: design, ref: "the acceptance order, steps 1 to 7 — written as an order because otherwise an implementation can decode a valid-looking completion out of an HTTP 500 body and call it success"}
+          - {kind: spike, ref: "the spike returned finish_reason: length inside a 200, carrying half an answer"}
+    actor: A caller whose provider is having a bad day
+    intent: Never be told a dispatch succeeded on evidence cowork did not have.
+    preconditions:
+      - An endpoint dispatch has been admitted and the request has been sent.
+    trigger: A response arrives.
+    scenarios:
+      - id: dispatch.endpoint.a_response_is_judged_in_one_order_and_stops_at_the_first_disqualifier.main
+        kind: steps
+        steps:
+          - "Answer with a perfectly valid completion carrying `finish_reason: 'stop'` under 500, 502, 401, 404 and 429."
+          - Answer with the same body under 201, 202, 206 and 207.
+          - "Answer 200 with `finish_reason: 'length'`, and 200 with finish reasons cowork has no rule for."
+          - Answer with a redirect whose target is a second endpoint that would have answered successfully.
+          - Answer 200 with one plain assistant message and `stop`.
+    observable_outcomes:
+      - A completion-shaped body inside an error status fails, and the body is never decoded — the finish reason it carried does not appear anywhere in the record.
+      - Every non-200 status fails, including other 2xx statuses; the rejection is "not 200", never "outside 2xx".
+      - The status cowork actually saw is retained, so a provider refusal, a gateway and a rate limit are told apart.
+      - A truncated generation inside a 200 is failed and the half answer is kept; a finish reason cowork has no rule for is failed and quoted rather than guessed at.
+      - A redirect ends the dispatch where it stands and is never followed — the target is never contacted and its answer never becomes the transcript.
+      - Under an exact 200 with one plain assistant answer, the dispatch still succeeds.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_tool_call_is_a_continuation_and_never_an_answer
+    title: A message carrying a tool request fails on its shape, even when it labels itself finish_reason stop
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, endpoint, truthfulness, adr-010, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 1 — an unsupported tool continuation can masquerade as a completed answer; the exclusion rejected a tool_calls FINISH, not a tool-call payload"}
+          - {kind: design, ref: "step 6 — the finish reason is not what disqualifies it; the message shape is"}
+          - {kind: adr, ref: "ADR 010 — this build has no tool authority to lend, so a tool call is failed and never a half-executed turn"}
+    actor: A caller whose provider decided the question needed a tool
+    intent: Be told the model asked for something cowork cannot give it, rather than being handed a continuation as an answer.
+    preconditions:
+      - An endpoint dispatch has been admitted and answered with HTTP 200.
+    trigger: The single choice carries a tool request.
+    scenarios:
+      - id: dispatch.endpoint.a_tool_call_is_a_continuation_and_never_an_answer.main
+        kind: steps
+        steps:
+          - "Answer 200 with one assistant choice carrying `tool_calls`, null content, and `finish_reason: 'stop'`."
+          - Answer the same way with a legacy `function_call`.
+          - "Answer with real assistant text AND `tool_calls` under `finish_reason: 'stop'`."
+          - Answer with the same plain text and no continuation.
+    observable_outcomes:
+      - Every message carrying a tool request fails, however it labels its finish reason.
+      - The ending says the MESSAGE SHAPE disqualified it, so a caller is not sent to look at a field that said `stop`.
+      - Nothing acts on the tool request; the conspicuous path it names is never created.
+      - The same text without a continuation still succeeds, so the rule is about the shape rather than about refusing everything.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.exactly_one_plain_assistant_message_is_an_answer
+    title: Zero choices, two choices, and a body that is not this dialect's shape are all dialect violations
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, endpoint, truthfulness, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "steps 4 to 6 — zero is nothing to answer with, and two is cowork choosing which answer counts"}
+          - {kind: design, ref: "steps 4 to 6 produce a validated completion — a private type carrying one plain assistant message and one recognised finish reason. Nothing else can reach the verdict, for the reason VerifiedWorkerDeclaration exists"}
+          - {kind: review, ref: "adversarial round 1 finding 4 — the current table does not define which choice is authoritative or what minimum message shape constitutes an answer"}
+    actor: A caller pointed at a server that speaks a slightly different shape
+    intent: Learn that the response was not an answer, rather than receiving one cowork picked.
+    preconditions:
+      - An endpoint dispatch has been admitted and answered with HTTP 200.
+    trigger: The body is decoded.
+    scenarios:
+      - id: dispatch.endpoint.exactly_one_plain_assistant_message_is_an_answer.main
+        kind: steps
+        steps:
+          - Answer 200 with zero choices, with two choices, with a choice carrying no message, with a message whose role is not the assistant, and with a choice carrying no finish reason.
+          - Answer 200 with a top-level provider error object, and with a body that is not JSON at all.
+          - Answer 200 with exactly one plain assistant message and `stop`.
+    observable_outcomes:
+      - Every one of them fails, and the ending says what was wrong with the body rather than reporting a generic failure.
+      - Two answers are never narrowed to the first — choosing between them would be cowork deciding which one counts, on no evidence.
+      - A provider's own error body is retained verbatim, so it can be told apart from a body cowork could not read.
+      - Exactly one plain assistant message under `stop` still succeeds.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.whatever_arrived_survives_a_transport_fault
+    title: A transport fault keeps what did arrive, and no response is claimed only when nothing did
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, endpoint, truthfulness, adversarial-round-2]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 2 finding 3 — treating a transport fault and an observed response as mutually exclusive either makes the record falsely say no response existed or discards evidence cowork actually observed"}
+          - {kind: design, ref: "step 1 — whatever DID arrive is retained bounded; \"no response\" is a claim of its own and is only made when nothing arrived"}
+          - {kind: adr, ref: "ADR 001 clause 8 — measurements, never diagnoses; an observation dropped to keep a summary tidy is one the caller cannot get back"}
+    actor: A caller on a flaky link to a hosted provider
+    intent: See what the provider was in the middle of saying, rather than being told nothing happened.
+    preconditions:
+      - An endpoint dispatch has been admitted and the request has been sent.
+    trigger: The transfer does not settle.
+    scenarios:
+      - id: dispatch.endpoint.whatever_arrived_survives_a_transport_fault.main
+        kind: steps
+        steps:
+          - Have the endpoint send a 200 status line and part of a completion body, then end the connection before it settles.
+          - Dispatch to a port nothing is listening on at all.
+    observable_outcomes:
+      - Both fail, and the transport fault cowork observed is named rather than summarised.
+      - After a partial response the status line and the bytes that arrived are both retained, and the incomplete body is never decoded as a completion.
+      - "\"No response\" is claimed only for the connection nobody answered, and no status is reported for it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_task_never_leaves_the_machine_without_its_credential
+    title: A provider whose credential reference does not resolve refuses every dispatch, before the task can travel
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, endpoint, security, adr-006]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "Provider.swift:58 — resolvedCredential already throws credentialMissing(reference:) and has no caller anywhere in the build"}
+          - {kind: design, ref: "the credential gate — the enforceable line is before any network task can transmit the body; building a URLRequest in memory discloses nothing"}
+          - {kind: adr, ref: "ADR 006 clause 9 — credential absence and provider rejection are distinct observations and need different fixes"}
+          - {kind: review, ref: "adversarial round 1 survived — resolve once and use that exact credential value in the request rather than checking and re-resolving later"}
+    actor: A user who has not yet exported their API key
+    intent: Have the dispatch refused on this machine rather than have their task sent somewhere unauthenticated.
+    preconditions:
+      - A provider declares a `credential` reference.
+      - An endpoint is listening and reachable.
+    trigger: A caller dispatches to one of that provider's models.
+    scenarios:
+      - id: dispatch.endpoint.a_task_never_leaves_the_machine_without_its_credential.main
+        kind: steps
+        steps:
+          - Dispatch to the model with the named variable unset, and inspect what reached the endpoint.
+          - Dispatch the same task, to the same endpoint, with the variable set.
+    observable_outcomes:
+      - The dispatch is refused, and the refusal names the reference so a caller knows which of the two fixes to apply.
+      - The endpoint's request log is empty and its connection was never consumed — the task did not leave the machine.
+      - With the credential set, the same task reaches the same endpoint and the value resolved at admission is the one the request carried.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.an_oversized_body_is_cancelled_rather_than_buffered
+    title: A response larger than the ingress bound cancels the request instead of being buffered and decoded
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, endpoint, resource-bound, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 5 — the stdout capture ceiling is a RETENTION bound and does not, by itself, bound HTTP response acquisition"}
+          - {kind: design, ref: "the bounds — INGRESS counts delivered bytes as they arrive, including error bodies and post-decompression bytes; nothing unbounded is ever handed to the JSON decoder"}
+          - {kind: code, ref: "OutputCapture.swift — CaptureRing is preallocated and bounded, and it decides what is KEPT after bytes have arrived; it cannot stop them arriving"}
+    actor: A machine that must stay up
+    intent: Not have a single response decide how much memory cowork holds.
+    preconditions:
+      - An endpoint dispatch has been admitted.
+    trigger: The response body crosses the ingress bound.
+    scenarios:
+      - id: dispatch.endpoint.an_oversized_body_is_cancelled_rather_than_buffered.main
+        kind: steps
+        steps:
+          - Have the endpoint answer 200 with a perfectly valid completion whose content is enormous, delimited by connection close rather than a declared length.
+          - Run an ordinary endpoint dispatch afterwards.
+    observable_outcomes:
+      - The dispatch fails and says the response was oversized, rather than succeeding on a truncated version of a body that was buffered in full.
+      - The finish reason the oversized body carried never reaches the verdict, because the body never reaches the decoder.
+      - The station goes on serving — crossing the bound cancels the request rather than leaving anything behind.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.cowork_stopping_its_wait_is_never_the_provider_stopping
+    title: A cancellation wins once, claims only that cowork stopped waiting, and does not close the evidence path
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, endpoint, truthfulness, adr-009, adversarial-round-3]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 009 clause 12 — local cancellation is not remote proof; an already-sent HTTP request cannot be retracted by cancelling its client-side handle"}
+          - {kind: design, ref: "one winner, chosen once — a late response is retained as evidence beneath the ending rather than promoted over it"}
+          - {kind: review, ref: "adversarial round 3 — the one place this design is most likely to survive review and still be got wrong in code: claiming the ending and closing the evidence path are TWO things"}
+    actor: An orchestrating agent that changed its mind mid-generation
+    intent: Stop waiting without being told something about the provider that nobody established.
+    preconditions:
+      - An endpoint dispatch has been admitted and its request has been sent.
+      - The provider is still generating.
+    trigger: The caller cancels, and the provider's answer lands afterwards.
+    scenarios:
+      - id: dispatch.endpoint.cowork_stopping_its_wait_is_never_the_provider_stopping.main
+        kind: steps
+        steps:
+          - "Dispatch against an endpoint that holds its answer back, cancel while it is holding, and then let a valid `finish_reason: 'stop'` completion land."
+          - Read the record back once the response has been delivered.
+    observable_outcomes:
+      - The dispatch ends `cancelled` and stays cancelled; a valid completion arriving afterwards cannot promote itself over an ending already claimed.
+      - The late response is retained beneath that ending — the generation seals only once the receive has settled, so the bytes that arrived a moment later are not lost.
+      - The record says cowork stopped waiting and that the provider's outcome is unknown; it never implies the generation was stopped, billed or logged differently.
+      - The ending is reported at the endpoint's own strength rather than the CLI's.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
