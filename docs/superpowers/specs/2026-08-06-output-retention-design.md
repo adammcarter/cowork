@@ -497,3 +497,34 @@ irrevocably closed early.
   is never re-resolved after the root gate. This closes the gap round 1 flagged
   when it said the trust argument survived but did not prove the implementation
   symlink-safe.
+
+## Checked in the code, not assumed — draining
+
+Round 3 asked for fair draining as a scheduling invariant: non-blocking
+descriptors, a bounded read quantum per callback, round-robin service, and a
+maximum service latency per active descriptor.
+
+**Three of those four already exist**, and the code says why in its own words.
+`ProcessEventSource.onReadable` takes *one* read of 64 KiB per event and
+explicitly refuses to loop to `EAGAIN`:
+
+> ONE read of a fixed size per event, never a loop to EAGAIN. The queue below is
+> serial, and it is also the queue on which this source's cancellation runs — so
+> a handler that kept reading while a grandchild kept writing would never give
+> the cutoff a turn, and the run would hang waiting for a stream nobody could
+> stop.
+
+The reason recorded is cancellation starvation; the effect is the bounded quantum
+the review asked for. The post-departure backlog drain is non-blocking too, with
+its own 1 MiB budget and a `poll` that never waits.
+
+**The residue is real and is about the serial queue.** Both read sources share
+one serial queue, which is what gives stdout and stderr fair interleaving today —
+but it also means anything slow inside the delivery closure blocks the *other*
+source. Today `deliver` only appends to an in-memory buffer. This slice puts an
+enqueue-to-persistence on that path, so a persistence layer that ever blocks in
+`deliver` starves the other descriptor and eventually the worker.
+
+So the invariant to build and test is narrower than "fair draining": **the
+delivery closure must never block**, and the maximum service latency per active
+descriptor must be asserted under a stdout flood with a fatal stderr burst.
