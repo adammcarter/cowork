@@ -40,9 +40,39 @@ a key that reads as a promise the code cannot keep.
 **TTL runs before quota**, so nothing is deleted twice and quota only considers
 what TTL left behind.
 
-**`ttl_seconds`** is an unsigned integer with the unit in its name. Absent means
-90 days. Anything unparseable is refused at load, like every other configuration
-value — never rounded to something shorter.
+**`ttl_seconds`** lives in `[retention]`, beside the quota. Unsigned integer,
+unit in its name.
+
+- **Absent means 90 days**, which is `7776000` — the literal is here so a test
+  can pin it rather than infer it.
+- **Zero is refused**, like every other zero bound in this repo
+  (`unusableBound`, `unusableBudget`, ADR 019 clause 9). A bound that bounds
+  nothing is a configuration mistake, not an instruction to delete everything at
+  the next sweep. That is the one gap where a wrong guess ships silent
+  destruction, so it is decided here rather than left to whoever writes the code.
+- Anything unparseable is refused at load like every other configuration value —
+  `"90d"`, a fraction, a boolean, a quoted number. Never rounded to something
+  shorter.
+
+**"Before cowork v2 existed" is 2026-01-01.** A real date rather than a feeling,
+comfortably before the first v2 commit and unambiguously nonsense as a seal time.
+
+**On disk the manifest field is `sealed_at_unix_seconds`**, snake_case, spelled
+exactly that way. The rest of the record encodes camelCase, so this needs
+explicit `CodingKeys` — a durable file format's field name is contract, and the
+encoder's default is not a decision anybody made.
+
+## The startup sweep's cost, named
+
+It walks the records root and reads one bounded header per generation. That is
+the same walk the quota already performs at seal, so it is not new work — but at
+startup it is new *latency*, on every `cowork` launch, and a root with thousands
+of dispatches is exactly the root TTL exists for.
+
+Accepted, because the header read is bounded and the walk is already paid for
+elsewhere. If launch time ever becomes the complaint, the fix is to sweep on a
+schedule rather than on every start — and that is a change to when it runs, not
+to what it does.
 
 ## Why this is smaller than four rounds of review suggested
 
