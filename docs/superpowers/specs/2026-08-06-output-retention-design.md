@@ -360,3 +360,23 @@ was meant to prevent. At most it survives as an opt-in internal diagnostic — a
 local state sample with a timestamp, no turn-oriented query surface — and a
 schema test proves no public filter, grouping or "turn output" label can be
 built from it.
+
+## Settled, and not open to a later round
+
+**Cowork never slows, blocks or kills a worker to preserve its own accounting.**
+
+Round 2 offered the alternative — backpressure or contain the worker, keeping
+exact durable loss accounting at the cost of changing the dispatch — and round 3
+was asked to argue it as strongly as it could. The answer does not depend on how
+good that argument turns out to be.
+
+Cowork exists to observe a dispatch and report truthfully what became of it. A
+supervisor that throttles or kills the thing it is watching, in order to keep its
+own books tidy, has changed the outcome it is reporting on — and the report is
+then about a run that only happened that way because cowork interfered. That is
+a worse failure than an honest gap, because it is invisible in the result.
+
+So the priority order stands: keep draining, discard by a stated policy, account
+in bounded memory, and admit `capture_gap_unknown` when a storage failure and a
+crash together destroy the accounting. **This is a principle, not a trade-off to
+be re-weighed when a later round makes a sharper case for the other side.**
