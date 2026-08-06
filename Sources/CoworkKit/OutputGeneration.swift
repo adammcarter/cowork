@@ -127,8 +127,36 @@ public enum OutputGeneration {
         /// what it is; it is not read as zero, which would be cowork inventing
         /// a position in an order it never recorded.
         public let sequence: Int?
+        /// The second, on the sealing machine's own clock, that this generation
+        /// was sealed at.
+        ///
+        /// **A time and not an order, because they answer different questions.**
+        /// `sequence` says which of two generations cowork sealed first, which
+        /// is all the quota ever needed; it cannot say how long ago either of
+        /// them happened, and "older than ninety days" has nothing to ask it.
+        /// So the age rule gets a clock of its own, and it is the machine's:
+        /// best effort, and a badly wrong clock is a hazard cowork cannot
+        /// detect. The alternative was no age rule at all.
+        ///
+        /// ABSENT means a generation sealed before this field existed —
+        /// version 2 or older. It is read as unjudgeable rather than as the
+        /// epoch, which would make every one of them instantly expired.
+        public let sealedAtUnixSeconds: Int?
         public let stdout: SourceExtent
         public let stderr: SourceExtent
+
+        /// `sealed_at_unix_seconds` on the disk, spelled exactly that way.
+        ///
+        /// The rest of this record encodes camelCase, so the seal time needs
+        /// saying out loud: a durable file format's field name is contract, and
+        /// the encoder's default is not a decision anybody made. A build that
+        /// recorded the time under a different name would round-trip through
+        /// its own decoder perfectly and every other reader of the file would
+        /// find nothing there.
+        enum CodingKeys: String, CodingKey {
+            case version, dispatch, generation, sequence, stdout, stderr
+            case sealedAtUnixSeconds = "sealed_at_unix_seconds"
+        }
 
         public func extent(of source: OutputSource) -> SourceExtent {
             source == .standardOutput ? stdout : stderr
@@ -137,9 +165,14 @@ public enum OutputGeneration {
 
     /// What this build writes, and the bump IS the shape's scope: version 1 is
     /// the manifest before a generation recorded where it fell in the seal
-    /// order, so a reader holding one knows the absence is a fact about the
-    /// build rather than damage.
-    static let currentVersion = 2
+    /// order, and version 2 is the one before it recorded when the seal
+    /// happened. A reader holding either knows the absence is a fact about the
+    /// build that wrote it rather than damage.
+    ///
+    /// The age sweep judges THIS version and no other: below it there is no
+    /// time to read, and above it the field may be spelled the same and mean
+    /// something else.
+    static let currentVersion = 3
 
     // MARK: Sealing
 
@@ -195,6 +228,11 @@ public enum OutputGeneration {
         let manifest = Manifest(
             version: currentVersion, dispatch: id.value, generation: generation,
             sequence: SealedOutputQuota.nextSealOrder(under: root),
+            // Taken here rather than passed in, because this IS the moment the
+            // generation is sealed at. A time handed down from the caller would
+            // be the moment the worker ended, which is not the same thing and
+            // is not what the field says.
+            sealedAtUnixSeconds: Int(Date().timeIntervalSince1970),
             stdout: extent(of: captured.standardOutput, at: 0),
             stderr: extent(of: captured.standardError, at: captured.standardOutput.bytes.count))
         guard let header = try? JSONEncoder().encode(manifest) else {
@@ -309,19 +347,23 @@ public enum OutputGeneration {
         return read.manifest
     }
 
-    /// Where one generation falls in the seal order, or `nil` for a file that
-    /// records none — one this build did not write, or one that is not a
+    /// What one generation says about itself, or `nil` for a file that says
+    /// nothing readable — one this build cannot decode, or one that is not a
     /// generation at all.
     ///
-    /// Named by PATH rather than by dispatch and generation, because the quota
+    /// Named by PATH rather than by dispatch and generation, because the sweep
     /// walks the root and holds the file it found rather than an identifier to
-    /// look one up by. It reads the header and stops: the quota asks this of
-    /// every generation under the root each time it seals one, and a generation
-    /// is bounded by the retention budget rather than by anything small.
-    static func sealOrder(at file: URL) -> Int? {
+    /// look one up by. It reads the header and stops: the sweep asks this of
+    /// every generation under the root each time it runs, and a generation is
+    /// bounded by the retention budget rather than by anything small.
+    ///
+    /// ONE read for both rules. The quota wants the seal order and the age rule
+    /// wants the seal time, and they are two fields of one bounded header — a
+    /// reader each would be two walks of the root per sweep for nothing.
+    static func manifest(at file: URL) -> Manifest? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
-        return header(from: handle)?.manifest.sequence
+        return header(from: handle)?.manifest
     }
 
     /// The manifest at the front of an open generation, and where its payload

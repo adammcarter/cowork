@@ -74,6 +74,15 @@ enum SealedOutputQuota {
         /// Where it falls in the order cowork sealed its generations, or `nil`
         /// for a file that carries no ordering at all.
         let sequence: Int?
+        /// What version of the manifest shape it carries, or `nil` for a file
+        /// carrying no readable manifest. The age rule reads it, because a
+        /// version is the SCOPE of a shape: the same field name under a version
+        /// this build did not write may not mean what this build means by it.
+        let version: Int?
+        /// The second it says it was sealed at, or `nil` for a manifest that
+        /// records none. Never the filesystem's time, which is one `touch`
+        /// away from anything at all.
+        let sealedAt: Int?
         /// Whether a reader could ever reach it. A `.g_….partial` left behind
         /// by an interrupted seal is referenced by nothing and readable by
         /// nobody, and is occupying the ceiling exactly as much as a published
@@ -129,10 +138,16 @@ enum SealedOutputQuota {
                 var status = stat()
                 guard lstat(file.path, &status) == 0,
                       (status.st_mode & S_IFMT) == S_IFREG else { continue }
+                // A partial's header is not read at all. Nothing references it,
+                // no `output` call can ever serve it, and both rules take it
+                // ahead of anything a reader could reach — so what it says
+                // about itself could not change either answer.
                 let published = !name.hasPrefix(".")
+                let manifest = published ? OutputGeneration.manifest(at: file) : nil
                 found.append(Occupant(file: file, bytes: Int(status.st_size),
-                                      sequence: published
-                                          ? OutputGeneration.sealOrder(at: file) : nil,
+                                      sequence: manifest?.sequence,
+                                      version: manifest?.version,
+                                      sealedAt: manifest?.sealedAtUnixSeconds,
                                       published: published))
             }
         }
