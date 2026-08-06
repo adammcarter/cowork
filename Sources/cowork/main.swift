@@ -96,7 +96,7 @@ let expiryRoot = URL(fileURLWithPath: recordsPath)
 /// this server was started with rather than whatever the file says by the time a
 /// worker finishes.
 let registry = Registry(records: records, owner: ownership.epoch,
-                        outputRoot: URL(fileURLWithPath: recordsPath),
+                        outputRoot: expiryRoot,
                         sealedCeiling: configuration.retention.sealedBytesTotal,
                         sealedAge: configuration.retention.ttlSeconds)
 let dispatcher = Dispatcher(configuration: configuration, registry: registry)
