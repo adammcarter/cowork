@@ -223,3 +223,600 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  # -------------------------------------------------------------------------
+  # SEALED-ONLY OUTPUT — the 2026-08-06 retention design, v5 SIMPLIFY and v7
+  # BUILD, judged over five adversarial rounds.
+  #
+  # The shape every row below is written against:
+  #
+  #   DURING EXECUTION   a bounded per-source in-memory RAW BYTE ring.
+  #                      nothing public. no reads, no cursors.
+  #   AT EOF+SETTLEMENT  ONE atomically sealed generation.
+  #   AFTER              paging over an IMMUTABLE generation: by source,
+  #                      tail-first, with explicit gaps.
+  #
+  # CUT, and no row below may reintroduce them: live follow, moving cursors,
+  # continuity barriers, emergency gap publication, `since_sequence`, turn
+  # filtering, any public observed-turn field, and content search. Watching a
+  # running worker is `wait`'s job, as a progress heartbeat that promises
+  # nothing — never `output`'s.
+  # -------------------------------------------------------------------------
+
+  - id: dispatch.output.the_output_tool_serves_sealed_pages_by_channel
+    title: A caller can read a finished worker's whole output, one channel and one page at a time
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, sealed, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "output retention design v5 — AFTER: paging over an IMMUTABLE generation, by source, tail-first, with explicit gaps"}
+          - {kind: review, ref: "round 5 finding 16 — version the record/API and distinguish legacy_not_captured, capture_disabled, not_ready, available(empty|nonempty), unavailable(reason) and purged"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported or malformed request is refused by name, never silently degraded"}
+    actor: An orchestrating agent that hired a worker and now needs everything it said
+    intent: Read the whole answer, not the last two kilobytes of it.
+    preconditions:
+      - A backend is configured and a dispatch has run to completion.
+    trigger: The caller asks for a dispatch's output.
+    scenarios:
+      - id: dispatch.output.the_output_tool_serves_sealed_pages_by_channel.main
+        kind: steps
+        steps:
+          - Ask for the served tool list and read the `output` tool's declared schema.
+          - Read a finished dispatch's stdout, then its stderr, naming the channel each time.
+          - Walk a long answer page by page, handing back the continuation exactly as it was given.
+          - Ask with an argument nobody declared, and with a channel that is not a channel.
+    observable_outcomes:
+      - "`output` is a served tool with a declared, closed schema: the identifier and the channel are both required, and a key nobody declared is refused rather than ignored."
+      - A channel must be named, because cowork never invents a chronology across two descriptors it did not observe one.
+      - Paging is tail-first — the end of an answer is the useful end — and a continuation is an opaque value the caller hands back unread.
+      - The absence of a continuation is how a traversal ends, so a caller can always tell "that was everything" from "there is more".
+      - Every page states which generation it came from, so two reads of one dispatch can never be silently stitched from two different ones.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_sealed_page_returns_the_bytes_the_worker_wrote
+    title: Retained output is raw bytes — every byte value survives, and text is a marked derived view
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, sealed, binary]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 3 — Transcript stores a String; invalid UTF-8 is rendered with replacement characters and the original byte sequence is discarded, so it cannot be the canonical byte store"}
+          - {kind: adr, ref: "ADR 020 clause 9 — binary and invalid text are not corrupted, and lossy replacement is never silent"}
+          - {kind: design, ref: "output retention design v7 — the rings and the sealed generation hold RAW BYTES; Transcript survives only as a derived text view after sealing"}
+    actor: A user whose worker emits binary, or text cowork cannot decode
+    intent: Get back exactly what the worker wrote, and never a cleaned-up version of it.
+    preconditions:
+      - A backend is configured whose worker writes bytes that are not valid text.
+    trigger: The run finishes and the caller reads its output.
+    scenarios:
+      - id: dispatch.output.a_sealed_page_returns_the_bytes_the_worker_wrote.main
+        kind: steps
+        steps:
+          - Run a worker that writes every byte value from 0 to 255, including NUL, on stdout.
+          - Read the page back and compare it byte for byte with what was written.
+          - Read the same output as text and check the lossiness is marked rather than hidden.
+          - Run a worker that writes different payloads on stdout and stderr, and read each channel.
+    observable_outcomes:
+      - Bytes come back byte-identical, including NUL and sequences that are not valid UTF-8, because the page carries an explicit encoding rather than a string.
+      - The text view is available and says outright that it is lossy when characters had to be replaced, so nobody mistakes it for the bytes.
+      - The two channels carry their own payloads and are never flattened into one invented transcript.
+      - A worker that said nothing at all reads as genuinely empty, which is a different answer from output cowork could not keep.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.nothing_is_readable_until_the_worker_is_terminal
+    title: Output is sealed once, at the end — a running dispatch has nothing to read, even after its pipes close
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, sealed, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 12 — both descriptors can reach EOF while the worker remains non-terminal; publishing then exposes output from a running dispatch"}
+          - {kind: design, ref: "output retention design v5 — DURING EXECUTION nothing is public: no reads, no cursors"}
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+    actor: A caller polling work that is still going
+    intent: Never be handed a partial answer that looks like a whole one.
+    preconditions:
+      - A backend is configured whose worker closes both its output channels and then keeps working.
+    trigger: The caller asks for output while the worker is still alive.
+    scenarios:
+      - id: dispatch.output.nothing_is_readable_until_the_worker_is_terminal.main
+        kind: steps
+        steps:
+          - Run a worker that prints, closes stdout and stderr, and then keeps computing for several seconds.
+          - Ask for its output while it is still running.
+          - Wait for it to end and ask again.
+    observable_outcomes:
+      - A dispatch that has not reached a terminal state answers "not ready" — never an empty page, and never the bytes it happens to have already.
+      - Pipes reaching end-of-file is not the worker ending, so early closure does not publish anything.
+      - Once the worker is terminal and capture has settled, the same read returns the bytes written before the channels closed.
+      - There is no live view to be stale about, because there is no live view at all.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.the_final_accounting_keeps_its_facts_apart
+    title: Truncated, incomplete, unavailable, purged and genuinely empty are five different answers
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, output, sealed, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 10 — capture integrity, retention truncation and generation availability are independent facts; one master label encourages false completeness or false capture-fault claims"}
+          - {kind: adr, ref: "ADR 020 clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent"}
+          - {kind: adr, ref: "ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in"}
+    actor: An agent deciding whether it has the whole answer
+    intent: Know exactly which part of the answer is missing, and why.
+    preconditions:
+      - A backend is configured and several runs end in different ways.
+    trigger: The caller reads a finished dispatch's output.
+    scenarios:
+      - id: dispatch.output.the_final_accounting_keeps_its_facts_apart.main
+        kind: steps
+        steps:
+          - Run a worker that says far more than the retention budget and read the accounting back.
+          - Run one that says nothing at all.
+          - Read a record whose capture facts predate this build.
+          - Compare the accounting of a clean ending with one whose channel was cut off.
+    observable_outcomes:
+      - A page states how the channel ended in its own words — end-of-file, a read fault, a forced cutoff, or an owner that was lost — rather than one word for all four.
+      - A clean end-of-file is the only ending that makes the retained bytes a complete suffix; everything else says the suffix is unknown.
+      - Intentional prefix loss is exact when it is known, and says so is unknown when it is not, rather than being reported as zero.
+      - An empty channel that reached end-of-file is reported as genuinely empty, and never as output that went missing.
+      - A record written before output was captured at all reads as "not captured by that build", never as an empty answer.
+      - Retention loss never changes the worker's verdict, and a caller cannot condition success on output being available.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_crash_before_the_seal_is_unavailable_not_empty
+    title: Cowork dying before it seals loses the output and says so, from the start of the channel
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, output, sealed, durability, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "output retention design v7 — a cowork or host crash before the seal commits yields OUTPUT UNAVAILABLE from the source start, never an empty transcript and never a complete one"}
+          - {kind: review, ref: "round 5 finding 6 — owner loss destroys the ring, the dropped count and the observation position; recovery cannot truthfully report where uncertainty begins except at the start of each source"}
+          - {kind: review, ref: "round 5 finding 5 — recovery may adopt only a fully validated generation matching the durable sealing intent; otherwise it settles output unavailable"}
+    actor: A user coming back to work whose supervisor died
+    intent: Never be told a worker said nothing when the truth is that nobody kept what it said.
+    preconditions:
+      - A dispatch is running with bytes already read into memory, and its cowork process is killed outright.
+    trigger: A later cowork process reads that dispatch's output.
+    scenarios:
+      - id: dispatch.output.a_crash_before_the_seal_is_unavailable_not_empty.main
+        kind: steps
+        steps:
+          - Start a worker that speaks and then loiters, and kill the cowork process holding it.
+          - From a second cowork, read the dispatch's output.
+          - Read a record left mid-seal with no valid generation behind it.
+    observable_outcomes:
+      - Output is reported unavailable, naming owner loss as the reason, and is never reported as empty or complete.
+      - "The uncertainty begins at the start of the channel: no byte count, no partial page, and no invented coordinate survives the owner."
+      - A sealing intent with no validated generation behind it settles unavailable rather than adopting whatever is on disk.
+      - The dispatch's own ending is still reconciled and readable, because a lost transcript is not a lost outcome.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_verdict_never_waits_on_its_output
+    title: A worker's outcome is committed and readable even when its output cannot be stored at all
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, verdict, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 8 — a transcript-free verdict proves only that bytes do not determine the value; if the lifecycle commits the terminal claim after sealing, output storage still controls when a caller learns succeeded"}
+          - {kind: adr, ref: "ADR 020 clause 6 — a worker's outcome and its output's completeness are independent facts"}
+          - {kind: design, ref: "output retention design v3 — two waits, explicitly: worker-terminal and capture-settled, with separate deadlines"}
+    actor: An orchestrator whose disk is full and whose work still finished
+    intent: Learn that the job succeeded without waiting on storage that has nothing to do with it.
+    preconditions:
+      - Retention cannot be stored — the sealed budget admits nothing.
+    trigger: A worker exits cleanly.
+    scenarios:
+      - id: dispatch.output.a_verdict_never_waits_on_its_output.main
+        kind: steps
+        steps:
+          - Configure a sealed-output budget that admits nothing, and run a worker that exits zero.
+          - Read the dispatch's state and verdict, from the process that ran it and from a second one.
+          - Read its output.
+    observable_outcomes:
+      - The verdict is committed and identical from another process while output is unavailable, and it is not delayed by the seal failing.
+      - Waiting for the worker to be finished and waiting for its output to settle stay separate, so one cannot hold the other hostage.
+      - A seal that fails changes only the capture state; it never erases, delays or rewrites a committed verdict.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_cursor_belongs_to_one_generation
+    title: A continuation names the generation it belongs to, and says so when that generation is gone
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, sealed, paging]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 15 — an immutable generation is not an immortal one: a token bound only to dispatch and offset can resume against no data or a replacement generation"}
+          - {kind: existing-row, ref: "dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name — a continuation is a value, and one that is not ours is refused by name"}
+    actor: A caller reading a long answer across several calls
+    intent: Never be handed another generation's bytes, or silence, in place of the rest of an answer.
+    preconditions:
+      - A dispatch has a sealed generation large enough to page.
+    trigger: The caller resumes with a continuation.
+    scenarios:
+      - id: dispatch.output.a_cursor_belongs_to_one_generation.main
+        kind: steps
+        steps:
+          - Read one page, keep the continuation, then remove the generation and resume.
+          - Resume a continuation against a different dispatch.
+          - Hand back a continuation that has been edited.
+    observable_outcomes:
+      - A continuation for a generation that is gone is answered with an explicit administrative loss, never with a generic end-of-answer.
+      - A continuation is refused when it names another dispatch, another channel, or a generation this dispatch does not have.
+      - An edited continuation is refused by name rather than being interpreted, because a token is authenticated and not merely parsed.
+      - Every page either returns bytes, reports a loss, or states that this is the end — a caller can never be left going round the same ground.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.retention_is_admitted_before_the_worker_starts
+    title: Live capture memory is committed system-wide before a worker exists, or the dispatch is refused
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, resources, configuration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 7 — a per-source bound multiplied by an unbounded dispatch count is not a process bound; 1,000 dispatches at 8 MiB per source commits roughly 16 GiB"}
+          - {kind: review, ref: "round 5 finding 16 — bounded configuration, root-wide live-memory and sealed-disk limits, red-tested at zero, negative and overflowing budgets"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error prevents initialisation rather than narrowing what is served"}
+    actor: An operator running many dispatches on one machine
+    intent: Never have cowork killed for memory it committed to output it was only keeping in case.
+    preconditions:
+      - A retention configuration states a per-source ring, a root-wide live commitment and a sealed-output budget.
+    trigger: A dispatch is started when the live commitment is already spent.
+    scenarios:
+      - id: dispatch.output.retention_is_admitted_before_the_worker_starts.main
+        kind: steps
+        steps:
+          - Load a configuration whose retention budgets are coherent, and one whose budgets are zero, negative or overflowing.
+          - Start more concurrent dispatches than the root-wide live commitment can hold.
+          - Read what the refused or degraded dispatch says about itself.
+    observable_outcomes:
+      - Retention budgets are configuration cowork reads, and a budget that bounds nothing is refused where it was written rather than clamped to something nobody chose.
+      - The per-source ring can never exceed the root-wide live commitment, and that inequality is checked at load rather than described as coherent.
+      - A dispatch that cannot be given its rings either starts with capture explicitly disabled for a stated resource reason, or is refused before anything is spawned.
+      - Capture is never silently reduced after launch, so a caller's retention expectation is settled before the worker exists.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_flood_on_one_channel_never_costs_the_other
+    title: A worker that floods stdout still gets its fatal stderr kept, and never blocks on cowork
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, output, resources, adr-020]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: review, ref: "round 5 finding 4 — a per-chunk enqueue recreates the unbounded live queue v5 deleted: every pending closure retains its Data, so memory before the ring grows without bound"}
+          - {kind: review, ref: "round 5 finding 13 — one serial queue does not establish round-robin service or a hard maximum latency; continuous stdout must not starve a fatal stderr burst"}
+          - {kind: defect, ref: "Measured on the build being replaced: one global tail ordered across sources evicts a fatal stderr message with the stdout noise that arrived after it"}
+    actor: A user whose worker prints progress by the megabyte and then dies
+    intent: Read the error, not the noise that buried it.
+    preconditions:
+      - A backend is configured whose worker floods one channel and writes a short fatal message on the other.
+    trigger: The run ends.
+    scenarios:
+      - id: dispatch.output.a_flood_on_one_channel_never_costs_the_other.main
+        kind: steps
+        steps:
+          - Run a worker that writes a fatal line on stderr and then floods stdout far past the retention budget, ending with a conclusion.
+          - Read both channels back and their accounting.
+          - Check the last bytes written immediately before the worker exited are there.
+    observable_outcomes:
+      - The fatal stderr message survives however much stdout arrived after it, because a channel has its own retained tail and is never evicted by another channel's noise.
+      - The flooded channel keeps its tail, states exactly how many bytes it read and exactly how many it dropped, and retains no more than the ring it was admitted.
+      - Bytes written immediately before the worker exited are retained, so the last thing a dying worker says is not the thing that gets lost.
+      - The worker is never slowed or blocked by cowork's own bookkeeping, and the run completes well inside its ceiling.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_descendant_holding_the_pipe_is_a_cutoff_not_an_ending
+    title: A channel cowork stopped listening to is a cutoff with an unknown suffix, never an end-of-file
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, output, sealed, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: review, ref: "round 5 finding 2 — the source cancels silently for a hard read failure and for EOF alike, so a sealer cannot establish whether it drained everything or lost an unknown suffix"}
+          - {kind: review, ref: "round 5 finding 11 — EOF has no natural upper bound when a descendant owns a writer; after the capture deadline, one bounded drain then forced_cutoff, not EOF"}
+          - {kind: defect, ref: "Legacy ContainedProcess.drain: an agent's own helper can outlive it holding the write end open, stranding the reader for the life of the supervisor"}
+    actor: A user whose agent leaves helpers running
+    intent: Get the answer promptly, and be told plainly that the end of it is unproven.
+    preconditions:
+      - A backend is configured whose worker backgrounds a long-lived helper that inherits its output channel.
+    trigger: The worker exits while its helper keeps the pipe open.
+    scenarios:
+      - id: dispatch.output.a_descendant_holding_the_pipe_is_a_cutoff_not_an_ending.main
+        kind: steps
+        steps:
+          - Run a worker that backgrounds a helper holding stdout open, prints, and exits.
+          - Read the run's ending and its output accounting.
+    observable_outcomes:
+      - The run ends when the worker ends, rather than waiting for an end-of-file the helper will never allow.
+      - The held channel is accounted as a forced cutoff with an unknown suffix — never as a clean end-of-file, because calling it one would claim the worker had finished speaking when cowork stopped listening.
+      - What the worker did say before exiting is still retained and readable.
+      - A channel that genuinely reached end-of-file in the same run is still accounted complete, so the cutoff is a per-channel fact and not a whole-run one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_declaration_is_read_under_a_bound_or_not_at_all
+    title: The declaration channel is opened as a small regular file, or refused by name
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, security, adr-026, output]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 9 — read() performs fileExists followed by unbounded Data(contentsOf:) before any validation; the token stops a forged declaration, not blocking I/O, memory exhaustion, symlink traversal or a check/use swap"}
+          - {kind: adr, ref: "ADR 026 clause 9 — a statement cowork cannot attribute or cannot use is refused by name, never reported as a worker that simply did not declare"}
+          - {kind: adr, ref: "ADR 016 clause 10 — a fault is never returned as an acknowledgement"}
+    actor: A worker that is hostile, broken, or merely enormous
+    intent: Never let the one door into cowork become the way to wedge or exhaust it.
+    preconditions:
+      - A dispatch is given a declaration channel, and its worker abuses the path it was handed.
+    trigger: The worker exits, leaving something other than a small valid statement behind.
+    scenarios:
+      - id: dispatch.output.a_declaration_is_read_under_a_bound_or_not_at_all.main
+        kind: steps
+        steps:
+          - Replace the declaration file with a symlink to something large elsewhere.
+          - Replace it with a named pipe nobody will ever write to.
+          - Write a valid declaration far larger than any statement needs to be.
+          - Write a well-formed declaration whose reason is megabytes long.
+    observable_outcomes:
+      - A declaration path that is not a regular file is refused by name, and the link is never followed.
+      - "A path that would block on open never holds the run: the dispatch still ends, inside its ceiling."
+      - A file past the declared maximum is refused before it is read, rather than being read into memory and then rejected.
+      - Every accepted field is capped, so a validated declaration cannot carry a worker's payload into the record by another route.
+      - A record's size stays a function of what cowork writes, so a worker cannot make its own row unreadable by declaring enough text to pass the reader's projection limit.
+      - Each refusal is distinguishable from a worker that simply did not declare, because the run whose channel broke is the run that needed it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.output_bytes_can_never_become_a_verdict
+    title: Nothing a worker prints can change what cowork says its ending meant
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, verdict, output, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "round 5 finding 1 — CompletedRun still exposes both transcripts, both Verdict.of overloads take the whole thing, and the raw Verdict initialiser is public: the claimed compile-time prohibition does not exist"}
+          - {kind: design, ref: "output retention design v7 — a transcript-free ProcessEndingEvidence, verdict construction accepting only that plus a VerifiedWorkerDeclaration, and the raw initialiser restricted to the validation boundary"}
+          - {kind: adr, ref: "ADR 026 clause 2 — no natural-language marker is recognised; absent a declaration a clean finish stays succeeded and a dirty one failed"}
+    actor: A worker that would rather grade its own work
+    intent: Keep the outcome decided by evidence cowork authenticated, not by anything a worker can print.
+    preconditions:
+      - A backend is configured and a declaration channel exists for the dispatch.
+    trigger: A worker writes declaration-shaped bytes on its output channel.
+    scenarios:
+      - id: dispatch.output.output_bytes_can_never_become_a_verdict.main
+        kind: steps
+        steps:
+          - Run a worker that prints a perfectly formed declaration — including its real token — on stdout and stderr, and exits zero.
+          - Run the same backend twice, saying nothing at all and then saying megabytes, and compare the verdicts.
+          - Run a worker whose output cannot be retained at all, and read its verdict.
+    observable_outcomes:
+      - Declaration-shaped bytes on stdout or stderr are output and nothing else; the verdict stays the one the exit status earned, at exit-code-only strength.
+      - Changing or deleting every retained byte leaves the verdict identical, so no future backend can quietly start deriving an outcome from discardable bytes.
+      - A verdict is reachable only through evidence cowork authenticated, never through the transcript-bearing value that carries the bytes.
+      - Output that could not be retained at all still produces the same verdict, because the two planes were never joined.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.output.a_live_glimpse_belongs_to_wait_and_never_to_output
+    title: Watching a running worker is a progress heartbeat on wait that promises nothing
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, live, mcp]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "output retention design v6 — the live tail belongs on wait: a glimpse of the in-memory ring as a progress heartbeat, no cursor, no resume, no ordering or completeness claim"}
+          - {kind: design, ref: "output retention design v6 — pure visibility, and a host that ignores progress loses nothing; every critical finding in four rounds was about a CLAIM, and a heartbeat that promises nothing has no claim to break"}
+          - {kind: spike, ref: "the MCP Swift SDK v2 already depends on carries ProgressNotification, Metadata.progressToken, CallTool.Parameters._meta and Server.notify — checked, not assumed"}
+    actor: A caller watching long work go by
+    intent: See something happening without being given a promise cowork cannot keep.
+    preconditions:
+      - A dispatch is running and the caller's wait carries a progress token.
+    trigger: The caller waits on a live dispatch.
+    scenarios:
+      - id: dispatch.output.a_live_glimpse_belongs_to_wait_and_never_to_output.main
+        kind: steps
+        steps:
+          - Wait on a live dispatch having sent a progress token, and watch the heartbeats.
+          - Wait on the same dispatch sending no token at all.
+          - Ask `output` for the same dispatch while it runs.
+    observable_outcomes:
+      - A caller that sent a progress token gets a heartbeat while the wait blocks, carrying a glimpse of what the worker has said so far.
+      - The glimpse carries no cursor, no sequence and no completeness claim, and nothing in it can be resumed or paged.
+      - A caller that sends no token gets exactly today's behaviour, and the terminal result is identical either way.
+      - "`output` still refuses to serve a running dispatch: the live view lives on `wait` and nowhere else."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

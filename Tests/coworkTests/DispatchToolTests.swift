@@ -49,8 +49,14 @@ struct DispatchToolTests {
         // dispatch that stays alive between turns is unreachable without a way
         // to answer it and a way to end it, and ADR 016 clause 4 refuses an
         // operation by name rather than leaving it unserved.
+        //
+        // `output` joins it with sealed retention. `status` carries the last two
+        // thousand bytes a worker said, which for a worker that emits fifty
+        // megabytes and fails is the wrong two thousand bytes — reading the rest
+        // needs a tool of its own, because it is paged, per channel, and answers
+        // about a generation rather than about a record.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "dispatch", "finish", "list", "reply",
+            == ["cancel", "capabilities", "dispatch", "finish", "list", "output", "reply",
                 "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
