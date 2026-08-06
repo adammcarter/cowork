@@ -275,12 +275,12 @@ public struct Configuration: Equatable, Sendable {
     /// the one inequality that makes the aggregate bound real is checked here
     /// rather than described as coherent and left to whoever writes the file.
     ///
-    /// All three budgets are now PERFORMED, which is why nothing here reports
-    /// one as parsed-but-not-performed any more. `sealed_bytes_total` carried
-    /// that mark for as long as it bounded nothing: it was the worst of the
-    /// three unimplemented kinds precisely because the row looked implemented
-    /// from every angle except the one that mattered. `SealedOutputQuota` is
-    /// the angle that mattered.
+    /// All four values are PERFORMED, which is why nothing here reports one as
+    /// parsed-but-not-performed. `sealed_bytes_total` carried that mark for as
+    /// long as it bounded nothing: it was the worst of the three unimplemented
+    /// kinds precisely because the row looked implemented from every angle
+    /// except the one that mattered. `SealedOutputQuota` is the angle that
+    /// mattered, and `SealedTranscriptAge` is `ttl_seconds`'.
     private static func retention(
         _ declared: CoworkTOML.Value?
     ) throws(Invalid) -> RetentionBudget {
@@ -293,7 +293,7 @@ public struct Configuration: Equatable, Sendable {
         }
 
         var read: [String: Int] = [:]
-        for key in RetentionBudget.keys.sorted() {
+        for key in RetentionBudget.byteKeys.sorted() {
             guard let value = table[key] else { continue }
             // A number too large for the platform's own integer never reaches
             // here — the format's reader refuses it as the file it is — so what
@@ -305,12 +305,37 @@ public struct Configuration: Equatable, Sendable {
             read[key] = bytes
         }
 
+        // The age, refused on the same rule and for a sharper reason. Every
+        // other number here leaves a user running under a limit nobody chose;
+        // a guessed AGE leaves them running under one that DELETES, and there
+        // is nothing to read afterwards that says which age was picked. So
+        // `"90d"` is not ninety days, `"7776000"` is not seven million seconds,
+        // and a fraction is somebody who meant a different unit — none of them
+        // is rounded to something shorter and none is quietly ignored back to
+        // the standing ninety days.
+        //
+        // Zero goes with the negatives rather than meaning "keep nothing": a
+        // bound that bounds nothing is a configuration mistake, not an
+        // instruction to delete every transcript at the next sweep.
+        var age = RetentionBudget.default.ttlSeconds
+        if let value = table[RetentionBudget.ageKey] {
+            guard let seconds = value.integer else {
+                throw .wrongType(table: "retention", key: RetentionBudget.ageKey,
+                                 wanted: "a whole number of seconds")
+            }
+            guard seconds > 0 else {
+                throw .unusableBudget(table: "retention", key: RetentionBudget.ageKey)
+            }
+            age = seconds
+        }
+
         let budget = RetentionBudget(
             liveBytesPerSource: read["live_bytes_per_source"]
                 ?? RetentionBudget.default.liveBytesPerSource,
             liveBytesTotal: read["live_bytes_total"] ?? RetentionBudget.default.liveBytesTotal,
             sealedBytesTotal: read["sealed_bytes_total"]
-                ?? RetentionBudget.default.sealedBytesTotal)
+                ?? RetentionBudget.default.sealedBytesTotal,
+            ttlSeconds: age)
         // One source may never promise more than every source together may
         // hold: with that inequality broken the aggregate bound is a number
         // nothing enforces, and the first dispatch admitted would exceed it.
