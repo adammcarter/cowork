@@ -52,29 +52,59 @@ time outside the credible window commits, and is then skipped and reported —
 `skipped_future` or `skipped_pre_floor`. The floor is the first instant a
 version-3 writer could have committed the field.
 
-## The sweep
+## The sweep — two phases under one claim
 
 One `sweep_now` sampled once per sweep and used for every generation, so a clock
 that moves mid-sweep cannot make two generations disagree about what "now" was.
 
-Under the existing root claim, **TTL selects before quota**, in one deduplicated
-plan, and **execution is success-aware**: the working total is decremented only
-after a victim is confirmed absent, never on a planned deletion. Quota then
-applies to the confirmed survivors, and only if still over.
+**Two phases, not one plan.** A static plan cannot both delete once and stay
+minimally destructive after a TTL deletion fails — it must either leave the root
+over quota or over-delete:
 
-A failed victim stays accounted. Deletion is idempotent across crashes. **A
-sweep with any unhandled deletion or accounting failure is not recorded as
-successful.**
+```
+  1  inventory and classify every generation
+  2  select and execute TTL
+  3  REBUILD the survivor set and total from CONFIRMED results
+  4  select and execute quota against those survivors, only if still over
+```
+
+Each generation receives at most one successful deletion action, and quota
+deletes the minimum required confirmed survivors.
+
+**The working total is derived afresh from the physical inventory on every
+sweep**, never carried forward. That is the crash answer: a kill between unlink
+and accounting cannot leave absent bytes charged, because nothing is charged
+across sweeps in the first place.
+
+Eligible generations are **attempted by each applicable sweep until confirmed
+absent** — not "deleted by the next sweep", which a permitted `delete_failed`
+outcome already contradicts.
+
+`last_successful_sweep` advances only on a complete inventory and
+classification, with no unreported read or accounting error, and every selected
+deletion confirmed absent. A partial run is `completed_with_failures` and
+advances nothing.
 
 ## The authority
 
 Retention policy is a **versioned root record, atomically persisted** under the
 same claim.
 
+**Every authority value carries a durable policy epoch.** Enabling or
+shortening writes and fsyncs the new record, installs it atomically, fsyncs the
+directory, re-reads and verifies the epoch — and only then may a sweep delete
+under it. Every sweep receipt records the epoch it acted under, so after a crash
+no deletion exists that the durable effective epoch cannot justify.
+
 On an initialised root, a missing, malformed or unknown-version authority
-**disables TTL deletion and surfaces an error**. It is never recreated from
-local defaults — that would let a fresh install silently become the deletion
-authority over someone else's output.
+**fails closed for writes as well as deletion**: transcript-producing mutations
+are refused until an explicit repair or adoption succeeds. Reads and status
+continue. Disabling deletion while still allowing writes would let a process
+mutate a root whose retention semantics it cannot establish.
+
+It is never recreated from local defaults — that would let a fresh install
+silently become the deletion authority over someone else's output. Adopting an
+existing root is an explicit operation with its own transition.
 
 A requested policy differing from the effective root policy is refused; changing
 it is an explicit operation. **Shortening retention requires acknowledgement and
@@ -95,15 +125,17 @@ writer that predates the floor **does not know to look**: it takes the claim and
 seals, exactly as it always did. A fence only stops writers built after the
 fence, which are the writers that were never the problem.
 
-So the contract is detection, not prevention:
+So the fence becomes a **precondition on activation**, not a report:
 
-- Every seal that produces a version < 3 manifest into a TTL-enabled root is
-  **counted and surfaced** as `legacy_exempt`, with its bytes.
-- While that count is non-zero, status states **TTL is not fully enforceable on
-  this root**, and names the number of generations it cannot reach.
+**TTL cannot be enabled on a root that legacy writers can still reach.**
+Activation is refused, and says why. "Enabled but unenforceable" is not an
+allowed state — activating a deletion policy while something is actively
+manufacturing files that policy can never delete is a promise being broken at
+the moment it is made.
 
-That is a footgun with a label, and the label is the only honest thing
-available. Silence would be a configured TTL that quietly does nothing.
+Reporting a blocked activation is honest. Activating anyway and reporting the
+shortfall is not, and that was my compromise in the previous draft. It was
+wrong.
 
 ## Reporting never claims compliance
 
