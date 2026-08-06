@@ -3,14 +3,12 @@ import Foundation
 
 /// `retention.sealed_bytes_total`, enforced.
 ///
-/// The quota is the ONLY thing in cowork that ever deletes a transcript:
-///
-/// ```
-///   no age rule       it could disagree with the quota about why something
-///                     vanished
-///   no `purge` tool   it would make losing evidence a deliberate act
-///   no schedule       nothing goes while there is room for it
-/// ```
+/// One of the two rules that ever delete a transcript, and the only one that is
+/// about the DISK. `SealedTranscriptAge` is the other and it is about TIME; it
+/// runs first, so the quota only ever chooses from what age left behind. There
+/// is still no `purge` tool — that would make losing evidence a deliberate act —
+/// and still no schedule: both rules run when work happens, at a seal and at a
+/// startup, so a records root nobody touches keeps everything it has.
 ///
 /// **Only the output bytes die.** Nothing here touches a dispatch record, so
 /// `list` and `status` answer a purged dispatch exactly as they did before it
@@ -23,13 +21,18 @@ import Foundation
 /// and the platform rather than reasoned about:
 ///
 /// ```
-///   THERE IS NO CLOCK        nothing in CoworkKit persists a time, and a
+///   THERE IS NO CLOCK        was true when the counter was chosen, and the
+///                            counter is still what "the oldest" means here. A
 ///                            DispatchID is a random v4 UUID carrying no
-///                            ordering. So "the oldest" had nothing to sort by,
-///                            and the only number within reach — the
-///                            filesystem's — is one `touch` away from making
-///                            any generation immortal or the first victim.
-///                            Cowork counts its own seals instead.
+///                            ordering, and the only number that was within
+///                            reach — the filesystem's — is one `touch` away
+///                            from making any generation immortal or the first
+///                            victim. A manifest now records the second it was
+///                            sealed at, and the quota still does not sort by
+///                            it: a seal time is a machine's own clock, and an
+///                            ORDER is what a ceiling needs. What that time is
+///                            for is the age rule, which keeps rather than
+///                            deletes whenever it cannot trust it.
 ///
 ///   UNLINK FREES NOTHING     while any reader still holds the file, and cowork
 ///                            cannot see who does. So usage is MEASURED from
@@ -138,10 +141,11 @@ enum SealedOutputQuota {
                 var status = stat()
                 guard lstat(file.path, &status) == 0,
                       (status.st_mode & S_IFMT) == S_IFREG else { continue }
-                // A partial's header is not read at all. Nothing references it,
-                // no `output` call can ever serve it, and both rules take it
-                // ahead of anything a reader could reach — so what it says
-                // about itself could not change either answer.
+                // A partial's header is not read at all. Nothing references it
+                // and no `output` call can ever serve it, so the quota takes it
+                // ahead of every transcript somebody could still ask for and
+                // the age rule — which judges only what a manifest says — has
+                // nothing to judge. Neither answer could change for reading it.
                 let published = !name.hasPrefix(".")
                 let manifest = published ? OutputGeneration.manifest(at: file) : nil
                 found.append(Occupant(file: file, bytes: Int(status.st_size),

@@ -92,9 +92,10 @@ do {
 /// a schedule rather than on every start, which changes WHEN it runs and not
 /// what it does.
 ///
-/// The ceiling is not enforced here. A quota is about a disk that is full now,
-/// and nothing between two runs of this process can have added to it; the age
-/// is about time passing, which is exactly what happened while cowork was not
+/// The ceiling is not enforced here, and the asymmetry is the point. Only a
+/// seal adds bytes to this root and every seal enforces the ceiling before it
+/// returns, so a root cowork comes back to is already under it. Nothing
+/// enforces the passage of time, and passing is all it did while cowork was not
 /// running.
 SealedTranscriptAge.sweep(under: URL(fileURLWithPath: recordsPath),
                           olderThan: configuration.retention.ttlSeconds)

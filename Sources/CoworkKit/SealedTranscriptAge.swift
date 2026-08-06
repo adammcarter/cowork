@@ -46,13 +46,14 @@ public enum SealedTranscriptAge {
     /// the epoch, a zeroed field, and a clock that came up before it was set.
     static let coworkV2Began = 1_767_225_600
 
-    /// Whether this occupant's transcript is past `age`, or `false` for one this
-    /// sweep may not judge at all.
+    /// Whether this occupant's transcript is older than `age`, or `false` for
+    /// one this sweep may not judge at all.
     ///
     /// `now` is passed in rather than read here so one sweep judges every
     /// generation against one moment: a walk that re-read the clock per file
     /// would compare two generations against two different nows.
-    static func isPast(_ age: Int, _ occupant: SealedOutputQuota.Occupant, now: Int) -> Bool {
+    static func expired(_ occupant: SealedOutputQuota.Occupant,
+                        olderThan age: Int, now: Int) -> Bool {
         // Exactly the version this build writes. Below it there is no time to
         // read; above it the field may be spelled the same and mean something
         // else, and a build that read it anyway would delete on a guess.
@@ -80,7 +81,7 @@ public enum SealedTranscriptAge {
     static func expire(under root: URL, olderThan age: Int,
                        now: Int = Int(Date().timeIntervalSince1970)) {
         for occupant in SealedOutputQuota.occupants(under: root)
-        where isPast(age, occupant, now: now) {
+        where expired(occupant, olderThan: age, now: now) {
             _ = occupant.file.withUnsafeFileSystemRepresentation { path -> Bool in
                 guard let path else { return false }
                 return Darwin.unlink(path) == 0
