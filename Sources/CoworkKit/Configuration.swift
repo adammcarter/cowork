@@ -261,13 +261,12 @@ public struct Configuration: Equatable, Sendable {
             profiles.append(try profile(named: name, from: table))
         }
 
-        let budget = try retention(document["retention"])
         return Configuration(backends: backends, unrunnableBackends: unrunnable,
                                  configuredExecutables: configuredExecutables,
                                  providers: providers,
                                  profiles: profiles.sorted { $0.name < $1.name },
-                                 unimplemented: (unimplemented + budget.skipped).sorted(),
-                                 retention: budget.budget)
+                                 unimplemented: unimplemented.sorted(),
+                                 retention: try retention(document["retention"]))
     }
 
     /// The `[retention]` table, or the standing budget when the file names none.
@@ -275,10 +274,17 @@ public struct Configuration: Equatable, Sendable {
     /// Every number is refused where it was written if it bounds nothing, and
     /// the one inequality that makes the aggregate bound real is checked here
     /// rather than described as coherent and left to whoever writes the file.
+    ///
+    /// All three budgets are now PERFORMED, which is why nothing here reports
+    /// one as parsed-but-not-performed any more. `sealed_bytes_total` carried
+    /// that mark for as long as it bounded nothing: it was the worst of the
+    /// three unimplemented kinds precisely because the row looked implemented
+    /// from every angle except the one that mattered. `SealedOutputQuota` is
+    /// the angle that mattered.
     private static func retention(
         _ declared: CoworkTOML.Value?
-    ) throws(Invalid) -> (budget: RetentionBudget, skipped: [Unimplemented]) {
-        guard let declared else { return (.default, []) }
+    ) throws(Invalid) -> RetentionBudget {
+        guard let declared else { return .default }
         guard let table = declared.table else {
             throw .wrongType(table: "", key: "retention", wanted: "a table")
         }
@@ -312,18 +318,7 @@ public struct Configuration: Equatable, Sendable {
             throw .incoherentBudget(perSource: budget.liveBytesPerSource,
                                     total: budget.liveBytesTotal)
         }
-        // Read faithfully, validated, and then acted on by nobody. Nothing in
-        // this build checks a sealed generation against a disk quota or purges
-        // one to make room, so a user who wrote this number would otherwise
-        // believe their disk was bounded when it is not — which is the worst of
-        // the three unimplemented kinds precisely because the row looks
-        // implemented from every angle except the one that matters.
-        var skipped: [Unimplemented] = []
-        if read["sealed_bytes_total"] != nil {
-            skipped.append(.parsedButNotPerformed(table: "retention",
-                                                  named: "sealed_bytes_total"))
-        }
-        return (budget, skipped)
+        return budget
     }
 
     /// The project's own `./cowork.toml` — untrusted, and carrying exactly one
