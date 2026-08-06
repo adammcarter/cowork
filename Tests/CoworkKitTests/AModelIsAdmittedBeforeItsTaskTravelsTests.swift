@@ -152,6 +152,70 @@ struct AModelIsAdmittedBeforeItsTaskTravelsTests {
         #expect(control.calls.isEmpty)
     }
 
+    @Test func `refuses a model whose provider is not declared at all`() async throws {
+        // The first line of the refusal list and the only one with no test.
+        // `nosuch` is not masked, not unrunnable and not misconfigured — there
+        // is simply nothing to address, and a build that reached the relay
+        // branch on the SHAPE of the name would try to open a connection to a
+        // base URL it does not have.
+        let failure = await #expect(throws: Dispatcher.Failure.self) {
+            try await self.dispatcher(self.withUnresolvableCredential)
+                .dispatch(task: "summarise the release notes", backend: "nosuch/qwen",
+                          workspace: .unconfined)
+        }
+        let refusal = try #require(failure)
+
+        #expect(refusal.kind == "refused", """
+        a name nothing in the configuration matches is the caller's to correct, not cowork \
+        failing at its own job: \(refusal.message)
+        """)
+        #expect(refusal.message.contains("nosuch"), """
+        the refusal does not repeat the name that was asked for, so a caller with a typo has \
+        nothing to compare against what they meant: \(refusal.message)
+        """)
+        #expect(!refusal.message.contains("not available to this project"), """
+        a provider that is not declared ANYWHERE was refused as though a profile were hiding \
+        it. "somebody decided you may not use this" and "this does not exist" have different \
+        fixes, and telling a user to look at their profiles when the row was never written is \
+        the more expensive of the two mistakes: \(refusal.message)
+        """)
+        #expect(!refusal.message.contains(Self.absent.name), """
+        a credential was resolved for a provider that does not exist: \(refusal.message)
+        """)
+        #expect(control.calls.isEmpty)
+    }
+
+    @Test func `refuses an interactive dispatch to a model, rather than leaving it unspecified`()
+        async throws
+    {
+        // Clause 8 puts interactive out of this bite: no `awaiting_input`, no
+        // send, no reply, no finish. Nothing said what happens when somebody
+        // asks anyway, and unspecified here has a specific bad shape — a
+        // one-shot request is sent, the caller is handed a live-looking
+        // identifier, and they wait for a turn that is never coming.
+        let runnable = Configuration(backends: ["helper": Self.helper],
+                                     providers: ["omlx": Provider(baseURL: Self.nowhere)])
+        let failure = await #expect(throws: Dispatcher.Failure.self) {
+            try await self.dispatcher(runnable)
+                .dispatch(task: "summarise the release notes", backend: "omlx/qwen",
+                          workspace: .unconfined, interactive: true)
+        }
+        let refusal = try #require(failure)
+
+        #expect(refusal.kind == "refused", """
+        asking a model for a conversation is a thing this build cannot do, not a thing that \
+        went wrong while doing it: \(refusal.message)
+        """)
+        #expect(refusal.message.contains("omlx/qwen"), """
+        the refusal does not name what was asked for: \(refusal.message)
+        """)
+        #expect(!refusal.message.contains("no such backend"), """
+        an interactive dispatch to a DECLARED model came back as an unknown backend, which \
+        sends the caller to check a name that was right: \(refusal.message)
+        """)
+        #expect(control.calls.isEmpty)
+    }
+
     @Test func `never hands a model to the process seam`() async {
         // There is nothing to spawn: a provider row has a host, a dialect and a
         // pointer to a credential, and no executable and no argv anywhere in it.

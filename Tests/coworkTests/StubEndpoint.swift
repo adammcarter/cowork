@@ -23,9 +23,18 @@ import Foundation
 ///                         else's model.
 /// ```
 ///
-/// One connection, deliberately. This slice sends exactly one request, so a
-/// stub that served two could not tell "cowork retried" from "cowork asked
-/// once" — and the retry is the thing several rows forbid.
+/// One connection by default, and that default is load-bearing: a journey
+/// proving "the task never left the machine" needs a listener whose single
+/// connection is still there afterwards.
+///
+/// It is also, for exactly one claim, the wrong shape. `nc -l` serves one
+/// connection and exits, so a retry cowork made would be met by a refused
+/// connection and never appear in the log at all — an assertion that the log
+/// holds one request could not fail however many times cowork asked. A stub
+/// that must be able to SEE a second request takes `servingUpTo:` and relists
+/// that many times. Bounded rather than endless: an unbounded loop respawns
+/// `nc` faster than teardown can kill it and leaves a listener on a port the
+/// next journey's kernel may hand out again.
 final class StubEndpoint {
     /// The port the kernel handed out, and the only one this stub ever holds.
     let port: Int
@@ -46,31 +55,59 @@ final class StubEndpoint {
     /// interesting responses are not one write: a body that stops halfway, a
     /// reply held back until after a cancellation, a body far larger than
     /// anything that should be buffered.
-    init(_ stage: JourneyStage, named name: String, producing producer: String) throws {
+    init(_ stage: JourneyStage, named name: String, producing producer: String,
+         servingUpTo connections: Int = 1) throws {
         port = try reservedPort()
         log = stage.path("\(name)-request.log")
         faults = stage.path("\(name)-endpoint.err")
+        // The log is created up front and every serving appends to it, so a
+        // second connection ADDS to what the first recorded rather than
+        // replacing it. A truncating redirect inside the loop would hide the
+        // very retry the loop exists to catch.
         script = try stage.script("\(name)-endpoint", """
-        \(producer) | nc -l 127.0.0.1 \(port) > "\(log)"
+        : > "\(log)"
+        served=0
+        while [ $served -lt \(connections) ]; do
+          \(producer) | nc -l 127.0.0.1 \(port) >> "\(log)"
+          served=$((served+1))
+        done
         """)
     }
 
     /// The common case: one whole HTTP response, written once and sent whole.
-    convenience init(_ stage: JourneyStage, named name: String, replying response: String) throws {
+    convenience init(_ stage: JourneyStage, named name: String, replying response: String,
+                     servingUpTo connections: Int = 1) throws {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
-        try self.init(stage, named: name, producing: "cat \"\(body)\"")
+        try self.init(stage, named: name, producing: "cat \"\(body)\"",
+                      servingUpTo: connections)
     }
 
-    /// The same response, held back until `afterSeconds` have passed.
+    /// The same response, held back until `afterSeconds` have passed SINCE THE
+    /// REQUEST ARRIVED.
     ///
     /// What a provider still generating looks like from here — and the only way
     /// to make a cancellation and a response race in a fixed order.
+    ///
+    /// Timed from the request and not from the launch, which was a real flake
+    /// rather than a tidy-up: `{ sleep 6; cat body; }` starts its clock when the
+    /// shell starts, so a journey that spends four seconds building a station
+    /// and connecting finds the answer already buffered in the pipe and
+    /// delivered the instant it connects. The cancellation then loses a race the
+    /// journey staged in the other order, and the failure reports as cowork
+    /// promoting a late response — the exact behaviour under test, wrong.
+    ///
+    /// The gate is the request log: `nc` writes what arrives straight through
+    /// with no buffering, so a non-empty log means the request is IN, and the
+    /// delay starts there.
     convenience init(_ stage: JourneyStage, named name: String, replying response: String,
                      afterSeconds delay: Int) throws {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
-        try self.init(stage, named: name, producing: "{ sleep \(delay); cat \"\(body)\"; }")
+        let requestLog = stage.path("\(name)-request.log")
+        try self.init(stage, named: name, producing: """
+        { until [ -s "\(requestLog)" ]; do sleep 0.05; done; sleep \(delay); cat "\(body)"; }
+        """)
     }
 
     /// Bring the listener up and do not return until the kernel says it is
@@ -91,6 +128,20 @@ final class StubEndpoint {
         started = true
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline, !isListening(on: port) { usleep(5000) }
+        // THROWN, not returned quietly. A stub that never bound and said
+        // nothing about it turns every journey built on it into a failure about
+        // cowork — an empty request log reads exactly like a task that never
+        // travelled, which is a claim two rows here are trying to make.
+        guard isUp else { throw StubFault.neverBound(trouble) }
+        // Bound, and nothing complained on the way. `reservedPort` closes its
+        // socket before `nc` opens one, so another process on this machine can
+        // take the port in between — and then `nc` fails with "Address already
+        // in use" while SOMEBODY ELSE'S listener answers the readiness probe.
+        // The journey would go on to measure a server it does not own.
+        let complaint = (try? String(contentsOfFile: faults, encoding: .utf8)) ?? ""
+        guard complaint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw StubFault.boundBysomethingElse(port: port, said: complaint)
+        }
     }
 
     /// Whether anything is bound to this port right now.
@@ -120,7 +171,14 @@ final class StubEndpoint {
     func stop() {
         guard started else { return }
         started = false
-        if server.isRunning { server.terminate() }
+        // SIGKILL rather than `terminate()`, and the shell BEFORE the `nc`.
+        // A stub that relists cannot be allowed to run one more iteration of
+        // its loop after `nc` has been killed — it would bind the port again on
+        // the way out and leave a listener behind for whichever journey the
+        // kernel next hands this number to. SIGTERM cannot do this job: a shell
+        // waiting on a foreground pipeline defers it until the pipeline ends,
+        // which is exactly the window the respawn happens in.
+        if server.isRunning { kill(server.processIdentifier, SIGKILL) }
         let pkill = Process()
         pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
         pkill.arguments = ["-f", "nc -l 127.0.0.1 \(port)"]
@@ -165,10 +223,23 @@ private func reservedPort() throws -> Int {
 
 enum StubFault: Error, CustomStringConvertible {
     case noPort
+    case neverBound(String)
+    case boundBysomethingElse(port: Int, said: String)
 
     var description: String {
         switch self {
-        case .noPort: "no ephemeral port could be reserved for a stub endpoint"
+        case .noPort:
+            "no ephemeral port could be reserved for a stub endpoint"
+        case let .neverBound(trouble):
+            """
+            a stub endpoint never bound its port, so no journey resting on it means \
+            anything: \(trouble)
+            """
+        case let .boundBysomethingElse(port, said):
+            """
+            a stub endpoint complained while binding \(port), so the listener answering \
+            on it is somebody else's: \(said.prefix(300))
+            """
         }
     }
 }
@@ -266,6 +337,40 @@ extension JourneyStage {
         \(profiles)
         """)
     }
+
+    /// A station naming SEVERAL providers at once.
+    ///
+    /// Two claims here need one station to hold two endpoints: that the station
+    /// goes on serving after refusing an oversized response, and that a dialect
+    /// this build does not relay is refused while the row beside it still works.
+    /// Both are about ONE cowork process, so both need one configuration file
+    /// that names both hosts.
+    ///
+    /// `kind` is written only where a row asks for one, so an ordinary row is
+    /// byte for byte what `endpointConfigured` writes and nothing here can
+    /// accidentally become a test about the `kind` key.
+    func endpointConfigured(
+        providers: [(name: String, port: Int, kind: String?)],
+        credential: String? = nil
+    ) throws -> [String: String] {
+        let rows = providers.map { provider in
+            """
+            [provider.\(provider.name)]
+            base_url = "http://127.0.0.1:\(provider.port)"
+            \(provider.kind.map { "kind = \"\($0)\"" } ?? "")
+            \(credential.map { "credential = \"\($0)\"" } ?? "")
+
+            """
+        }
+        return try configured("""
+        [cli.local]
+        executable = "/bin/sh"
+        args = ["-c", "printf 'a local worker ran'", "{task}"]
+        task_delivery = "argv"
+
+        \(rows.joined(separator: "\n"))
+        """)
+    }
 }
 
 // MARK: Driving one endpoint dispatch
@@ -295,4 +400,99 @@ func endpointEnding(
     ], environment: environment)
     return (id: replies[2]?.text ?? "", status: replies[3]?.text ?? "",
             dispatchWasRefused: refused)
+}
+
+/// Two dispatches, one after the other, inside ONE cowork process.
+///
+/// "The station goes on serving" is a claim about a resident server surviving
+/// something, and it cannot be made across two sessions. `converse` starts a
+/// fresh cowork for every conversation it is given, so two calls to
+/// `endpointEnding` measure two processes: whatever an oversized response left
+/// behind — a wedged accounting, a held allocation, a capture that never
+/// released — died with the first one, and the second would succeed on a build
+/// that leaks every time.
+func twoEndpointEndings(
+    _ first: (task: String, backend: String),
+    then second: (task: String, backend: String),
+    in environment: [String: String],
+    waitingSeconds: Int = 60
+) throws -> (first: (id: String, status: String), second: (id: String, status: String)) {
+    let replies = try converse([
+        { _ in .initialize },
+        { _ in .initialized },
+        { _ in .call(id: 2, "dispatch", ["task": first.task, "backend": first.backend,
+                                         "workspace": NSNull()]) },
+        { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+                                           "timeout_seconds": waitingSeconds]) },
+        { _ in .call(id: 4, "dispatch", ["task": second.task, "backend": second.backend,
+                                         "workspace": NSNull()]) },
+        { replies in .call(id: 5, "wait", ["id": replies[4]?.text ?? "",
+                                           "timeout_seconds": waitingSeconds]) },
+    ], environment: environment)
+    return (first: (id: replies[2]?.text ?? "", status: replies[3]?.text ?? ""),
+            second: (id: replies[4]?.text ?? "", status: replies[5]?.text ?? ""))
+}
+
+// MARK: Reading a request off the wire
+
+/// The one request line, headers and body a stub recorded, as a journey asks
+/// questions of it.
+///
+/// A raw `contains` over the whole log cannot tell a header from a body or one
+/// request from two, and every claim the design makes about the REQUEST is
+/// exactly that kind of distinction: the model name must be in the body and
+/// must NOT be `provider/model`; `Authorization` must be absent rather than
+/// empty; there must be one request and not two.
+struct SentRequest {
+    /// Every byte the stub recorded, whole.
+    let raw: String
+    /// `POST /v1/chat/completions HTTP/1.1`, or empty if nothing arrived.
+    let requestLine: String
+    /// Header names lowercased, values as sent. A repeated header keeps the
+    /// last, which is enough for everything asked here.
+    let headers: [String: String]
+    /// Everything after the blank line.
+    let body: String
+    /// How many request lines the log holds. More than one is a retry.
+    let count: Int
+
+    init(_ received: String) {
+        raw = received
+        let normalised = received.replacingOccurrences(of: "\r\n", with: "\n")
+        count = normalised.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { $0.hasSuffix(" HTTP/1.1") || $0.hasSuffix(" HTTP/1.0") }.count
+        let halves = normalised.components(separatedBy: "\n\n")
+        let head = halves.first ?? ""
+        body = halves.count > 1 ? halves.dropFirst().joined(separator: "\n\n") : ""
+        var lines = head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        requestLine = lines.first ?? ""
+        lines = Array(lines.dropFirst())
+        var read: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[line.startIndex..<colon].lowercased()
+            read[name] = String(line[line.index(after: colon)...])
+                .trimmingCharacters(in: .whitespaces)
+        }
+        headers = read
+    }
+
+    /// The value of one header, by a name matched case-insensitively — HTTP
+    /// field names are case-insensitive and a journey that only looked for
+    /// `Authorization` would miss `authorization`.
+    subscript(_ name: String) -> String? { headers[name.lowercased()] }
+
+    /// The request's JSON body, decoded. `nil` when it was not JSON at all,
+    /// which is itself something a journey may assert on.
+    var json: [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
+    }
+
+    /// A short, quotable rendering for a failure message.
+    var summary: String { String(raw.prefix(600)) }
+}
+
+extension StubEndpoint {
+    /// What reached this endpoint, read as a request rather than as a string.
+    var request: SentRequest { SentRequest(received) }
 }

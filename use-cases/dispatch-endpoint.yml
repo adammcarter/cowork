@@ -81,13 +81,16 @@ use_cases:
         steps:
           - "Dispatch a task to `provider/model` against an endpoint that answers HTTP 200 with one plain assistant message and `finish_reason: 'stop'`."
           - Read the dispatch's status, its row in `list`, and its transcript through `output`.
-          - Inspect what actually reached the endpoint.
+          - Inspect the request that actually reached the endpoint — its line, its headers and its body.
     observable_outcomes:
       - The dispatch ends `succeeded`, and the verdict says it is worth exactly one finish reason — `finish_reason_only`, never `declared` and never `exit_code_only`.
       - The finish reason the provider emitted is in the record as a diagnostic, so what the ending actually was is readable rather than implied.
       - The model's own words are the transcript; there is no other output an endpoint dispatch can have.
-      - Exactly one request reaches the endpoint, addressed at the dialect's own chat path — there is no retry and no continuation in this build.
-      - "`status`, `list` and `output` answer for it exactly as they do for a CLI dispatch, and no local process was ever spawned."
+      - Exactly one request reaches the endpoint, POSTed to the dialect's own chat path — there is no retry and no continuation in this build, and a second attempt would put the caller's task on the wire twice.
+      - The request body names the MODEL alone and carries the task once, verbatim, as a single user message — never `provider/model`, which is cowork's own addressing and means nothing to the server.
+      - No `Authorization` header travels for a provider that declares no credential, and the request never asks for a streamed response this build could not read.
+      - "`status`, `list` and `output` answer for it exactly as they do for a CLI dispatch; containment reads `unchecked`, because there was never a local process to look for."
+      - The transcript's channel ends at `eof` with a `complete` suffix, so a whole answer is distinguishable from one cut short.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -101,7 +104,7 @@ use_cases:
       mode: none
 
   - id: dispatch.endpoint.a_response_is_judged_in_one_order_and_stops_at_the_first_disqualifier
-    title: A response is judged in a fixed order, and a completion-shaped body inside an error is never decoded
+    title: A response is judged in a fixed order, and a completion-shaped body inside an error status is never decoded
     lifecycle: planned
     value_tier: critical
     journey_role: golden
@@ -128,15 +131,151 @@ use_cases:
           - "Answer with a perfectly valid completion carrying `finish_reason: 'stop'` under 500, 502, 401, 404 and 429."
           - Answer with the same body under 201, 202, 206 and 207.
           - "Answer 200 with `finish_reason: 'length'`, and 200 with finish reasons cowork has no rule for."
-          - Answer with a redirect whose target is a second endpoint that would have answered successfully.
+          - Answer an error status with a body no decoder can read at all, and with the provider's own error object.
           - Answer 200 with one plain assistant message and `stop`.
     observable_outcomes:
       - A completion-shaped body inside an error status fails, and the body is never decoded — the finish reason it carried does not appear anywhere in the record.
       - Every non-200 status fails, including other 2xx statuses; the rejection is "not 200", never "outside 2xx".
       - The status cowork actually saw is retained, so a provider refusal, a gateway and a rate limit are told apart.
-      - A truncated generation inside a 200 is failed and the half answer is kept; a finish reason cowork has no rule for is failed and quoted rather than guessed at.
-      - A redirect ends the dispatch where it stands and is never followed — the target is never contacted and its answer never becomes the transcript.
+      - An unreadable body under an error status is still rejected on the STATUS — the record never complains that the body was the wrong shape, because the body was never opened.
+      - The provider's own account of why it refused survives into the transcript, so a caller reads what to fix rather than a bare number.
+      - A truncated generation inside a 200 is failed and the half answer is kept; a finish reason cowork has no rule for is failed and quoted EXACTLY, so `content_filter` and `length` stay different facts.
       - Under an exact 200 with one plain assistant answer, the dispatch still succeeds.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_redirect_is_refused_where_it_stands
+    title: A redirect ends the dispatch where it stands and the caller's task is never replayed elsewhere
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, endpoint, security, adr-009]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 009 clause 10 — refuse redirects outright rather than implement a same-authority rule nothing yet needs"}
+          - {kind: design, ref: "the acceptance order, step 2 — a redirect is failed, refused, and never followed"}
+          - {kind: design, ref: "the words, fixed — endpoint.redirect=<status>, a redirect refused rather than followed"}
+          - {kind: review, ref: "coverage review — the redirect was buried in the correctness row, the only security-flavoured claim among them, and its only assertion was that the word `redirect` appeared somewhere in the answer"}
+    actor: A user whose provider host has moved, or whose traffic is being steered
+    intent: Have the task go only to the host they named, and be told plainly when it cannot.
+    preconditions:
+      - An endpoint dispatch has been admitted and the request has been sent.
+    trigger: The response is a redirect.
+    scenarios:
+      - id: dispatch.endpoint.a_redirect_is_refused_where_it_stands.main
+        kind: steps
+        steps:
+          - Answer with 301, 302, 303, 307 and 308, each pointing at a second endpoint that would have answered successfully.
+          - Answer with a redirect that carries no `Location` at all.
+          - Answer 200 from the same station with an ordinary completion.
+    observable_outcomes:
+      - Every redirect fails, and the record says a REDIRECT was refused and at which status — not merely that some status was declined.
+      - The redirect target is never contacted; a listener that was up and reachable saw nothing, and on 307 and 308 the caller's task and credential were never replayed as the same POST.
+      - The target's answer never becomes this dispatch's transcript, so no caller reads words from a host nobody configured.
+      - A redirect carrying no `Location` is refused on its status too, rather than becoming a transport fault cowork invented.
+      - The same station still answers an ordinary 200 perfectly well.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_dialect_this_build_does_not_relay_is_refused_by_name
+    title: A dispatch to a provider on a dialect this build does not relay is refused by name, and the row stays loadable
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, endpoint, truthfulness, adr-008]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "Provider.swift — Provider.Dialect already loads `anthropic`, and everything this bite builds is the OpenAI-compatible wire"}
+          - {kind: design, ref: "a dialect this build does not relay — a dispatch to an `anthropic` provider is refused, by name, saying this build relays openai_compatible only"}
+          - {kind: design, ref: "the same section — the row stays loadable and capabilities goes on reporting it, because the configuration is not wrong; it is ahead of what has been built"}
+          - {kind: review, ref: "coverage review — the design said nothing about it, and silence would mean a provider declaring kind = anthropic gets an OpenAI request"}
+    actor: A user whose configuration is ahead of what cowork has built
+    intent: Be told plainly that this shape is not relayed yet, without losing the rows that are.
+    preconditions:
+      - A `[provider.<name>]` row declares `kind = "anthropic"`, beside another on the shape this build relays.
+    trigger: A caller dispatches to one of the unrelayed provider's models.
+    scenarios:
+      - id: dispatch.endpoint.a_dialect_this_build_does_not_relay_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Dispatch to a model of the `anthropic` provider, and inspect what reached its endpoint.
+          - Ask `capabilities` what it reports for both rows.
+          - Dispatch to a model of the provider on the relayed shape.
+    observable_outcomes:
+      - The dispatch is refused, and the refusal names the dialect that cannot be relayed and the one that can — so the fix is the one word in the user's own file.
+      - The task never reaches the host; a listener that was up and reachable saw nothing, and its connection was never even opened.
+      - "`capabilities` goes on reporting the row as accepted configuration — it is not wrong, only ahead of what has been built, and refusing it at load would take a working station down with it."
+      - The provider beside it on the relayed shape still dispatches and answers normally.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.endpoint.a_deadline_is_cowork_stopping_its_wait
+    title: An endpoint dispatch runs under the standing ceiling, and reaching it is timed_out with an unknown remote outcome
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, endpoint, truthfulness, adr-019]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "the bounds — an endpoint dispatch gets ExecutionBound.default, exactly as a CLI backend that declares no timeout does; a per-provider deadline is out of this bite and named as out"}
+          - {kind: design, ref: "the ending table — cowork's own deadline is timed_out, and an endpoint dispatch never carries exit_code_only in ANY ending"}
+          - {kind: design, ref: "endpoint.remote_outcome=unknown, carried by every cancelled and timed_out endpoint dispatch, because that is the whole claim it can make"}
+          - {kind: review, ref: "coverage review — timed_out had no test anywhere, and it is a whole terminal state"}
+    actor: An orchestrating agent whose provider has stopped answering
+    intent: Stop waiting eventually, without being told something about the provider that nobody established.
+    preconditions:
+      - An endpoint dispatch has been admitted and its request has been sent.
+    trigger: The provider does not answer.
+    scenarios:
+      - id: dispatch.endpoint.a_deadline_is_cowork_stopping_its_wait.main
+        kind: steps
+        steps:
+          - Dispatch to a provider whose host accepts the connection and then answers nothing, and read the record back shortly afterwards.
+          - Read back a dispatch that ended at its ceiling, from the store it was written to.
+    observable_outcomes:
+      - The dispatch is still running seconds later rather than ending on a clock nobody chose — it runs under the standing ceiling exactly as a CLI backend declaring no timeout does, and no provider key can shorten it.
+      - A deadline ending is `timed_out` at the endpoint's own strength, and never `exit_code_only` — there is no exit code to have read in any ending an endpoint dispatch can reach.
+      - The ending names which measured bound was exceeded, and says the provider's outcome is unknown; it never implies the generation was stopped, billed or logged differently.
+      - The record survives the store it is written to, so a dispatch that ended correctly can still be reopened.
     host_applicability:
       - host_surface: claude.cli
         supported: true

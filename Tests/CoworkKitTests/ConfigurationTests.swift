@@ -279,7 +279,12 @@ struct ConfigurationTests {
         }
     }
 
-    @Test(arguments: ["base_ur1", "url", "api_key", "models"])
+    // `timeout_seconds` is here deliberately rather than by coincidence. It is a
+    // real `[cli.<name>]` key, so it is the misspelling a user is most likely to
+    // make — and the endpoint design turned down a per-provider deadline BY
+    // NAME, on the grounds that this closed table already refuses one. That
+    // argument is only sound while the refusal actually happens.
+    @Test(arguments: ["base_ur1", "url", "api_key", "models", "timeout_seconds"])
     func `refuses an unknown key on a provider`(key: String) {
         #expect(throws: Configuration.Invalid.unknownKey(table: "provider.x", key: key)) {
             try read("""

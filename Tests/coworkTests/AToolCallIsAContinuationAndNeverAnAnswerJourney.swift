@@ -116,6 +116,7 @@ struct AToolCallIsAContinuationAndNeverAnAnswerJourney {
         // The arm that keeps the three above from passing on a build that fails
         // every 200. The only difference between this body and the first is the
         // continuation.
+        #expect(canaryIsAbsent)
         let ending = try self.ending(
             to: completionBody(saying: "TOOLCALL-PLAIN-b04e two"), named: "plain")
 
@@ -123,6 +124,7 @@ struct AToolCallIsAContinuationAndNeverAnAnswerJourney {
         a plain assistant answer under `stop` did not succeed, so the tool-call arms above are \
         passing on a build that refuses every response: \(ending.status.prefix(600))
         """)
+        #expect(canaryIsAbsent)
     }
 }
 //: @use-case:end dispatch.endpoint.a_tool_call_is_a_continuation_and_never_an_answer

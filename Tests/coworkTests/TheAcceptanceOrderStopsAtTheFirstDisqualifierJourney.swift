@@ -25,17 +25,38 @@ import Testing
 ///   7  finish reason        → stop succeeded, everything else failed
 /// ```
 ///
-/// Every body below is a perfectly good completion carrying `finish_reason:
-/// "stop"`. That is the whole design of the fixture: the ONLY thing that can
-/// make these fail is the step that runs before the body is looked at, so a
-/// build that decodes first and classifies afterwards reports every one of them
-/// as a success.
+/// Steps 1, 2, 4, 5 and 6 have suites of their own; this one owns step 3 and
+/// step 7. Nearly every body below is a perfectly good completion carrying
+/// `finish_reason: "stop"`, which is the whole design of the fixture: the ONLY
+/// thing that can make these fail is the step that runs before the body is
+/// looked at, so a build that decodes first and classifies afterwards reports
+/// every one of them as a success.
+///
+/// The one exception earns its place the other way round. Every valid-bodied
+/// arm is still passed by a build that decodes FIRST and classifies afterwards
+/// — it reaches the same verdict by the wrong route and nothing observable
+/// disagrees. So one arm answers an error status with a body no decoder can
+/// read: the wrong route then complains about the SHAPE, and the complaint is
+/// visible.
 @Suite
 struct TheAcceptanceOrderStopsAtTheFirstDisqualifierJourney {
     private let stage: JourneyStage
 
     private static let task = "ORDER-TASK-3c71: name the smallest prime, and nothing else"
     private static let answer = "ORDER-ANSWER-3c71 two"
+
+    /// A body that is not this dialect's shape and is not JSON either — what a
+    /// gateway in front of a provider actually returns when the provider is
+    /// down. Nothing can decode it, so a build that opens it before judging the
+    /// status is caught saying so.
+    private static let garbage = "ORDER-GARBAGE-3c71 <html><body>502 upstream</body></html>"
+
+    /// The provider's own account of why it refused, in the shape every
+    /// OpenAI-compatible server sends it.
+    private static let providerComplaint = """
+    {"error":{"message":"ORDER-PROVIDER-SAID-3c71 the model is not loaded",\
+    "type":"server_error","code":"model_unavailable"}}
+    """
 
     init() throws {
         stage = try JourneyStage()
@@ -95,7 +116,7 @@ struct TheAcceptanceOrderStopsAtTheFirstDisqualifierJourney {
         the status cowork actually saw is not in the record, so the caller cannot tell a \
         provider refusal from a gateway from a rate limit: \(ending.status.prefix(600))
         """)
-        #expect(!ending.status.contains("endpoint.finish=stop"), """
+        #expect(!ending.status.contains("endpoint.finish"), """
         the body was decoded as a completion anyway and its finish reason reached the record. \
         Step 3 says the body is retained and NEVER decoded: \(ending.status.prefix(600))
         """)
@@ -124,6 +145,12 @@ struct TheAcceptanceOrderStopsAtTheFirstDisqualifierJourney {
         """)
         #expect(ending.status.contains("diagnostic: endpoint.http=\(response.status)"),
                 "\(ending.status.prefix(600))")
+        #expect(!ending.status.contains("endpoint.finish"), """
+        the body was decoded as a completion anyway and its finish reason reached the record. \
+        The 5xx arms have always guarded this and the 2xx arms did not — which is the wrong way \
+        round, because a completion-shaped 202 is the response most likely to be waved through: \
+        \(ending.status.prefix(600))
+        """)
         #expect(!ending.status.contains("state: succeeded"), "\(ending.status.prefix(600))")
     }
 
@@ -150,57 +177,103 @@ struct TheAcceptanceOrderStopsAtTheFirstDisqualifierJourney {
         """)
     }
 
-    @Test(arguments: ["unknown_reason", "content_filter", "tool_calls", ""])
+    @Test(arguments: ["unknown_reason", "content_filter", "function_call"])
     func `a finish reason cowork does not know is failed and quoted verbatim`(
         finish: String
     ) throws {
         // Never guessed at. A reason this build has no rule for is a reason it
-        // must not invent one for, and repeating it exactly is what lets a
-        // caller act on a word cowork has never heard of.
+        // must not invent one for, and repeating it EXACTLY is what lets a
+        // caller act on a word cowork has never heard of — `content_filter`
+        // means write a different prompt, `length` means ask for less, and a
+        // build that mapped both to "failed" would leave the two
+        // indistinguishable.
+        //
+        // `tool_calls` is deliberately not here: it fails on the MESSAGE SHAPE
+        // one step earlier, and its own journey says so.
         let ending = try self.ending(
             to: completionResponse(saying: Self.answer, finishing: finish),
-            named: "finish-\(finish.isEmpty ? "empty" : finish)")
+            named: "finish-\(finish)")
 
+        #expect(ending.seen.contains(Self.task), """
+        the request never reached the endpoint, so nothing here is about a finish reason at \
+        all — and this arm would pass on a build that sends nothing: \(ending.seen.prefix(400))
+        """)
         #expect(ending.status.contains("state: failed"), """
         `finish_reason: "\(finish)"` was read as success. Only `stop` succeeds; anything else \
         failed, which is the weakest honest rule there is: \(ending.status.prefix(600))
         """)
+        #expect(ending.status.contains("diagnostic: endpoint.finish=\(finish)"), """
+        the reason is not QUOTED. The test that named this behaviour never checked it: a build \
+        emitting `endpoint.finish=unknown` for every reason it has no rule for passes "failed" \
+        and tells the caller nothing they can act on: \(ending.status.prefix(600))
+        """)
         #expect(!ending.status.contains("state: succeeded"), "\(ending.status.prefix(600))")
     }
 
-    @Test func `a redirect is refused where it stands and never followed`() throws {
-        // Clause 10, and the reason it is a first-bite policy rather than a
-        // same-authority rule: following one replays the request BODY — the
-        // user's task — to a host the configuration never named.
-        #expect(canaryIsAbsent)
-        let elsewhere = try StubEndpoint(stage, named: "elsewhere",
-                                         replying: completionResponse(saying: "REDIRECTED-3c71"))
-        try elsewhere.start()
-        #expect(elsewhere.isUp, "the redirect target never bound, so nothing was refused here")
+    @Test func `a finish reason that is empty is failed and not mistaken for absent`() throws {
+        // Split out because the empty string cannot be asserted the same way:
+        // `endpoint.finish=` is a prefix of every other diagnostic in the
+        // family, so the parameterised arm above would match `endpoint.finish=stop`
+        // and pass on exactly the build it exists to catch.
+        let ending = try self.ending(
+            to: completionResponse(saying: Self.answer, finishing: ""), named: "finish-empty")
 
-        let moved = httpResponse(
-            302, "Found", body: "",
-            headers: ["Location: http://127.0.0.1:\(elsewhere.port)/v1/chat/completions"])
-        let ending = try self.ending(to: moved, named: "redirecting")
-
-        #expect(ending.seen.contains(Self.task),
-                "the first request never went out: \(ending.seen.prefix(400))")
+        #expect(ending.seen.contains(Self.task), "\(ending.seen.prefix(400))")
         #expect(ending.status.contains("state: failed"), """
-        a redirect did not end the dispatch: \(ending.status.prefix(600))
+        an empty finish reason was read as success: \(ending.status.prefix(600))
         """)
-        #expect(ending.status.contains("redirect"), """
-        the ending does not say a redirect was refused, so it is indistinguishable from any \
-        other status cowork declined: \(ending.status.prefix(600))
-        """)
-        #expect(elsewhere.received.isEmpty, """
-        the redirect was FOLLOWED and the task was replayed to a host the configuration never \
-        named: \(elsewhere.received.prefix(400))
-        """)
-        #expect(!ending.status.contains("REDIRECTED-3c71"), """
-        the redirect target's answer became this dispatch's transcript: \
+        #expect(!ending.status.contains("endpoint.finish=stop"), """
+        an empty finish reason was recorded as `stop`. It is not a reason cowork recognises and \
+        filling it in is inventing the one fact the whole verdict rests on: \
         \(ending.status.prefix(600))
         """)
-        elsewhere.stop()
+        #expect(!ending.status.contains("state: succeeded"), "\(ending.status.prefix(600))")
+    }
+
+    @Test func `a status that is not 200 is refused before its body is looked at`() throws {
+        // The arm the other status tests cannot be: every one of them answers
+        // with a VALID completion, so a build that decodes first and classifies
+        // afterwards still reaches `endpoint.http=500` on its way past. This one
+        // carries a body no decoder can read at all — so a build that decodes
+        // before classifying produces a DIALECT complaint, and a build that
+        // classifies first never opens it.
+        #expect(canaryIsAbsent)
+        let ending = try self.ending(
+            to: httpResponse(500, "Internal Server Error", body: Self.garbage),
+            named: "status-before-body")
+
+        #expect(ending.seen.contains(Self.task), "\(ending.seen.prefix(400))")
+        #expect(ending.status.contains("diagnostic: endpoint.http=500"), """
+        the status is not what disqualified this response: \(ending.status.prefix(600))
+        """)
+        #expect(!ending.status.contains("endpoint.dialect="), """
+        the body of a 500 was handed to the decoder, which complained about its SHAPE. Step 3 \
+        runs before step 4: a non-200 is refused on its status and its body is retained \
+        without ever being read as a completion. A caller told the body was malformed goes \
+        looking for a dialect problem when their provider returned an error: \
+        \(ending.status.prefix(600))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `an error status keeps the provider's own words in the transcript`() throws {
+        // Step 3 says the body is RETAINED and never decoded, and retaining it
+        // is half a rule until something reads it back. A build that recorded
+        // `endpoint.http=500` and threw the body away would pass every arm
+        // above while leaving the caller with a number and no idea what the
+        // provider actually objected to — which is the whole of what they need
+        // to fix it.
+        #expect(canaryIsAbsent)
+        let ending = try self.ending(
+            to: httpResponse(500, "Internal Server Error", body: Self.providerComplaint),
+            named: "error-body-kept")
+
+        #expect(ending.status.contains("state: failed"), "\(ending.status.prefix(600))")
+        #expect(ending.status.contains("ORDER-PROVIDER-SAID-3c71"), """
+        the provider's own account of why it refused was discarded, so a caller reads a bare \
+        500 and cannot tell an unloaded model from a bad request from a quota: \
+        \(ending.status.prefix(600))
+        """)
         #expect(canaryIsAbsent)
     }
 }

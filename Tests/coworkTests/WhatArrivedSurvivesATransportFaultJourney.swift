@@ -28,6 +28,13 @@ struct WhatArrivedSurvivesATransportFaultJourney {
 
     private static let task = "TRANSPORT-TASK-9e35: name the smallest prime, and nothing else"
 
+    /// `NSURLErrorCannotConnectToHost`. Spelled as the number rather than the
+    /// symbol because the number is what the design says goes in the record and
+    /// what a caller reads there — a test asserting the symbol would pass on a
+    /// build that recorded the symbol's NAME, which is not what any caller
+    /// searching a log would find.
+    private static let cannotConnect = -1004
+
     init() throws {
         stage = try JourneyStage()
     }
@@ -83,6 +90,22 @@ struct WhatArrivedSurvivesATransportFaultJourney {
         #expect(!ending.status.contains("endpoint.finish="), """
         the incomplete body was decoded as a completion anyway: \(ending.status.prefix(600))
         """)
+
+        // The other half of "retained", and the half no assertion above can
+        // reach: bytes that survive into the status are not the same thing as a
+        // transcript that says what it is. `CaptureEnding` already has the word
+        // — a body cut short is `forcedCutoff`, because the bytes are good and
+        // what nobody observed is what came after them.
+        let page = try outputPage(from: environment, id: ending.id, source: "stdout")
+        #expect(page.end == "forced_cutoff", """
+        the transcript of an interrupted response is not marked as cut short (it says \
+        `\(page.end ?? "nothing")`). A reader takes a partial answer for the whole one, which \
+        is the one mistake retaining the bytes was supposed to prevent: \(page.summary)
+        """)
+        #expect(page.suffix != "complete", """
+        the partial body is described as a complete suffix. Only an `eof` earns that word, and \
+        this channel did not reach one: \(page.summary)
+        """)
         #expect(canaryIsAbsent)
     }
 
@@ -91,6 +114,7 @@ struct WhatArrivedSurvivesATransportFaultJourney {
         // build that simply never claims absence. The port is reserved and
         // deliberately never bound, so the connection is refused outright and
         // there is genuinely nothing to retain.
+        #expect(canaryIsAbsent)
         let unbound = try StubEndpoint(stage, named: "nobody-listening",
                                        replying: completionResponse(saying: "never sent"))
         #expect(!unbound.isUp, "something is listening on the port this test needs empty")
@@ -101,10 +125,13 @@ struct WhatArrivedSurvivesATransportFaultJourney {
         #expect(ending.status.contains("state: failed"), """
         a connection nobody answered did not end the dispatch: \(ending.status.prefix(600))
         """)
-        #expect(ending.status.contains("diagnostic: endpoint.transport="), """
-        the transport fault is not named. A refused connection, a TLS failure and a DNS \
-        failure are different fixes and must not arrive as one fact: \
-        \(ending.status.prefix(600))
+        #expect(ending.status.contains("diagnostic: endpoint.transport=\(Self.cannotConnect)"), """
+        the transport fault is not named BY ITS OWN CODE. A prefix check passes on a build that \
+        writes one word for every fault there is, and the whole reason the design records the \
+        NSURLError number is that a refused connection (\(Self.cannotConnect)), a host that \
+        does not resolve (-1003) and a connection lost mid-body (-1005) are three different \
+        fixes. Nothing is listening on this port, so the measured answer is \
+        \(Self.cannotConnect) and nothing else: \(ending.status.prefix(600))
         """)
         #expect(ending.status.contains("no_response"), """
         nothing arrived and the record does not say so. "no response" is a claim of its own, \
@@ -114,7 +141,13 @@ struct WhatArrivedSurvivesATransportFaultJourney {
         a status was reported for a connection nothing ever answered: \
         \(ending.status.prefix(600))
         """)
-        #expect(unbound.received.isEmpty)
+        // The stub's request log is deliberately NOT asserted on here. `nc`
+        // never ran, so the file was never created and `received` answers with
+        // the empty string it uses for "unreadable" — an assertion that it is
+        // empty is true before cowork is even built and can never fail. What
+        // makes this arm about cowork is `!unbound.isUp` above: the port is
+        // reserved and unbound, so the connection is refused by the kernel.
+        #expect(canaryIsAbsent)
     }
 }
 //: @use-case:end dispatch.endpoint.whatever_arrived_survives_a_transport_fault

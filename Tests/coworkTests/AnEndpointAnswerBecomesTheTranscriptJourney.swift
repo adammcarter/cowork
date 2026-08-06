@@ -15,14 +15,39 @@ import Testing
 ///   HTTP 200                         state: succeeded
 ///   one plain assistant message      verdict: succeeded (finish_reason_only)
 ///   finish_reason "stop"             diagnostic: endpoint.finish=stop
+///                                    containment: unchecked
 ///                                    --- stdout --- the model's own words
+/// ```
+///
+/// And, in the other direction, **what cowork SENDS is a rule and not an
+/// implementation detail**. Coverage review found that nothing pinned it: a
+/// relay posting `{"prompt": "<task>", "model": "omlx/qwen", "stream": true}`
+/// satisfied every test written here and would 400 against every real provider.
+/// So this suite is where the request itself is pinned, whole and in one place:
+///
+/// ```
+///   POST <base_url>/v1/chat/completions   the dialect's own path
+///   Authorization: Bearer <credential>    ONLY when the provider declares one
+///   {"model": "<model>",                  the MODEL ALONE. never provider/model
+///    "messages": [{"role": "user",
+///                  "content": "<task>"}]} the task, once, verbatim
+///   no streaming                          the request must not ask for what
+///                                         this build cannot read
+///   exactly one request                   a second would put the user's task
+///                                         on the wire twice
 /// ```
 ///
 /// It needs a real endpoint because the claim is end to end: a relay that
 /// composed the right request and a decoder that read the right reply can each
 /// be right while nothing connects them. The stub is this suite's own — an
-/// ephemeral port, one connection, torn down after — so the journey never
-/// depends on a model server that happens to be running on this machine.
+/// ephemeral port, torn down after — so the journey never depends on a model
+/// server that happens to be running on this machine.
+///
+/// It serves up to three connections rather than one, and that is what makes
+/// "exactly one request" an assertion that can fail. `nc -l` serves one
+/// connection and exits, so a retry would be met by a refused connection and
+/// never reach the log at all — the count could not exceed one however many
+/// times cowork asked.
 @Suite
 struct AnEndpointAnswerBecomesTheTranscriptJourney {
     private let stage: JourneyStage
@@ -39,7 +64,8 @@ struct AnEndpointAnswerBecomesTheTranscriptJourney {
     init() throws {
         stage = try JourneyStage()
         endpoint = try StubEndpoint(stage, named: "answering",
-                                    replying: completionResponse(saying: Self.answer))
+                                    replying: completionResponse(saying: Self.answer),
+                                    servingUpTo: 3)
         try endpoint.start()
         environment = try stage.endpointConfigured(port: endpoint.port)
     }
@@ -63,6 +89,7 @@ struct AnEndpointAnswerBecomesTheTranscriptJourney {
     }
 
     @Test func `the ending is worth exactly one finish reason and says so`() throws {
+        #expect(canaryIsAbsent)
         let ending = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
 
         #expect(ending.status.contains("verdict: succeeded (finish_reason_only)"), """
@@ -79,26 +106,109 @@ struct AnEndpointAnswerBecomesTheTranscriptJourney {
         an endpoint ending is wearing the CLI's word. There is no exit status anywhere in an \
         HTTP reply: \(ending.status.prefix(600))
         """)
+        #expect(canaryIsAbsent)
     }
 
-    @Test func `the task travels as one chat request to the configured host`() throws {
+    @Test func `nobody looked for a process, because there was never one to look for`() throws {
+        // `containment: unchecked` — and it is exactly right rather than a
+        // shrug. There is no local process to contain, so nothing was
+        // established and the record says nothing was established. It is also
+        // the only line in any answer that would back the row's claim that no
+        // local process was spawned: `pending` would leave a caller waiting for
+        // a containment answer that is never coming, and `fault` would ask them
+        // to go looking for a worker that never existed.
+        #expect(canaryIsAbsent)
+        let ending = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
+
+        #expect(ending.status.contains("containment: unchecked"), """
+        an endpoint dispatch does not report that nobody looked for a surviving process. \
+        `pending` means nobody has finished with it yet and a caller waits on it; `fault` asks \
+        a caller to go hunting for a worker that was never spawned: \
+        \(ending.status.prefix(600))
+        """)
+        #expect(!ending.status.contains("containment: fault"), """
+        an endpoint dispatch reports a containment FAULT, which asks a caller to act on a \
+        worker that may still be running. There is no process anywhere in this dispatch: \
+        \(ending.status.prefix(600))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `the request addresses the dialect's own path and asks for no streaming`() throws {
+        #expect(canaryIsAbsent)
         _ = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
 
-        let seen = endpoint.received
-        #expect(seen.contains(Self.task), """
-        the task did not reach the endpoint at all. What the stub saw: \(seen.prefix(600))
+        let sent = endpoint.request
+        #expect(sent.raw.contains(Self.task), """
+        the task did not reach the endpoint at all. What the stub saw: \(sent.summary)
         """)
-        #expect(seen.contains("POST /v1/chat/completions"), """
-        the request did not address the OpenAI-compatible shape's own chat path, which is \
-        what a row declaring no `chat_path` is given: \(seen.prefix(600))
+        #expect(sent.requestLine == "POST /v1/chat/completions HTTP/1.1", """
+        the request did not address the OpenAI-compatible shape's own chat path as a POST, \
+        which is what a row declaring no `chat_path` is given. Every real provider answers \
+        400 to anything else: \(sent.summary)
         """)
-        #expect(seen.components(separatedBy: "POST ").count == 2, """
-        the endpoint saw more than one request. One request, one deadline — there is no retry \
-        and no continuation in this build: \(seen.prefix(600))
+        #expect(sent.count == 1, """
+        the endpoint saw \(sent.count) requests. One request, one deadline — there is no retry \
+        and no continuation in this build, and a second attempt puts the user's task on the \
+        wire twice: \(sent.summary)
         """)
+        #expect(sent["Authorization"] == nil, """
+        an Authorization header travelled for a provider that declares no credential. A row \
+        needing none must send none — a header cowork invented is a header a provider may \
+        reject, and an empty bearer is a credential claim cowork cannot make: \(sent.summary)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `the body names the model alone and carries the task once, verbatim`() throws {
+        // The half a `contains(task)` guard cannot see. A relay posting
+        // `{"prompt": "<task>", "model": "omlx/qwen", "stream": true}` puts the
+        // task on the wire and would pass every check written before this one —
+        // and 400 against every OpenAI-compatible server there is.
+        #expect(canaryIsAbsent)
+        _ = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
+
+        let sent = endpoint.request
+        let body = try #require(sent.json, """
+        the request body is not JSON at all, so nothing below can be about its shape: \
+        \(sent.summary)
+        """)
+
+        #expect(body["model"] as? String == "qwen", """
+        the model is named `\(body["model"] as? String ?? "absent")`. The provider is the HOST \
+        and never part of the name the model knows itself by — `omlx/qwen` is cowork's own \
+        addressing scheme and means nothing to the server it is sent to: \(sent.summary)
+        """)
+
+        let messages = try #require(body["messages"] as? [[String: Any]], """
+        the request carries no `messages` array. This is the chat completions dialect; a \
+        `prompt` field is the legacy completions one and a different endpoint: \(sent.summary)
+        """)
+        #expect(messages.count == 1, """
+        the task travelled as \(messages.count) messages. One question, one user message — \
+        anything cowork adds is cowork putting words in the caller's mouth: \(sent.summary)
+        """)
+        let only = try #require(messages.first)
+        #expect(only["role"] as? String == "user", """
+        the task was not sent as the USER's turn: \(sent.summary)
+        """)
+        #expect(only["content"] as? String == Self.task, """
+        the task did not travel verbatim. It is the caller's own text and cowork neither \
+        wraps it, prefixes it nor summarises it: \(sent.summary)
+        """)
+
+        #expect(body["stream"] as? Bool != true, """
+        the request asked for a streamed response. Clause 7 is out of this bite, and a request \
+        that asks for what this build cannot read gets a body it cannot decode: \(sent.summary)
+        """)
+        #expect(!(sent["Accept"] ?? "").contains("text/event-stream"), """
+        the request advertised that it would accept a server-sent event stream: \(sent.summary)
+        """)
+        #expect(canaryIsAbsent)
     }
 
     @Test func `an endpoint dispatch is ordinary history like any other`() throws {
+        #expect(canaryIsAbsent)
         let ending = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
 
         let listing = try listedPage(from: environment)
@@ -120,6 +230,29 @@ struct AnEndpointAnswerBecomesTheTranscriptJourney {
         let bytes = try #require(page.bytes, "\(page.summary)")
         #expect(String(decoding: bytes, as: UTF8.self).contains(Self.answer),
                 "\(page.summary)")
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `a body that ended normally is an eof and its transcript is complete`() throws {
+        // `CaptureEnding` needed no inventing: an HTTP body that ended normally
+        // is `eof` — the channel ended and nothing follows — and only after an
+        // `eof` may a page call its suffix `complete`. Neither word appears
+        // anywhere in the golden path's assertions otherwise, and a build that
+        // sealed every endpoint transcript as a cutoff would tell every caller
+        // their answer might be missing its end.
+        #expect(canaryIsAbsent)
+        let ending = try endpointEnding(task: Self.task, backend: "omlx/qwen", in: environment)
+
+        let page = try outputPage(from: environment, id: ending.id, source: "stdout")
+        #expect(page.end == "eof", """
+        the reply's channel is not recorded as having ended normally. The response body ran to \
+        its end and nothing follows it, which is precisely what `eof` says: \(page.summary)
+        """)
+        #expect(page.suffix == "complete", """
+        a whole, uninterrupted answer is not marked complete, so a caller reading it cannot \
+        tell it from one cut short: \(page.summary)
+        """)
+        #expect(canaryIsAbsent)
     }
 }
 //: @use-case:end dispatch.endpoint.a_model_answers_and_the_reply_is_the_transcript

@@ -96,6 +96,7 @@ struct NothingLeavesTheMachineWithoutItsCredentialJourney {
         // The control, and without it the arm above passes on a build that
         // refuses every endpoint dispatch for any reason at all. Same station,
         // same stub, same task — the only difference is one variable.
+        #expect(canaryIsAbsent)
         #expect(endpoint.isUp, "the stub never bound its port: \(endpoint.trouble)")
         var environment = try station()
         environment[Self.reference] = Self.secret
@@ -115,7 +116,31 @@ struct NothingLeavesTheMachineWithoutItsCredentialJourney {
         Resolving once and re-resolving later is two different questions wearing one answer: \
         \(endpoint.received.prefix(400))
         """)
+        // WHERE it travels, not merely that it did. A secret anywhere in the
+        // log satisfies the line above — including in the URL, in a query
+        // string, or in the body — and every one of those is a place a
+        // credential ends up in somebody's proxy log. The dialect carries it in
+        // one header and one header only.
+        #expect(endpoint.request["Authorization"] == "Bearer \(Self.secret)", """
+        the credential did not travel as `Authorization: Bearer <value>`. It went as \
+        `\(endpoint.request["Authorization"] ?? "no Authorization header at all")` — and a \
+        secret that reached the wire by some other route is a secret in a URL or a body, which \
+        is where proxies and access logs keep them: \(endpoint.request.summary)
+        """)
+        #expect(!endpoint.request.requestLine.contains(Self.secret), """
+        the credential is in the REQUEST LINE, so it is in the URL — the one place on an HTTP \
+        request that is logged by everything it passes through: \(endpoint.request.summary)
+        """)
+        #expect(!endpoint.request.body.contains(Self.secret), """
+        the credential is in the request BODY, where this dialect never carries one and where \
+        a provider will not look for it: \(endpoint.request.summary)
+        """)
         #expect(ending.status.contains("state: succeeded"), "\(ending.status.prefix(600))")
+        #expect(!ending.status.contains(Self.secret), """
+        the resolved credential came back in the dispatch's own record. Diagnostics are a sink \
+        a secret may not enter: \(ending.status.prefix(600))
+        """)
+        #expect(canaryIsAbsent)
     }
 }
 //: @use-case:end dispatch.endpoint.a_task_never_leaves_the_machine_without_its_credential

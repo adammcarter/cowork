@@ -118,6 +118,7 @@ struct OneChoiceOrThereIsNoAnswerJourney {
         // The specific failure worth its own assertion: a build that took
         // `choices[0]` would pass every check above except this one, and would
         // report the first answer as though the provider had chosen it.
+        #expect(canaryIsAbsent)
         let ending = try self.ending(to: Self.twoChoices, named: "two-choices-narrowed")
 
         #expect(ending.seen.contains(Self.task), """
@@ -139,6 +140,7 @@ struct OneChoiceOrThereIsNoAnswerJourney {
         // Retained verbatim: it is the provider's answer to the question of why
         // this failed, and it is the only thing that can tell a caller apart
         // from a malformed body.
+        #expect(canaryIsAbsent)
         let ending = try self.ending(to: Self.anErrorInsteadOfACompletion,
                                      named: "provider-error-kept")
 
@@ -152,6 +154,7 @@ struct OneChoiceOrThereIsNoAnswerJourney {
     @Test func `exactly one plain assistant answer still succeeds`() throws {
         // The control. Without it every arm above passes on a build that refuses
         // every response it is given.
+        #expect(canaryIsAbsent)
         let ending = try self.ending(to: completionBody(saying: "CHOICE-PLAIN-5da9 two"),
                                      named: "exactly-one")
 
