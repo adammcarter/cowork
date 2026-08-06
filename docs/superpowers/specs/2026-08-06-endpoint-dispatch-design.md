@@ -104,6 +104,40 @@ ended and nothing follows. A body cut short by the ingress bound or a transport
 fault is `forcedCutoff`: the bytes are good and what nobody observed is what came
 after them. Neither case needed inventing.
 
+### The request itself, which is a rule and not an implementation detail
+
+Coverage review found that nothing pinned what cowork actually SENDS: a relay
+posting `{"prompt": "<task>", "model": "omlx/qwen", "stream": true}` satisfied
+every test written and would 400 against every real provider. So the request is
+part of the contract:
+
+```
+  POST <base_url>/v1/chat/completions   the dialect's own path (Provider.chatPath)
+  Authorization: Bearer <credential>    only when the provider declares one
+  {"model": "<model>",                  the MODEL alone. never "provider/model" —
+                                        the provider is the host, not part of
+                                        the name it knows itself by
+   "messages": [{"role": "user",
+                 "content": "<task>"}]} the task, once, verbatim
+  no streaming                          clause 7 is out; the request must not
+                                        ask for what this build cannot read
+  exactly one request                   no retry. a second attempt would put the
+                                        user's task on the wire twice
+```
+
+### A dialect this build does not relay
+
+`Provider.Dialect` already loads `anthropic`, and everything above is the
+OpenAI-compatible wire. Coverage review is right that the design said nothing
+about it — and silence would mean a provider declaring `kind = "anthropic"`
+gets an OpenAI request, which is cowork speaking a protocol it was not told to
+speak.
+
+**A dispatch to an `anthropic` provider is refused, by name**, saying that this
+build relays `openai_compatible` only. The row stays loadable and `capabilities`
+goes on reporting it, because the configuration is not wrong — it is ahead of
+what has been built.
+
 ### Which channel the bytes land on
 
 **`standardOutput` is exactly what the endpoint sent. `standardError` is cowork's
@@ -248,9 +282,9 @@ and decoded before any truncation code ran.
   RETENTION the ceiling that already exists. What survives into the transcript.
 ```
 
-The body then becomes `CapturedOutput.standardOutput`, and a provider error body
-becomes `standardError` — so what is kept is truncated and *said to be*
-truncated by machinery that already exists.
+The body then becomes `CapturedOutput.standardOutput` under the rule above — all
+of it, whatever it was — so what is kept is truncated and *said to be* truncated
+by machinery that already exists.
 
 ## Explicitly out, and named so nobody assumes otherwise
 
