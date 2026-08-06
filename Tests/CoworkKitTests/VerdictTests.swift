@@ -11,10 +11,11 @@ import Testing
 @Suite
 struct VerdictTests {
 
-    private func ran(_ exitStatus: Int32, killed: Bool = false) -> CompletedRun {
-        CompletedRun(exitStatus: exitStatus,
-                     standardOutput: Transcript(text: ""),
-                     terminatedBySignal: killed)
+    // An ENDING, not a run. The verdict rule is defined over what the process
+    // did, and this fixture cannot hand it a byte even by accident — which is
+    // the whole of obligation 1 expressed as a type rather than a promise.
+    private func ran(_ exitStatus: Int32, killed: Bool = false) -> ProcessEndingEvidence {
+        ProcessEndingEvidence(exitStatus: exitStatus, terminatedBySignal: killed)
     }
 
     // MARK: The exit-code rule — ADR 001 clause 3
@@ -48,12 +49,11 @@ struct VerdictTests {
     // MARK: Saying how much the verdict is worth — ADR 001 clauses 3 and 5
 
     @Test(arguments: [
-        CompletedRun(exitStatus: 0, standardOutput: Transcript(text: "")),
-        CompletedRun(exitStatus: 1, standardOutput: Transcript(text: "")),
-        CompletedRun(exitStatus: 9, standardOutput: Transcript(text: ""),
-                     terminatedBySignal: true),
+        ProcessEndingEvidence(exitStatus: 0),
+        ProcessEndingEvidence(exitStatus: 1),
+        ProcessEndingEvidence(exitStatus: 9, terminatedBySignal: true),
     ])
-    func `an exit-code verdict says that is all it is`(run: CompletedRun) {
+    func `an exit-code verdict says that is all it is`(run: ProcessEndingEvidence) {
         // ADR 001 clause 3: an exit-code row may map zero to succeeded, but the
         // record must say that is what it did rather than implying the worker
         // declared anything. Every ending, including a killed one.
@@ -97,9 +97,12 @@ struct VerdictTests {
         // rule why, which reads as the worker having been killed by something
         // and says nothing about the deadline that did it. The caller needs the
         // difference: a failure is the work's, a deadline is cowork's.
-        let verdict = Verdict.of(CompletedRun(
-            exitStatus: 9, standardOutput: Transcript(text: "half an answer"),
-            terminatedBySignal: true, reachedDeadline: true))
+        // The old spelling of this fixture handed the rule a transcript
+        // reading "half an answer". It could not influence the verdict then
+        // either — but it could be READ as though it might, and now the type
+        // will not carry it at all.
+        let verdict = Verdict.of(ProcessEndingEvidence(
+            exitStatus: 9, terminatedBySignal: true, reachedDeadline: true))
 
         #expect(verdict.state == .timedOut)
         #expect(verdict.diagnostics.first == "deadline", "the cause leads")

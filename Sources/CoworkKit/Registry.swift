@@ -1332,13 +1332,21 @@ public actor Registry {
     /// (ADR 026 clause 8).
     private static func verdict(of run: CompletedRun,
                                 declaring declared: DeclarationChannel.Read) -> Verdict {
+        // `run.ending` and never `run`. The projection is written out at every
+        // one of these call sites rather than hidden inside an overload,
+        // because the point of obligation 1 is that reaching a verdict from
+        // anything transcript-bearing should be a thing somebody has to TYPE.
+        // A convenience overload that quietly discarded the bytes would read
+        // like the verdict had seen them and chosen not to care, which is the
+        // impression the firewall exists to prevent.
+        let ending = run.ending
         switch declared {
         case .none:
-            return Verdict.of(run)
+            return Verdict.of(ending)
         case let .declared(statement):
-            return Verdict.of(run, declaring: statement)
+            return Verdict.of(ending, declaring: statement)
         case let .refused(why):
-            let judged = Verdict.of(run, declaring: nil)
+            let judged = Verdict.of(ending, declaring: nil)
             return Verdict(state: judged.state,
                            diagnostics: judged.diagnostics + [why],
                            strength: judged.strength,

@@ -133,21 +133,4 @@ public struct Verdict: Equatable, Sendable {
     // the transcripts any further: each one projects `run.ending` and hands
     // that on, so the bytes stop here and the rule above never receives them.
     //
-    // This is weaker than round 5's obligation 1 asked for, and the weakness is
-    // named rather than hidden: obligation 1 wanted no door at all from a
-    // transcript-bearing value. Closing these two would break the compilation
-    // of test fixtures this station may not edit, and a test target that does
-    // not compile hides every other test in it — a worse outcome than a
-    // narrowing seam whose whole body is one projection.
-
-    /// The verdict for a whole run, decided from its ending alone.
-    public static func of(_ run: CompletedRun) -> Verdict {
-        of(run.ending, declaring: nil)
-    }
-
-    /// The same, weighed against a statement the declaration channel verified.
-    public static func of(_ run: CompletedRun,
-                          declaring declared: VerifiedWorkerDeclaration?) -> Verdict {
-        of(run.ending, declaring: declared)
-    }
 }

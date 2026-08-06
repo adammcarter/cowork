@@ -118,8 +118,7 @@ struct WorkerDeclarationTests {
             Issue.record("not read"); return
         }
 
-        let verdict = Verdict.of(CompletedRun(exitStatus: 0, standardOutput: Transcript(text: "")),
-                                 declaring: declaration)
+        let verdict = Verdict.of(ProcessEndingEvidence(exitStatus: 0), declaring: declaration)
 
         #expect(verdict.state == .blocked)
         #expect(verdict.strength == .declared)
@@ -129,8 +128,7 @@ struct WorkerDeclarationTests {
     @Test func `a clean exit with no declaration still just succeeded`() {
         // The rule that keeps the other two honest: cowork does not go looking
         // for a reason to use a richer word.
-        let verdict = Verdict.of(CompletedRun(exitStatus: 0, standardOutput: Transcript(text: "")),
-                                 declaring: nil)
+        let verdict = Verdict.of(ProcessEndingEvidence(exitStatus: 0), declaring: nil)
 
         #expect(verdict.state == .succeeded)
         #expect(verdict.strength == .exitCodeOnly)
@@ -150,8 +148,7 @@ struct WorkerDeclarationTests {
         }
 
         let verdict = Verdict.of(
-            CompletedRun(exitStatus: 9, standardOutput: Transcript(text: ""),
-                         terminatedBySignal: true, reachedDeadline: true),
+            ProcessEndingEvidence(exitStatus: 9, terminatedBySignal: true, reachedDeadline: true),
             declaring: declaration)
 
         #expect(verdict.state == .timedOut)
