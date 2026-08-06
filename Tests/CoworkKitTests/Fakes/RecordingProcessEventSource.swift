@@ -23,6 +23,10 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
     /// assembled that way is not the one the worker wrote.
     private var held: [() -> Void] = []
     private var readers: [Int32: (Data) -> Void] = [:]
+    /// Typed listeners, kept apart from `readers` because the two surfaces make
+    /// different promises: a byte reader is told only what arrived, a stream
+    /// listener is owed exactly one terminal event as well.
+    private var streams: [Int32: @Sendable (StreamEvent) -> Void] = [:]
     /// The descriptors somebody armed a reader on, in the order they were
     /// armed. Kept because a test that wants to offer a worker's output has no
     /// other way to name the pipe: the handles belong to whoever spawned, and
@@ -51,6 +55,41 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
         }
     }
 
+    /// The typed surface, implemented rather than inherited from the default.
+    ///
+    /// The default extension is deliberately terminal-free — it turns bytes
+    /// into `.bytes` and can never say how a channel ended, because a double
+    /// with no descriptor has no end-of-file to report. A test that needs to
+    /// stage an ENDING has to be able to say which one, so this double keeps
+    /// the listener and lets `end(_:on:)` deliver it.
+    func onStream(descriptor: Int32, _ deliver: @escaping @Sendable (StreamEvent) -> Void) {
+        lock.withLock {
+            streams[descriptor] = deliver
+            armed.append(descriptor)
+        }
+    }
+
+    /// How this channel stopped producing — the one terminal event the typed
+    /// contract owes a listener.
+    ///
+    /// `.failed(errno:)` is the reason this exists. A hard read error and a
+    /// clean end-of-file are the same silence from outside, and the whole point
+    /// of the typed contract is that a sealer must be able to tell "I have
+    /// everything" from "I lost an unknown amount". Nothing but a double can
+    /// stage that: a real pipe cannot be made to return EIO on demand.
+    func end(_ event: StreamEvent, on descriptor: Int32) {
+        let delivery: (() -> Void)? = lock.withLock {
+            guard let deliver = streams[descriptor] else { return nil }
+            let notice = { deliver(event) }
+            guard !withholding else {
+                held.append { notice() }
+                return nil
+            }
+            return notice
+        }
+        delivery?()
+    }
+
     /// Hold everything from here. Nothing already delivered comes back, and
     /// nothing new gets through until `release()`.
     func withhold() {
@@ -77,8 +116,14 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
     /// Bytes off a descriptor, delivered now unless the source is holding.
     func offer(_ data: Data, on descriptor: Int32) {
         let delivery: (() -> Void)? = lock.withLock {
-            guard let deliver = readers[descriptor] else { return nil }
-            let notice = { deliver(data) }
+            // Either surface, whichever this descriptor was armed on.
+            let byteReader = readers[descriptor]
+            let streamListener = streams[descriptor]
+            guard byteReader != nil || streamListener != nil else { return nil }
+            let notice = {
+                byteReader?(data)
+                streamListener?(.bytes(data))
+            }
             guard !withholding else {
                 held.append { notice() }
                 return nil
@@ -95,6 +140,7 @@ final class RecordingProcessEventSource: ProcessEventSource, @unchecked Sendable
         lock.withLock {
             held = []
             readers = [:]
+            streams = [:]
         }
     }
 }
