@@ -11,6 +11,15 @@ schema_version: 1
 #   ONLY THE OUTPUT BYTES DIE. the dispatch record lives for ever, so
 #   `list` and `status` keep working and only `output` changes its answer.
 #
+# THE FIRST LINE NO LONGER HOLDS, and the rows below it say so. The TTL design
+# of 2026-08-06 gives the same sweep a second reason to delete — a transcript
+# older than `retention.ttl_seconds`, ninety days by default. The rows that
+# claim quota-only were written when it was true and are contradicted by the
+# `_age_` rows further down; the SECOND line survives untouched, and it is the
+# one that decides what a user can lose. There is still no `purge` tool and
+# still no schedule: the sweep runs at seal and at startup, so a records root
+# nobody touches never expires.
+#
 # The shape is forced by a measurement rather than a preference. An 8.6 MB
 # generation with a reader holding it open, then `unlink`: the directory entry
 # went, the reader read the whole thing to the end anyway, and the disk gave
@@ -318,6 +327,230 @@ use_cases:
       - The sealed bytes on the disk are within the one configured ceiling, not a multiple of it.
       - No dispatch reports `available` while its generation is gone from the disk.
       - No dispatch reports the loss while its generation is still on the disk.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  # ── The age rule (TTL design, 2026-08-06) ───────────────────────────────────
+  # A second reason to delete, in the sweep that already had one. Best effort on
+  # the machine's own clock, and no deadline — both said out loud rather than
+  # implied, because the alternative is a key that reads as a promise the code
+  # cannot keep.
+
+  - id: dispatch.purge.a_transcript_past_its_age_is_deleted_and_its_record_stays
+    title: A transcript older than the configured age is deleted, and the dispatch it belonged to is untouched
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, purge, retention, ttl]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "TTL design 2026-08-06 — the sweep that already enforces the disk quota also deletes transcripts older than ttl_seconds, default 90 days"}
+          - {kind: design, ref: "TTL design 2026-08-06 — only the transcript: the dispatch record, its task text and its verdict survive, and output answers purged / generation_deleted exactly as it does for the quota"}
+    actor: A machine that has been running workers for months
+    intent: Stop keeping transcripts nobody will read again, without losing any record of what ran.
+    preconditions:
+      - A configuration names `retention.ttl_seconds`, or names none and runs under the standing ninety days.
+      - Dispatches have run to completion and sealed their output.
+    trigger: The sweep runs while a sealed transcript is older than the configured age.
+    scenarios:
+      - id: dispatch.purge.a_transcript_past_its_age_is_deleted_and_its_record_stays.main
+        kind: steps
+        steps:
+          - Seal several transcripts, put a seal time past the configured age on one of them, and let the sweep run.
+          - Ask `output` for the expired one and for one sealed moments ago.
+          - Ask `list` and `status` for the expired one, before and after.
+    observable_outcomes:
+      - The expired transcript's `output` answers `purged` with `generation_deleted`, in those words, and carries no bytes.
+      - A transcript younger than the configured age is still `available` and still on the disk.
+      - The expired dispatch is still a row in `list`, with the state and the verdict it had before.
+      - "`status` still answers for it and still names its verdict; only `output` changed its answer."
+      - The dispatch record is still on the disk after its transcript has gone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.the_age_sweep_runs_at_seal_and_at_startup
+    title: The age rule runs when work happens — at a seal and at a startup — and never on a schedule
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, output, purge, retention, ttl]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "TTL design 2026-08-06 — no deadline: the sweep runs when work happens, at seal and at startup, and a records root nobody touches never expires"}
+          - {kind: code, ref: "OutputGeneration.seal — the root is already claimed, measured and reclaimed at every seal, which is the moment the age rule joins"}
+    actor: A user coming back to a machine after a fortnight away
+    intent: Have the age they configured take effect without cowork running a timer.
+    preconditions:
+      - A sealed transcript is already older than the configured age.
+    trigger: Either a dispatch seals its output, or a cowork process starts.
+    scenarios:
+      - id: dispatch.purge.the_age_sweep_runs_at_seal_and_at_startup.main
+        kind: steps
+        steps:
+          - In one session, seal a transcript, wait past a short configured age, and seal a second one.
+          - In a separate process that seals nothing, start cowork against a root holding an expired transcript and let it leave.
+    observable_outcomes:
+      - The transcript past its age is gone after the second seal, in a process where nothing else could have removed it.
+      - The transcript past its age is gone after a bare startup, in a process that sealed nothing and served no page.
+      - The transcript whose seal ran the sweep survives it.
+      - The age is measured against a seal time cowork recorded itself, on the machine's own clock, with nothing planted.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.a_manifest_the_sweep_cannot_judge_is_skipped
+    title: A generation whose age cowork cannot establish is skipped rather than guessed at
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, output, purge, retention, ttl, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "TTL design 2026-08-06 — three ways a generation is skipped: no timestamp at a manifest older than version 3, a manifest at version > 3 whose field may not mean the same thing, and a nonsense time in the future or before cowork v2 existed"}
+          - {kind: design, ref: "TTL design 2026-08-06 — the worst realistic failure is that some files are not deleted when expected, which is exactly today's behaviour"}
+          - {kind: review, ref: "TTL history v1 — the windows catch only wild values; a moderately wrong clock is undetectable, so skipping is a refusal to guess rather than a claim of safety"}
+    actor: cowork, deciding whether a transcript has expired
+    intent: Never delete a transcript on a number it cannot establish the meaning of.
+    preconditions:
+      - A records root holds generations written by other builds, or carrying times a clock cannot have produced honestly.
+    trigger: The sweep runs.
+    scenarios:
+      - id: dispatch.purge.a_manifest_the_sweep_cannot_judge_is_skipped.main
+        kind: steps
+        steps:
+          - Put a manifest older than version 3, carrying no seal time at all, beside an ordinary expired one and sweep.
+          - Do the same with a manifest at a version newer than this build.
+          - Do the same with a seal time in the future, and with one from before cowork v2 existed.
+    observable_outcomes:
+      - A manifest with no seal time keeps its transcript, because there is nothing to compare.
+      - A manifest at a version newer than this build keeps its transcript, because the field may not mean the same thing.
+      - A seal time in the future keeps its transcript, and so does one from before cowork v2 existed.
+      - In every case an ordinary, judgeable, expired transcript beside it is still removed, so a skip is never a sweep that did not run.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.the_age_sweep_runs_before_the_quota
+    title: The age rule runs first, so the quota only ever considers what age left behind
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, purge, retention, ttl]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "TTL design 2026-08-06 — TTL runs before quota, so nothing is deleted twice and quota only considers what TTL left behind"}
+          - {kind: code, ref: "SealedOutputQuota.reclaim — the quota chooses by seal order, which is not the same order age chooses by, so the two rules can disagree about which generation goes"}
+    actor: cowork, running one sweep with two reasons to delete
+    intent: Never take a second transcript to free space the first deletion had already freed.
+    preconditions:
+      - Several generations are sealed, one of them past its age but NOT the oldest by seal order.
+      - The sealed bytes are about to exceed the configured ceiling.
+    trigger: A seal takes the sealed bytes past the ceiling while an expired transcript is on the disk.
+    scenarios:
+      - id: dispatch.purge.the_age_sweep_runs_before_the_quota.main
+        kind: steps
+        steps:
+          - Seal three transcripts under a ceiling with room for three, and put an expired seal time on the NEWEST of them.
+          - Seal a fourth, which takes the root past its ceiling.
+    observable_outcomes:
+      - The expired transcript is gone.
+      - The oldest transcript by seal order survives, because removing the expired one already took the root back under its ceiling.
+      - The sealed bytes are within the configured ceiling, so running age first never leaves the quota unenforced.
+      - No transcript is chosen by both rules, so nothing is deleted twice.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.an_age_cowork_cannot_read_is_refused_at_load
+    title: An age cowork cannot read as whole seconds stops it starting, and is never rounded to something shorter
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, configuration, purge, retention, ttl]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "TTL design 2026-08-06 — ttl_seconds is an unsigned integer with the unit in its name; absent means 90 days; anything unparseable is refused at load, never rounded to something shorter"}
+          - {kind: adr, ref: "ADR 019 clause 9 — a bound the user wrote is a bound cowork honours, never one it clamps or ignores"}
+          - {kind: adr, ref: "ADR 005 clause 3 — the closed schema: a key cowork read and did not act on takes effect as silence"}
+    actor: A user configuring how long transcripts are kept
+    intent: Find out at load that the age they wrote is not one cowork reads, rather than after transcripts have gone.
+    preconditions:
+      - A configuration names `retention.ttl_seconds`.
+    trigger: cowork loads the file.
+    scenarios:
+      - id: dispatch.purge.an_age_cowork_cannot_read_is_refused_at_load.main
+        kind: steps
+        steps:
+          - Start cowork against a file naming the age in plain whole seconds.
+          - Start it against a negative age, a fractional one, a quoted one, and a duration grammar such as `90d`.
+          - Start it against a file that names no age at all.
+    observable_outcomes:
+      - An age in whole seconds is served, and a file naming no age is served too.
+      - An age cowork cannot read as whole seconds stops it serving anything at all, before a single tool is offered.
+      - No unreadable age is coerced to a number, and none falls back silently to the standing ninety days.
+      - A misspelt age key is refused rather than ignored, because ignoring it would take effect as the standing age.
     host_applicability:
       - host_surface: claude.cli
         supported: true
