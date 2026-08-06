@@ -192,13 +192,25 @@ public enum OutputGeneration {
     /// for what two stations do to a ceiling without it. A claim that could not
     /// be taken fails the seal rather than proceeding without it.
     ///
-    /// The ceiling is enforced whatever became of this seal. A generation that
+    /// Both rules are enforced whatever became of this seal. A generation that
     /// could not be written changes nothing about what the generations already
-    /// on the disk are occupying.
+    /// on the disk are occupying, or about how long they have been there.
+    ///
+    /// **Age first, then the ceiling.** The order is decided rather than
+    /// incidental: with the age rule second, the quota would choose its victim
+    /// from a root the age rule had not finished with, and two transcripts
+    /// would go where one was needed. Running it first means nothing is deleted
+    /// twice and the quota only ever considers what age left behind.
+    ///
+    /// `age` is `retention.ttl_seconds`. It defaults to the standing ninety
+    /// days for the reason the ceiling defaults to the standing budget — absent
+    /// is a machine that made no choice, never one that chose no limit.
     public static func seal(_ captured: CapturedOutput, of id: DispatchID,
-                            under root: URL, ceiling: Int) -> CaptureState {
+                            under root: URL, ceiling: Int,
+                            age: Int = RetentionBudget.default.ttlSeconds) -> CaptureState {
         SealedOutputQuota.claimed(root: root) {
             let sealed = published(captured, of: id, under: root)
+            SealedTranscriptAge.expire(under: root, olderThan: age)
             SealedOutputQuota.reclaim(under: root, ceiling: ceiling)
             return sealed
         } ?? .unavailable(reason: "seal_failed")

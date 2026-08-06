@@ -80,13 +80,34 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
-/// The sealed ceiling reaches the registry because the registry is what seals.
-/// It comes from the same snapshot every tool is served from (ADR 005 clause 2),
-/// so the bound a dispatch is reclaimed under is the one this server was started
-/// with rather than whatever the file says by the time a worker finishes.
+/// The age sweep, on the way up.
+///
+/// The other moment is a seal, and a seal is not enough on its own: nothing in
+/// cowork wakes up on a schedule, so a machine that comes back after a fortnight
+/// off has a root full of expired transcripts and no seal coming. This is that
+/// machine's moment. It walks the records root and reads one bounded header per
+/// generation — the same walk the quota performs at a seal, so it is not new
+/// work, but at startup it is new LATENCY on every launch. Accepted with its
+/// eyes open: if launch time ever becomes the complaint, the fix is to sweep on
+/// a schedule rather than on every start, which changes WHEN it runs and not
+/// what it does.
+///
+/// The ceiling is not enforced here. A quota is about a disk that is full now,
+/// and nothing between two runs of this process can have added to it; the age
+/// is about time passing, which is exactly what happened while cowork was not
+/// running.
+SealedTranscriptAge.sweep(under: URL(fileURLWithPath: recordsPath),
+                          olderThan: configuration.retention.ttlSeconds)
+
+/// The sealed ceiling and the age reach the registry because the registry is
+/// what seals. They come from the same snapshot every tool is served from
+/// (ADR 005 clause 2), so the bounds a dispatch is reclaimed under are the ones
+/// this server was started with rather than whatever the file says by the time a
+/// worker finishes.
 let registry = Registry(records: records, owner: ownership.epoch,
                         outputRoot: URL(fileURLWithPath: recordsPath),
-                        sealedCeiling: configuration.retention.sealedBytesTotal)
+                        sealedCeiling: configuration.retention.sealedBytesTotal,
+                        sealedAge: configuration.retention.ttlSeconds)
 let dispatcher = Dispatcher(configuration: configuration, registry: registry)
 let status = Status(records: records)
 let listing = Listing(records: records)
