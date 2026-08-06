@@ -23,6 +23,18 @@ public protocol ProcessEventSource: Sendable {
     /// order the descriptor produced them. A transcript assembled out of order
     /// would be a different answer from the one the worker gave.
     func onReadable(descriptor: Int32, _ deliver: @escaping @Sendable (Data) -> Void)
+    /// The same delivery, TYPED, and ending exactly once.
+    ///
+    /// Round 5's second finding: a source that only hands over `Data` and then
+    /// cancels silently for both a hard read error and an end-of-file leaves a
+    /// sealer unable to establish whether it drained everything or lost an
+    /// unknown suffix — which is the one question sealing exists to answer.
+    ///
+    /// The contract is ordered: every `.bytes` this descriptor produced, then
+    /// EXACTLY ONE terminal event and nothing after it. A source is
+    /// capture-complete only after `.eof`; a hard failure and a supervisor
+    /// cutoff each carry an unknown suffix.
+    func onStream(descriptor: Int32, _ deliver: @escaping @Sendable (StreamEvent) -> Void)
     /// Stop delivering from this descriptor, and do not return until the
     /// delivery that was in flight has finished.
     ///
@@ -39,7 +51,36 @@ public protocol ProcessEventSource: Sendable {
     func stop()
 }
 
+/// What one descriptor produced, and how it stopped producing.
+///
+/// The terminal cases are three because a caller acts on each differently, and
+/// the one thing they must never be is one word. `.eof` is the only ending
+/// that makes retained bytes a COMPLETE suffix of what the worker said.
+public enum StreamEvent: Sendable {
+    case bytes(Data)
+    /// The write end went. Nothing follows.
+    case eof
+    /// `read(2)` failed non-retryably. An unknown suffix was lost.
+    case failed(errno: Int32)
+    /// Cowork stopped listening before the channel ended — most plainly
+    /// because a descendant kept the write end open and no end-of-file was ever
+    /// going to arrive.
+    case cutoff(reason: String)
+}
+
 public extension ProcessEventSource {
+    /// A source that knows only how to hand over bytes delivers them and
+    /// nothing else.
+    ///
+    /// Defaulted rather than required, and the default is deliberately
+    /// TERMINAL-FREE: a double that offers bytes on demand has no descriptor to
+    /// reach an end-of-file on, and manufacturing one here would be the seam
+    /// inventing the exact fact the typed contract exists to establish. Whoever
+    /// owns the descriptors decides how a channel ended.
+    func onStream(descriptor: Int32, _ deliver: @escaping @Sendable (StreamEvent) -> Void) {
+        onReadable(descriptor: descriptor) { deliver(.bytes($0)) }
+    }
+
     /// A source that delivers on the offering thread has nothing in flight to
     /// wait for, so there is nothing here to stop.
     ///
@@ -71,9 +112,29 @@ public struct RealProcessEventSource: ProcessEventSource {
         source.resume()
     }
 
+    /// Bytes only, for a caller that has no use for how the channel ended.
     public func onReadable(descriptor: Int32, _ deliver: @escaping @Sendable (Data) -> Void) {
+        onStream(descriptor: descriptor) {
+            guard case let .bytes(data) = $0 else { return }
+            deliver(data)
+        }
+    }
+
+    public func onStream(descriptor: Int32, _ deliver: @escaping @Sendable (StreamEvent) -> Void) {
+        // Asserted at registration rather than assumed of whoever made the
+        // pipe (round 5, finding 13). The `EAGAIN` branch below only means
+        // anything on a non-blocking descriptor; on a blocking one a readiness
+        // that went stale before the read parks this handler, and the handler
+        // runs on the same serial queue as the cutoff.
+        let flags = fcntl(descriptor, F_GETFL)
+        if flags >= 0 { _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) }
+
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: live.queue)
         let stopped = CancelGate()
+        // Exactly one terminal event, whichever path reaches one first. An
+        // end-of-file already read must not be overwritten by the cutoff that
+        // the ordinary release path delivers afterwards.
+        let ending = TerminalOnce()
         source.setEventHandler {
             // ONE read of a fixed size per event, never a loop to EAGAIN. The
             // queue below is serial, and it is also the queue on which this
@@ -87,8 +148,11 @@ public struct RealProcessEventSource: ProcessEventSource {
             if read < 0 {
                 // Readable and then not is ordinary: another reader may have
                 // taken the bytes first. Anything else is the descriptor
-                // failing, and a source left armed on one of those spins.
+                // failing, and a source left armed on one of those spins — and
+                // it is a FAULT rather than an ending, so the suffix it lost is
+                // reported as unknown rather than as a channel that finished.
                 if errno == EINTR || errno == EAGAIN { return }
+                ending.reached(.failed(errno: errno), deliver)
                 source.cancel()
                 return
             }
@@ -96,17 +160,18 @@ public struct RealProcessEventSource: ProcessEventSource {
             // gone, so a handler that did not cancel here would run in a loop
             // reading nothing until the process ended.
             if read == 0 {
+                ending.reached(.eof, deliver)
                 source.cancel()
                 return
             }
-            deliver(Data(buffer[0..<read]))
+            deliver(.bytes(Data(buffer[0..<read])))
         }
         // Installed now, before anything can cancel. The handler above cancels
         // itself at EOF, so a gate wired up only when somebody asks to stop
         // would be wired to a source that had already finished — and the asker
         // would wait for a handler that ran minutes ago.
         source.setCancelHandler { stopped.open() }
-        live.keep(source, reading: descriptor, until: stopped)
+        live.keep(source, reading: descriptor, until: stopped, ending: ending, delivering: deliver)
         source.resume()
     }
 
@@ -114,6 +179,11 @@ public struct RealProcessEventSource: ProcessEventSource {
         guard let reader = live.giveUp(descriptor) else { return }
         reader.source.cancel()
         await reader.stopped.opened()
+        // AFTER the gate, so nothing can follow it. Cowork stopped listening;
+        // whether the channel ended is a different fact and this is not it — a
+        // cutoff standing in for an end-of-file would claim the worker had
+        // finished speaking. A no-op when the handler already reached one.
+        reader.ending.reached(.cutoff(reason: "stopped_reading"), reader.deliver)
     }
 
     public func stop() { live.cancelAll() }
@@ -127,6 +197,12 @@ public struct RealProcessEventSource: ProcessEventSource {
         struct Reader {
             let source: any DispatchSourceProtocol
             let stopped: CancelGate
+            /// The one terminal event this descriptor is allowed, and the
+            /// closure it is owed to — held here so a release that arrives
+            /// after the handler has gone can still say how the channel
+            /// stopped.
+            let ending: TerminalOnce
+            let deliver: @Sendable (StreamEvent) -> Void
         }
 
         let queue = DispatchQueue(label: "cowork.process-events")
@@ -142,10 +218,12 @@ public struct RealProcessEventSource: ProcessEventSource {
         }
 
         func keep(_ source: any DispatchSourceProtocol, reading descriptor: Int32,
-                  until stopped: CancelGate) {
+                  until stopped: CancelGate, ending: TerminalOnce,
+                  delivering deliver: @escaping @Sendable (StreamEvent) -> Void) {
             lock.withLock {
                 sources.append(source)
-                readers[descriptor] = Reader(source: source, stopped: stopped)
+                readers[descriptor] = Reader(source: source, stopped: stopped,
+                                             ending: ending, deliver: deliver)
             }
         }
 
@@ -207,5 +285,29 @@ final class CancelGate: @unchecked Sendable {
             }
             if already { continuation.resume() }
         }
+    }
+}
+
+/// The one terminal event a descriptor is allowed.
+///
+/// Two paths can reach an ending — the read handler that saw it, and the
+/// release that stopped listening — and they can reach different ones. The
+/// FIRST stands: a cutoff arriving behind an end-of-file already read would
+/// convert a channel that genuinely finished into one cowork merely stopped
+/// listening to, which is the wrong answer in the direction that matters.
+final class TerminalOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reached = false
+
+    func reached(_ event: StreamEvent, _ deliver: @Sendable (StreamEvent) -> Void) {
+        let first = lock.withLock { () -> Bool in
+            guard !reached else { return false }
+            reached = true
+            return true
+        }
+        // Outside the lock. Delivery lands in a ring append, which is fast and
+        // takes a lock of its own — and a lock taken inside another is how two
+        // fast things become one slow one.
+        if first { deliver(event) }
     }
 }

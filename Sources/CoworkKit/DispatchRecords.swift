@@ -82,6 +82,16 @@ public protocol DispatchRecords: Sendable {
     @discardableResult
     func failSettlement(_ id: DispatchID, expecting generation: Generation,
                         because reason: String, owner: Epoch?) throws -> Durability
+    /// Write down where this dispatch's capture ended up, without touching
+    /// anything else the record says.
+    ///
+    /// A requirement rather than a convenience for the reason the
+    /// owner-carrying forms are: callers hold this protocol, and an extension
+    /// method would bind at compile time and quietly drop the capture on the
+    /// way to a store that does keep it.
+    @discardableResult
+    func settleCapture(_ id: DispatchID, _ capture: CaptureState,
+                       owner: Epoch?) throws -> Durability
     /// Change the live facts of a record — the conversation it is holding —
     /// under that record's own lock, deciding from the bytes that read there.
     ///
@@ -179,6 +189,18 @@ public extension DispatchRecords {
             \(id.value) is held by a store that keeps no settlement, so the fault \
             (\(reason)) was not written down
             """)
+    }
+
+    /// A store that keeps no capture installs nothing here and says so.
+    ///
+    /// `notCommitted` rather than a throw, exactly as the settlement forms
+    /// answer: nothing on disk is wrong, and the caller asked for something
+    /// this store does not hold. Capture is only ever readable through a
+    /// records ROOT, so a store with no root has no generation to name.
+    @discardableResult
+    func settleCapture(_ id: DispatchID, _ capture: CaptureState,
+                       owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no capture; nothing was installed")
     }
 
     /// A store that holds no conversation decides nothing and installs nothing.

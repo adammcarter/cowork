@@ -80,10 +80,14 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
-let registry = Registry(records: records, owner: ownership.epoch)
+let registry = Registry(records: records, owner: ownership.epoch,
+                        outputRoot: URL(fileURLWithPath: recordsPath))
 let dispatcher = Dispatcher(configuration: configuration, registry: registry)
 let status = Status(records: records)
 let listing = Listing(records: records)
+/// The bytes live under the same root the records do — one records root is one
+/// trust domain, ownership- and symlink-checked before a single tool is served.
+let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath))
 /// Built from the same snapshot every other tool is served from (ADR 005 clause
 /// 2), which is what entitles a capability row to report the reader's verdict
 /// verbatim: a second read here could contradict the configuration this server
@@ -378,6 +382,61 @@ await server.withMethodHandler(ListTools.self) { _ in
                      ]),
                  ]),
                  "required": .array([.string("id"), .string("expected_turn_id")]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "output",
+             description: """
+             What one dispatch's worker said on ONE channel, paged, from a \
+             sealed generation. `status` carries the last two thousand bytes; \
+             this is how the rest is read. Nothing is readable until the worker \
+             is terminal AND its capture has settled — there is no live view, \
+             and watching a running worker is `wait`'s job. Paging is \
+             TAIL-FIRST, because the end of an answer is the useful end: the \
+             first page is the end of the channel and a `cursor` line means \
+             more remains before it. The payload travels base64 under an \
+             explicit `content-encoding`; `view: text` gives a clearly marked \
+             lossy rendering instead. Every page names its generation, and a \
+             continuation into a generation that has been removed says so \
+             rather than answering like a traversal that reached its end.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("A dispatch identifier."),
+                     ]),
+                     "source": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Which channel: `stdout` or `stderr`. There is no merged "
+                             + "view — cowork observed no ordering across two "
+                             + "descriptors, so offering one would invent an "
+                             + "interleaving nobody saw."),
+                     ]),
+                     "cursor": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "A continuation from a previous page, exactly as it was "
+                             + "given. It names its own generation, so a resume after "
+                             + "that generation is gone reports the loss."),
+                     ]),
+                     "max_bytes": .object([
+                         "type": .string("integer"),
+                         "description": .string(
+                             "The most raw bytes one page may carry, before encoding."),
+                     ]),
+                     "view": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "`bytes` for the base64 payload, or `text` for a lossy "
+                             + "rendering that says so."),
+                     ]),
+                 ]),
+                 // The channel is REQUIRED for the reason `workspace` is on
+                 // `dispatch`: a default here would be cowork choosing which
+                 // half of an answer the caller meant.
+                 "required": .array([.string("id"), .string("source")]),
                  "additionalProperties": .bool(false),
              ])),
     ])
@@ -783,6 +842,65 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
     return reported(arguments)
 }
 
+func paged(_ arguments: [String: Value]) -> CallTool.Result {
+    // A key nobody declared is a key nobody reads — and here that is the whole
+    // point. `since_sequence`, `follow`, `contains` and `turn` each name a
+    // feature that WAS in this design and was deleted: live follow and moving
+    // cursors, turn attribution, and content search, which is a binary-search
+    // oracle over redacted bytes. Accepting one and quietly ignoring it is how
+    // a caller believes they are watching a live worker while reading a frozen
+    // page.
+    let declared: Set<String> = ["id", "source", "cursor", "max_bytes", "view"]
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "output reads `id`, `source`, `cursor`, `max_bytes` and `view`; "
+                      + "`\(stray)` is not an argument it declares")
+    }
+    guard case let .string(value)? = arguments["id"] else {
+        return failed("refused", "output needs an id, as a string")
+    }
+    guard case let .string(named)? = arguments["source"] else {
+        return failed("refused",
+                      "output needs a source, as a string: `stdout` or `stderr`")
+    }
+    guard let source = OutputSource(rawValue: named) else {
+        return failed("refused", OutputPages.Refused.unknownSource(named).message)
+    }
+    let cursor: String?
+    switch arguments["cursor"] {
+    case let .string(token)?: cursor = token
+    case .none: cursor = nil
+    default:
+        return failed("refused", "output needs cursor as a string, exactly as it was given")
+    }
+    let maxBytes: Int?
+    switch arguments["max_bytes"] {
+    case let .int(bytes)?: maxBytes = bytes
+    case .none: maxBytes = nil
+    default:
+        return failed("refused", "output needs max_bytes as an integer")
+    }
+    var asText = false
+    switch arguments["view"] {
+    case .some(.string("bytes")), .none: asText = false
+    case .some(.string("text")): asText = true
+    case let .string(other)?:
+        return failed("refused", OutputPages.Refused.unknownView(other).message)
+    default:
+        return failed("refused", "output needs view as a string: `bytes` or `text`")
+    }
+
+    do {
+        // The rendering is CoworkKit's, so what a caller is told is decided
+        // where it can be tested without a transport.
+        return succeeded(try pages.page(OutputPages.Request(
+            id: DispatchID(value: value), source: source, cursor: cursor,
+            maxBytes: maxBytes, asText: asText)))
+    } catch {
+        return failed(error.kind, error.message)
+    }
+}
+
 await server.withMethodHandler(CallTool.self) { request in
     switch request.name {
     case "dispatch": await dispatched(request.arguments ?? [:])
@@ -793,6 +911,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "wait": await waited(request.arguments ?? [:])
     case "reply": await replied(request.arguments ?? [:])
     case "finish": await finished(request.arguments ?? [:])
+    case "output": paged(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare
     // "unknown method" from the transport.
     default: failed("refused", "no such tool: \(request.name)")

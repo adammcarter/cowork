@@ -249,7 +249,20 @@ public actor Guardian {
     /// Kept apart rather than merged, because ADR 020 clause 2 says a CLI's
     /// channels are captured separately: interleaving them would hand the
     /// caller a transcript neither channel ever produced.
-    private var streams: (output: Stream, errors: Stream)?
+    ///
+    /// RAW BYTES, in a buffer allocated before the worker started. A
+    /// `Transcript` holds a `String`, so a byte that is not valid UTF-8 would
+    /// be replaced on the way in and the original gone irreversibly — the
+    /// right shape for a text summary and the wrong one for a store.
+    private var streams: (output: CaptureRing, errors: CaptureRing)?
+    /// Both channels, frozen, once the run is over. Taken in the same turn the
+    /// rings are given up, so the sealer reads a value rather than reaching
+    /// into live state.
+    private var frozen: CapturedOutput?
+    /// How big each ring is, admitted against the machine-wide commitment
+    /// BEFORE this guardian was built. Zero means capture was not admitted,
+    /// and the dispatch was told so rather than silently given less.
+    private let ringBytes: Int
 
     /// Whether the total ceiling is still this guardian's to enforce.
     ///
@@ -282,7 +295,9 @@ public actor Guardian {
     public init(invocation: Invocation, workspace: ResolvedWorkspace?, bound: ExecutionBound,
                 mark: DispatchID?, channel: DeclarationChannel?,
                 control: any ProcessControl, events: any ProcessEventSource,
-                conversation: Conversation? = nil) {
+                conversation: Conversation? = nil,
+                ringBytes: Int = RetentionBudget.default.liveBytesPerSource) {
+        self.ringBytes = ringBytes
         self.invocation = invocation
         self.workspace = workspace
         self.bound = bound
@@ -424,18 +439,21 @@ public actor Guardian {
         // fills its output pipe before it reads its own stdin would otherwise
         // wedge both ends at once: the child blocked writing, cowork blocked
         // writing.
-        let collected = (output: Stream(), errors: Stream())
+        let collected = (output: CaptureRing(capacity: ringBytes),
+                         errors: CaptureRing(capacity: ringBytes))
         streams = collected
         // Bytes arrive on the source's own thread, outside this actor. They go
-        // straight into a locked collector rather than back through a `Task`,
-        // because a hop per read would reorder two deliveries the source made
-        // in order — and a transcript assembled that way is not the one the
-        // worker wrote.
-        events.onReadable(descriptor: handles.output.fileHandleForReading.fileDescriptor) {
-            collected.output.append($0)
+        // straight into the ring rather than back through a `Task` or a queue,
+        // and both halves of that matter. A hop per read would reorder two
+        // deliveries the source made in order. An ENQUEUE that returned
+        // immediately would look identical and still retain every pending
+        // `Data`, so memory would grow without bound in front of the bound —
+        // "never block" is necessary and not sufficient (round 5, finding 4).
+        events.onStream(descriptor: handles.output.fileHandleForReading.fileDescriptor) {
+            Self.deliver($0, to: collected.output)
         }
-        events.onReadable(descriptor: handles.errors.fileHandleForReading.fileDescriptor) {
-            collected.errors.append($0)
+        events.onStream(descriptor: handles.errors.fileHandleForReading.fileDescriptor) {
+            Self.deliver($0, to: collected.errors)
         }
         // Stdin lifetime is the DRIVER's, and the spike is why it cannot be
         // generalised either way. A one-shot worker that slurps its task waits
@@ -672,6 +690,21 @@ public actor Guardian {
         return conclude(identity, reachedDeadline: becauseDeadlinePassed)
     }
 
+    /// One typed event, put where it belongs.
+    ///
+    /// `static` and doing nothing but an append or a `finish`: it runs on the
+    /// source's own queue, which is also the queue this source's cancellation
+    /// runs on, so anything slow here would starve the other descriptor and
+    /// eventually the worker.
+    private static func deliver(_ event: StreamEvent, to ring: CaptureRing) {
+        switch event {
+        case let .bytes(data): ring.append(data)
+        case .eof: ring.finish(.eof)
+        case let .failed(number): ring.finish(.readFault(errno: number))
+        case .cutoff: ring.finish(.forcedCutoff)
+        }
+    }
+
     /// Hand this worker its task, and stop caring what it does with it.
     ///
     /// On its own thread, because the hand-over BLOCKS once the task is bigger
@@ -782,8 +815,10 @@ public actor Guardian {
         // Both, never the first that answers. A stream left undrained loses the
         // end of what its channel said, and stderr is where a failing worker
         // usually said it.
-        let output = streams.output.takeBacklog(from: stdio.output.fileHandleForReading)
-        let errors = streams.errors.takeBacklog(from: stdio.errors.fileHandleForReading)
+        let output = Self.takeBacklog(from: stdio.output.fileHandleForReading,
+                                      into: streams.output)
+        let errors = Self.takeBacklog(from: stdio.errors.fileHandleForReading,
+                                      into: streams.errors)
         return output == .yes && errors == .yes ? .yes : .no
     }
 
@@ -827,9 +862,14 @@ public actor Guardian {
         try? stdio?.errors.fileHandleForReading.close()
         stdio = nil
         // Frozen after the handles have gone, so a delivery already in flight
-        // cannot append to a transcript somebody has been handed.
-        streams?.output.freeze()
-        streams?.errors.freeze()
+        // cannot append to a transcript somebody has been handed. Freezing and
+        // snapshotting are one turn, because they are one fact: a snapshot
+        // taken either side of the freeze could miss a delivery or catch a ring
+        // still being appended to.
+        if let streams, frozen == nil {
+            frozen = CapturedOutput(standardOutput: streams.output.freezeAndSnapshot(),
+                                    standardError: streams.errors.freezeAndSnapshot())
+        }
     }
 
     /// The worker ended. Take the notice and nothing else.
@@ -960,11 +1000,40 @@ public actor Guardian {
     /// cowork has rather than a claim that the worker said nothing.
     private func report(_ final: FinalStatus) -> CompletedRun {
         CompletedRun(exitStatus: final.exit.code,
-                     standardOutput: streams?.output.transcript ?? Transcript(text: ""),
-                     standardError: streams?.errors.transcript ?? Transcript(text: ""),
+                     standardOutput: Self.summarised(frozen?.standardOutput),
+                     standardError: Self.summarised(frozen?.standardError),
                      terminatedBySignal: final.exit.wasSignalled,
                      reachedDeadline: final.reachedDeadline)
     }
+
+    /// One channel as a DERIVED text view: the last two thousand bytes, and
+    /// what it took to get there.
+    ///
+    /// The tail because workers echo their own prompt, and the failure is at
+    /// the END essentially by definition (ADR 020). The loss it reports is
+    /// BOTH losses — what the ring evicted to stay bounded and what the text
+    /// budget dropped on top — because a caller reading `status` is owed the
+    /// distance from what the worker said, not the distance from what cowork
+    /// happened to still be holding.
+    private static func summarised(_ source: CapturedSource?) -> Transcript {
+        guard let source else { return Transcript(text: "") }
+        let kept = Transcript.keeping(source.bytes)
+        guard source.bytesEvicted > 0 else { return kept }
+        // Clamped rather than converted. A count past `Int.max` is a worker
+        // that emitted nine exabytes and is not going to happen — but an
+        // unchecked conversion TRAPS, and a supervisor that crashes rendering a
+        // summary would take every other dispatch it was holding with it.
+        return Transcript(text: kept.text,
+                          droppedBytes: kept.droppedBytes + Int(clamping: source.bytesEvicted),
+                          isValidText: kept.isValidText)
+    }
+
+    /// Both channels, frozen, or `nil` while this run is not over.
+    ///
+    /// What the sealer reads. A value rather than the rings themselves, so
+    /// sealing cannot be a second reader of live state and cannot be reached
+    /// before the descriptors are closed and the callbacks quiescent.
+    public var captured: CapturedOutput? { frozen }
 
     /// What is reported for a run that never became a process.
     ///
@@ -1145,80 +1214,55 @@ private final class SessionInput: @unchecked Sendable {
     }
 }
 
-/// One of a worker's output channels, collected as the bytes arrive.
-///
-/// A lock rather than actor isolation, because the deliveries arrive on the
-/// event source's own thread. Hopping each one onto an actor would reorder two
-/// runs of bytes the source produced in order, and a transcript assembled that
-/// way is not the one the worker wrote.
-private final class Stream: @unchecked Sendable {
-    private let lock = NSLock()
-    private var collected = Data()
-    private var frozen = false
-
-    /// How much a final drain will still take. A Darwin pipe holds 64KiB, so
+private extension Guardian {
+    /// How much a final drain will still take. A Darwin pipe holds 64 KiB, so
     /// this is comfortably above any backlog a departed worker can have left —
     /// and finite, so a grandchild writing without pause cannot hold the drain.
-    private static let backlogBudget = 1 << 20
-
-    /// Bytes off the pipe, in the order the pipe produced them.
-    ///
-    /// Ignored once frozen. A delivery arriving after the transcript has been
-    /// handed out would change an answer somebody is already acting on.
-    func append(_ bytes: Data) {
-        lock.withLock {
-            guard !frozen else { return }
-            collected.append(bytes)
-        }
-    }
-
-    /// Nothing more belongs to this stream.
-    func freeze() {
-        lock.withLock { frozen = true }
-    }
-
-    /// What was kept, tail-first and within budget. The tail because workers
-    /// echo their own prompt, and the failure is at the END essentially by
-    /// definition (ADR 020).
-    var transcript: Transcript {
-        Transcript.keeping(lock.withLock { collected })
-    }
+    static var backlogBudget: Int { 1 << 20 }
 
     /// Take whatever is sitting in this pipe right now, and say whether the
     /// stream was seen to end.
     ///
     /// Non-blocking throughout, because the event source may still be reading
-    /// the same descriptor: a read that lost the race to it would otherwise park
-    /// the caller on a pipe nothing is going to write to again. EOF is reported
-    /// only when it was actually read — a pipe that merely went quiet is a
-    /// stream that stopped short, and calling that complete would say the worker
-    /// had finished speaking when cowork stopped listening.
-    func takeBacklog(from handle: FileHandle) -> SawEOF {
+    /// the same descriptor: a read that lost the race to it would otherwise
+    /// park the caller on a pipe nothing is going to write to again. EOF is
+    /// reported only when it was actually read — a pipe that merely went quiet
+    /// is a stream that stopped short, and calling that complete would say the
+    /// worker had finished speaking when cowork stopped listening.
+    ///
+    /// The end-of-file it reads goes into the RING as well as into the answer.
+    /// This drain and the event source are two readers of one descriptor, and
+    /// whichever of them sees the zero-byte read is the one that establishes
+    /// how the channel ended — so it records it where the sealer will look.
+    static func takeBacklog(from handle: FileHandle, into ring: CaptureRing) -> SawEOF {
         let descriptor = handle.fileDescriptor
         let flags = fcntl(descriptor, F_GETFL)
         if flags >= 0 { _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) }
 
         var buffer = [UInt8](repeating: 0, count: 65536)
-        var remaining = Self.backlogBudget
+        var remaining = backlogBudget
         while remaining > 0 {
             var waiting = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-            guard poll(&waiting, 1, 0) > 0 else { return .no }
+            guard poll(&waiting, 1, 0) > 0 else { return ring.sawEOF ? .yes : .no }
             let read = buffer.withUnsafeMutableBytes {
                 Darwin.read(descriptor, $0.baseAddress, $0.count)
             }
             // EOF, and the only thing that may be reported as one.
-            if read == 0 { return .yes }
+            if read == 0 {
+                ring.finish(.eof)
+                return .yes
+            }
             if read < 0 {
                 // A signal delivered mid-read is not an answer about the
                 // stream, so it is asked again. Anything else — most plainly
                 // the source having taken these bytes first — leaves the end of
                 // the stream unproven, which is exactly what `no` says.
                 if errno == EINTR { continue }
-                return .no
+                return ring.sawEOF ? .yes : .no
             }
-            append(Data(buffer[0..<read]))
+            ring.append(Data(buffer[0..<read]))
             remaining -= read
         }
-        return .no
+        return ring.sawEOF ? .yes : .no
     }
 }

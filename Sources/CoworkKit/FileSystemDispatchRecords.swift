@@ -275,6 +275,28 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Write down where this dispatch's capture ended up.
+    ///
+    /// Its own call rather than a field on `settleEvidence`, because the two
+    /// are independent and one can fail while the other succeeds. A seal that
+    /// could not be written may change ONLY the capture state — it may never
+    /// delay, erase or rewrite a verdict that has already committed (round 5,
+    /// finding 8) — so this touches nothing else in the record and is refused
+    /// by nothing about the ending.
+    ///
+    /// Unlike `amending`, a TERMINAL record is exactly what this is for: the
+    /// generation is sealed after the worker is terminal, by definition.
+    @discardableResult
+    public func settleCapture(_ id: DispatchID, _ capture: CaptureState,
+                              owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            return try install(existing.capturing(capture).owned(by: owner))
+        }
+    }
+
     /// Change the LIVE facts of a record — the conversation it is holding —
     /// under that record's own lock.
     ///
@@ -858,6 +880,18 @@ private struct Stored: Codable {
     let sessionCurrentTurn: Int?
     let sessionLastSuccessfulTurn: Int?
     let sessionInputTransfer: String?
+    /// Where the retained output is in its one life, as two flat strings: the
+    /// case, and whichever single fact that case carries — a reason for the
+    /// two that have one, and the generation identifier for the one that names
+    /// a file. Flat rather than nested, so a person reading `record.json` sees
+    /// which case it is and why without parsing anything.
+    ///
+    /// ABSENT is meaningful and is the reason both are optional: a record
+    /// written by a build that captured nothing has neither, and reading that
+    /// as an empty capture would invent an end-of-file and a zero byte count
+    /// for a channel nobody watched.
+    let captureState: String?
+    let captureDetail: String?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -902,6 +936,8 @@ private struct Stored: Codable {
         sessionCurrentTurn = record.session?.currentTurn
         sessionLastSuccessfulTurn = record.session?.lastSuccessfulTurn
         sessionInputTransfer = record.session?.inputTransfer?.rawValue
+        captureState = record.capture?.stored.state
+        captureDetail = record.capture?.stored.detail
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -956,6 +992,8 @@ private struct Stored: Codable {
         sessionLastSuccessfulTurn = try stored.decodeIfPresent(
             Int.self, forKey: .sessionLastSuccessfulTurn)
         sessionInputTransfer = try stored.decodeIfPresent(String.self, forKey: .sessionInputTransfer)
+        captureState = try stored.decodeIfPresent(String.self, forKey: .captureState)
+        captureDetail = try stored.decodeIfPresent(String.self, forKey: .captureDetail)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1057,5 +1095,10 @@ private struct Stored: Codable {
                         sawEOF: sawEOF, settlement: settlement,
                         owner: owner.map { Epoch(value: $0) })
             .carrying(session: conversation)
+            // Put back what was written, and NOTHING for a record that carries
+            // no capture at all. A rebuild that supplied `active` here would
+            // hand every pre-capture record on a user's disk a running capture
+            // for a dispatch that ended long ago.
+            .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
     }
 }

@@ -94,6 +94,8 @@ public actor Registry {
     }
 
     private let records: any DispatchRecords
+    /// Where sealed generations live, or `nil` for a store with no root.
+    private let outputRoot: URL?
     /// The epoch every record this registry writes is answerable to. Without it
     /// a live record is unowned, and an unowned record is one no later process
     /// can tell apart from work whose owner has gone (ADR 018 clause 15).
@@ -162,9 +164,14 @@ public actor Registry {
     /// the whole of what it has to promise.
     private typealias Ticket = UInt64
 
-    public init(records: any DispatchRecords, owner: Epoch) {
+    /// `outputRoot` is where sealed generations live — the records root, under
+    /// which each dispatch has an `output/` of its own. `nil` for a registry
+    /// over a store with no root, which then seals nothing and says so in the
+    /// record rather than pretending a generation exists.
+    public init(records: any DispatchRecords, owner: Epoch, outputRoot: URL? = nil) {
         self.records = records
         self.owner = owner
+        self.outputRoot = outputRoot
     }
 
     /// Write a dispatch down before anything is spawned, and answer with the
@@ -514,7 +521,8 @@ public actor Registry {
                        output: RetainedOutput(standardOutput: run.standardOutput,
                                               standardError: run.standardError),
                        containment: final?.containment ?? .unchecked,
-                       sawEOF: final?.sawEOF ?? .unknown)
+                       sawEOF: final?.sawEOF ?? .unknown,
+                       captured: await guardian?.captured)
     }
 
     /// A guardian reports that the launch itself failed, so no worker outcome
@@ -691,7 +699,8 @@ public actor Registry {
     /// the second call is a fact about the record and not about the caller.
 //: @use-case:dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
-                               containment: Containment, sawEOF: SawEOF) {
+                               containment: Containment, sawEOF: SawEOF,
+                               captured: CapturedOutput? = nil) {
         defer {
             relinquishIfSettled(id)
             release(id)
@@ -699,14 +708,49 @@ public actor Registry {
         do {
             guard let current = try records.record(id) else { return }
             guard current.settlement == .pending else { return }
+            // The seal, BEFORE the evidence and AFTER the ending. The ending is
+            // already committed and already readable from another process by
+            // the time anything here runs, which is what keeps a storage
+            // failure from deciding whether or when a caller learns
+            // `succeeded` (round 5, finding 8). What a failed seal may change
+            // is this and only this.
+            seal(id, captured, whileCapture: current.capture)
+            // RE-READ, and this is not caution. Sealing installs a record of
+            // its own, so the generation `current` was holding is stale the
+            // moment it succeeds — and `settleEvidence` refuses a stale
+            // generation by design, which would leave every sealed dispatch
+            // reporting a settlement fault and no transcript at all.
+            let expecting = (try? records.record(id))?.generation ?? current.generation
             let durability = try records.settleEvidence(
-                id, expecting: current.generation, output: output,
+                id, expecting: expecting, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner)
             guard case let .notCommitted(because) = durability else { return }
             noteSettlementFault(id, because: because)
         } catch {
             noteSettlementFault(id, because: "\(error)")
         }
+    }
+
+    /// Write the frozen rings out as one immutable generation, and record where
+    /// that got to.
+    ///
+    /// Only for a capture that is still `active`: a dispatch that was never
+    /// given its rings already says `disabled` and has nothing to seal, and one
+    /// that has already sealed is immutable by construction.
+    ///
+    /// The answer is written down either way. A generation that could not be
+    /// stored is `unavailable(seal_failed)`, which is a different fact from an
+    /// owner that was lost and from a generation somebody removed — and a
+    /// caller acts on each of them differently.
+    private func seal(_ id: DispatchID, _ captured: CapturedOutput?,
+                      whileCapture capture: CaptureState?) {
+        guard case .active = capture, let captured, let outputRoot else { return }
+        let state = OutputGeneration.seal(captured, of: id, under: outputRoot)
+        // A capture state nobody could write down leaves the record saying
+        // `active` past its ending, which the next process's reconciler reads
+        // as an owner that never sealed — the truthful answer for a record
+        // whose seal cowork cannot account for.
+        _ = try? records.settleCapture(id, state, owner: owner)
     }
 
     /// The worker's final evidence is not coming, and this is why.
@@ -1258,7 +1302,8 @@ public actor Registry {
                        output: RetainedOutput(standardOutput: run.standardOutput,
                                               standardError: run.standardError),
                        containment: containment,
-                       sawEOF: await guardian.completion?.sawEOF ?? .unknown)
+                       sawEOF: await guardian.completion?.sawEOF ?? .unknown,
+                       captured: await guardian.captured)
     }
 
     /// Settle an ending that had no worker behind it.

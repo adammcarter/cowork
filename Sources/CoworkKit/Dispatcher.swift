@@ -130,6 +130,13 @@ public struct Dispatcher: Sendable {
     /// rest.
     private let events: @Sendable () -> any ProcessEventSource
     private let workspaces: Workspaces
+    /// What every live capture this dispatcher starts may hold between them.
+    ///
+    /// One per dispatcher rather than one per process, because it is the same
+    /// scope the configuration snapshot has: the budget comes off the snapshot,
+    /// and a shared global would mean one test's dispatches spending another's
+    /// commitment.
+    private let liveMemory: LiveCaptureMemory
 
     public init(
         configuration: Configuration,
@@ -143,6 +150,7 @@ public struct Dispatcher: Sendable {
         self.control = control
         self.events = events
         self.workspaces = workspaces
+        liveMemory = LiveCaptureMemory(total: configuration.retention.liveBytesTotal)
     }
 
     /// Start one dispatch and answer with the identifier that names it.
@@ -226,6 +234,27 @@ public struct Dispatcher: Sendable {
         // refuses every dispatch, for a reason nothing in the record explains.
         defer { granted?.directory?.close() }
 
+        // The rings, committed against the machine-wide bound BEFORE the record
+        // is written and long before anything is spawned. A per-source bound
+        // multiplied by an unbounded dispatch count is not a process bound
+        // (round 5, finding 7), and a supervisor killed for memory erases every
+        // volatile ring it is holding and interferes with every unrelated
+        // dispatch it is watching.
+        //
+        // A dispatch that cannot be given its rings runs with capture
+        // explicitly OFF and says so in its own record. Silently giving it a
+        // smaller ring is the one answer forbidden: the caller would believe
+        // they have a transcript coming and get a shorter one, with nothing
+        // anywhere to say which.
+        let ringBytes = configuration.retention.liveBytesPerSource
+        let commitment = ringBytes * 2
+        let capturing = liveMemory.admit(commitment)
+        // Given back on every path out of here, including the ones that never
+        // reach a spawn. A commitment nobody released is a machine that
+        // gradually stops capturing anything.
+        var holdingCommitment = capturing
+        defer { if holdingCommitment { liveMemory.release(commitment) } }
+
         // Then the record, before the identifier is returned and before
         // anything is spawned. An identifier published on the strength of a
         // write that did not happen names a dispatch no reader can find
@@ -239,7 +268,9 @@ public struct Dispatcher: Sendable {
             // dispatch reads it off the record rather than out of its own file.
             id = try await registry.admit(
                 DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: granted,
-                               session: driver.map { LiveSession(driver: $0) }))
+                               session: driver.map { LiveSession(driver: $0) },
+                               capture: capturing ? .active
+                                   : .disabled(reason: "resource_limit")))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -285,7 +316,12 @@ public struct Dispatcher: Sendable {
         let guardian = Guardian(invocation: Invocation.building(task, with: backend, in: granted),
                                 workspace: granted, bound: backend.bound, mark: id,
                                 channel: channel, control: control, events: events(),
-                                conversation: conversation)
+                                conversation: conversation,
+                                // Zero is capture OFF, and it is the SAME zero
+                                // the record already says out loud. A ring of
+                                // no bytes accepts every byte and keeps none,
+                                // so the count it reports is still true.
+                                ringBytes: capturing ? ringBytes : 0)
         do {
             try await guardian.start()
         } catch {
@@ -351,10 +387,19 @@ public struct Dispatcher: Sendable {
         // bounds have to go on being measured while the dispatch ceiling is
         // still nowhere near.
         await registry.beginSupervisingSession(of: id)
+        // The run now outlives this call, so the commitment travels with it
+        // rather than being given back on the way out of here.
+        holdingCommitment = false
+        let liveMemory = liveMemory
         Task {
             // The channel goes with the run, whichever way it ends. A statement
             // left behind is one a later dispatch could read as its own.
             defer { channel?.remove() }
+            // And so does the ring, released once the run is genuinely over.
+            // The rings are given up in the guardian's own relinquish, which
+            // has happened by the time `settled()` answers — so what is
+            // released here is the accounting for memory that has already gone.
+            defer { if capturing { liveMemory.release(commitment) } }
             _ = await guardian.settled()
             guard let final = await guardian.completion else {
                 // No child was ever reaped, so there is no ending to submit.

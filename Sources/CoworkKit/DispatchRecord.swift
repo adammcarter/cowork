@@ -44,6 +44,13 @@ public struct DispatchRecord: Equatable, Sendable {
     /// gave each of them a turn number would be inventing a conversation nobody
     /// had.
     public private(set) var session: LiveSession?
+    /// Where this dispatch's retained output is in its one life.
+    ///
+    /// `nil` for a record written by a build that captured nothing — which is
+    /// emphatically not the same as a channel that said nothing, and a reader
+    /// that flattened them would invent an end-of-file and a zero byte count
+    /// for a run nobody watched.
+    public private(set) var capture: CaptureState?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -57,7 +64,9 @@ public struct DispatchRecord: Equatable, Sendable {
     /// report as one-shot — and because a second write before the launch would
     /// be a second chance for the file to have changed underneath it.
     public init(id: DispatchID, backend: String, task: String,
-                workspace: ResolvedWorkspace?, session: LiveSession? = nil) {
+                workspace: ResolvedWorkspace?, session: LiveSession? = nil,
+                capture: CaptureState? = .active) {
+        self.capture = capture
         self.id = id
         self.backend = backend
         self.task = task
@@ -137,6 +146,27 @@ public struct DispatchRecord: Equatable, Sendable {
     func forgettingAnUnsettledTransfer() -> DispatchRecord {
         guard session?.inputTransfer == .pending else { return self }
         return transferring(.uncertain)
+    }
+
+    /// This record with the capture state a store rebuilt from disk put back,
+    /// which for a record written before capture existed is none at all.
+    /// Asserts nothing — a decoder putting back what was written.
+    func carrying(capture: CaptureState?) -> DispatchRecord {
+        var carrying = self
+        carrying.capture = capture
+        return carrying
+    }
+
+    /// This record, now that its capture has reached the state it will keep.
+    ///
+    /// Its own transition rather than a field on `settling`, because the two
+    /// answer different questions and one of them can fail while the other
+    /// succeeds: a seal that could not be written may change only this, and it
+    /// may never delay, erase or rewrite a verdict that already committed.
+    func capturing(_ capture: CaptureState) -> DispatchRecord {
+        var capturing = self
+        capturing.capture = capture
+        return capturing
     }
 
     /// This record with the conversation a store rebuilt from disk put back.

@@ -212,6 +212,7 @@ public final class Ownership: Sendable {
                 // place that acts on it.
                 return current.settled(as: Self.ownerLost(owner), with: nil)
                     .settling(nil, containment: .unchecked, sawEOF: .unknown)
+                    .capturing(Self.captureLostWith(current.capture))
             }
             // The ending that won is not revisited. Only its evidence is
             // settled, so a waiter resumes instead of hanging on an owner that
@@ -221,6 +222,33 @@ public final class Ownership: Sendable {
             // ending; erasing what the worker managed to say would be this
             // reconciliation destroying the very thing it exists to preserve.
             return current.settling(current.output, containment: .unchecked, sawEOF: .unknown)
+                .capturing(Self.captureLostWith(current.capture))
+        }
+    }
+
+    /// What owner loss means for the bytes the lost process was holding.
+    ///
+    /// During execution the retained tail lives ONLY in memory, so a cowork
+    /// that dies before it seals loses it — that is the accepted price of not
+    /// spilling periodically. What is not acceptable is the answer that costs
+    /// nothing to give and is a lie:
+    ///
+    /// ```
+    ///   the worker said nothing      an answer a caller acts on
+    ///   nobody kept what it said     a completely different one
+    /// ```
+    ///
+    /// So an armed capture becomes UNAVAILABLE from the start of the channel,
+    /// and never empty and never complete. There is no honest coordinate left
+    /// to name — the ring, the count and the position went with the process —
+    /// so none is invented.
+    ///
+    /// A generation that was already sealed crosses untouched: the bytes
+    /// reached the disk before the owner went, and they are still there.
+    private static func captureLostWith(_ capture: CaptureState?) -> CaptureState {
+        switch capture {
+        case .active, .none: .unavailable(reason: "owner_lost_before_seal")
+        case let .some(settled): settled
         }
     }
 
