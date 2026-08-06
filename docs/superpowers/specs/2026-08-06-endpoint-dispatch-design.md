@@ -118,6 +118,21 @@ is being claimed does not rewrite the ending: the terminal claim the registry
 already arbitrates for CLI dispatches decides, and a late response is retained as
 evidence beneath it rather than promoted over it.
 
+**The one place this design is most likely to survive review and still be got
+wrong in code** — named at the end of three adversarial rounds, and the thing to
+test first:
+
+```
+  claiming the ending and closing the evidence path are TWO things.
+  a cancellation or deadline may win once — and must not, in winning,
+  slam the capture path shut. a late response is still retained
+  beneath the claimed ending, still cannot promote itself to success,
+  and the generation seals only after the receive has settled.
+```
+
+Get that wrong and the failure is silent: an ending that is correct, over a
+transcript missing the bytes that arrived a moment later.
+
 ## The credential gate
 
 **Cowork refuses before the task leaves the machine.** A provider declaring a
