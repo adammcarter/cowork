@@ -380,3 +380,120 @@ So the priority order stands: keep draining, discard by a stated policy, account
 in bounded memory, and admit `capture_gap_unknown` when a storage failure and a
 crash together destroy the accounting. **This is a principle, not a trade-off to
 be re-weighed when a later round makes a sharper case for the other side.**
+
+---
+
+# v4 — after round 3
+
+Twelve findings. The most dangerous is an ordering hole created by v3's own fix,
+and the argument against the settled principle was checked against the code
+rather than debated.
+
+## The publication barrier — v3's two identities opened a hole
+
+Splitting observation position from publication sequence was right, and it let
+later bytes overtake an unresolved loss. Discard an interval, hold its accounting
+in memory, then commit a later segment: a tail or follow snapshot frozen at that
+moment shows post-gap bytes **with no gap before them**, permanently. Publishing
+`capture_gap_unknown` after recovery cannot repair an answer already handed out.
+
+**A per-source durable continuity barrier.** Once any observed interval on a
+source is unresolved, no later segment from that source becomes externally
+publishable until a durable exact gap — or a durable `continuity_unknown_from`
+marker — precedes it. If the emergency path cannot commit that marker, cowork
+keeps draining and discarding but **stops publishing** from that source and
+settles indeterminate.
+
+The same barrier answers finding 7: out-of-order commits cannot reverse a
+source's byte order, because publication order is gated on every earlier range
+being durably resolved.
+
+## The case against the settled principle does not apply here
+
+Round 3's strongest argument for backpressure was an outcome-bearing protocol
+stream: if stdout carries the declaration that establishes the verdict, dropping
+it makes `succeeded` unprovable, and that is worse than interfering with a
+worker.
+
+**Checked in the code rather than reasoned about.** `Verdict.of` never reads
+`standardOutput` or `standardError`. `CompletedRun` carries the transcripts and
+the verdict never consults them. The three verdict rules are `exit_code`,
+`declared_result` and `stop_reason`, and a declaration arrives on its own sealed
+descriptor path (`COWORK_DECLARE_PATH` → `declaration.json`), never on the output
+stream.
+
+So **the control plane and the retained-output plane are already separate**, which
+is exactly the guard round 3 proposed — it exists. Retained output is
+best-effort diagnostic material by construction, and dropping it cannot make an
+outcome unprovable. The principle stands, and it stands on evidence.
+
+What this does add: a **per-backend outcome-evidence table** stating which facts
+come from exit status, which from an authenticated frame, and which outcomes
+would become indeterminate if a gap could ever intersect their proof — so that a
+future backend cannot quietly start deriving a verdict from discardable bytes.
+
+## Capture authority cannot transfer while the pipe is open
+
+A fencing epoch cannot hand live capture to another process: the pipe descriptor
+is process-local, and nothing else can read it. So **live drain authority is
+inseparable from the dispatch owner holding the descriptors.** A subordinate
+capture epoch fences only post-EOF publication, recovery, compaction and purge,
+and only once every descriptor is closed and callbacks quiescent. If the live
+owner dies before that boundary, recovery **settles an unknown suffix — it never
+claims to resume capture.**
+
+And a crash alone is enough to create a gap; storage failure is not required. So
+the capture epoch is durably marked open before the first read, and cleared only
+in the same durable settlement that seals the final per-source watermark. Any
+unclean owner loss settles
+`indeterminate(owner_lost, unknown_after: <last durable observation position>)`.
+
+## Three axes, not one state
+
+`indeterminate` was doing two jobs — final unknowability and a recoverable
+ownerless state. They separate:
+
+```
+  capture activity   open | sealing | recovering | sealed
+  ownership          owned | orphaned
+  final accounting   complete | known_incomplete | unknown     (monotonic)
+```
+
+Rejected at decode: any sealed state with open descriptors, pending callbacks,
+volatile queue items or unresolved publication barriers; `complete` alongside any
+observation gap; a final `unknown` followed by later publication; and a terminal
+worker with capture still pending past its settlement deadline. **Not** rejected:
+`complete` with a non-terminal worker — legal when every capture descriptor
+irrevocably closed early.
+
+## The rest, decided
+
+- **Loss detail degrades monotonically.** Exact intervals can fragment without
+  bound, so once exact-gap capacity is exhausted the record durably replaces
+  later detail with `continuity_unknown_from = X` and stops publishing later
+  bytes from that source. A superset is never relabelled as an exact loss.
+- **The discard algorithm is specified, not described**: incoming-versus-oldest
+  eviction, whether in-flight items are revocable, source reserve and borrowing
+  order, stderr and capture-fact priority, the unit of eviction, and the
+  behaviour when only protected or in-flight items remain — with worked examples
+  at queue capacity 0, 1 and N, and simultaneous stdout/stderr arrival.
+- **Fair draining is a scheduling invariant**, not a consequence of decoupling:
+  non-blocking descriptors, a bounded read quantum per callback, round-robin
+  service, and a maximum service latency per active descriptor. Continuous stdout
+  must not starve a fatal stderr burst, and neither writer may block because the
+  other monopolised the drain.
+- **A cross-process root quota ledger** with atomic reserve/commit/release,
+  fencing and crash-reclaimable reservations. Temporary files, metadata,
+  preallocated emergency space, orphan recovery and compaction peak are charged
+  **before** work is admitted — a per-dispatch lease cannot enforce a system-wide
+  bound.
+- **Purge is a recoverable transaction**: a durable purge intent, an atomic
+  rename of the whole output generation to a tombstone, parent-directory `fsync`,
+  the metadata transition, then idempotent physical deletion and reservation
+  release. Every intermediate state is one a reader recognises.
+- **The file-creation path is anchored to verified directory descriptors** —
+  component-by-component `openat` with no-follow, exclusive creation, type,
+  owner and link-count checks, and relative rename and unlink. An absolute path
+  is never re-resolved after the root gate. This closes the gap round 1 flagged
+  when it said the trust argument survived but did not prove the implementation
+  symlink-safe.
