@@ -626,3 +626,50 @@ documentation table cannot stop a future backend introducing the dependency.
 So the guard is structural rather than documentary: **the verdict constructor
 does not receive the transcripts at all.** A type that cannot see the bytes
 cannot come to depend on them, and no table has to be trusted or maintained.
+
+## v6 — the live tail belongs on `wait`, and v1 already proved the shape
+
+The simplification cuts live reads from `output`, and the obvious objection is
+that you can then no longer watch a running worker. The answer is not to put a
+live view back into `output`. It is that **watching a worker was never
+`output`'s job.**
+
+v1 does this already, and the mechanism is MCP progress notifications:
+
+```swift
+// A caller that sent a progressToken gets a heartbeat while the wait blocks:
+// one notifications/progress per poll carrying the live lifecycle state. This
+// is pure visibility — the same record status/output read, the same terminal
+// result — so a host that ignores or cannot render progress loses nothing.
+glimpse: { LiveTranscript.glimpse(dispatchID: $0) }
+```
+
+The load-bearing sentence is v1's own: **pure visibility, and a host that ignores
+progress loses nothing.** That is the property that makes it safe, and it is
+exactly what four rounds of findings were missing. Every critical finding was
+about a *claim* — a cursor that must stay valid, an ordering that must hold, a
+gap that must precede its bytes, a currentness a process cannot establish. A
+heartbeat that promises nothing has no claim to break.
+
+So:
+
+```
+  wait(id, progressToken)     LIVE. a glimpse of the in-memory tail ring,
+                              as a progress heartbeat. no cursor, no resume,
+                              no ordering or completeness claim, volatile
+                              by construction. a host that renders none of
+                              it gets the identical terminal result.
+
+  output(id)                  SEALED. immutable generation, paged, by
+                              channel, with explicit gaps. no live view.
+```
+
+The simplified retention model already keeps a bounded per-source tail ring
+during execution, so the glimpse has something to read and needs no new storage.
+v2's `wait` does not emit progress yet — confirmed by running it: two seconds
+into a dispatch with two lines already emitted, `status` and `wait` both report
+`output: pending` and carry no transcript at all.
+
+**This is added scope for this slice**, small and deliberate: `wait` gains a
+progress heartbeat, ported from a shape v1 has already shipped. `output` stays
+sealed-only, which is what keeps it correct.
