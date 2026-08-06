@@ -95,6 +95,10 @@ struct Outcome {
     /// How the process ended. `nil` when it was still running and had to be
     /// terminated, which is the normal case for a server that behaved.
     let exitStatus: Int32?
+    /// Server-to-client notifications, in arrival order — a method and no id.
+    /// Empty unless something asked for them, which today means a caller that
+    /// sent a `progressToken`.
+    var notifications: [[String: Any]] = []
 }
 
 /// Runs the built `cowork` and returns only its replies — the common case.
@@ -175,6 +179,10 @@ private func session(
     reader.start()
 
     var replies: [Int: [String: Any]] = [:]
+    /// Server-to-client notifications, in arrival order. Kept rather than
+    /// discarded because a progress heartbeat is the thing under test in its own
+    /// journey, and a harness that threw them away could not see it.
+    var notifications: [[String: Any]] = []
     var buffer = Data()
     for step in steps {
         let message = step(replies)
@@ -198,8 +206,18 @@ private func session(
                 let reply = buffer[buffer.startIndex..<newline]
                 buffer.removeSubrange(buffer.startIndex...newline)
                 guard !reply.isEmpty else { continue }
-                guard let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
-                      let answered = object["id"] as? Int
+                guard let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any]
+                else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
+                // A server-to-client NOTIFICATION: a method and no id. It is not
+                // an answer to anything, so it cannot be filed as one — and
+                // throwing on it would make every journey that sends a
+                // progressToken fail for a reason about the harness rather than
+                // about cowork.
+                if object["id"] == nil, object["method"] is String {
+                    notifications.append(object)
+                    continue
+                }
+                guard let answered = object["id"] as? Int
                 else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
                 replies[answered] = object["result"] as? [String: Any]
                     ?? object["error"] as? [String: Any]
@@ -210,7 +228,7 @@ private func session(
     guard thenClosingInput else {
         if cowork.isRunning { cowork.terminate() }
         cowork.waitUntilExit()
-        return Outcome(replies: replies, exitStatus: nil)
+        return Outcome(replies: replies, exitStatus: nil, notifications: notifications)
     }
 
     // EOF, and then patience. Cowork ends every worker it is holding before it
@@ -225,7 +243,8 @@ private func session(
     let left = !cowork.isRunning
     if !left { cowork.terminate() }
     cowork.waitUntilExit()
-    return Outcome(replies: replies, exitStatus: left ? cowork.terminationStatus : nil)
+    return Outcome(replies: replies, exitStatus: left ? cowork.terminationStatus : nil,
+                   notifications: notifications)
 }
 
 /// Runs the built `cowork`, sends `messages`, and reports what came back and
@@ -275,6 +294,7 @@ func run(
     reader.start()
 
     var buffer = Data()
+    var notifications: [[String: Any]] = []
     let deadline = Date().addingTimeInterval(30)
     while !pending.isEmpty, Date() < deadline {
         let (chunk, ended) = received.take()
@@ -288,8 +308,14 @@ func run(
             let line = buffer[buffer.startIndex..<newline]
             buffer.removeSubrange(buffer.startIndex...newline)
             guard !line.isEmpty else { continue }
-            guard let reply = try JSONSerialization.jsonObject(with: line) as? [String: Any],
-                  let id = reply["id"] as? Int
+            guard let reply = try JSONSerialization.jsonObject(with: line) as? [String: Any]
+            else { throw ClientError.badReply(String(decoding: line, as: UTF8.self)) }
+            // A notification, not an answer: a method and no id. See `session`.
+            if reply["id"] == nil, reply["method"] is String {
+                notifications.append(reply)
+                continue
+            }
+            guard let id = reply["id"] as? Int
             else { throw ClientError.badReply(String(decoding: line, as: UTF8.self)) }
             replies[id] = reply["result"] as? [String: Any] ?? reply["error"] as? [String: Any]
             pending.remove(id)
@@ -311,7 +337,8 @@ func run(
     let exitedAlone = !cowork.isRunning
     if !exitedAlone { cowork.terminate() }
     cowork.waitUntilExit()
-    return Outcome(replies: replies, exitStatus: exitedAlone ? cowork.terminationStatus : nil)
+    return Outcome(replies: replies, exitStatus: exitedAlone ? cowork.terminationStatus : nil,
+                   notifications: notifications)
 }
 
 // MARK: Reading a tool result
