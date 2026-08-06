@@ -45,8 +45,25 @@ enum ClientError: Error, CustomStringConvertible {
     }
 }
 
+/// Writing to a cowork that has already left must fail, not kill the tests.
+///
+/// A journey that makes cowork refuse its configuration — exit 78, before a
+/// single tool is served — leaves this side holding a pipe with no reader. The
+/// next write raises SIGPIPE, whose default action terminates the process, and
+/// the process here is the whole test bundle: one journey about a bad config
+/// takes every other journey with it, and the run reports a signal rather than
+/// a failure.
+///
+/// Ignored once, so the write returns EPIPE instead and the journey fails on
+/// what it was actually asserting. Xcode's runner masks this for us; `swift
+/// test` does not, which is the only reason it was ever invisible.
+private let sigpipeIgnoredOnce: Void = {
+    signal(SIGPIPE, SIG_IGN)
+}()
+
 /// Where the built executable is, whether Xcode or SwiftPM built it.
 private func coworkBinary() throws -> URL {
+    _ = sigpipeIgnoredOnce
     let packageRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()   // coworkTests
         .deletingLastPathComponent()   // Tests
@@ -188,7 +205,13 @@ private func session(
         let message = step(replies)
         var line = try JSONSerialization.data(withJSONObject: message.line)
         line.append(0x0A)
-        stdin.fileHandleForWriting.write(line)
+        // The THROWING write, deliberately. `FileHandle.write(_:)` raises an
+        // Objective-C exception when the reader has gone, and an uncaught one
+        // aborts the whole test bundle — so a journey whose cowork refused its
+        // configuration would kill every other journey instead of failing.
+        // Here a departed reader is an ordinary error, and the journey goes on
+        // to assert what it came to assert.
+        try? stdin.fileHandleForWriting.write(contentsOf: line)
         // A notification is answered by nothing, so there is nothing to wait
         // for. Waiting anyway would spend the whole deadline on every one.
         guard case let .request(id, _, _) = message else { continue }
@@ -266,7 +289,13 @@ func run(
     for message in messages {
         var line = try JSONSerialization.data(withJSONObject: message.line)
         line.append(0x0A)
-        stdin.fileHandleForWriting.write(line)
+        // The THROWING write, deliberately. `FileHandle.write(_:)` raises an
+        // Objective-C exception when the reader has gone, and an uncaught one
+        // aborts the whole test bundle — so a journey whose cowork refused its
+        // configuration would kill every other journey instead of failing.
+        // Here a departed reader is an ordinary error, and the journey goes on
+        // to assert what it came to assert.
+        try? stdin.fileHandleForWriting.write(contentsOf: line)
     }
 
     // Read until every request has an answer, rather than closing stdin and
