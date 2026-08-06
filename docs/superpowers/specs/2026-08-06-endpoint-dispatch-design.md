@@ -58,8 +58,9 @@ lives in the diagnostics, which is where this repo already puts observations.
   any other finish reason     failed      the reason verbatim, never guessed
   a 2xx that is not a          failed      endpoint.dialect=<what was wrong>
     completion of this dialect
-  a non-2xx status            failed      endpoint.http=<status>, body bounded
-  a transport fault           failed      endpoint.transport=<NSURLError code>
+  a status that is not 200    failed      endpoint.http=<status>, body bounded
+  a transport fault           failed      endpoint.transport=<NSURLError code>,
+                                          plus anything that did arrive first
   cowork's own deadline       timed_out   deadline, and see below
 ```
 
@@ -77,17 +78,33 @@ it. Written as an order because otherwise an implementation can decode a
 valid-looking completion out of an HTTP 500 body and call it success:
 
 ```
-  1  transport fault            → failed. no response exists to judge
+  1  transport fault            → failed. whatever DID arrive — a status line,
+                                  partial body bytes — is retained bounded.
+                                  "no response" is a claim of its own and is
+                                  only made when nothing arrived
   2  a redirect                 → failed, refused. never followed
-  3  status outside 2xx         → failed. status and a bounded body retained,
-                                  and NEVER decoded as a completion
+  3  status is not 200          → failed. NOT "outside 2xx": a completion-shaped
+                                  202 means accepted for processing, not
+                                  finished, and 200 is the only status this
+                                  dialect declares for a completion. The status
+                                  and a bounded body are retained and the body
+                                  is NEVER decoded as a completion
   4  body is not this dialect's → failed. dialect violation
      completion shape
   5  not exactly one choice     → failed. zero is nothing to answer with, and
                                   two is cowork choosing which answer counts
-  6  no assistant message       → failed. a finish reason with nothing finished
+  6  the choice is not a plain  → failed. a message carrying `tool_calls` or a
+     assistant text message       legacy `function_call` is a CONTINUATION this
+                                  build cannot take (ADR 010 — there is no tool
+                                  authority to lend), and it can arrive labelled
+                                  `finish_reason: "stop"`. The finish reason is
+                                  not what disqualifies it; the message shape is
   7  finish reason              → the table above
 ```
+
+Steps 4–6 produce a validated completion — a private type carrying one plain
+assistant message and one recognised finish reason. Nothing else can reach the
+verdict, for the reason `VerifiedWorkerDeclaration` exists.
 
 ## What cancel and the deadline can honestly claim
 
