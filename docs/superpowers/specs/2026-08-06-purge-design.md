@@ -86,3 +86,65 @@ only when the space is genuinely back.
 - **Purge must not delete the generation a reader is mid-page through and then
   report the page complete.** The page has to end honestly, and the cursor names
   its generation precisely so it can.
+
+---
+
+# v2 — red found two things, and both were verified before acting
+
+Station 5 wrote its tests against v1 and reported two facts about the shipped
+code. I checked each myself rather than taking them on trust.
+
+## There is no clock. "The oldest" has nothing to sort by.
+
+```
+  rg 'Date|timeIntervalSince|ISO8601|Timestamp|sealedAt|createdAt'
+     Sources/CoworkKit/                    → nothing
+```
+
+No persisted time anywhere in the target. The only clock is `ContinuousClock`,
+used for in-process deadlines and never written down. `DispatchID` is a random
+v4 UUID, so it carries no ordering either, and the generation manifest holds
+version, dispatch, generation and two extents — no time.
+
+**So v1's selection rule had no input.** "Choose the oldest sealed generations"
+was a sentence about a fact cowork does not have.
+
+**Cowork records its own seal ordering: a monotonic sequence in the manifest,
+assigned when a generation is sealed.** Not a wall clock — a counter cowork
+owns. That is the honest fix, and it dissolves hazard 3 entirely rather than
+answering it: there is no stamp to distrust, no skew to reason about, no
+hand-edited time to classify as nonsense, and a restored backup carries its own
+ordering with it.
+
+## The reader-lease subsystem is unnecessary. Cowork has no readers to lease.
+
+`OutputGeneration` opens a `FileHandle` and closes it in a `defer` within the
+same call — twice, both scoped. `OutputCursor` is an opaque token carrying a
+`position`, not a handle. **No descriptor cowork owns outlives a single
+`output` call.**
+
+So the spike's scenario — a reader mid-page while purge unlinks — cannot happen
+to a cowork reader. It is real only for a process outside cowork (`less`, a
+backup agent, a sync client), and cowork cannot lease, bound or revoke those
+anyway.
+
+Everything v1 built to handle it goes: bounded leases, an expiry policy, waiting
+for the last descriptor, and the question of what to do when a lease expires
+with a descriptor still open.
+
+**What survives is the spike's other half, and it survives untouched.** Unlink
+frees nothing while anyone holds the file, and cowork cannot see who does. So
+the quota must be measured from **what the filesystem actually reports**, never
+from a ledger cowork credits itself at unlink. A ledger would be cowork stating
+a fact it has not established — an external reader can hold bytes cowork has
+"freed", and only the filesystem knows.
+
+That is a smaller, truer design than v1: no leases, no ledger, a counter cowork
+owns for ordering, and the disk itself as the authority on how much room is
+left.
+
+## Still open, and still not invented
+
+A single generation larger than the whole ceiling. Refuse the seal, purge
+everything and still not fit, or cap per dispatch — three live answers, and
+choosing one is a product decision rather than a design detail.
