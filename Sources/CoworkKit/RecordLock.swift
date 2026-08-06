@@ -28,7 +28,21 @@ struct RecordLock {
     private let file: URL
 
     init(root: URL, dispatch: DispatchID, file: URL) {
-        gate = Gates.shared.gate(for: Self.key(root: root, dispatch: dispatch))
+        gate = Gates.shared.gate(for: Self.key(root: root, scope: "dispatch\u{0}\(dispatch.value)"))
+        self.file = file
+    }
+
+    /// A claim over a whole records root rather than one dispatch in it.
+    ///
+    /// The sealed-output ceiling is the one rule in cowork that is about the
+    /// ROOT: it is one disk, shared by every dispatch under it and by every
+    /// cowork process serving it, so the exclusion that makes it hold cannot be
+    /// keyed by dispatch. Gated like a dispatch lock and unlike a lease,
+    /// because two stores inside one process would both be granted the file
+    /// lock and the whole point is that one check-purge-write-commit runs at a
+    /// time.
+    init(claiming root: URL, file: URL) {
+        gate = Gates.shared.gate(for: Self.key(root: root, scope: "root"))
         self.file = file
     }
 
@@ -120,11 +134,16 @@ struct RecordLock {
     /// type. `/tmp/x` and `/private/tmp/x` are one directory, and two spellings
     /// that became two keys would be two mutexes over one record — the exact
     /// exclusion failure this exists to prevent.
-    private static func key(root: URL, dispatch: DispatchID) -> String {
+    ///
+    /// `scope` says WHAT under that root is being claimed — one dispatch, or
+    /// the root itself. It carries its own discriminator rather than being the
+    /// bare identifier, so a root-wide claim and a dispatch that happened to be
+    /// called `root` could never share one gate.
+    private static func key(root: URL, scope: String) -> String {
         let canonical = root.resolvingSymlinksInPath().standardizedFileURL.path
         // Joined on NUL, which cannot occur in either part. Any printable
         // separator would let two different pairs spell one key.
-        return canonical + "\0" + dispatch.value
+        return canonical + "\0" + scope
     }
 
     /// Open the lock file and wait for whoever holds it.

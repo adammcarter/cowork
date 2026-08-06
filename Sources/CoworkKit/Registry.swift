@@ -96,6 +96,10 @@ public actor Registry {
     private let records: any DispatchRecords
     /// Where sealed generations live, or `nil` for a store with no root.
     private let outputRoot: URL?
+    /// The most every sealed generation under that root may occupy between
+    /// them — `retention.sealed_bytes_total`, and the only thing in cowork that
+    /// ever deletes a transcript.
+    private let sealedCeiling: Int
     /// The epoch every record this registry writes is answerable to. Without it
     /// a live record is unowned, and an unowned record is one no later process
     /// can tell apart from work whose owner has gone (ADR 018 clause 15).
@@ -168,10 +172,18 @@ public actor Registry {
     /// which each dispatch has an `output/` of its own. `nil` for a registry
     /// over a store with no root, which then seals nothing and says so in the
     /// record rather than pretending a generation exists.
-    public init(records: any DispatchRecords, owner: Epoch, outputRoot: URL? = nil) {
+    ///
+    /// `sealedCeiling` is `retention.sealed_bytes_total`: the most every sealed
+    /// generation under that root may occupy between them. It defaults to the
+    /// standing budget rather than to no bound at all, for the reason the
+    /// budget itself does — absent is a machine that made no choice, never one
+    /// that chose no limit.
+    public init(records: any DispatchRecords, owner: Epoch, outputRoot: URL? = nil,
+                sealedCeiling: Int = RetentionBudget.default.sealedBytesTotal) {
         self.records = records
         self.owner = owner
         self.outputRoot = outputRoot
+        self.sealedCeiling = sealedCeiling
     }
 
     /// Write a dispatch down before anything is spawned, and answer with the
@@ -742,10 +754,19 @@ public actor Registry {
     /// stored is `unavailable(seal_failed)`, which is a different fact from an
     /// owner that was lost and from a generation somebody removed — and a
     /// caller acts on each of them differently.
+    ///
+    /// The sealed ceiling is enforced inside this call, so a generation this
+    /// seal takes past the bound may be reclaimed before the call returns —
+    /// including, where one dispatch is larger than the whole ceiling, the
+    /// generation just written. The record is not rewritten for it: it goes on
+    /// naming the generation it sealed, and `output` answers `purged` for a
+    /// generation whose file it cannot find. That is what keeps the quota's
+    /// reach to the transcript alone.
     private func seal(_ id: DispatchID, _ captured: CapturedOutput?,
                       whileCapture capture: CaptureState?) {
         guard case .active = capture, let captured, let outputRoot else { return }
-        let state = OutputGeneration.seal(captured, of: id, under: outputRoot)
+        let state = OutputGeneration.seal(captured, of: id, under: outputRoot,
+                                          ceiling: sealedCeiling)
         // A capture state nobody could write down leaves the record saying
         // `active` past its ending, which the next process's reconciler reads
         // as an owner that never sealed — the truthful answer for a record

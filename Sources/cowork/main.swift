@@ -80,8 +80,13 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
+/// The sealed ceiling reaches the registry because the registry is what seals.
+/// It comes from the same snapshot every tool is served from (ADR 005 clause 2),
+/// so the bound a dispatch is reclaimed under is the one this server was started
+/// with rather than whatever the file says by the time a worker finishes.
 let registry = Registry(records: records, owner: ownership.epoch,
-                        outputRoot: URL(fileURLWithPath: recordsPath))
+                        outputRoot: URL(fileURLWithPath: recordsPath),
+                        sealedCeiling: configuration.retention.sealedBytesTotal)
 let dispatcher = Dispatcher(configuration: configuration, registry: registry)
 let status = Status(records: records)
 let listing = Listing(records: records)

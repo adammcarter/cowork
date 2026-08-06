@@ -111,6 +111,22 @@ public enum OutputGeneration {
         public let version: Int
         public let dispatch: String
         public let generation: String
+        /// Where this generation falls in the order cowork sealed them.
+        ///
+        /// **A counter cowork owns, and not a time.** Nothing in CoworkKit
+        /// persists a clock and a `DispatchID` is a random v4 UUID, so the
+        /// quota's "choose the oldest" had no input at all — and the only
+        /// number within reach, the filesystem's, is one `touch` away from
+        /// making a generation immortal or the first victim. Recording the
+        /// order at seal dissolves that hazard rather than answering it: there
+        /// is no stamp to distrust, no skew to reason about, and a restored
+        /// backup carries its own ordering with it.
+        ///
+        /// ABSENT means a generation sealed before this counter existed. It is
+        /// read as older than everything carrying a number, because that is
+        /// what it is; it is not read as zero, which would be cowork inventing
+        /// a position in an order it never recorded.
+        public let sequence: Int?
         public let stdout: SourceExtent
         public let stderr: SourceExtent
 
@@ -119,17 +135,50 @@ public enum OutputGeneration {
         }
     }
 
+    /// What this build writes, and the bump IS the shape's scope: version 1 is
+    /// the manifest before a generation recorded where it fell in the seal
+    /// order, so a reader holding one knows the absence is a fact about the
+    /// build rather than damage.
+    static let currentVersion = 2
+
     // MARK: Sealing
 
-    /// Seal both channels into one generation, or say why there is none.
+    /// Seal both channels into one generation, or say why there is none — and
+    /// leave the root's sealed generations inside `ceiling` either way.
     ///
     /// Answers a `CaptureState` rather than throwing, because every failure
     /// here is a fact about the CAPTURE and never about the ending: a seal that
     /// could not be written may change only the capture state, and it must
     /// never delay, erase or rewrite a verdict that has already committed
     /// (finding 8).
+    ///
+    /// **One claim over the whole root, held across all of it.** The ceiling is
+    /// about a disk that every dispatch and every cowork process over this root
+    /// shares, so measuring, minting the seal order, publishing and reclaiming
+    /// have to be one indivisible step — see `SealedOutputQuota.claimed(root:)`
+    /// for what two stations do to a ceiling without it. A claim that could not
+    /// be taken fails the seal rather than proceeding without it.
+    ///
+    /// The ceiling is enforced whatever became of this seal. A generation that
+    /// could not be written changes nothing about what the generations already
+    /// on the disk are occupying.
     public static func seal(_ captured: CapturedOutput, of id: DispatchID,
-                            under root: URL) -> CaptureState {
+                            under root: URL, ceiling: Int) -> CaptureState {
+        SealedOutputQuota.claimed(root: root) {
+            let sealed = published(captured, of: id, under: root)
+            SealedOutputQuota.reclaim(under: root, ceiling: ceiling)
+            return sealed
+        } ?? .unavailable(reason: "seal_failed")
+    }
+
+    /// The generation itself: one self-describing file, published by rename.
+    ///
+    /// Split out from `seal` so the claim's span reads as the one thing it is.
+    /// Only ever called with the root claimed — the seal order it mints is a
+    /// maximum read off the disk, and two sealers reading one maximum would
+    /// mint one number twice.
+    private static func published(_ captured: CapturedOutput, of id: DispatchID,
+                                  under root: URL) -> CaptureState {
         let home = directory(of: id, under: root)
         do {
             // A plain file occupying this path is the ordinary way this fails,
@@ -144,7 +193,8 @@ public enum OutputGeneration {
         let generation = "g_" + UUID().uuidString
         let payload = captured.standardOutput.bytes + captured.standardError.bytes
         let manifest = Manifest(
-            version: 1, dispatch: id.value, generation: generation,
+            version: currentVersion, dispatch: id.value, generation: generation,
+            sequence: SealedOutputQuota.nextSealOrder(under: root),
             stdout: extent(of: captured.standardOutput, at: 0),
             stderr: extent(of: captured.standardError, at: captured.standardOutput.bytes.count))
         guard let header = try? JSONEncoder().encode(manifest) else {
@@ -253,14 +303,50 @@ public enum OutputGeneration {
         let file = directory(of: id, under: root).appendingPathComponent(generation)
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
-        // The header is bounded by construction — two short lines and a JSON
-        // object describing two extents — so this reads a fixed prefix rather
-        // than the payload it describes.
-        guard let prefix = try? handle.read(upToCount: 65536),
-              let (header, _) = split(prefix) else { return nil }
-        guard let manifest = try? JSONDecoder().decode(Manifest.self, from: header),
-              manifest.generation == generation, manifest.dispatch == id.value else { return nil }
-        return manifest
+        guard let read = header(from: handle),
+              read.manifest.generation == generation,
+              read.manifest.dispatch == id.value else { return nil }
+        return read.manifest
+    }
+
+    /// Where one generation falls in the seal order, or `nil` for a file that
+    /// records none — one this build did not write, or one that is not a
+    /// generation at all.
+    ///
+    /// Named by PATH rather than by dispatch and generation, because the quota
+    /// walks the root and holds the file it found rather than an identifier to
+    /// look one up by. It reads the header and stops: the quota asks this of
+    /// every generation under the root each time it seals one, and a generation
+    /// is bounded by the retention budget rather than by anything small.
+    static func sealOrder(at file: URL) -> Int? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        return header(from: handle)?.manifest.sequence
+    }
+
+    /// The manifest at the front of an open generation, and where its payload
+    /// begins.
+    ///
+    /// A small bound first and the large one only if the header did not fit in
+    /// it. The header is two short lines and a JSON object describing two
+    /// extents, so the small read is the one always taken — and the difference
+    /// is worth the second branch, because reading 64 KiB of a generation's
+    /// PAYLOAD to find the number in front of it is a cost the quota pays once
+    /// per generation per seal.
+    private static func header(from handle: FileHandle)
+        -> (manifest: Manifest, payloadStart: Int)? {
+        for bound in [4096, 65536] {
+            try? handle.seek(toOffset: 0)
+            guard let prefix = try? handle.read(upToCount: bound) else { return nil }
+            if let (header, start) = split(prefix),
+               let manifest = try? JSONDecoder().decode(Manifest.self, from: header) {
+                return (manifest, start)
+            }
+            // The whole file was shorter than the bound, so there is nothing
+            // further along for a wider read to find.
+            if prefix.count < bound { return nil }
+        }
+        return nil
     }
 
     /// One source's whole extent, verified against the checksum sealed with it.
@@ -276,9 +362,8 @@ public enum OutputGeneration {
         let file = directory(of: id, under: root).appendingPathComponent(manifest.generation)
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
-        guard let prefix = try? handle.read(upToCount: 65536),
-              let (_, payloadStart) = split(prefix) else { return nil }
-        try? handle.seek(toOffset: UInt64(payloadStart + extent.offset))
+        guard let read = header(from: handle) else { return nil }
+        try? handle.seek(toOffset: UInt64(read.payloadStart + extent.offset))
         guard let bytes = try? handle.read(upToCount: extent.length),
               bytes.count == extent.length,
               String(checksum(bytes)) == extent.checksum else { return nil }
