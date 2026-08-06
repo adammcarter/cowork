@@ -1,0 +1,331 @@
+schema_version: 1
+# THE DISK BUDGET THAT FINALLY MEANS SOMETHING.
+#
+# `sealed_bytes_total` is already parsed, validated and refused at load if
+# malformed — and nothing enforces it, so sealed generations accumulate for
+# ever. These rows are the enforcement, and nothing more:
+#
+#   QUOTA ONLY. no age rule, no `purge` tool, no schedule. the only thing
+#   that ever deletes is exceeding the sealed ceiling.
+#
+#   ONLY THE OUTPUT BYTES DIE. the dispatch record lives for ever, so
+#   `list` and `status` keep working and only `output` changes its answer.
+#
+# The shape is forced by a measurement rather than a preference. An 8.6 MB
+# generation with a reader holding it open, then `unlink`: the directory entry
+# went, the reader read the whole thing to the end anyway, and the disk gave
+# back NOTHING until the last descriptor closed. So the deletion point and the
+# accounting point are different moments, and a design with one "purged" event
+# has already lost.
+feature:
+  id: dispatch.purge
+  name: Enforcing the sealed-output disk quota
+  summary: >-
+    Sealed generations are immutable, not immortal. When the sealed bytes on
+    this machine exceed the ceiling the user configured, the oldest generations
+    are removed — the bytes only, never the record — and the ceiling is credited
+    back only once the space is genuinely free.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.purge.the_quota_is_the_only_thing_that_deletes
+    title: Exceeding the sealed ceiling removes the oldest generations, and nothing else ever removes one
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, purge, retention]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — quota only: no age rule that could disagree with the quota about why something vanished, and no `purge` tool that would make losing evidence a deliberate act"}
+          - {kind: code, ref: "Configuration.swift:322 — sealed_bytes_total is reported parsedButNotPerformed; the budget exists and nothing enforces it"}
+          - {kind: adr, ref: "ADR 019 clause 9 — a bound the user wrote is a bound cowork honours, never one it clamps or ignores"}
+    actor: A machine that has been running workers for months
+    intent: Keep the disk bounded without losing the history of what ran.
+    preconditions:
+      - A configuration names `sealed_bytes_total`.
+      - Several dispatches have run to completion and sealed their output.
+    trigger: A seal would take the sealed bytes past the ceiling.
+    scenarios:
+      - id: dispatch.purge.the_quota_is_the_only_thing_that_deletes.main
+        kind: steps
+        steps:
+          - Run dispatches under a small ceiling until the sealed bytes exceed it, and read each one's output back.
+          - Run the same dispatches under a generous ceiling and read them all back.
+          - Run one dispatch whose own output is larger than the whole ceiling.
+    observable_outcomes:
+      - The oldest sealed generation is gone and its `output` says so; the newest is still readable.
+      - The sealed bytes on the disk are back within the configured ceiling.
+      - Under a ceiling nothing exceeds, nothing is removed at all — age alone deletes nothing.
+      - "`sealed_bytes_total` is no longer reported as a key cowork read and acted on by nobody."
+      - A dispatch whose own output cannot fit under the ceiling still gets one defined answer, and the station keeps serving.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.the_record_outlives_its_bytes
+    title: A purged dispatch is still listed, still has a status, and still names its verdict
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, purge, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — only the output bytes die: what a dispatch was, when it ran, which backend and how it ended survive for ever"}
+          - {kind: design, ref: "output retention design v4 — the control plane and the retained-output plane are already separate; losing the transcript cannot make an outcome unprovable"}
+    actor: An orchestrating agent auditing what has run on this machine
+    intent: Still be able to answer what ran and how it ended after the transcripts have gone.
+    preconditions:
+      - A dispatch has run, sealed its output, and been purged by the quota.
+    trigger: The caller asks `list` and `status` about the purged dispatch.
+    scenarios:
+      - id: dispatch.purge.the_record_outlives_its_bytes.main
+        kind: steps
+        steps:
+          - Purge a dispatch by exceeding the ceiling, then list every dispatch in the root.
+          - Ask `status` for the purged dispatch.
+          - Ask `output` for the same dispatch.
+    observable_outcomes:
+      - The purged dispatch is still a row in `list`, with the same state and the same verdict it had before.
+      - "`status` still answers for it and still names its verdict at the strength it earned."
+      - Only `output` changed its answer; nothing else about the dispatch moved.
+      - The dispatch's record is still on the disk after its bytes are gone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.purged_is_not_never_captured_is_not_lost_to_a_crash
+    title: Having no bytes to serve stays several different answers rather than collapsing into one
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, purge, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — a record now outlives its generation, and the difference between purged, never captured and lost to a crash must stay three different answers"}
+          - {kind: review, ref: "output retention round 5 finding 16 — distinguish legacy_not_captured, capture_disabled, not_ready, available, unavailable(reason) and purged; missing generation data must never default to empty"}
+    actor: A caller who asked for output and got none
+    intent: Know whether to retry, to look for a bug in the worker, or to accept the bytes are gone for good.
+    preconditions:
+      - One dispatch purged by the quota, one whose owner died before it sealed, and one record from a build that captured nothing.
+    trigger: The caller asks `output` for each of them.
+    scenarios:
+      - id: dispatch.purge.purged_is_not_never_captured_is_not_lost_to_a_crash.main
+        kind: steps
+        steps:
+          - Ask `output` for a dispatch the quota removed.
+          - Ask `output` for a dispatch whose owner died before the seal.
+          - Ask `output` for a record written by a build that captured nothing.
+    observable_outcomes:
+      - The quota-removed dispatch answers `purged`, with `generation_deleted` as the reason.
+      - Each of the three answers is a different word, and none of them is `available`.
+      - No answer is an empty page of bytes, and none carries a retained-byte count or a continuation, because an empty page would say the worker was silent.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.a_reader_can_never_pin_the_quota_for_ever
+    title: A reader holding a generation open cannot stall the quota or the station
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, output, purge, liveness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: spike, ref: "8.6 MB generation, reader mid-page, unlink: the directory entry went, 8,599,936 more bytes came back to the reader, and the disk freed -4,096 bytes until the reader closed"}
+          - {kind: design, ref: "purge design — waiting for the last reader is unbounded; a caller that opens a page and never closes it pins a generation and its quota for ever, so there has to be a bounded lease"}
+          - {kind: review, ref: "output retention round 4 finding 7 — purge can return administratively deleted bytes and release quota before storage is actually free; cap lease duration so a client cannot pin the quota indefinitely"}
+    actor: cowork, enforcing a ceiling while somebody is reading
+    intent: Enforce the ceiling in bounded time whatever a reader is doing.
+    preconditions:
+      - A sealed generation exists and something holds its file open.
+    trigger: A seal takes the sealed bytes past the ceiling.
+    scenarios:
+      - id: dispatch.purge.a_reader_can_never_pin_the_quota_for_ever.main
+        kind: steps
+        steps:
+          - Hold a sealed generation's file open, then run enough dispatches to exceed the ceiling.
+          - Ask `output` for the held dispatch while the descriptor is still open.
+          - Close the descriptor and ask again.
+    observable_outcomes:
+      - The quota is enforced within a bounded time rather than waiting on the reader, and the station keeps serving throughout.
+      - The held dispatch's `output` reports the loss rather than serving bytes cowork no longer accounts for.
+      - Cowork never claims the disk is free on the strength of an unlink alone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.a_continuation_into_purged_bytes_ends_honestly
+    title: A traversal whose generation is purged between pages says the bytes are gone, never that it finished
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, purge, paging]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — purge must not delete the generation a reader is mid-page through and then report the page complete; the cursor names its generation precisely so it can end honestly"}
+          - {kind: design, ref: "output retention design v7 — cursors carry generation identity, because an immutable generation is not an immortal one"}
+    actor: An agent paging back through a long transcript
+    intent: Never be told it has read everything when the rest was taken away.
+    preconditions:
+      - A dispatch's output is longer than one page, and a cursor into it has been issued.
+    trigger: The quota removes that generation before the caller resumes.
+    scenarios:
+      - id: dispatch.purge.a_continuation_into_purged_bytes_ends_honestly.main
+        kind: steps
+        steps:
+          - Read one page of a long transcript and keep the continuation.
+          - Run enough further dispatches to push the sealed bytes past the ceiling.
+          - Resume with the continuation.
+    observable_outcomes:
+      - The resumed page reports `purged` with `generation_deleted`, in those words.
+      - It carries no bytes and no further continuation, and it is emphatically not an ordinary end of traversal.
+      - A continuation is never followed into whatever now sits at that offset.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.an_untrusted_seal_time_makes_nothing_immortal
+    title: A generation whose time cowork cannot trust is neither immortal nor the first to go
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, output, purge, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — choosing the oldest needs a clock cowork trusts, and a record whose time is nonsense must not become immortal or be deleted first"}
+          - {kind: code, ref: "DispatchRecord.swift — the record carries no time at all, and DispatchID is a random UUID, so the only ordering signal available today is the filesystem's"}
+    actor: cowork, choosing which generation goes
+    intent: Choose a victim on evidence rather than on a number anybody could have written.
+    preconditions:
+      - Several sealed generations exist and one carries a filesystem time that is nonsense — a far future, or the epoch.
+    trigger: The ceiling is exceeded.
+    scenarios:
+      - id: dispatch.purge.an_untrusted_seal_time_makes_nothing_immortal.main
+        kind: steps
+        steps:
+          - Stamp the genuinely oldest generation with a far-future time and push far past the ceiling.
+          - Stamp the newest generation with the epoch and push just past the ceiling.
+    observable_outcomes:
+      - A far-future time does not make a generation immortal — the ceiling is still honoured.
+      - An epoch time does not make a generation the first victim while genuinely older ones remain.
+      - The sealed bytes end up within the ceiling in both cases.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.purge.two_stations_never_credit_the_same_bytes_twice
+    title: Two cowork processes sharing a records root enforce one ceiling between them
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, output, purge, concurrency]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "purge design — two cowork processes share a records root and both may notice the quota at once; without a cross-process claim, two purges select overlapping generations and each credits itself for the same freed bytes"}
+          - {kind: review, ref: "output retention round 3 finding 8 — per-dispatch capture leases do not enforce a system-wide quota; prove a root-wide claim with two real OS processes"}
+          - {kind: review, ref: "output retention round 5 finding 5 — prefer a cross-process root mutation lock held through quota check, purge, write and record commit"}
+    actor: Two MCP hosts on one machine, each with its own cowork
+    intent: Have one ceiling mean one ceiling, however many processes are enforcing it.
+    preconditions:
+      - Two cowork processes are configured with the same records root and the same ceiling.
+    trigger: Both seal output at the same time, past the ceiling.
+    scenarios:
+      - id: dispatch.purge.two_stations_never_credit_the_same_bytes_twice.main
+        kind: steps
+        steps:
+          - Run two cowork processes concurrently over one records root, each dispatching workers that together exceed the ceiling.
+          - Measure the sealed bytes on the disk once both have finished.
+          - Ask `output` for every dispatch either of them ran.
+    observable_outcomes:
+      - The sealed bytes on the disk are within the one configured ceiling, not a multiple of it.
+      - No dispatch reports `available` while its generation is gone from the disk.
+      - No dispatch reports the loss while its generation is still on the disk.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
