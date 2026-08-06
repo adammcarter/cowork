@@ -28,25 +28,78 @@ two cases and both are about a local process:
 endpoint has neither, and borrowing `exit_code_only` would state something
 cowork did not observe.
 
-**A third evidence kind: `protocol_declared`.** The provider's own
-`finish_reason` is a statement in a protocol cowork reads — the same kind of
-thing `declared` describes, arriving on the wire rather than in a file. It gets
-its own strength so a caller can tell the three apart, and its own constructor
-`Verdict.relaying(_:)` taking a validated protocol finish, for the reason
-`VerifiedWorkerDeclaration` has one: raw JSON must not reach a verdict wearing a
-statement's clothes.
+**A third strength: `finish_reason_only`.** It names the strongest evidence
+channel this worker kind offers, which is exactly what `exit_code_only` does —
+and the parallel is precise rather than convenient:
 
 ```
-  finish_reason      state       strength
-  ─────────────────  ──────────  ─────────────────
-  stop               succeeded   protocol_declared
-  length             failed      protocol_declared   truncation is not success
-  anything else      failed      protocol_declared   named, never guessed at
-  no finish_reason   failed      protocol_declared   a dialect violation
+  CLI        exitStatus == 0            → succeeded, exit_code_only
+  ENDPOINT   finish_reason == "stop"    → succeeded, finish_reason_only
 ```
+
+`Verdict.swift:62` calls the CLI rule *"the weakest honest rule there is: zero
+succeeded, anything else failed"*, and the hedge lives in the strength, not in
+the state. An endpoint gets the same rule against the same kind of fact. It is
+**not** called `protocol_declared`: a finish reason is a termination fact the
+provider emitted, not a claim that the task was done, and naming it a
+declaration would put it beside `declared` — which means a worker wrote a
+statement about its own work.
+
+Like `exit_code_only`, the strength names the channel and not each individual
+fact: a CLI dispatch that hits its deadline also carries `exit_code_only`
+(`Verdict.swift:97`) though no exit code was read. What the ending actually was
+lives in the diagnostics, which is where this repo already puts observations.
+
+```
+  what came back              state       diagnostics carry
+  ──────────────────────────  ──────────  ─────────────────────────────
+  finish_reason "stop"        succeeded   endpoint.finish=stop
+  finish_reason "length"      failed      endpoint.finish=length
+  any other finish reason     failed      the reason verbatim, never guessed
+  a 2xx that is not a          failed      endpoint.dialect=<what was wrong>
+    completion of this dialect
+  a non-2xx status            failed      endpoint.http=<status>, body bounded
+  a transport fault           failed      endpoint.transport=<NSURLError code>
+  cowork's own deadline       timed_out   deadline, and see below
+```
+
+Its constructor takes a validated protocol finish and nothing looser, for the
+reason `VerifiedWorkerDeclaration` has one: raw JSON must not reach a verdict
+wearing a statement's clothes.
 
 **HTTP 200 decides nothing** (ADR 009 clause 4). The spike returned
 `finish_reason: "length"` inside a 200, carrying half an answer.
+
+## The acceptance order, because "200 decides nothing" is not a rule
+
+A response is judged in this order and stops at the first thing that disqualifies
+it. Written as an order because otherwise an implementation can decode a
+valid-looking completion out of an HTTP 500 body and call it success:
+
+```
+  1  transport fault            → failed. no response exists to judge
+  2  a redirect                 → failed, refused. never followed
+  3  status outside 2xx         → failed. status and a bounded body retained,
+                                  and NEVER decoded as a completion
+  4  body is not this dialect's → failed. dialect violation
+     completion shape
+  5  not exactly one choice     → failed. zero is nothing to answer with, and
+                                  two is cowork choosing which answer counts
+  6  no assistant message       → failed. a finish reason with nothing finished
+  7  finish reason              → the table above
+```
+
+## What cancel and the deadline can honestly claim
+
+**Local cancellation is not remote proof** (ADR 009 clause 12). Once the request
+body may have left the machine, `cancel` and the deadline establish that cowork
+stopped waiting — never that the provider stopped generating, billing or
+logging. The record says so in those words rather than implying containment.
+
+**One winner, chosen once.** A response landing while a cancellation or deadline
+is being claimed does not rewrite the ending: the terminal claim the registry
+already arbitrates for CLI dispatches decides, and a late response is retained as
+evidence beneath it rather than promoted over it.
 
 ## The credential gate
 
@@ -55,10 +108,12 @@ statement's clothes.
 a refusal — `Provider.resolvedCredential` already throws
 `credentialMissing(reference:)` and has no caller anywhere in the build.
 
-The gate is at admission, beside the other refusals `Dispatcher` already makes,
-and it is checked **before the request is built**, not before it is sent. A task
-is the user's material; a missing credential must not be discovered by an
-endpoint that has already been shown the work.
+The gate is at admission, beside the other refusals `Dispatcher` already makes.
+The enforceable line is **before any network task can transmit the body** —
+building a `URLRequest` in memory discloses nothing, so that was the wrong line
+to name. The credential is resolved once at admission and that exact value is
+used in the request; it is never checked at admission and resolved again later,
+which would be two different questions wearing one answer.
 
 A credential that resolves but is *wrong* is a different thing and cannot be
 known in advance: it comes back as the provider's own refusal, retained as
@@ -86,10 +141,23 @@ answer for.
 as it does a CLI worker; there is no separate request bound in this slice
 because there is exactly one request.
 
-**The response is captured under the same ceiling as a worker's stdout.** The
-body becomes `CapturedOutput.standardOutput` and the provider's error body, if
-any, becomes `standardError` — so an oversized answer is truncated and *said to
-be* truncated by machinery that already exists rather than by new code.
+**Two different bounds, and conflating them was a real gap.** The existing
+`CapturedOutput` ceiling is a RETENTION bound — it decides what is kept after
+bytes have arrived. It cannot stop them arriving. A body that is chunked,
+oversized, or small-but-compressed to expand enormously would be buffered in full
+and decoded before any truncation code ran.
+
+```
+  INGRESS  a maximum on delivered response bytes, counted as they arrive,
+           including an error body and including post-decompression bytes.
+           Crossing it cancels the request: failed, endpoint.oversize.
+           Nothing unbounded is ever handed to the JSON decoder.
+  RETENTION the ceiling that already exists. What survives into the transcript.
+```
+
+The body then becomes `CapturedOutput.standardOutput`, and a provider error body
+becomes `standardError` — so what is kept is truncated and *said to be*
+truncated by machinery that already exists.
 
 ## Explicitly out, and named so nobody assumes otherwise
 
