@@ -28,10 +28,30 @@ Proven at the spike, on this machine, against a real `claude`:
                                and exit code 0
 ```
 
-That last line decides the architecture. Cowork **cannot** learn from a worker's
-exit code that a resume actually resumed — a fresh session and a resumed one look
-identical from outside. So every check that can be made must be made **before
-launch**, from what cowork wrote down, and never inferred from the run.
+That last line decides half the architecture. Cowork cannot learn from an **exit
+code** that a resume resumed — a fresh session and a resumed one exit identically.
+So every check that can be made before launch is made before launch.
+
+**But there IS a positive witness afterwards, and round 1 caught this design
+throwing it away.** The spike's third finding is the one that matters: the
+resumed run returns the SAME handle it was given. A worker that quietly started
+fresh returns a DIFFERENT one. That is a mechanical comparison, not a judgement,
+and it is exactly the kind of check this tool is supposed to make:
+
+```
+  before launch    everything the fingerprint can settle
+  after the run    the handle that came back == the handle cowork sent?
+                     yes → follow_up.continued=<predecessor>
+                     no  → follow_up.attempted=<predecessor>
+                            follow_up.continuation=unwitnessed
+                            AND the returned handle recorded beside it
+```
+
+**`continued` is never written on an assumption.** Until the witness lands, a
+follow-up is an ATTEMPT to continue, and the record says so. A backend that
+returns no handle at all can never earn `continued` — it earns
+`continuation=unwitnessed`, which is the honest word and the one a caller
+branches on.
 
 `continuation_field` and `resume_args` are already in the configuration format
 and already parsed into `cliKeysNotYetBuilt` — accepted, reported unimplemented,
@@ -45,9 +65,18 @@ follow-up (ADR 003 clause 6):
 
 ```
   backend identifier          the row's name
-  executable identity         the resolved image the row runs
-  credential reference        the POINTER, never the secret
-  continuation scheme         which `resume_args` spelling issued it
+  executable identity         the resolved path AND the file at it — device,
+                              inode, size, mtime. A path alone misses the
+                              upgrade that replaces the binary in place, which
+                              is the ordinary case on this machine, not an
+                              exotic one
+  credential commitment       a keyed digest of the resolved secret, never the
+                              secret and never the bare pointer — see below
+  continuation contract       BOTH keys that define it: `resume_args` (how the
+                              handle goes back) and `continuation_field` (where
+                              the handle was read from). Round 1 found only the
+                              first here, so a build could change where it reads
+                              the handle and still report an exact match
 ```
 
 **Exact match or refusal.** No "close enough", no precedence, no field cowork
@@ -55,10 +84,18 @@ decides is cosmetic. A Homebrew upgrade that moves the executable and a
 credential swap that means a different account are indistinguishable to cowork,
 and it says so rather than choosing.
 
-**Resolved credential BYTES are never in the fingerprint** — the reference is
-(ADR 003 clause 6 excludes them explicitly). Cowork compares which variable was
-named, never what it held, so a rotated secret under the same reference is not a
-change and the fingerprint never becomes somewhere a secret is stored.
+**The credential is committed to, not copied and not merely pointed at.** ADR 003
+clause 6 excludes resolved bytes from the fingerprint, and rightly — a record is
+not a place a secret lives. But round 1 was right that comparing only the POINTER
+misses the change the design itself calls material: `env:ANTHROPIC_API_KEY`
+holding one account's key at the first dispatch and another's at the follow-up is
+a different account under an unchanged name, and cowork would have said "no
+change".
+
+So: a keyed digest of the resolved value, with a key cowork mints per records
+root and keeps out of the record. Equality is decidable; the secret is not
+recoverable from what is stored; a rotated key under the same pointer now reads
+as the change it is, and the caller is asked rather than surprised.
 
 ## The refusal is a question the agent can ask
 
@@ -77,11 +114,26 @@ The agent turns that into a question for the user — *resume anyway, start fres
 or leave it* — and calls back. **Cowork asks nobody**: it is a server with no
 user, and the only honest thing it can do is refuse in a way that says why.
 
-**The override is an ARGUMENT, never a setting.** `acknowledge_changed_backend`
-is per call. A configuration key would turn "I looked, and this once it is fine"
-into "never ask me again", which is the same footgun wearing a nicer label. And
-the acknowledgement is recorded with the dispatch, so a later reader can see the
-follow-up ran against a backend that had moved and that somebody said so.
+**The override is an ARGUMENT, never a setting.** A configuration key would turn
+"I looked, and this once it is fine" into "never ask me again", which is the same
+footgun wearing a nicer label.
+
+**And it names the diff it approves, rather than being a bare yes.** Round 1
+found the hole: a boolean establishes only that somebody passed `true` — not that
+they saw THIS change. It can be sent blind on the first call, or approved for
+`A → B` and replayed after the world moved to `C`.
+
+```
+  acknowledge_changed_backend: "<the exact fingerprint the caller was shown>"
+
+  cowork re-derives the current fingerprint at launch and compares.
+  it differs from the acknowledged one → REFUSED AGAIN, with the new diff
+```
+
+So an acknowledgement cannot be guessed, cannot be reused across a later change,
+and cannot be sent before the refusal that produced it. The acknowledged
+fingerprint is recorded with the dispatch, so a later reader sees which change
+was approved rather than merely that one was.
 
 ## The refusals, all before anything is launched
 
