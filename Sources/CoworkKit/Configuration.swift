@@ -69,6 +69,18 @@ public struct Configuration: Equatable, Sendable {
         /// or what is loaded before its own code (ADR 006 clause 6).
         case protectedEnvironmentKey(table: String, key: String)
         case noTaskToken(table: String)
+        /// A row declares the flag that points a worker at its standing carrier
+        /// and never names the carrier in it.
+        ///
+        /// Refused at LOAD, like every other malformed row: such a row would
+        /// satisfy "both keys present" perfectly well, write the carrier, launch
+        /// a worker that is never told where it is, and record
+        /// `standing.offered=argv` for a path that never entered argv —
+        /// precisely the false claim this mechanism exists to prevent, arriving
+        /// through the one door it opens. ADR 005 clause 2 makes a configuration
+        /// error a reason to refuse service rather than something to discover on
+        /// the first dispatch.
+        case standingArgsNameNoStandingFile(table: String)
         /// A ceiling that bounds nothing. Refused where it was written rather
         /// than clamped to something workable: a user who wrote zero or a
         /// negative meant something, and cowork guessing which would leave them
@@ -182,7 +194,7 @@ public struct Configuration: Equatable, Sendable {
     /// Keys this build reads and acts on.
     private static let cliKeys: Set<String> = [
         "executable", "args", "task_delivery", "workspace_args", "standing_file",
-        "output", "verdict", "timeout_seconds",
+        "standing_args", "output", "verdict", "timeout_seconds",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -190,7 +202,7 @@ public struct Configuration: Equatable, Sendable {
     /// "not implemented yet" and "you misspelled this" is the whole of clause 3.
     private static let cliKeysNotYetBuilt: Set<String> = [
         "continuation_field", "resume_args", "declare_args", "prepend_exe_dir_to_path",
-        "output_field", "stop_reason_field", "standing_args", "idle_seconds",
+        "output_field", "stop_reason_field", "idle_seconds",
     ]
 
     /// Deliveries the format has and `Invocation` cannot yet carry.
@@ -404,8 +416,25 @@ public struct Configuration: Equatable, Sendable {
 
         // Read into the descriptor and performed by nothing. Said out loud, so
         // a row declaring isolation is never mistaken for a worker that got it.
-        for key in ["standing_file", "isolate"] where table[key] != nil {
-            unimplemented.append(.parsedButNotPerformed(table: source, named: key))
+        if table["isolate"] != nil {
+            unimplemented.append(.parsedButNotPerformed(table: source, named: "isolate"))
+        }
+        // The standing mechanism is BOTH keys, so a LONELY one is the thing
+        // read and performed by nobody — and it is the worst kind of key to
+        // leave unsaid, because the row looks implemented from every angle
+        // except the one that matters. With both, cowork writes the carrier and
+        // points the worker at it, and neither key is unbuilt any more.
+        //
+        // Neither shape is refused here. `examples/config.toml`'s opencode row
+        // names a file and no flag, and the example is the specification — a
+        // load refusal would take the shipped file with it. Its mirror is no
+        // more malformed than it is. Standing prose sent to either is refused
+        // at DISPATCH, by name, as `cli.standing-not-wired`.
+        let namesCarrier = table["standing_file"] != nil
+        let namesFlag = table["standing_args"] != nil
+        if namesCarrier != namesFlag {
+            unimplemented.append(.parsedButNotPerformed(
+                table: source, named: namesCarrier ? "standing_file" : "standing_args"))
         }
 
         for key in table.keys where !cliKeys.contains(key) {
@@ -495,6 +524,25 @@ public struct Configuration: Equatable, Sendable {
                 throw .wrongType(table: source, key: "standing_file", wanted: "a string")
             }
             standingFile = path
+        }
+
+        var standingArguments: [String] = []
+        if let declared = table["standing_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "standing_args",
+                                 wanted: "a list of strings")
+            }
+            // SUBSTRING, never whole-element. `["--rules={standing_file}"]` is
+            // an ordinary spelling of the same mechanism, and an implementation
+            // checking for the placeholder as a whole argument would refuse it
+            // here and be wrong — plenty of real flags are spelt with an equals
+            // sign.
+            guard arguments.contains(where: {
+                $0.contains(Invocation.standingFileToken)
+            }) else {
+                throw .standingArgsNameNoStandingFile(table: source)
+            }
+            standingArguments = arguments
         }
 
         var isolation: Descriptor.Isolation?
@@ -611,6 +659,7 @@ public struct Configuration: Equatable, Sendable {
         return (Descriptor(executable: frozen, arguments: argv,
                            taskDelivery: delivery, environment: environment,
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
+                           standingArguments: standingArguments,
                            isolation: isolation, output: output, verdict: verdict,
                            bound: bound, session: session),
                 path,

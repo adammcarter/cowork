@@ -70,7 +70,21 @@ public struct Descriptor: Equatable, Sendable {
     /// Where standing prose is written for this dispatch, if the backend
     /// carries it by file. A path travels, never the prose: argv is readable
     /// by every process running as this user (ADR 025 clause 5).
+    ///
+    /// PRESENCE-SIGNALLING in this build, and nothing more. The carrier's real
+    /// location is cowork's own — under its records root, outside every
+    /// repository — so what this value says is that the row has a file half at
+    /// all, never where the file goes.
     public let standingFile: String?
+    /// The flag that points a worker at its carrier, with `{standing_file}`
+    /// somewhere in it for the path cowork chose.
+    ///
+    /// The mechanism is BOTH keys and never one. A row naming only the file
+    /// would have its pointer live in the agent's own seeded configuration,
+    /// which cowork has no dispatch-time way to observe; a row naming only the
+    /// flag points at a file nobody ever decided the location of. Either way
+    /// standing prose sent to it is refused as `cli.standing-not-wired`.
+    public let standingArguments: [String]
     public let isolation: Isolation?
     public let output: Output
     public let verdict: VerdictRule
@@ -97,6 +111,7 @@ public struct Descriptor: Equatable, Sendable {
         environment: [String: String] = [:],
         workspaceArguments: [String] = [],
         standingFile: String? = nil,
+        standingArguments: [String] = [],
         isolation: Isolation? = nil,
         output: Output = .raw,
         verdict: VerdictRule = .exitCode,
@@ -109,10 +124,22 @@ public struct Descriptor: Equatable, Sendable {
         self.environment = environment
         self.workspaceArguments = workspaceArguments
         self.standingFile = standingFile
+        self.standingArguments = standingArguments
         self.isolation = isolation
         self.output = output
         self.verdict = verdict
         self.bound = bound
         self.session = session
+    }
+
+    /// Whether cowork itself OPERATES a standing mechanism for this row.
+    ///
+    /// Both keys, because that is the whole of what cowork can establish at
+    /// dispatch time: it writes the carrier and it puts the path in the argv it
+    /// launches. Anything less would claim a binding — an agent's external
+    /// configuration still naming this file — that cowork cannot observe, and
+    /// `capabilities` would be reporting a mechanism a caller cannot use.
+    public var carriesStanding: Bool {
+        standingFile != nil && !standingArguments.isEmpty
     }
 }

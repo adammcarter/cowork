@@ -41,13 +41,29 @@ public struct Invocation: Equatable, Sendable {
     static let taskToken = "{task}"
     /// The same rule, for the directory a worker is given.
     static let workspaceToken = "{workspace}"
+    /// The carrier a worker is pointed at — and the ONE substitution here that
+    /// is a SUBSTRING one.
+    ///
+    /// `["--rules={standing_file}"]` is an ordinary spelling of the same flag,
+    /// and a whole-element rule would silently leave it verbatim in the argv of
+    /// a worker that then reads a file called `{standing_file}`. The task and
+    /// the workspace stay whole-element for the opposite reason: those values
+    /// come from a CALLER, and whole-element substitution is what stops one
+    /// adding an argument.
+    static let standingFileToken = "{standing_file}"
 
     /// Build the invocation this descriptor makes of this task, in this
-    /// workspace.
+    /// workspace, pointing at this dispatch's standing carrier.
+    ///
+    /// `carrier` is the path COWORK created under its own records root, and
+    /// never the row's declared `standing_file` value — that one is
+    /// presence-signalling, and a worker pointed at it would be pointed into
+    /// the caller's tree.
     public static func building(
         _ task: String,
         with descriptor: Descriptor,
-        in workspace: ResolvedWorkspace? = nil
+        in workspace: ResolvedWorkspace? = nil,
+        standingCarrier carrier: String? = nil
     ) -> Invocation {
         var arguments: [String]
         var stdin: Data?
@@ -67,6 +83,16 @@ public struct Invocation: Equatable, Sendable {
         if let workspace, !descriptor.workspaceArguments.isEmpty {
             arguments += descriptor.workspaceArguments.map {
                 $0 == workspaceToken ? workspace.path : $0
+            }
+        }
+
+        // Only when there is a carrier to name, on the same rule the workspace
+        // arguments keep: a flag with nothing after it is worse than no flag.
+        // Beside the task rather than in place of it — the worker still has the
+        // work it was given.
+        if let carrier, !descriptor.standingArguments.isEmpty {
+            arguments += descriptor.standingArguments.map {
+                $0.replacingOccurrences(of: standingFileToken, with: carrier)
             }
         }
 
