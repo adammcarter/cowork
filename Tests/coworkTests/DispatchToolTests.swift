@@ -67,9 +67,13 @@ struct DispatchToolTests {
                 "a key nobody declared is a key nobody reads")
 
         let properties = try #require(schema["properties"] as? [String: Any])
-        #expect(properties.keys.sorted() == ["backend", "interactive", "task", "workspace"], """
-        `interactive` is DECLARED, so asking for a conversation is something a \
-        caller can do rather than a key that is silently dropped.
+        #expect(properties.keys.sorted()
+                    == ["backend", "interactive", "standing", "task", "workspace"], """
+        `interactive` and `standing` are DECLARED, so asking for a conversation — \
+        or for rules the worker re-reads every turn — is something a caller can do \
+        rather than a key that is silently dropped. `additionalProperties` is \
+        false, so an argument missing from this list is one no conformant client \
+        may send at all.
         """)
         #expect((properties["interactive"] as? [String: Any])?["type"] as? String == "boolean")
         #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")

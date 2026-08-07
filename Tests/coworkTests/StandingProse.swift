@@ -472,15 +472,31 @@ func twoStandingDispatches(
 ///
 /// Split on the request LINE rather than on a blank line, because a request has
 /// blank lines inside it and a body may have several.
+///
+/// **Cut at the request line's POSITION, not at a line boundary**, and that is a
+/// measured correction rather than a tidy-up. A JSON body carries no trailing
+/// newline, so two appended requests share one line: the first body and the
+/// second request line arrive as `…"model":"qwen"}POST /v1/chat/completions
+/// HTTP/1.1`. A line-boundary splitter sees a line ENDING in " HTTP/1.1", starts
+/// chunk two with the whole thing, and hands request one's body to request two —
+/// leaving chunk one holding headers alone, so it can never contain the prose
+/// whatever the build does. The test then fails for a build that is correct.
 func requestsSeparately(_ received: String) -> [String] {
     let normalised = received.replacingOccurrences(of: "\r\n", with: "\n")
     var chunks: [String] = []
-    for line in normalised.split(separator: "\n", omittingEmptySubsequences: false) {
-        if line.hasSuffix(" HTTP/1.1") || line.hasSuffix(" HTTP/1.0") {
-            chunks.append(String(line))
-        } else if !chunks.isEmpty {
-            chunks[chunks.count - 1] += "\n" + line
+    var rest = Substring(normalised)
+    while let start = rest.range(of: "POST ") {
+        if !chunks.isEmpty {
+            chunks[chunks.count - 1] += String(rest[rest.startIndex..<start.lowerBound])
         }
+        rest = rest[start.lowerBound...]
+        // Take the request line, then let the loop's next `POST ` end this chunk.
+        guard let after = rest.dropFirst("POST ".count).range(of: "POST ") else {
+            chunks.append(String(rest))
+            return chunks
+        }
+        chunks.append(String(rest[rest.startIndex..<after.lowerBound]))
+        rest = rest[after.lowerBound...]
     }
     return chunks
 }
