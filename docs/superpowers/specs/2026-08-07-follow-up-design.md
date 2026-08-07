@@ -243,16 +243,37 @@ handle.
 **Stability of an unproven issuer is not proof.** So witness eligibility is
 provenance carried on the handle itself, not a property recomputed per dispatch:
 
+### And eligibility is PROVEN, not merely untainted
+
+Round 5 found the root of that provenance was negative, and it was right. "Never
+crossed an acknowledged change" says nothing bad has happened; it does not say
+this issuer was ever shown to mean anything by returning a handle. Upgrade the
+agent, dispatch fresh under the new fingerprint, follow up — nothing was
+acknowledged, so nothing was flagged, and a shape nobody measured is trusted.
+
+So the provenance is positive:
+
 ```
-  a handle issued under a fingerprint that has never crossed an acknowledged
-  change            →  witnessable
-  a handle issued under one that has        →  NOT witnessable, and every
-                                               descendant of it inherits that,
-                                               however many generations pass
+  witness_contract = proven(<exact fingerprint>) | unproven
+
+  fresh handle under a fingerprint in the proven set   →  witnessable
+  fresh handle under any other fingerprint            →  UNPROVEN
+  any descendant of an acknowledged change            →  UNPROVEN, for ever
+
+  `continued` needs all three:
+      proven provenance  +  exact fingerprint match  +  handle equality
 ```
 
-One bit, inherited, never cleared by the passage of time or by a fingerprint
-sitting still. A chain that has been laundered once stays laundered.
+A fingerprint enters the proven set only by being measured — the run this spec
+records for claude is one such measurement, and it is a measurement of THAT
+build. An upgrade produces a new fingerprint and therefore an unproven one, and
+cowork answers `attempted` with `continuation=unwitnessed` until the new shape is
+measured in its turn. That is a more conservative answer after every upgrade, and
+it is the true one.
+
+Eligibility is one value carried with the handle, inherited by every descendant,
+never cleared by time or by a fingerprint sitting still. A chain laundered once
+stays laundered; a chain that never began in proof never starts claiming it.
 
 ## The refusals, all before anything is launched
 
