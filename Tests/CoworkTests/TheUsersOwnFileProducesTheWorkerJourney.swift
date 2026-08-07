@@ -32,7 +32,7 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
     /// than from a working directory the test runner chooses.
     private var exampleConfiguration: String {
         URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // coworkTests
+            .deletingLastPathComponent()   // CoworkTests
             .deletingLastPathComponent()   // Tests
             .deletingLastPathComponent()   // the package root
             .appendingPathComponent("examples/config.toml").path

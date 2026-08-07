@@ -5,7 +5,7 @@ let package = Package(
     name: "cowork",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "cowork", targets: ["cowork"]),
+        .executable(name: "cowork", targets: ["Cowork"]),
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git",
@@ -20,13 +20,13 @@ let package = Package(
         .target(name: "CoworkKit",
                 dependencies: [.product(name: "TOML", package: "swift-toml")]),
         // The thin MCP layer: schemas in, results out, nothing else.
-        .executableTarget(name: "cowork",
+        .executableTarget(name: "Cowork",
                           dependencies: ["CoworkKit",
                                          .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "CoworkKitTests", dependencies: ["CoworkKit"]),
         // Drives the BUILT BINARY over real stdio. It imports nothing from
-        // `cowork`: the subject is the wire, and a test that reached inside
+        // `Cowork`: the subject is the wire, and a test that reached inside
         // would stop being one.
-        .testTarget(name: "coworkTests", dependencies: ["cowork"]),
+        .testTarget(name: "CoworkTests", dependencies: ["Cowork"]),
     ]
 )

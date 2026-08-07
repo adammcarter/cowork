@@ -175,7 +175,7 @@ reproduction.
   use-cases/verifiers/run.sh          glue, because uc invokes a command
         │   slug → journeys.tsv → suite name
         ▼
-  swift test --filter <Suite>         a Swift test in coworkTests using
+  swift test --filter <Suite>         a Swift test in CoworkTests using
         │                             StdioClient — the client this repo
         ▼                             ALREADY had. Never write a second one,
   .build/release/cowork               in any language: a hand-rolled MCP
@@ -192,7 +192,7 @@ A row moves `planned → active` **only after its journey has run and passed.**
 The pre-commit hook refuses the other order.
 
 **Where a test lives:** `CoworkKitTests` for a rule, a vocabulary, an ordering.
-`coworkTests` for a JOURNEY — anything about a real process.
+`CoworkTests` for a JOURNEY — anything about a real process.
 
 ## Running subagents in parallel
 

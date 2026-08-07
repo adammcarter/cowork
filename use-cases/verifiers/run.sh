@@ -3,7 +3,7 @@
 #
 # This is glue and nothing else. `uc` invokes a command per row, so a command
 # has to exist; everything it calls through to already lives in the repo. The
-# journeys are Swift tests in `coworkTests`, which drives the real `cowork`
+# journeys are Swift tests in `CoworkTests`, which drives the real `cowork`
 # binary over the same stdio a real client uses. No second MCP client, no
 # second language, nothing to keep in step.
 #
@@ -35,7 +35,7 @@ done < "$here/journeys.tsv"
 if [[ -z "$filter" ]]; then
     echo "NO JOURNEY WRITTEN for '${slug}'." >&2
     echo "A gap in the acceptance harness, NOT evidence the behaviour is" >&2
-    echo "broken or missing. Add a suite to Tests/coworkTests and a line to" >&2
+    echo "broken or missing. Add a suite to Tests/CoworkTests and a line to" >&2
     echo "$here/journeys.tsv to close it." >&2
     exit 1
 fi

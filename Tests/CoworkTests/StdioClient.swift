@@ -65,7 +65,7 @@ private let sigpipeIgnoredOnce: Void = {
 private func coworkBinary() throws -> URL {
     _ = sigpipeIgnoredOnce
     let packageRoot = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()   // coworkTests
+        .deletingLastPathComponent()   // CoworkTests
         .deletingLastPathComponent()   // Tests
         .deletingLastPathComponent()   // the package root
 

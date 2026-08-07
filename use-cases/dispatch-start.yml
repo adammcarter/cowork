@@ -1,7 +1,7 @@
 schema_version: 1
 # STARTING A DISPATCH — the dispatch tool's contract at dispatch time.
 #
-# These rows mirror the named tests in Tests/coworkTests/DispatchToolTests.swift:
+# These rows mirror the named tests in Tests/CoworkTests/DispatchToolTests.swift:
 # everything that must hold between the `dispatch` call arriving and the worker
 # existing. Lifecycle, endings, limits, output and the other nine tools belong
 # to their own features. Every row is `planned` until a performed journey

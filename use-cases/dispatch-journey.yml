@@ -33,7 +33,7 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 016 clause 2 — dispatch returns an identifier; status answers for the outcome"}
           - {kind: adr, ref: "ADR 007 — a row is the whole truth about its agent"}
-          - {kind: existing-row, ref: "Tests/coworkTests — the Swift journey suites, run by use-cases/verifiers/run.sh"}
+          - {kind: existing-row, ref: "Tests/CoworkTests — the Swift journey suites, run by use-cases/verifiers/run.sh"}
     actor: An orchestrating agent with opencode installed and a local model server
     intent: Hand work to an agent it did not write and find out what became of it.
     preconditions:
@@ -79,7 +79,7 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 001 — measurements, never diagnoses; a verdict carries the strength of its evidence"}
           - {kind: adr, ref: "ADR 016 clause 4 — a refusal and a fault are different from an accepted dispatch that failed"}
-          - {kind: existing-row, ref: "Tests/coworkTests — the Swift journey suites, run by use-cases/verifiers/run.sh"}
+          - {kind: existing-row, ref: "Tests/CoworkTests — the Swift journey suites, run by use-cases/verifiers/run.sh"}
     actor: An orchestrating agent whose task did not work
     intent: Tell "my task failed" apart from "the tool is broken", without reading prose.
     preconditions:
