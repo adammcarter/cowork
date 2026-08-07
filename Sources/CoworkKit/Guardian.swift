@@ -1006,26 +1006,11 @@ public actor Guardian {
                      reachedDeadline: final.reachedDeadline)
     }
 
-    /// One channel as a DERIVED text view: the last two thousand bytes, and
-    /// what it took to get there.
-    ///
-    /// The tail because workers echo their own prompt, and the failure is at
-    /// the END essentially by definition (ADR 020). The loss it reports is
-    /// BOTH losses — what the ring evicted to stay bounded and what the text
-    /// budget dropped on top — because a caller reading `status` is owed the
-    /// distance from what the worker said, not the distance from what cowork
-    /// happened to still be holding.
+    /// One channel as a DERIVED text view, or empty for a run that captured
+    /// nothing. The rule itself lives on `CapturedSource`, because a second
+    /// worker kind now reaches for it.
     private static func summarised(_ source: CapturedSource?) -> Transcript {
-        guard let source else { return Transcript(text: "") }
-        let kept = Transcript.keeping(source.bytes)
-        guard source.bytesEvicted > 0 else { return kept }
-        // Clamped rather than converted. A count past `Int.max` is a worker
-        // that emitted nine exabytes and is not going to happen — but an
-        // unchecked conversion TRAPS, and a supervisor that crashes rendering a
-        // summary would take every other dispatch it was holding with it.
-        return Transcript(text: kept.text,
-                          droppedBytes: kept.droppedBytes + Int(clamping: source.bytesEvicted),
-                          isValidText: kept.isValidText)
+        source?.summarised ?? Transcript(text: "")
     }
 
     /// Both channels, frozen, or `nil` while this run is not over.

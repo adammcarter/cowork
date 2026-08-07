@@ -29,6 +29,29 @@ public struct Verdict: Equatable, Sendable {
         /// Only the process's exit status was available. It says the process
         /// ended, not that the work was done.
         case exitCodeOnly = "exit_code_only"
+        /// Only the provider's own finish reason was available. It says
+        /// generation ended normally, not that the task was done.
+        ///
+        /// The endpoint's `exitCodeOnly`, and the parallel is precise rather
+        /// than convenient:
+        ///
+        /// ```
+        ///   CLI        exitStatus == 0            → succeeded, exit_code_only
+        ///   ENDPOINT   finish_reason == "stop"    → succeeded, finish_reason_only
+        /// ```
+        ///
+        /// It is NOT called `protocol_declared`: a finish reason is a
+        /// termination fact the provider emitted, not a claim that the task was
+        /// done, and a word ending in `declared` would sit beside `declared` —
+        /// which means a worker wrote a statement about its own work — and be
+        /// read as one.
+        ///
+        /// Like `exitCodeOnly` it names the CHANNEL and not each individual
+        /// fact: a CLI dispatch that hits its ceiling carries `exit_code_only`
+        /// though no exit code was read, and an endpoint dispatch that cowork
+        /// cancelled or timed out carries this though no finish reason was.
+        /// What the ending actually was lives in the diagnostics.
+        case finishReasonOnly = "finish_reason_only"
     }
 
     public init(state: DispatchState, diagnostics: [String] = [], strength: Strength,

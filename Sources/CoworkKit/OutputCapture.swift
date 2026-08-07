@@ -67,6 +67,31 @@ public struct CapturedSource: Equatable, Sendable {
     public let ending: CaptureEnding
 
     public var bytesRetained: UInt64 { UInt64(bytes.count) }
+
+    /// This channel as a DERIVED text view: the last two thousand bytes, and
+    /// what it took to get there.
+    ///
+    /// The tail because workers echo their own prompt, and the failure is at
+    /// the END essentially by definition (ADR 020). The loss it reports is BOTH
+    /// losses — what the ring evicted to stay bounded and what the text budget
+    /// dropped on top — because a caller reading `status` is owed the distance
+    /// from what the worker said, not the distance from what cowork happened to
+    /// still be holding.
+    ///
+    /// Here rather than beside its first caller, because a second worker kind
+    /// now needs the same rule and this repo has already paid once for a
+    /// retention rule that lived at three call sites.
+    var summarised: Transcript {
+        let kept = Transcript.keeping(bytes)
+        guard bytesEvicted > 0 else { return kept }
+        // Clamped rather than converted. A count past `Int.max` is a worker
+        // that emitted nine exabytes and is not going to happen — but an
+        // unchecked conversion TRAPS, and a supervisor that crashes rendering a
+        // summary would take every other dispatch it was holding with it.
+        return Transcript(text: kept.text,
+                          droppedBytes: kept.droppedBytes + Int(clamping: bytesEvicted),
+                          isValidText: kept.isValidText)
+    }
 }
 
 /// Both of a worker's channels, frozen.
