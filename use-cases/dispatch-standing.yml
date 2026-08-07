@@ -72,12 +72,12 @@ feature:
     that it never watched a worker read anything.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: dispatch.standing.cleanup_unlinks_the_file_cowork_created_and_never_what_replaced_it
     title: Settlement removes the carrier cowork created, never whatever now occupies that pathname
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -123,7 +123,7 @@ use_cases:
 
   - id: dispatch.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree
     title: The carrier is written under cowork's own records, never into the workspace
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -167,7 +167,7 @@ use_cases:
 
   - id: dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte
     title: The declared flag and the carrier's path enter the worker's own argv, and the prose is written verbatim and 0600
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -212,7 +212,7 @@ use_cases:
 
   - id: dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts
     title: Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
@@ -260,7 +260,7 @@ use_cases:
 
   - id: dispatch.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared
     title: Two dispatches into one station get two carriers, and neither reads or deletes the other's rules
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -305,7 +305,7 @@ use_cases:
 
   - id: dispatch.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through
     title: A carrier left behind by a dead dispatch is reconciled at startup, and a failed cleanup is recorded rather than assumed
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -353,7 +353,7 @@ use_cases:
 
   - id: dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read
     title: The record carries the stages cowork observed and stops there — load is unverified for every CLI carrier
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -399,7 +399,7 @@ use_cases:
 
   - id: dispatch.standing.a_backend_with_no_cowork_operated_mechanism_refuses_and_says_so_first
     title: A row cowork cannot operate refuses standing prose by name, and capabilities says so before anybody dispatches
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -444,7 +444,7 @@ use_cases:
 
   - id: dispatch.standing.an_endpoint_dispatch_carries_the_prose_in_the_request_and_needs_no_file
     title: An endpoint dispatch puts the prose in every request it sends, writes no carrier, and makes its own claim
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -490,7 +490,7 @@ use_cases:
 
   - id: dispatch.standing.a_standing_flag_list_that_never_names_the_file_is_refused_at_load
     title: standing_args must contain {standing_file}, refused where it was written rather than on the first dispatch
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
@@ -535,7 +535,7 @@ use_cases:
 
   - id: dispatch.standing.a_carrier_the_worker_removed_settles_as_already_absent
     title: A carrier the worker deleted settles as already_absent — the third cleanup word, and the only one nothing else reaches
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
@@ -579,7 +579,7 @@ use_cases:
 
   - id: dispatch.standing.an_interactive_session_keeps_its_rules_until_the_session_settles
     title: A live session's rules are readable on every turn, and the carrier goes when the session settles
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
