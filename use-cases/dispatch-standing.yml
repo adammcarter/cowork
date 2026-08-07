@@ -1,0 +1,500 @@
+schema_version: 1
+# STANDING INSTRUCTIONS — prose the worker re-reads, or a refusal.
+#
+# `dispatch` gains a `standing` argument: prose the caller wants the worker to
+# see on EVERY turn, not just the first — durable task rules meant to survive
+# the worker's own context compaction. Cowork carries it and never reads it: it
+# does not know what an instruction is, and could not tell a good one from a bad
+# one.
+#
+# The frame was taken from the shipped product rather than invented.
+# `examples/config.toml` documents the mechanism in full and ADR 025 decides it.
+# `Descriptor.standingFile` has been parsed and read by nobody since the reset,
+# and `standing_args` has sat in `cliKeysNotYetBuilt`. This is finishing a wire
+# that was left cut.
+#
+# FIVE ADVERSARIAL ROUNDS, and what each one moved:
+#
+#   round 1  the carrier lived in the workspace, so a worker running the
+#            ordinary `git add -A && git commit` would COMMIT the caller's
+#            prose; the pathname had no ownership protocol, so two dispatches
+#            shared one file; "removed at settlement" had no crash story; and
+#            the evidence vocabulary said the record showed what the worker
+#            "actually received", which the same document elsewhere establishes
+#            cowork can never observe.
+#   round 2  the fixed-path branch — an agent whose own seeded config names the
+#            path — died twice over: its prose is in the repository behind an
+#            ignore fact a worker can change mid-run, and `standing=true` for it
+#            would claim an external binding cowork cannot see.
+#   round 3  with the carrier in the records root, the workspace refusal was a
+#            leftover stating a reason the design itself makes false. Standing
+#            with `workspace = null` simply works.
+#   round 4  `standing_args = ["--some-unrelated-flag"]` satisfies "both keys
+#            present", writes the carrier, launches, and records
+#            `standing.offered=argv` for a path that never entered argv.
+#   round 5  BUILD — with the implementation point to attack first named:
+#            identity-safe cleanup.
+#
+# EXPLICITLY OUT, so nobody assumes otherwise: the fixed-path carrier, the
+# unprotected-file warning (moot — no carrier lives in a repository at all),
+# `follow_up` and role tools as carriers, and cowork ever reading the prose.
+#
+# Every row is PLANNED until a performed journey against the built executable
+# verifies it. Every journey here starts a REAL worker or a real endpoint,
+# because a unit test cannot see a wire that is not there.
+feature:
+  id: dispatch.standing
+  name: Standing instructions a worker sees on every turn
+  summary: >-
+    A caller can put durable prose in front of a worker for the life of a
+    dispatch, or be refused by name when the backend cannot carry it. For a CLI
+    row cowork writes the prose verbatim and 0600 into a carrier under its OWN
+    records root — never into the user's tree — and points the worker at it with
+    the flag the row declares. For an endpoint the prose rides in the request.
+    The record stops at the stages cowork actually observed, and says plainly
+    that it never watched a worker read anything.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.standing.cleanup_unlinks_the_file_cowork_created_and_never_what_replaced_it
+    title: Settlement removes the carrier cowork created, never whatever now occupies that pathname
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, security, adversarial-round-1, adversarial-round-5]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 5 — the implementation point to attack first: cowork must remove the inode it created, never an unrelated file that later occupies the pathname"}
+          - {kind: review, ref: "adversarial round 1 finding 2 — a worker that deletes or replaces the carrier leaves cowork's later cleanup deleting the replacement rather than the file cowork created"}
+          - {kind: design, ref: "2026-08-07 standing design — cowork unlinks the file IDENTITY it created, never whatever now sits at the name"}
+    actor: A caller whose worker writes files where it is told to
+    intent: Never have cowork delete something it did not create.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+      - A dispatch carrying standing prose has been launched.
+    trigger: The worker replaces the carrier's pathname with a file of its own, then exits.
+    scenarios:
+      - id: dispatch.standing.cleanup_unlinks_the_file_cowork_created_and_never_what_replaced_it.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose to a row whose worker deletes the carrier and writes its own file at the same pathname.
+          - Force settlement and read the record back.
+          - Dispatch again to a worker that leaves the carrier alone.
+    observable_outcomes:
+      - The worker's file is still at that pathname after settlement, byte for byte; cowork removed an identity, not a name.
+      - The record does not say `standing.cleanup=removed` for a carrier cowork did not remove.
+      - Cleanup is recorded as an OBSERVED OUTCOME rather than assumed — the record carries a `standing.cleanup` fact either way.
+      - "For an untouched carrier the removal is real and recorded: `standing.cleanup=removed`, and the prose is gone from disk."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree
+    title: The carrier is written under cowork's own records, never into the workspace, and is readable only by its owner
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, security, adversarial-round-1, adversarial-round-3, adr-025]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 1 — a standing file in the workspace is commit material; these workers run `git add -A && git commit` as ordinary behaviour and 0600 does not stop the same user's git"}
+          - {kind: review, ref: "adversarial round 3 finding 1 — with the carrier in the records root, a workspace-based refusal states a reason the design establishes is false"}
+          - {kind: design, ref: "2026-08-07 standing design — outside the repository is a RESOLVED filesystem fact, not a lexical one"}
+          - {kind: adr, ref: "ADR 025 clause 5 — a path travels, never the prose: argv is readable by every process running as this user"}
+    actor: An orchestrating agent dispatching into a repository it wants left clean
+    intent: Give a worker durable rules without leaving anything in the user's tree.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`, with the shipped `{workspace}` anchor on the file.
+    trigger: A caller dispatches with standing prose, with and without a workspace grant.
+    scenarios:
+      - id: dispatch.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose and a GRANTED workspace, then walk the whole granted directory.
+          - Dispatch the same prose with `workspace = null`.
+          - Read the carrier's permission bits while the worker holds it.
+    observable_outcomes:
+      - Not one file is written anywhere under the granted workspace, whatever its name — a worker running the ordinary commit workflow has nothing to stage.
+      - "The carrier is under `<records>/<id>/`, compared by RESOLVED location: a records root reachable through a symlink into a repository would put the prose back where round 1 found it."
+      - "A `{workspace}` anchor in `standing_file` is not a location this bite honours: an unconfined dispatch reaches carrier creation rather than being refused for a workspace it does not need."
+      - The carrier is 0600 while it exists.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte
+    title: The declared flag and the carrier's path enter the worker's own argv, and the prose arrives verbatim
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, adr-025, adversarial-round-4]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 025 clause 2 — delivery is verbatim or the dispatch is refused by name; cowork does not truncate, reformat, summarise, re-encode or partially deliver"}
+          - {kind: review, ref: "adversarial round 4 — `standing.offered=argv` must be derived from the argv actually launched, never from the presence of a config key"}
+          - {kind: spike, ref: "`claude --append-system-prompt-file <path>` was accepted AND delivered: a file saying answer everything with BANANA produced BANANA"}
+    actor: A caller whose rules only mean anything if they arrive exactly as written
+    intent: Have the worker read the rules as typed, not a cleaned-up version of them.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+    trigger: A caller dispatches with conspicuous prose — trailing whitespace, a tab, unicode, and command-shaped fragments.
+    scenarios:
+      - id: dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte.main
+        kind: steps
+        steps:
+          - Dispatch with prose that ends in three spaces and a newline, carries a tab, a right-to-left run and an emoji.
+          - Have the worker record its OWN arguments and read the bytes at whatever path it was given.
+    observable_outcomes:
+      - The worker's own argv carries the flag its row declares, with the carrier's path after it.
+      - The task is still there beside it — the standing flag was added, never substituted for something.
+      - The bytes at the carrier equal the caller's prose exactly, including the final newline and the trailing whitespace a normalising writer would eat.
+      - Nothing command-shaped in the prose was interpreted; the canary every fragment names does not exist.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts
+    title: Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, adr-025]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 025 clause 2 — partial delivery is forbidden, so oversized prose is refused rather than trimmed"}
+          - {kind: design, ref: "2026-08-07 standing design — an instruction that instructs nothing; a truncated rule is worse than an absent one"}
+          - {kind: adr, ref: "ADR 018 clause 8 — for a backend carrying its task in argv the spawn IS the disclosure, so a refusal must come before it"}
+    actor: A caller who pasted the wrong thing
+    intent: Be told plainly, rather than have a worker run under half a rule.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+    trigger: A caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling.
+    scenarios:
+      - id: dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts.main
+        kind: steps
+        steps:
+          - Dispatch with an empty `standing`.
+          - Dispatch with 65537 bytes of prose.
+          - Dispatch with exactly 65536 bytes of prose.
+    observable_outcomes:
+      - "Empty prose is refused by name — `standing.empty` — so a caller can branch on it without reading English."
+      - "Prose over 64 KiB is refused by name — `standing.too-large` — and the refusal says what the ceiling is, so the caller knows what would fit."
+      - No worker starts for either refusal, and no carrier is written for one.
+      - Exactly 64 KiB is DELIVERED, whole. A bound refuses what is over it and nothing else.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared
+    title: Two dispatches into one station get two carriers, and neither reads or deletes the other's rules
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, standing, race, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 2 — two dispatches resolve to one mutable pathname; B replaces A's instructions, then B's settlement removes the file A still needs"}
+          - {kind: design, ref: "2026-08-07 standing design — the path is claimed exclusively before launch, created without following a symlink, and an existing unowned path is a refusal"}
+    actor: An orchestrator running several dispatches at once
+    intent: Have each worker run under its own caller's rules and nobody else's.
+    preconditions:
+      - Two CLI rows, each declaring both `standing_file` and `standing_args`.
+    trigger: Two dispatches with different standing prose are served by ONE cowork process.
+    scenarios:
+      - id: dispatch.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared.main
+        kind: steps
+        steps:
+          - Dispatch A with one set of rules and B with another, in one station.
+          - Read what each worker was handed and what it read.
+          - Read both records once both have settled.
+    observable_outcomes:
+      - The two carriers are different pathnames, each under its own dispatch's directory.
+      - Each worker reads only its own caller's prose.
+      - Each dispatch's settlement removes only its own carrier and records that it did.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through
+    title: A carrier left behind by a dead dispatch is reconciled at startup, and a failed cleanup is recorded rather than assumed
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, durability, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 4 — a SIGKILL between writing the file and settling leaves the prose on disk, and an agent reading a fixed path would inherit a dead dispatch's rules as its own"}
+          - {kind: review, ref: "adversarial round 1 finding 4, suggested guard — settlement must report cleanup as an observed outcome (removed, already_absent, failed) rather than assuming removal"}
+          - {kind: design, ref: "2026-08-07 standing design — the claim is durable, reconciled at startup, and a stale or unowned carrier is cleaned or refused before any launch, never launched through"}
+    actor: A user whose machine lost a cowork process
+    intent: Never have a later worker silently inherit a dead dispatch's rules.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+      - A dispatch whose carrier survived its dispatch, with the identity cowork created.
+    trigger: A fresh cowork station comes up with the residue in its records root, and serves ordinary work.
+    scenarios:
+      - id: dispatch.standing.a_carrier_that_outlives_its_dispatch_is_reconciled_and_never_launched_through.main
+        kind: steps
+        steps:
+          - Dispatch to a worker that makes its own carrier unremovable, so cowork's unlink fails and the carrier survives with the identity cowork created.
+          - Read that dispatch's record.
+          - Make the orphan ordinary again, start a NEW station, and dispatch fresh work with different prose.
+    observable_outcomes:
+      - "A removal that failed is a fact about that dispatch: the record says `standing.cleanup=failed` rather than reporting a removal that did not happen."
+      - The new station reconciles the orphan — a dead dispatch's prose is not still sitting in the records root after a fresh station has run work.
+      - The new dispatch is handed its own carrier, never the orphan, and reads only its own caller's prose.
+      - "Residue is reconciled rather than served: ordinary work is not refused because of it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read
+    title: The record carries the stages cowork observed and stops there — load is unverified for every CLI carrier
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, truthfulness, adr-025, adversarial-round-1, adversarial-round-4]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 3 — the design admitted cowork can never watch an agent load the file, then claimed the record shows what the worker actually received; only one can be true"}
+          - {kind: review, ref: "adversarial round 4 — `standing.offered=argv` derived from the actual expanded argv, never from the presence of a config key"}
+          - {kind: adr, ref: "ADR 025 clause 10 — the prose is retained with the dispatch under the same redaction as any other retained bytes"}
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success"}
+    actor: Somebody reading a dispatch back afterwards
+    intent: Know exactly what constraints were put in front of the worker, and exactly how much that is worth.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+    trigger: A dispatch carrying standing prose settles, and its record is read.
+    scenarios:
+      - id: dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose to a worker that demonstrably opens the carrier.
+          - Read the record back and compare the path it names against the worker's own arguments.
+    observable_outcomes:
+      - "The record carries `standing.requested`, `standing.written`, `standing.offered=argv` and `standing.load=unverified`."
+      - "`standing.load=unverified` stands even though the worker demonstrably read the file: cowork did not see it happen, and a build that upgraded the word on this evidence would be inferring rather than observing."
+      - No standing fact uses the words `delivered` or `received`; they are reserved for a proof cowork holds and it holds none for a CLI worker.
+      - The path the record names is the path the worker was actually launched with.
+      - The prose itself is retained with the dispatch, so a later reader can see what constraints the work was done under.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.a_backend_with_no_cowork_operated_mechanism_refuses_and_says_so_first
+    title: A row cowork cannot operate refuses standing prose by name, and capabilities says so before anybody dispatches
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, truthfulness, adr-025, adversarial-round-2]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: spike, ref: "codex has no system-prompt mechanism at all — only `-c key=value` overrides — so it is not standing-capable and must refuse rather than accept rules no worker would read"}
+          - {kind: review, ref: "adversarial round 2 finding 2 — standing=true for a row with the file key alone claims an external-config binding cowork has no dispatch-time way to establish"}
+          - {kind: adr, ref: "ADR 025 clause 4 — absence is a capability fact, not a runtime surprise"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name rather than silently degraded"}
+    actor: A caller choosing which backend to give rules to
+    intent: Find out before dispatching that a backend will refuse, and never have prose accepted that nothing will read.
+    preconditions:
+      - One file naming three rows — one with both keys, one with `standing_file` alone, and one with no standing mechanism at all.
+    trigger: A caller asks `capabilities`, then dispatches the same prose to each row.
+    scenarios:
+      - id: dispatch.standing.a_backend_with_no_cowork_operated_mechanism_refuses_and_says_so_first.main
+        kind: steps
+        steps:
+          - Read every capability row from the one configuration.
+          - Dispatch the same standing prose to the row with no mechanism, to the row with the file key alone, and to the wired row.
+    observable_outcomes:
+      - "The row with no mechanism refuses by name — `cli.standing-not-wired` — and no worker starts, because for an argv backend the spawn IS the disclosure."
+      - "The row with `standing_file` alone refuses identically: its pointer would live in agent configuration cowork cannot observe, and standing=true would claim a binding nobody established."
+      - "`capabilities` reports `standing: false` with `cli.standing-not-wired` for both, before anything is dispatched."
+      - "The wired row reports `standing: true` with `cli.standing-unverified` — cowork writes the file and can never watch the agent load it — and carries the same prose perfectly well."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.an_endpoint_dispatch_carries_the_prose_in_the_request_and_needs_no_file
+    title: An endpoint dispatch puts the prose in every request it sends, writes no carrier, and makes its own claim
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, endpoint, adr-025]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-07 standing design — no config knob for an endpoint: cowork owns the message list, so the prose rides on every request its dialect encodes"}
+          - {kind: design, ref: "the same design — endpoint.standing-in-request is a DIFFERENT claim, not simply a stronger one: it is about the request cowork SENT"}
+          - {kind: review, ref: "adversarial round 1, survived — endpoint.standing-in-request is appropriately scoped to a fact cowork can observe rather than claiming endpoint or model receipt"}
+    actor: A caller dispatching to a configured model
+    intent: Put the same durable rules in front of a model, with no file anywhere.
+    preconditions:
+      - A `[provider.<name>]` row naming a base URL this build relays.
+    trigger: A caller dispatches to `provider/model` with standing prose, twice in one station.
+    scenarios:
+      - id: dispatch.standing.an_endpoint_dispatch_carries_the_prose_in_the_request_and_needs_no_file.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose and inspect the request that actually reached the endpoint.
+          - Dispatch twice from one station against a stub that serves both.
+          - Read the record, and the endpoint's capability row.
+    observable_outcomes:
+      - The request carries the prose as a system message whose content equals the caller's bytes exactly, with the task still there beside it as a user message.
+      - Every request the station sends carries it, not just the first — prose a worker sees only on the first turn is what this argument exists not to be.
+      - "No carrier is written: the record has no `standing.written`, because there is nothing to point at a file with."
+      - "The record says `endpoint.standing-in-request` and NOT `standing.load=unverified` — cowork knows exactly what it put in the request it sent, and that is a different claim from the CLI carrier's."
+      - "`capabilities` reports the endpoint row `standing: true` with `endpoint.standing-in-request`, never borrowing the CLI's word."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.a_standing_flag_list_that_never_names_the_file_is_refused_at_load
+    title: standing_args must contain {standing_file}, refused where it was written rather than on the first dispatch
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, configuration, adr-005, adversarial-round-4]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 4 — a row declaring standing_args = [\"--some-unrelated-flag\"] satisfies both-keys-present, writes the carrier, launches, and records standing.offered=argv for a path that never entered argv"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error is a reason to refuse service, not something to discover on the first dispatch"}
+          - {kind: code, ref: "Configuration.swift — standing_args sits in cliKeysNotYetBuilt and standing_file is reported parsedButNotPerformed; both stop being true when the carrier is written"}
+    actor: Somebody writing their own config file
+    intent: Be told about a flag that points at nothing by the person who can still fix the line.
+    preconditions:
+      - None. This is decided while the file is read.
+    trigger: A `[cli.<name>]` row declares `standing_args` with no `{standing_file}` substitution in it.
+    scenarios:
+      - id: dispatch.standing.a_standing_flag_list_that_never_names_the_file_is_refused_at_load.main
+        kind: steps
+        steps:
+          - "Read rows whose `standing_args` is an unrelated flag, an empty list, a flag with nothing after it, a literal path, a misspelt token, and the wrong token."
+          - Read the one row that names the token properly.
+          - Read the shipped shape that names a file and no flag at all.
+    observable_outcomes:
+      - Every `standing_args` with no `{standing_file}` in it is refused at LOAD, and the refusal names the row so the line can be found.
+      - "A row declaring both halves loads and is reported as unimplemented in neither direction: `standing_args` stops being an unbuilt key and `standing_file` stops being read-and-performed-by-nobody."
+      - "A row naming a file and NO flag still loads, exactly as it does today — `examples/config.toml`'s opencode row is that shape and the example is the specification. It is refused at DISPATCH as `cli.standing-not-wired`, not at load."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

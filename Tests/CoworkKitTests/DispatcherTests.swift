@@ -259,7 +259,13 @@ struct DispatcherTests {
 
     @Test func `refuses interactive for a backend that cannot message`() { unimplemented() }
 
-    @Test func `refuses standing instructions the backend cannot carry`() { unimplemented() }
+    // `refuses standing instructions the backend cannot carry` was here, and it
+    // has moved rather than gone: it is pinned by
+    // `ABackendThatCannotCarryStandingRefusesItJourney`, which drives the real
+    // binary. It cannot be written against `Dispatcher` from here — the refusal
+    // is about an argument (`standing`) this build's `dispatch` does not take,
+    // so a test naming it would not COMPILE, and a whole test target that does
+    // not build takes the deliberate-failure baseline dark with it.
 
     @Test func `refuses an occupied worktree location`() { unimplemented() }
 
@@ -369,7 +375,13 @@ struct DispatcherTests {
 
     // MARK: Standing instructions, worktrees
 
-    @Test func `delivers standing instructions verbatim`() { unimplemented() }
+    // `delivers standing instructions verbatim` was here, and it has moved for
+    // the same reason as its neighbour above: the prose arrives as a `standing`
+    // argument this build's `dispatch` does not take. It is pinned by
+    // `TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney`, which asserts on
+    // the WORKER'S OWN argv and on the bytes at the carrier — neither of which
+    // a dispatcher-level test could reach anyway, and both of which round 4
+    // says are the claims that matter.
 
     @Test func `provisions a fresh worktree before the worker starts`() { unimplemented() }
 

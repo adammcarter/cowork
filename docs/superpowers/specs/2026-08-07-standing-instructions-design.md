@@ -112,10 +112,16 @@ carrier is cleaned or refused before any launch — never launched through.
 **Cleanup is recorded as an observed outcome**, not assumed. A removal that
 failed is a fact about this dispatch, in the same way a teardown failure is.
 
-**Naming a file and neither way of pointing at it is the one combination that
-fails silently**: cowork writes the prose faithfully and nothing ever opens it.
-That is a configuration mistake and the shipped docs say so; this build refuses
-it at load rather than at dispatch.
+**A row naming `standing_file` alone still LOADS — the refusal is at dispatch.**
+RED caught this spec saying both "refused at load" here and "refused at
+dispatch" above, and only one can hold. The dispatch-time reading wins, on
+shipped evidence: the example config's opencode row is exactly this shape, and
+`ConfigurationTests` pins it as `parsedButNotPerformed` — refusing at load would
+take the specification file and a shipped test with it. Such a row is simply not
+standing-capable in this build (`standing=false`); prose sent to it refuses as
+`cli.standing-not-wired`. The declared `standing_file` value is presence-
+signalling for a future bite; the carrier's actual path is cowork's, under the
+records root.
 
 **Endpoint.** No config knob. Cowork owns the message list, so the prose rides
 on every request its dialect encodes.
@@ -169,11 +175,29 @@ caller can discover before dispatching that a backend will refuse.
                                          rule is worse than an absent one
 ```
 
+**The refusal and cleanup words are fixed here**, because a refusal a caller
+cannot branch on is a refusal in English only:
+
+```
+  standing.empty            the prose instructs nothing
+  standing.too-large        over 64 KiB, refused rather than trimmed
+  standing.cleanup=removed | failed | already_absent
+                            the observed cleanup outcome, recorded per dispatch
+```
+
 **`standing_args` must contain `{standing_file}`, checked at configuration
 load.** Round 4 found the gap: a row declaring `standing_args =
 ["--some-unrelated-flag"]` would satisfy "both keys present", write the carrier,
 launch, and record `standing.offered=argv` for a path that never entered argv —
-precisely the false claim this slice exists to prevent. A `standing_args` with
+precisely the false claim this slice exists to prevent.
+
+**And `{standing_file}` in `standing_args` expands to the carrier path cowork
+created under the records root** — never to the row's declared `standing_file`
+value, which in this bite is presence-signalling. The existing
+`Invocation.building` substitution of the declared value into
+`Invocation.standingFile` is untouched mechanics of a field nothing acts on;
+the two must not be conflated, and the carrier path is the only one a worker
+is ever pointed at. A `standing_args` with
 no `{standing_file}` substitution is a configuration refusal at load, like every
 other malformed row. And `standing.offered=argv` is derived from the **actual
 expanded argv** the worker was launched with, never from the presence of a
