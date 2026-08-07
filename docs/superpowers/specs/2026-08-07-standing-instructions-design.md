@@ -169,6 +169,16 @@ caller can discover before dispatching that a backend will refuse.
                                          rule is worse than an absent one
 ```
 
+**`standing_args` must contain `{standing_file}`, checked at configuration
+load.** Round 4 found the gap: a row declaring `standing_args =
+["--some-unrelated-flag"]` would satisfy "both keys present", write the carrier,
+launch, and record `standing.offered=argv` for a path that never entered argv —
+precisely the false claim this slice exists to prevent. A `standing_args` with
+no `{standing_file}` substitution is a configuration refusal at load, like every
+other malformed row. And `standing.offered=argv` is derived from the **actual
+expanded argv** the worker was launched with, never from the presence of a
+config key.
+
 There is deliberately **no workspace-based refusal**. Round 3 caught the
 leftover: with the carrier in the records root, a `{workspace}` anchor in
 `standing_file` is not a location cowork honours in this bite — the carrier has
