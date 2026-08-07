@@ -1,0 +1,173 @@
+//: @use-case:dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments
+import Foundation
+import Testing
+
+/// The journey for
+/// `dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments`.
+///
+/// **v2 serves nine tools and must now serve ten.** A tool nobody lists is a
+/// tool no agent can find, and this one exists to be found by an agent that has
+/// just been told a dispatch finished.
+///
+/// The schema is the other half. Every tool in this build refuses a key nobody
+/// declared, by name, for the reason ADR 016 clause 4 gives: a caller who
+/// misspells the override, or who sends the boolean the design deliberately
+/// replaced, must learn that rather than get an unacknowledged launch under a
+/// different meaning.
+///
+/// ```
+///   id                            REQUIRED   the dispatch to continue
+///   task                          REQUIRED   the caller's NEW work
+///   acknowledge_changed_backend   optional   the transition they were shown
+///   additionalProperties          false      a key nobody declares is refused
+/// ```
+///
+/// It also pins the one capability fact this slice moves. `capabilities` says
+/// `resume: not_declared` for every row today, and says so because "no row can
+/// declare it yet, which is a fact about the format and not a verdict about the
+/// backend". A row that declares both halves of the contract can declare it
+/// now, and a tool that went on saying `not_declared` would be reporting the
+/// absence of a mechanism it had just been given.
+@Suite
+struct TheTenthToolIsServedWithADeclaredSchemaJourney {
+    private let stage: JourneyStage
+
+    init() throws {
+        stage = try JourneyStage()
+    }
+
+    private let subject = "the tenth tool"
+
+    private func world(declaringTheContract declared: Bool = true) throws -> [String: String] {
+        let image = try stage.continuationExecutable(
+            "tenth", ContinuationWorkers.echoing("T-HANDLE", saying: followUpPayload(subject)))
+        return try stage.configured(
+            declared
+                ? stage.continuingBackend("agent", running: image)
+                : stage.backend("agent", running: image))
+    }
+
+    private func toolList(in environment: [String: String]) throws -> [String: Any] {
+        try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)[2] ?? [:]
+    }
+
+    @Test func `serves ten tools, with follow_up among them`() throws {
+        let listed = try toolList(in: try world())
+
+        #expect(listed.toolNames.contains("follow_up"),
+                "a tool nobody lists is a tool no agent can find: \(listed.toolNames)")
+        #expect(listed.toolNames.count == 10,
+                """
+                nine tools shipped and this is the tenth. The count is asserted so a tool \
+                added or lost by accident is a failing test rather than a surprise: \
+                \(listed.toolNames.sorted())
+                """)
+    }
+
+    @Test func `declares id and task as required and the acknowledgement as optional`() throws {
+        let tool = try #require(try toolList(in: try world()).tool("follow_up"),
+                                "follow_up is not in the tool list at all")
+        let schema = try #require(tool["inputSchema"] as? [String: Any],
+                                  "a tool with no declared schema is a tool a client must guess at")
+        let properties = schema["properties"] as? [String: Any] ?? [:]
+        let required = schema["required"] as? [String] ?? []
+
+        #expect(properties["id"] != nil && properties["task"] != nil,
+                "both halves of the call are declared: \(properties.keys.sorted())")
+        #expect(Set(required) == ["id", "task"],
+                """
+                the task is the caller's NEW one and there has to be one; the acknowledgement \
+                is optional because it is the answer to a refusal that has not happened yet: \
+                \(required)
+                """)
+        #expect(properties[FollowUpRefusal.override] != nil,
+                """
+                the override is DECLARED, so asking to resume anyway is something a caller can \
+                do rather than a key that is silently dropped: \(properties.keys.sorted())
+                """)
+        #expect(schema["additionalProperties"] as? Bool == false,
+                "a key nobody declares is a key nobody reads: \(schema)")
+    }
+
+    @Test func `refuses a key it does not declare rather than passing over it`() throws {
+        let environment = try world()
+        let first = try dispatchedAndSettled(task: followUpPayload("\(subject), first"),
+                                             backend: "agent", in: environment)
+        let strayed = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "follow_up",
+                         ["id": first.id, "task": followUpPayload("\(subject), stray"),
+                          "acknowledge_backend_changed": true]) },
+        ], environment: environment)[2] ?? [:]
+
+        #expect(strayed.isError,
+                """
+                a transposed override is exactly the misspelling that must not launch: \
+                accepting it and passing over it would resume across a change nobody \
+                acknowledged: \(strayed.text)
+                """)
+        #expect(strayed.text.contains("acknowledge_backend_changed"),
+                "and the refusal names the key it did not read: \(strayed.text)")
+    }
+
+    @Test func `refuses the boolean the design deliberately replaced`() throws {
+        let environment = try world()
+        let first = try dispatchedAndSettled(task: followUpPayload("\(subject), first"),
+                                             backend: "agent", in: environment)
+        let bare = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "follow_up",
+                         ["id": first.id, "task": followUpPayload("\(subject), bare"),
+                          FollowUpRefusal.override: true]) },
+        ], environment: environment)[2] ?? [:]
+
+        #expect(bare.isError,
+                """
+                a boolean establishes only that somebody sent `true` — not that they saw THIS \
+                change. The argument names a transition or it is not an acknowledgement: \
+                \(bare.text)
+                """)
+        #expect(bare.text.contains(FollowUpRefusal.override),
+                """
+                and the refusal is about the SHAPE of the acknowledgement, so the caller \
+                learns what to send instead rather than that something went wrong: \(bare.text)
+                """)
+    }
+
+    @Test func `answers resume from what the row declares rather than from the format`() throws {
+        // Both sides of one fact, in one test on purpose. The first assertion
+        // alone is satisfied by hard-coding a cheerier word; the second alone
+        // is satisfied by the build that ships today. Together they say the
+        // answer is read off the row.
+        let declaring = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+        ], environment: try world())[2]?.text ?? ""
+        let silent = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+        ], environment: try world(declaringTheContract: false))[2]?.text ?? ""
+
+        #expect(!declaring.contains("resume: not_declared"),
+                """
+                `resume: not_declared` was true because no row COULD declare it. This one \
+                declares `continuation_field` and `resume_args` both, and a capability tool \
+                that went on reporting the absence would be describing the format it \
+                replaced: \(declaring)
+                """)
+        #expect(silent.contains("resume: not_declared"),
+                """
+                and a row that declares neither key still declares no continuation mechanism \
+                — saying otherwise would report a capability a caller cannot use: \(silent)
+                """)
+    }
+}
+//: @use-case:end dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments

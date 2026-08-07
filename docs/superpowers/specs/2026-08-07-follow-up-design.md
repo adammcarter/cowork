@@ -54,13 +54,22 @@ fresh returns a DIFFERENT one. That is a mechanical comparison, not a judgement,
 and it is exactly the kind of check this tool is supposed to make:
 
 ```
+  ALWAYS           attempt-of=<predecessor>        written at admission,
+                                                   carrying no claim
+
   before launch    everything the fingerprint can settle
   after the run    the handle that came back == the handle cowork sent?
-                     yes → follow_up.continued=<predecessor>
-                     no  → follow_up.attempted=<predecessor>
-                            follow_up.continuation=unwitnessed
+                     yes → continuation=continued
+                     no  → continuation=unwitnessed
                             AND the returned handle recorded beside it
 ```
+
+**The pointer and the verdict are two fields, and only the second ever carries a
+claim.** RED found this spec writing `follow_up.continued=<predecessor>` here and
+`attempt_of` two hundred lines later — the same mistake round 2 caught, made
+again in the shorthand. The pointer is written before anything is witnessed, so a
+spelling that fuses it with the verdict is a spelling that invites a reader to
+infer continuation from admission.
 
 **`continued` is never written on an assumption.** Until the witness lands, a
 follow-up is an ATTEMPT to continue, and the record says so. A backend that
@@ -320,6 +329,32 @@ render it from the witnessed verdict alone. That is a shape decision rather than
 a rule to remember: the pointer and the verdict are different fields, the pointer
 never carries the word, and a reader that wants to say "continued" has to go and
 look at the thing that was actually established.
+
+## Four things RED had to decide, now decided here
+
+**The wire words are RED's and are hereby the design's.** RED needed spellings
+this spec had not fixed and chose ones following the house grammar:
+`continuation-handle-sent`, `continuation-handle-returned`,
+`continuation-witness`, and `follow_up.<reason>` for refusals. Ratified rather
+than renamed — a rename now would churn thirteen suites to no one's benefit.
+
+**`resume_args` are appended after `workspace_args`**, before the task. Ordering
+is observable to a real agent, so it is decided here rather than left to whoever
+writes the launch. RED's workers scan for the handle rather than assuming a
+position, so they hold either way.
+
+**The credential commitment has nothing in scope for a CLI row.** RED is right:
+only providers carry a `credential` reference, and endpoints are out of this
+bite, so the keyed digest has no CLI surface to apply to. The rule stays in the
+design because it is where the credential enters the fingerprint the moment
+endpoints arrive; for a CLI row the fingerprint carries `[cli.x.env]` as
+configured literals, and what is pinned is that no value reaches the record and
+that a rotation is refused without printing either side.
+
+**`derives lineage and ignores forged attribution` is NOT this slice.** That
+placeholder is about a worker forging environment attribution, which ADR 015
+clause 8 calls cooperative metadata rather than authentication. It stays where it
+is, and the 12 stay 12.
 
 ## Explicitly out, and named so nobody assumes otherwise
 

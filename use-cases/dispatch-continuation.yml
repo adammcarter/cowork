@@ -1,0 +1,618 @@
+schema_version: 1
+# CONTINUING A FINISHED DISPATCH — `follow_up`, the tenth tool.
+#
+# `follow_up(id, task) -> id` starts a NEW dispatch that ATTEMPTS to continue a
+# finished one, using the real continuation handle its predecessor left behind
+# and inheriting that dispatch's backend and workspace. Whether it DID continue
+# is something cowork establishes afterwards, and says.
+#
+# Every row here is downstream of one sentence the user set and the design is
+# built on: COWORK DOES NOT THINK. It checks mechanically, surfaces differences,
+# and hands the decision to the calling agent, which asks the human. Cowork
+# never decides that a difference is harmless, never guesses which of two
+# configurations the caller meant, and never resumes on a hope.
+#
+# Written at RED, before the behaviour exists, against
+# docs/superpowers/specs/2026-08-07-follow-up-design.md (v6) and the five
+# adversarial rounds in docs/superpowers/reviews/. Every row is `planned` until
+# a performed journey against the built executable verifies it.
+#
+# Provenance convention: see use-cases.yml.
+feature:
+  id: dispatch.continuation
+  name: Continuing a finished dispatch
+  summary: >-
+    An agent that has read one dispatch's answer wants to say the next thing to
+    the same worker. `follow_up` starts a new dispatch carrying the
+    predecessor's real continuation handle, refuses before launching anything
+    when the world has moved, and afterwards says whether the continuation was
+    WITNESSED rather than assumed. A verdict carries its strength: `continued`
+    needs proven provenance, an exact fingerprint match and handle equality, and
+    anything less is an honest `attempted`.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments
+    title: follow_up is served as the tenth tool with a declared, closed schema, and capabilities stops calling resume undeclarable
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-007, continuation, surface]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name, never silently degraded"}
+          - {kind: adr, ref: "ADR 007 clause 8 — a look at a file is never a handshake"}
+          - {kind: existing-row, ref: capabilities.a_row_keeps_separate_facts_separate}
+    actor: An orchestrating agent that has just read one dispatch's answer
+    intent: Find the tool that continues a conversation, and call it correctly the first time.
+    preconditions:
+      - cowork is running with a CLI backend whose row declares both `continuation_field` and `resume_args`.
+    trigger: The agent lists the tools, then calls `follow_up`.
+    scenarios:
+      - id: dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments.main
+        kind: steps
+        steps:
+          - List the tools and look for `follow_up` and its input schema.
+          - Call `follow_up` with a key it does not declare, and with the boolean override the design replaced.
+          - Ask `capabilities` about a row that declares the continuation contract, and about one that declares neither half.
+    observable_outcomes:
+      - The tool list carries ten tools and `follow_up` is among them, with a declared input schema.
+      - "`id` and `task` are required; `acknowledge_changed_backend` is declared and optional, because it answers a refusal that has not happened yet."
+      - A key the schema does not declare is refused by name rather than passed over — a transposed override must not launch a resume nobody acknowledged.
+      - A bare boolean acknowledgement is refused, and the refusal says what shape to send instead.
+      - "`capabilities` answers `resume` from what the row declares: a row declaring both keys no longer reads `not_declared`, and a row declaring neither still does."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.the_witness_is_the_handle_that_came_back
+    title: Continuation is established after the run by comparing the handle that came back with the one cowork sent, and never assumed
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-001, adr-018, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "adversarial-follow-up-review.md finding 1 — pre-launch evidence cannot establish that this launch resumed"}
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success"}
+          - {kind: adr, ref: "ADR 001 clause 3 — a verdict carries its strength"}
+    actor: An orchestrating agent relying on the record to say what happened
+    intent: Know whether the worker really carried on, rather than being told it did.
+    preconditions:
+      - A finished dispatch that recorded a continuation handle, under an unchanged backend.
+    trigger: The agent calls `follow_up`, the worker runs, and the run comes back.
+    scenarios:
+      - id: dispatch.continuation.the_witness_is_the_handle_that_came_back.main
+        kind: steps
+        steps:
+          - Follow up against a worker that hands the same handle back.
+          - Follow up against a worker that quietly starts over and issues a different handle.
+          - Follow up against a worker that answers cleanly and declares no handle at all.
+    observable_outcomes:
+      - "The comparison is mechanical: the handle that came back either equals the one cowork sent or it does not, and cowork judges nothing further."
+      - A different handle is `unwitnessed`, and the handle that DID come back is recorded beside the verdict rather than discarded.
+      - No handle at all is `unwitnessed` with the returned handle recorded as `none` — a backend that returns nothing can never earn `continued`, however cleanly it exits.
+      - The dispatch's own ending and its continuation verdict stay separate fields; a `succeeded` process never stands in for a witnessed continuation.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_failed_resume_returns_nothing_cowork_can_read_as_success
+    title: A resume against a dead handle produces no completion object, and cowork reads no success out of the silence
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-001, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "the first spike measured a shape the product will not use and read exit 0; the production shape exits 1"}
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success"}
+    actor: A user whose earlier session has been expired or removed by the agent itself
+    intent: Learn that the continuation did not happen, rather than getting a coherent answer from the wrong context.
+    preconditions:
+      - A finished dispatch that recorded a handle the backend no longer honours.
+    trigger: The agent calls `follow_up` and the resume fails.
+    scenarios:
+      - id: dispatch.continuation.a_failed_resume_returns_nothing_cowork_can_read_as_success.main
+        kind: steps
+        steps:
+          - Follow up with a handle the backend refuses, in the production command shape.
+          - Read the new dispatch's state, its continuation verdict, and what it recorded about the handle.
+          - Try to build a third dispatch on the failed one.
+    observable_outcomes:
+      - "The failed resume produces zero bytes of stdout and a non-zero exit, so there is nothing that could carry a handle back: the verdict is `unwitnessed`."
+      - The handle cowork SENT is on the record, so a reader can see what was tried rather than only that it did not work.
+      - The handle that came back is recorded as `none`, distinct from a different handle having come back.
+      - The dispatch ends `failed` on its own worker's exit, and the worker's own reason survives on stderr where the caller can read it.
+      - The failed dispatch issues no handle of its own, so no chain continues past a resume that demonstrably did not happen.
+      - None of this is a refusal — the follow-up was admitted, launched and ended honestly.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_handle_from_an_unmeasured_issuer_can_never_be_witnessed
+    title: Witness eligibility is proven, not merely untainted — a handle born under a fingerprint nobody measured starts unproven and stays so
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-001, adr-003, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "adversarial-follow-up-round5.md finding 1 — fresh handles under an unmeasured fingerprint are incorrectly born witnessable"}
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+    actor: A user who upgraded their agent this morning
+    intent: Never be told a conversation continued on the strength of a shape nobody ever measured.
+    preconditions:
+      - A backend whose executable content, and therefore whose fingerprint, has changed since any measurement.
+    trigger: An ordinary fresh dispatch under the new fingerprint, then a follow-up on it with nothing changed.
+    scenarios:
+      - id: dispatch.continuation.a_handle_from_an_unmeasured_issuer_can_never_be_witnessed.main
+        kind: steps
+        steps:
+          - Change the backend's executable content in place, crossing no acknowledged transition.
+          - Dispatch fresh under the new fingerprint and read the handle's provenance.
+          - Follow up with the fingerprint unchanged, against a worker that hands the same handle straight back.
+          - Follow up again on that child, and again on its child.
+    observable_outcomes:
+      - A handle issued under a fingerprint that has never been measured is born `unproven` — the absence of a disqualifier is not the presence of proof.
+      - "`continued` needs all three of proven provenance, an exact fingerprint match and handle equality; with the first missing it is unconstructable however the other two hold."
+      - The follow-up is not refused — nothing about it is refusable — and it answers `unwitnessed`, which is the more conservative answer after every upgrade and the true one.
+      - Eligibility is carried with the handle and inherited by every descendant, never cleared by time and never cleared by a fingerprint sitting still.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.the_fingerprint_covers_the_whole_effective_invocation
+    title: The fingerprint records what issued the handle — executable content, credential commitment, both continuation keys and the whole effective invocation
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-003, adr-007, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 003 clause 6 — the issuer's identity is recorded and compared, and resolved secret bytes are excluded"}
+          - {kind: defect, ref: "adversarial-follow-up-review.md finding 4 — continuation_field was outside the fingerprint"}
+          - {kind: defect, ref: "adversarial-follow-up-review.md gaps — path-only executable identity is a fingerprint hole"}
+          - {kind: defect, ref: "round 4 — base args and env can turn MODE=resume into MODE=echo under an unchanged fingerprint"}
+    actor: A user whose machine changed between two pieces of work
+    intent: Never have a handle sent to something other than the thing that issued it.
+    preconditions:
+      - A finished dispatch that recorded a handle and the fingerprint of what issued it.
+    trigger: One field of the backend's effective invocation moves, and a follow-up is asked for.
+    scenarios:
+      - id: dispatch.continuation.the_fingerprint_covers_the_whole_effective_invocation.main
+        kind: steps
+        steps:
+          - Move exactly one of the executable's content, `args`, `task_delivery`, `env`, `workspace_args`, `resume_args` and `continuation_field`, leaving everything else byte-identical.
+          - Rewrite the executable in place at an unchanged path.
+          - Ask for a follow-up with nothing changed at all.
+    observable_outcomes:
+      - "Exact match or refusal: any one field moving is refused by name, and the refusal names the field that moved."
+      - Executable identity is the resolved path AND a digest of its content, so an in-place upgrade at an unchanged path is a different issuer — metadata is not identity.
+      - Both halves of the continuation contract are covered, so a build cannot change where it reads the handle from and still report an exact match.
+      - The configured `env`, `args`, `task_delivery` and `workspace_args` are covered, because command shape is evidentiary and decides what the process IS.
+      - A row that has not moved is an exact match and the follow-up proceeds, so refusing everything is not a way to pass.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_credential_is_committed_to_and_never_stored
+    title: The credential is committed to with a keyed digest, so a rotated value reads as the change it is and the secret is nowhere in the record
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-003, adr-006, continuation, secrets]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "adversarial-follow-up-review.md finding 2 — credential-reference equality does not establish credential identity"}
+          - {kind: adr, ref: "ADR 006 clause 4 — diagnostics are a sink a secret may not enter"}
+          - {kind: adr, ref: "ADR 003 clause 6 — resolved bytes are excluded from the fingerprint"}
+    actor: A user whose key rotated between two pieces of work
+    intent: Be asked when the account behind an unchanged name has changed, without the key ever being written down.
+    preconditions:
+      - A backend row carrying a secret-shaped configured value, and a finished dispatch that recorded a handle under it.
+    trigger: The value behind the unchanged name changes, and a follow-up is asked for.
+    scenarios:
+      - id: dispatch.continuation.a_credential_is_committed_to_and_never_stored.main
+        kind: steps
+        steps:
+          - Dispatch with a conspicuous secret-shaped value and confirm it reached the child.
+          - Search the rendering and every byte of the records root for it.
+          - Rotate the value behind the unchanged name and ask for a follow-up.
+    observable_outcomes:
+      - The resolved value is nowhere in the status rendering and nowhere in the store — equality is decidable without the bytes being recoverable from anything written down.
+      - A rotated value under an unchanged name is surfaced as the change it is, not decided to be harmless.
+      - The refusal prints neither the old value nor the new one, and still names WHICH entry moved, because the name is not the secret.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_refusal_carries_the_diff_and_names_the_way_through
+    title: A refusal is a question the agent can put to its user — the field-by-field diff, both fingerprints, the named way through, and no judgement
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — refused by name, with what the caller can do instead"}
+          - {kind: existing-row, ref: dispatch.start.an_unsupported_dispatch_is_refused_before_any_side_effect}
+    actor: An orchestrating agent that must ask its user what to do
+    intent: Turn cowork's refusal straight into a question, without guessing what changed.
+    preconditions:
+      - A finished dispatch whose backend has since moved in more than one field.
+    trigger: The agent calls `follow_up` and is refused.
+    scenarios:
+      - id: dispatch.continuation.a_refusal_carries_the_diff_and_names_the_way_through.main
+        kind: steps
+        steps:
+          - Move two fields at once and ask for a follow-up.
+          - Read the refusal as the agent would, looking for what to tell the user and what to send back.
+    observable_outcomes:
+      - Every field that moved is in the diff, with both ends of each — reporting the first and stopping would leave half a question.
+      - The way through is named in the refusal, so the agent knows what to come back with after asking.
+      - Both fingerprints are published, or the acknowledgement the refusal names is one nobody could construct.
+      - "Nothing in the refusal ranks, excuses or recommends a difference: cowork will not learn which changes are safe, and the decision belongs to the person the agent is about to ask."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.an_acknowledgement_names_one_transition_and_no_other
+    title: The acknowledgement names the transition — predecessor, what issued the handle, and what would run now — and is refused when replayed, guessed or stale
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, scar, adr-016, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "adversarial-follow-up-review.md finding 3 — acknowledge_changed_backend acknowledged no particular change"}
+          - {kind: defect, ref: "round 2 — naming only the destination approves nothing"}
+    actor: An orchestrating agent carrying its user's answer back to cowork
+    intent: Approve exactly the change that was shown, and nothing else, ever.
+    preconditions:
+      - A refusal has been received and its diff shown to a user.
+    trigger: The agent retries `follow_up` with `acknowledge_changed_backend`.
+    scenarios:
+      - id: dispatch.continuation.an_acknowledgement_names_one_transition_and_no_other.main
+        kind: steps
+        steps:
+          - Retry naming exactly the transition the refusal published.
+          - Send an acknowledgement before ever receiving a refusal, with plausible invented fingerprints.
+          - Replay an approval obtained for one predecessor against another predecessor issued under a third shape.
+          - Let the world move again between the refusal and the retry, then send the approval that was granted.
+    observable_outcomes:
+      - "The override is an ARGUMENT and never a setting: a configuration key would turn 'this once it is fine' into 'never ask me again'."
+      - A retry naming exactly the transition it was shown is admitted and launched.
+      - An acknowledgement sent before the refusal that produced it is refused, whatever the fields contain.
+      - An approval replayed against a different predecessor is refused, because the predecessor and its fingerprint are part of what was approved.
+      - Cowork re-derives both fingerprints at launch and refuses again with the NEW diff unless all three still match, so an approval cannot outlive the change it was granted for.
+      - The whole acknowledgement is kept with the dispatch, so a later reader sees which transition was approved rather than merely that something was.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.an_acknowledged_change_forfeits_the_witness_for_ever
+    title: An acknowledgement permits a launch and can never earn a witness, and every descendant of that chain inherits the forfeit
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-001, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "round 3 — an acknowledged change was still able to construct `continued` on handle equality"}
+          - {kind: defect, ref: "round 4 — the laundering path: the descendant of an acknowledged change regained witness authority through stability"}
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+    actor: A user who approved one resume across a backend change
+    intent: Authorise an attempt without that authorisation turning into a claim nobody established.
+    preconditions:
+      - An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back.
+    trigger: The acknowledged dispatch runs, and then a further follow-up is asked for on it.
+    scenarios:
+      - id: dispatch.continuation.an_acknowledged_change_forfeits_the_witness_for_ever.main
+        kind: steps
+        steps:
+          - Acknowledge a real change and let the new backend echo the handle back.
+          - Read the child's continuation verdict and its handle's provenance.
+          - Follow up on that child with the backend unchanged, and again on its child.
+    observable_outcomes:
+      - The acknowledgement buys the launch and the dispatch is admitted.
+      - "Handle equality holds and `continued` is still refused: the equality was proven against one issuer's shape and means nothing relative to another."
+      - The verdict says which kind of unwitnessed it is, so a later reader is not left inferring that an acknowledgement was involved.
+      - The forfeit rides on the handle rather than being recomputed per dispatch, so a fingerprint that then sits still cannot restore it.
+      - Every descendant inherits it — a chain laundered once stays laundered.
+      - "The acknowledged transition is on the record: which change was approved, not merely that something was."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.every_follow_up_refusal_happens_before_anything_launches
+    title: All seven refusals are decided before anything is launched, and none of them ever puts the predecessor's handle in an argv
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, adr-018, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused before any side effect"}
+          - {kind: adr, ref: "ADR 018 clause 1 — a dispatch that has not ended has no ending to read"}
+          - {kind: existing-row, ref: dispatch.start.an_unsupported_dispatch_is_refused_before_any_side_effect}
+    actor: An orchestrating agent holding a stale identifier, a stale directory or a wrong name
+    intent: Get an honest, named refusal now rather than a side effect or a surprise later.
+    preconditions:
+      - cowork is running with at least one configured, visible backend.
+    trigger: A `follow_up` that cannot be served for one of seven reasons.
+    scenarios:
+      - id: dispatch.continuation.every_follow_up_refusal_happens_before_anything_launches.main
+        kind: steps
+        steps:
+          - Follow up a dispatch that is still running.
+          - Follow up a dispatch that ended `blocked` after declaring so, having issued a perfectly good handle.
+          - Follow up a dispatch whose run produced no handle at all.
+          - Follow up under a configuration that no longer makes the backend visible.
+          - Follow up when the inherited workspace has been removed.
+          - Follow up with an empty task.
+          - Follow up across a moved fingerprint.
+    observable_outcomes:
+      - Each refusal is named, so an agent branches on it without parsing English.
+      - "A dispatch still running has no handle to give: it is refused rather than waited on."
+      - "A worker that stopped because it could not proceed is not a conversation to continue: what must change is the grant."
+      - A backend today's configuration does not make visible is not follow_up's to overrule; the record stays ordinary history and `list` still finds it.
+      - A continuation into a directory that no longer validates is refused, because inheriting is not improvising.
+      - An empty task is refused by the same name every dispatch already refuses it, not a second spelling of one refusal.
+      - No refusal admits a dispatch, and no refusal puts the predecessor's handle into any worker's argv — for an argv backend the spawn is the disclosure, and no later refusal takes it back.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_follow_up_is_a_new_dispatch_and_never_an_amendment
+    title: A follow-up is its own dispatch with its own identifier, transcript and ending, and the settled predecessor is left exactly as it was
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-016, continuation, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 — a settled record is not rewritten"}
+          - {kind: adr, ref: "ADR 016 clause 3 — identifiers are minted by cowork"}
+          - {kind: adr, ref: "ADR 025 — standing prose is what a caller asked for, never what survived a boundary"}
+    actor: An orchestrating agent continuing a piece of work
+    intent: Carry a conversation forward without losing, rewriting or reopening what already settled.
+    preconditions:
+      - A finished dispatch that recorded a handle, with or without a workspace.
+    trigger: The agent calls `follow_up`.
+    scenarios:
+      - id: dispatch.continuation.a_follow_up_is_a_new_dispatch_and_never_an_amendment.main
+        kind: steps
+        steps:
+          - Follow up and compare the identifiers, the root's contents and the two transcripts.
+          - Capture the predecessor's rendering and its record bytes before, and compare after.
+          - Follow up a dispatch that ran in a workspace, and read what the new one inherited.
+          - Let the follow-up's own run fail while the predecessor succeeded.
+    observable_outcomes:
+      - The follow-up has its own cowork-minted identifier, and the root holds two dispatches rather than one that grew.
+      - "The predecessor's rendering and its record bytes are unchanged: not its state, not its verdict, and not a lineage field hung off it afterwards."
+      - The follow-up keeps its own transcript and never appends to or carries the predecessor's.
+      - Backend and workspace are inherited; the task is the caller's new one and standing prose is not inherited, because rules that silently survived a dispatch boundary are rules nobody chose.
+      - Each dispatch ends on its own account, and the follow-up failing leaves the predecessor's ending standing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.the_lineage_pointer_carries_no_claim
+    title: The lineage pointer says only which dispatch this one was built from, and no projection anywhere derives continuation from it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-016, adr-018, continuation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "round 2 — the lineage section called the pointer 'the predecessor it continues' and handed that to list"}
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+    actor: Any later reader of a record or a listing
+    intent: Never read a continuation off a fact that was written at admission.
+    preconditions:
+      - A follow-up whose witness failed, so the pointer exists and the continuation does not.
+    trigger: A caller reads the new dispatch with `status`, or finds its row with `list`.
+    scenarios:
+      - id: dispatch.continuation.the_lineage_pointer_carries_no_claim.main
+        kind: steps
+        steps:
+          - Follow up against a worker that quietly starts over.
+          - Read the new dispatch with `status` and find its row with `list`.
+    observable_outcomes:
+      - The pointer names the dispatch this one was built from, and is present whether or not anything was witnessed.
+      - The pointer never carries the word `continued`, in its key or its value — it is written before anything could have been established.
+      - "`list` renders no continuation from the pointer alone, which is exactly where the shortcut is tempting and exactly where it would be believed."
+      - The verdict is one field with three values, never a flag that can be present and false.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_model_dispatch_is_refused_by_name
+    title: A model dispatch keeps no provider continuation handle in this build, and following one up is refused by name rather than quietly restarted
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, continuation, endpoint]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name, never silently degraded"}
+          - {kind: existing-row, ref: dispatch.endpoint.a_dialect_this_build_does_not_relay_is_refused_by_name}
+    actor: An orchestrating agent that dispatched to a model
+    intent: Learn that continuation is not a thing this shape has, rather than being handed a fresh request that looks like one.
+    preconditions:
+      - A recorded endpoint dispatch under a configured provider.
+    trigger: The agent calls `follow_up` on it.
+    scenarios:
+      - id: dispatch.continuation.a_model_dispatch_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Follow up a model dispatch.
+          - Count the dispatches in the root afterwards.
+          - Follow up an ordinary CLI dispatch under the same configuration.
+    observable_outcomes:
+      - "A model dispatch is one bounded request and keeps no provider continuation handle: the follow-up is refused BY NAME, as a shape follow_up does not serve."
+      - Handing back a fresh request under a lineage pointer is the silent degradation ADR 016 clause 4 forbids, and the answer would even look right.
+      - "The refusal admits no dispatch and contacts nothing: for a relay the request is the disclosure, exactly as the spawn is for an argv backend."
+      - The refusal is about the predecessor's transport and nothing else — a provider row sitting in the same configuration changes nothing for a CLI follow-up.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
