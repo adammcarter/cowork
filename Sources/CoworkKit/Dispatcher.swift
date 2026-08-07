@@ -36,6 +36,25 @@ public struct Dispatcher: Sendable {
             /// registry is CLOSED, so this comes from membership and never from
             /// a syntax check a plausible name would pass.
             case sessionDriverNotReviewed(named: String, driver: String, reviewed: [String])
+            /// Asked a MODEL for a conversation. Clause 8 puts interactive out
+            /// of this bite entirely, and unspecified here has a specific bad
+            /// shape: a one-shot request is sent, the caller is handed a
+            /// live-looking identifier, and they wait for a turn that is never
+            /// coming.
+            case interactiveNotRelayed(named: String)
+            /// The provider speaks a dialect this build does not relay. Refused
+            /// rather than attempted, because a request in the wrong shape
+            /// still puts the caller's task and their credential on the wire.
+            case dialectNotRelayed(named: String, declared: String, relayed: String)
+            /// A workspace was granted to a model. There is no process to put
+            /// anywhere, and applying the grant to nothing while answering as
+            /// though it had been honoured is the silent degradation ADR 016
+            /// clause 4 forbids.
+            case workspaceMeansNothingToAModel(named: String)
+            /// The provider declares a credential and the reference resolves to
+            /// nothing. NEVER carries the value: diagnostics are one of the
+            /// sinks a secret may not enter (ADR 006 clause 4).
+            case credentialUnresolvable(named: String, reference: CredentialReference)
         }
 
         /// Cowork could not do its part. The caller did nothing wrong.
@@ -100,6 +119,33 @@ public struct Dispatcher: Sendable {
                 driver, and the registry is closed — a plausible name is not a reviewed one. \
                 Reviewed drivers: \(reviewed.joined(separator: ", "))
                 """
+            case let .refused(.interactiveNotRelayed(named)):
+                """
+                interactive is not something \(named) can do: a model dispatch is one \
+                bounded request and the answer that comes back, so there is no turn to \
+                take and nothing to reply to. Dispatch it one-shot.
+                """
+            case let .refused(.dialectNotRelayed(named, declared, relayed)):
+                """
+                \(named) cannot be dispatched by this build: its provider declares the \
+                \(declared) dialect and cowork relays \(relayed) only. The row is in your \
+                configuration and nothing about it is wrong — it is ahead of what has been \
+                built, and a request in the wrong dialect would put your task on the wire \
+                for a host that does not speak it.
+                """
+            case let .refused(.workspaceMeansNothingToAModel(named)):
+                """
+                a workspace is the directory a WORKER is started in, and \(named) starts \
+                none: a model dispatch is one request to a configured host. Dispatch it \
+                with a null workspace, which is what applying no directory action already \
+                means.
+                """
+            case let .refused(.credentialUnresolvable(named, reference)):
+                """
+                \(named) needs a credential its reference does not resolve: \
+                \(reference.form.rawValue):\(reference.name) is not set. Nothing was sent — \
+                the task does not leave the machine without it.
+                """
             case let .refused(.unusableWorkspace(because)):
                 "unusable workspace: \(because)"
             case let .fault(.persistence(detail)):
@@ -130,6 +176,12 @@ public struct Dispatcher: Sendable {
     /// rest.
     private let events: @Sendable () -> any ProcessEventSource
     private let workspaces: Workspaces
+    /// Where a provider's credential is looked up when the moment comes.
+    ///
+    /// A seam, because resolution is I/O — and because "a missing credential
+    /// stops the dispatch" must not be a rule whose test depends on the machine
+    /// it runs on.
+    private let credentials: any Credentials
     /// What every live capture this dispatcher starts may hold between them.
     ///
     /// One per dispatcher rather than one per process, because it is the same
@@ -143,13 +195,15 @@ public struct Dispatcher: Sendable {
         registry: Registry,
         control: any ProcessControl = RealProcessControl(),
         events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
-        workspaces: Workspaces = FileSystemWorkspaces()
+        workspaces: Workspaces = FileSystemWorkspaces(),
+        credentials: any Credentials = EnvironmentCredentials()
     ) {
         self.configuration = configuration
         self.registry = registry
         self.control = control
         self.events = events
         self.workspaces = workspaces
+        self.credentials = credentials
         liveMemory = LiveCaptureMemory(total: configuration.retention.liveBytesTotal)
     }
 
@@ -189,6 +243,23 @@ public struct Dispatcher: Sendable {
             .filter { visible?.contains($0) ?? true }
             .sorted()
 
+        // The line this slice moves. `visibleCLIBackends()` used to say in its
+        // own comment that endpoints were excluded because dispatching to a
+        // model needs the turn loop; a model identity is nameable now, and one
+        // branch decides which kind of worker this is. A CLI backend goes to
+        // the guardian; a model goes to the relay, because a provider row has a
+        // host, a dialect and a pointer to a credential, and no executable and
+        // no argv anywhere in it.
+        //
+        // A CLI row of the same name wins, and that is not ambiguity: the name
+        // is matched against what the user actually wrote, and a row they can
+        // see in their own file is never denied on the shape of its name.
+        if configuration.backends[name] == nil, configuration.unrunnableBackends[name] == nil,
+           let model = ModelBackend(name), let provider = configuration.providers[model.provider] {
+            return try await relayed(task: task, named: name, model: model, to: provider,
+                                     workspace: workspace, interactive: interactive,
+                                     besides: offered)
+        }
         if let visible, !visible.contains(name),
            configuration.backends[name] != nil || configuration.unrunnableBackends[name] != nil {
             throw .refused(.maskedBackend(named: name, visible: offered))
@@ -413,5 +484,171 @@ public struct Dispatcher: Sendable {
         }
 
         return id
+    }
+
+    // MARK: A model, which is relayed rather than spawned
+
+    /// One `provider/model` dispatch: the refusals that happen before anything
+    /// travels, and then exactly one request.
+    ///
+    /// The refusals are in this order, and the ORDER is the point rather than
+    /// the membership:
+    ///
+    /// ```
+    ///   1  a model this project's profile does not make visible
+    ///   2  a conversation, which clause 8 puts out of this bite
+    ///   3  a workspace, which a dispatch that starts nothing cannot honour
+    ///   4  a dialect this build does not relay
+    ///   5  a credential reference that does not resolve
+    /// ```
+    ///
+    /// The credential is LAST and is resolved exactly once. Refusing on it
+    /// earlier would tell a project that may not even name this model which
+    /// variable its owner forgot to set; resolving it again later would make
+    /// the gate a caller was refused by and the secret the wire carried two
+    /// different questions wearing one answer.
+    private func relayed(
+        task: String, named name: String, model: ModelBackend, to provider: Provider,
+        workspace: Workspace, interactive: Bool, besides offered: [String]
+    ) async throws(Failure) -> DispatchID {
+        let nameable: Set<String>?
+        do {
+            nameable = try configuration.visibleModels()
+        } catch {
+            throw .refused(.unusableConfiguration("\(error)"))
+        }
+        if let nameable, !nameable.contains(name) {
+            throw .refused(.maskedBackend(named: name, visible: (offered + nameable).sorted()))
+        }
+        guard !interactive else {
+            throw .refused(.interactiveNotRelayed(named: name))
+        }
+        guard case .unconfined = workspace else {
+            throw .refused(.workspaceMeansNothingToAModel(named: name))
+        }
+        guard provider.dialect == .openAICompatible else {
+            throw .refused(.dialectNotRelayed(
+                named: name, declared: provider.dialect.rawValue,
+                relayed: Provider.Dialect.openAICompatible.rawValue))
+        }
+        let credential: String?
+        do {
+            credential = try provider.resolvedCredential(from: credentials)
+        } catch {
+            switch error {
+            case let .credentialMissing(reference):
+                throw .refused(.credentialUnresolvable(named: name, reference: reference))
+            }
+        }
+
+        // Built in memory, which discloses nothing: the enforceable line is
+        // before any network task can transmit the body, and that is the relay
+        // below. A base URL and a chat path that do not make a URL are
+        // configuration this build cannot act on, and saying so is better than
+        // a dispatch that mysteriously failed.
+        let request: URLRequest
+        switch EndpointRelay.request(to: provider, model: model.model, task: task,
+                                     credential: credential, bound: .default) {
+        case let .request(built): request = built
+        case let .unbuildable(why): throw .refused(.unusableConfiguration(why))
+        }
+
+        // The rings, committed against the machine-wide bound before the record
+        // is written and before anything is sent, exactly as a CLI dispatch
+        // commits them. A response is bytes arriving into memory like any
+        // other, and a dispatch that cannot be given its rings runs with
+        // capture explicitly off and says so in its own record.
+        let ringBytes = configuration.retention.liveBytesPerSource
+        let commitment = ringBytes * 2
+        let capturing = liveMemory.admit(commitment)
+        var holdingCommitment = capturing
+        defer { if holdingCommitment { liveMemory.release(commitment) } }
+
+        let id: DispatchID
+        do {
+            // `workspace: nil`, and it is a statement rather than an omission:
+            // no directory action was applied because there is nothing here to
+            // apply one to. A path echoed back would claim a worker was placed
+            // somewhere, and none was.
+            id = try await registry.admit(
+                DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: nil,
+                               capture: capturing ? .active
+                                   : .disabled(reason: "resource_limit")))
+        } catch {
+            throw .fault(.persistence("\(error)"))
+        }
+
+        let token: LaunchToken
+        switch await registry.authorizeLaunch(id) {
+        case let .proceed(authorised, _):
+            token = authorised
+        case .terminal:
+            // An ending won before anything could be sent — a cancellation that
+            // got in first, or a shutdown that will not supervise what it
+            // cannot hold. Nothing travels, which is the promise worth keeping:
+            // for a relay the request IS the disclosure, exactly as the spawn is
+            // for an argv backend.
+            return id
+        case let .persistenceFault(because):
+            throw .fault(.persistence(because))
+        }
+
+        // Constructing it sends it, so the record says `launching` by here and
+        // `running` a moment below. That is ADR 018 clause 14's ordering and
+        // not a copy of it: the task is delivered BY the request, so the window
+        // between authorising one and knowing it went out is a state of its own.
+        let relay = EndpointRelay(sending: request, retaining: capturing ? ringBytes : 0)
+        await registry.attach(relay, to: id)
+
+        switch await registry.registerSpawn(id, token: token) {
+        case .continue:
+            break
+        case let .terminateBecause(ending):
+            // An ending won while the request was going out. It cannot be
+            // un-sent, so the ending stands and the registry carries it out on
+            // the relay it now holds — whatever arrives is still this
+            // dispatch's transcript.
+            await registry.carryOutStandingEnding(id, because: ending)
+            return id
+        case let .containBecauseRegistrationFailed(why):
+            // A request is on the wire that cowork could not write down. The
+            // ending is claimed first, so nothing the receive produces can be
+            // published as this dispatch's own outcome.
+            await registry.abandonRelay(id, because: why)
+            throw .fault(.persistence(why))
+        }
+
+        await registry.beginSupervisingDeadline(of: id)
+        holdingCommitment = false
+        let liveMemory = liveMemory
+        Task {
+            // The ring accounting is given back once the receive is genuinely
+            // over, on the same boundary the guardian's is.
+            defer { if capturing { liveMemory.release(commitment) } }
+            let outcome = await relay.settled()
+            // Submitted, never committed. What this response MEANS is the
+            // registry's to decide, and a dispatch cowork itself stopped has an
+            // ending already standing for this to lose to.
+            await registry.observed(id, endpoint: outcome)
+        }
+        return id
+    }
+}
+
+/// A backend named as `provider/model`, taken apart.
+///
+/// The provider is the HOST and never part of the name the model knows itself
+/// by, so the two are kept apart from the moment the name is read rather than
+/// re-split wherever one of them is needed. Split once, so a model whose own
+/// name carries a slash stays whole.
+struct ModelBackend: Equatable, Sendable {
+    let provider: String
+    let model: String
+
+    init?(_ name: String) {
+        let parts = name.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        provider = String(parts[0])
+        model = String(parts[1])
     }
 }

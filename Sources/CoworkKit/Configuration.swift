@@ -142,18 +142,39 @@ public struct Configuration: Equatable, Sendable {
 
     /// The CLI backends this project may name, or `nil` when it selected no
     /// profiles at all and may therefore name every one (ADR 012 clause 4).
-    ///
-    /// Endpoint backends are not here: dispatching to a model needs the turn
-    /// loop, which this build does not have.
     public func visibleCLIBackends() throws(ProfileResolution.Invalid) -> Set<String>? {
-        guard case .selecting = selection else { return nil }
-        let catalogue = BackendCatalogue(cli: Set(backends.keys).union(unrunnableBackends.keys),
-                                         providers: Set(providers.keys))
-        let visible = try ProfileResolution.visibleBackends(selecting: selection,
-                                                            from: profiles, of: catalogue)
+        guard let visible = try resolvedVisibility() else { return nil }
         return Set(visible.compactMap {
             if case let .cli(name) = $0.identity { name } else { nil }
         })
+    }
+
+    /// The models this project may name, spelled `provider/model`, or `nil`
+    /// when it selected no profiles and may name every one.
+    ///
+    /// This is the line the endpoint slice moved. It used to say that endpoints
+    /// were left out because dispatching to a model needs the turn loop, which
+    /// the build did not have; a model identity is nameable now, and clause 6
+    /// binds profile filtering to dispatch for models exactly as it does for
+    /// CLI rows.
+    public func visibleModels() throws(ProfileResolution.Invalid) -> Set<String>? {
+        guard let visible = try resolvedVisibility() else { return nil }
+        return Set(visible.compactMap {
+            if case let .model(provider, model) = $0.identity { "\(provider)/\(model)" }
+            else { nil }
+        })
+    }
+
+    /// One resolution for both questions, or `nil` for a project that selected
+    /// no profiles. Two catalogues built from one snapshot could not disagree,
+    /// but two spellings of the same construction eventually do.
+    private func resolvedVisibility()
+        throws(ProfileResolution.Invalid) -> Set<VisibleBackend>? {
+        guard case .selecting = selection else { return nil }
+        let catalogue = BackendCatalogue(cli: Set(backends.keys).union(unrunnableBackends.keys),
+                                         providers: Set(providers.keys))
+        return try ProfileResolution.visibleBackends(selecting: selection,
+                                                     from: profiles, of: catalogue)
     }
 
     // MARK: The closed schema — ADR 005 clause 3

@@ -140,6 +140,20 @@ public actor Registry {
     /// stop it.
     private var guardians: [DispatchID: Guardian] = [:]
 
+    /// The relay carrying out each endpoint dispatch's one request.
+    ///
+    /// Its own table beside the guardians' rather than a shared one, because
+    /// the two hold different things and only one of them can be CONTAINED. A
+    /// guardian owns a worker's identity and stopping it establishes something;
+    /// a relay owns a receive, and cancelling it establishes only that cowork
+    /// stopped waiting. Folding them together is how a record would come to say
+    /// a provider was stopped when nothing of the kind was observed.
+    ///
+    /// It is given up alongside the slot, on the same rule as the guardian:
+    /// while there is still a receive this process is answerable for, there
+    /// must still be something able to reach it.
+    private var relays: [DispatchID: EndpointRelay] = [:]
+
     /// The task waiting out each dispatch's ceiling.
     ///
     /// Held here rather than left to whoever started it, because a ceiling that
@@ -424,6 +438,40 @@ public actor Registry {
         await guardian.cedeCeiling()
     }
 
+    /// Hold the relay carrying out this dispatch's one request.
+    ///
+    /// The registry decides an ending; the relay performs the receive that
+    /// produces the evidence for it. Without this the two halves sit in
+    /// different objects that cannot reach each other, and a deadline would be
+    /// a record change nothing acted on — a dispatch reported `timed_out` with
+    /// its receive still running.
+    func attach(_ relay: EndpointRelay, to id: DispatchID) {
+        relays[id] = relay
+    }
+
+    /// The relay reports what its one request came to.
+    ///
+    /// An observation and never a decision (ADR 018 clause 4). What a response
+    /// MEANS is settled by the claim, against whatever else has already been
+    /// committed — a completion that lands after a cancellation loses to it.
+    ///
+    /// **The evidence is settled on a LOST claim as well as a won one**, and
+    /// that is the whole of the round-three watchpoint. A cancellation deliberately
+    /// leaves the capture path open and the evidence to the receive, so a relay
+    /// that returned here on losing would leave the transcript that arrived a
+    /// moment later on the floor and the record settling as though nothing had.
+    func observed(_ id: DispatchID, endpoint outcome: EndpointRelay.Outcome) {
+        relays[id] = nil
+        _ = claim(id, outcome.verdict)
+        settleEvidence(id, output: outcome.output,
+                       // `unchecked`, and it is exactly right rather than a
+                       // shrug: there is no local process to contain, so
+                       // nothing was established and the record says nothing
+                       // was established.
+                       containment: .unchecked, sawEOF: outcome.sawEOF,
+                       captured: outcome.captured)
+    }
+
     /// An ending already stands for this dispatch, and the guardian that can
     /// carry it out has only just arrived.
     ///
@@ -439,6 +487,10 @@ public actor Registry {
     /// state, and the record would say `unchecked` — nobody looked — about a
     /// worker cowork had just killed.
     public func carryOutStandingEnding(_ id: DispatchID, because ending: DispatchState) async {
+        if let relay = relays.removeValue(forKey: id) {
+            await carryOut(with: relay, for: id)
+            return
+        }
         guard let guardian = takeGuardian(of: id) else {
             // Whoever won the claim already took it and is stopping the worker
             // now. A second termination would settle the same record twice,
@@ -459,7 +511,31 @@ public actor Registry {
     /// than by timing.
 //: @use-case:dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending
     public func cancel(_ id: DispatchID) async -> Claim {
-        await end(id, Self.cancelled, causing: .cancelled)
+        // Which ending a cancellation commits depends on the worker kind it is
+        // stopping, because the strength names that kind's evidence channel and
+        // there is no exit code anywhere in an HTTP reply.
+        guard relays[id] == nil else { return stopWaiting(on: id, Self.relayCancelled) }
+        return await end(id, Self.cancelled, causing: .cancelled)
+    }
+
+    /// Stop WAITING on an endpoint dispatch: claim the ending, and touch
+    /// nothing else.
+    ///
+    /// **Claiming the ending and closing the evidence path are two things**,
+    /// and this is the place three rounds of review said would be got wrong.
+    /// Nothing here cancels the receive and nothing here settles: a response
+    /// still on its way is retained beneath the ending that stood, it cannot
+    /// promote itself over it, and the generation seals when the receive
+    /// settles rather than when the winner was chosen. Get it the other way
+    /// round and the failure is silent — an ending that is correct, over a
+    /// transcript missing the bytes that arrived a moment later.
+    ///
+    /// It also means what it says: cowork stopped waiting. It is never a claim
+    /// that the provider stopped generating, billing or logging, which is why
+    /// the ending carries `endpoint.remote_outcome=unknown` and why the receive
+    /// is left to reach its own end under the ceiling that already bounds it.
+    private func stopWaiting(on id: DispatchID, _ verdict: Verdict) -> Claim {
+        claim(id, verdict)
     }
 
     /// Start waiting out this dispatch's ceiling, and keep hold of the waiting.
@@ -497,6 +573,14 @@ public actor Registry {
     /// with only its exit notice running late would be recorded as having
     /// overrun.
     public func superviseDeadline(of id: DispatchID) async {
+        // An endpoint dispatch has no worker to ask how much of its ceiling is
+        // left, and no exit that could have beaten the clock. What it has is
+        // one receive, running under the standing bound from the moment the
+        // request went out.
+        if relays[id] != nil {
+            await superviseRelayDeadline(of: id)
+            return
+        }
         guard let guardian = guardians[id] else { return }
         // Whatever the worker has left, not the whole bound: a supervisor that
         // arrives late must not hand a running worker a fresh ceiling
@@ -513,6 +597,33 @@ public actor Registry {
             return
         }
         _ = await end(id, Self.overran, causing: .timedOut)
+    }
+
+    /// Wait out an endpoint dispatch's ceiling, and decide what reaching it
+    /// means.
+    ///
+    /// The ceiling is the standing `ExecutionBound`, exactly as a CLI backend
+    /// declaring no timeout gets — there is no per-provider deadline, because
+    /// `timeout_seconds` is a `[cli.<name>]` key and the provider table is
+    /// closed to four names on purpose.
+    ///
+    /// Unlike a cancellation this DOES stop the receive, and the difference is
+    /// not an inconsistency: a cancellation says cowork stopped waiting and
+    /// leaves the answer its own time to arrive, while the ceiling is the bound
+    /// on how long a receive may run at all. Stopping it still does not close
+    /// the capture path — whatever arrived is carried out as this ending's
+    /// evidence, and the generation seals once the receive has settled.
+    private func superviseRelayDeadline(of id: DispatchID) async {
+        try? await Task.sleep(for: ExecutionBound.default.total)
+        guard !Task.isCancelled else { return }
+        // Re-read on the way out of the sleep rather than captured on the way
+        // in: an hour is long enough for the dispatch to have ended and its
+        // relay to have been given up, and a ceiling holding one for that long
+        // would be a receive nothing could release.
+        guard let relay = relays[id] else { return }
+        guard case .won = claim(id, Self.relayOverran) else { return }
+        relays[id] = nil
+        await carryOut(with: relay, for: id)
     }
 
     /// A guardian reports how its worker ended.
@@ -599,6 +710,26 @@ public actor Registry {
         return outcome
     }
 
+    /// A request is on the wire that cowork could not write down.
+    ///
+    /// The ending is claimed BEFORE anything else, exactly as
+    /// `observedLaunchFailure` claims one for a spawn nothing could account
+    /// for: whatever the receive goes on to produce must not be publishable as
+    /// this dispatch's own outcome. Its bytes are still settled beneath that
+    /// ending, because a task that demonstrably travelled is a fact, and the
+    /// answer to it is the only evidence of what it cost.
+    func abandonRelay(_ id: DispatchID, because reason: String) async {
+        let relay = relays.removeValue(forKey: id)
+        _ = claim(id, Verdict(state: .failed,
+                              diagnostics: ["launch.failed", "reason=\(reason)"],
+                              strength: .finishReasonOnly))
+        guard let relay else {
+            settleWithoutAWorker(id)
+            return
+        }
+        await carryOut(with: relay, for: id)
+    }
+
     /// End every dispatch this process is still holding, and stop taking more.
     ///
     /// **Two phases, and the split is the point.** The first is one actor turn
@@ -629,8 +760,20 @@ public actor Registry {
         for session in sessions.values { session.cancel() }
         sessions.removeAll()
         var commanding: [(id: DispatchID, guardian: Guardian)] = []
+        var stopping: [(id: DispatchID, relay: EndpointRelay)] = []
         for id in live.keys {
-            guard case .won = claim(id, Self.abandoned) else { continue }
+            // An endpoint dispatch is abandoned in its own words: there is no
+            // exit code to have read, and what the provider does next is
+            // exactly what cowork leaving cannot establish.
+            let leaving = relays[id] != nil ? Self.relayAbandoned : Self.abandoned
+            guard case .won = claim(id, leaving) else { continue }
+            if let relay = relays.removeValue(forKey: id) {
+                // Stopped and settled outside this turn, like a guardian: the
+                // process is going, so the receive must end here — but the
+                // bytes it already holds are still this dispatch's transcript.
+                stopping.append((id, relay))
+                continue
+            }
             guard let guardian = takeGuardian(of: id) else {
                 // Claimed, and NOT walked past. A dispatch past authorisation
                 // and not yet attached is live, guardian-less, and stopped by
@@ -651,6 +794,11 @@ public actor Registry {
             for stopped in commanding {
                 group.addTask {
                     await self.carryOut(.shutdown, with: stopped.guardian, for: stopped.id)
+                }
+            }
+            for stopped in stopping {
+                group.addTask {
+                    await self.carryOut(with: stopped.relay, for: stopped.id)
                 }
             }
         }
@@ -1339,6 +1487,20 @@ public actor Registry {
                        captured: await guardian.captured)
     }
 
+    /// Carry out an ending that has already been committed against a RELAY, and
+    /// write down what its receive produced.
+    ///
+    /// The receive is stopped and then WAITED FOR, in that order and both. A
+    /// terminal record whose transcript has not arrived is incomplete while
+    /// looking final, and sealing the moment the winner was chosen would throw
+    /// away bytes cowork had actually received.
+    private func carryOut(with relay: EndpointRelay, for id: DispatchID) async {
+        relay.stopWaiting()
+        let outcome = await relay.settled()
+        settleEvidence(id, output: outcome.output, containment: .unchecked,
+                       sawEOF: outcome.sawEOF, captured: outcome.captured)
+    }
+
     /// Settle an ending that had no worker behind it.
     ///
     /// A claim that wins for a dispatch nothing was spawned for still has to
@@ -1426,6 +1588,30 @@ public actor Registry {
                                          // exactly like a worker that wedged.
                                          cause: .timedOut(limit: .total, phase: nil))
 
+    /// The three endings cowork itself commits over an ENDPOINT dispatch.
+    ///
+    /// Each is its CLI counterpart with two differences, and both are the same
+    /// difference twice. The strength is the endpoint's, because there is no
+    /// exit code to have read in any ending an endpoint dispatch can reach —
+    /// not when cowork cancels it, not when its deadline expires, and not when
+    /// cowork leaves. And each carries `endpoint.remote_outcome=unknown`,
+    /// because cowork stopping its wait is never the provider stopping: the
+    /// generation may still be running, billing and logging, and a bare
+    /// `cancelled` reads as though it were not.
+    private static let relayCancelled = Verdict(
+        state: .cancelled,
+        diagnostics: ["cancelled.requested", "endpoint.remote_outcome=unknown"],
+        strength: .finishReasonOnly, cause: .cancelled(.callerRequested))
+
+    private static let relayAbandoned = Verdict(
+        state: .cancelled,
+        diagnostics: ["cancelled.shutdown", "endpoint.remote_outcome=unknown"],
+        strength: .finishReasonOnly, cause: .cancelled(.shutdown))
+
+    private static let relayOverran = Verdict(
+        state: .timedOut, diagnostics: ["deadline", "endpoint.remote_outcome=unknown"],
+        strength: .finishReasonOnly, cause: .timedOut(limit: .total, phase: nil))
+
     /// The ending one of a session's three measured bounds commits.
     ///
     /// Built rather than constant, because which bound expired — and, for the
@@ -1486,6 +1672,9 @@ public actor Registry {
         // still a worker this process is answerable for, there must still be
         // something able to stop it.
         guardians[id] = nil
+        // And the relay, on the same rule and for the same reason: this
+        // dispatch's receive has settled, so there is nothing left to reach.
+        relays[id] = nil
         // And the ceiling goes with both, here and nowhere else. Released
         // anywhere earlier it would be a limit nobody enforces, which is the
         // worse of the two failures: an abandoned sleep costs memory, an
