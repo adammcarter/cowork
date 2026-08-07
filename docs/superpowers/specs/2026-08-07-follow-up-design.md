@@ -95,13 +95,29 @@ follow-up (ADR 003 clause 6):
                               the handle and still report an exact match
 ```
 
-**And the digest is taken from the image that RUNS, not from a path read
-earlier.** Round 2 named the gap: check-then-exec leaves a window where the file
-is replaced between the two. Cowork opens the image once, digests through that
-descriptor, and spawns through the same descriptor — so the bytes it measured and
-the bytes that execute are the same bytes, and no rename underneath the path can
-separate them. Where a platform cannot spawn from a descriptor, the dispatch is
-refused rather than run on a hope.
+**The digest is taken through the descriptor that is spawned, and here is
+exactly what that does and does not buy.** Cowork opens the image once, digests
+through that descriptor, and spawns through the same one. That closes the
+ordinary hazard completely: no rename, replacement or symlink swap underneath the
+path can put a different FILE between the measurement and the launch.
+
+Round 3 was right that this is not the same as freezing bytes. The same inode can
+still be written in place through another descriptor between the digest and the
+exec, and a spec that claimed "the bytes measured are the bytes executed" claimed
+more than the mechanism delivers. **So the claim is narrowed rather than the
+mechanism invented:**
+
+```
+  established   the image executed is the same FILE that was digested
+  NOT established   that its contents did not change in between
+```
+
+Staging a private copy to digest and execute would establish the stronger thing,
+and it is not worth it here: the fingerprint's job is to notice a backend that
+changed between two dispatches hours or days apart, and mutating a binary in
+place during the microseconds between digest and exec is same-uid sabotage, which
+ADR 002 clause 10 puts outside v1 entirely. What is not bought is written down
+rather than implied.
 
 **Exact match or refusal.** No "close enough", no precedence, no field cowork
 decides is cosmetic. A Homebrew upgrade that moves the executable and a
@@ -170,6 +186,30 @@ later change, and cannot be sent before the refusal that produced it.
 
 The whole acknowledgement is recorded with the dispatch, so a later reader sees
 which transition was approved rather than merely that something was.
+
+### An acknowledgement permits a launch. It cannot earn a witness.
+
+Round 3 found the hole under this, and it is the sharpest finding of the review.
+The witness — *the handle that came back equals the one sent* — was measured
+against ONE issuer's shape. A handle is meaningful only relative to its issuer;
+that is the first premise of this whole design. So when the caller acknowledges
+`A → B` and `B` hands back the same string, that equality was never proven to
+mean "B resumed A's conversation". It means B returned a string.
+
+**So an acknowledged change forfeits `continued`, permanently, for that
+dispatch:**
+
+```
+  fingerprint unchanged  →  handle matches  →  follow_up.continued
+  fingerprint ACKNOWLEDGED CHANGED
+                         →  handle matches  →  follow_up.attempted
+                                               continuation=unwitnessed_after_
+                                                 acknowledged_backend_change
+```
+
+The caller authorised an attempt, which is theirs to authorise. Nobody
+authorised cowork to state something it had not established, and nobody can —
+that is not a permission the caller holds.
 
 ## The refusals, all before anything is launched
 
