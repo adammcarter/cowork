@@ -51,24 +51,40 @@ workers run `git add -A && git commit` as ordinary behaviour, and `0600` does
 not stop the same user's git from staging it. Removing the file at settlement is
 far too late — the commit already happened.
 
-So cowork chooses a path in its **own records root**, not the workspace, whenever
-the backend can be told where to look:
+So in this bite, **the carrier requires `standing_args`, and lives only in
+cowork's own records root**:
 
 ```
-  standing_args declared    →  the file lives under <records>/<id>/, outside any
-                               repository, and the flag points the worker at it.
-                               NOTHING is written into the user's tree.
+  standing_file + standing_args  →  the file lives under <records>/<id>/,
+                                    outside any repository, and the declared
+                                    flag points the worker at it. NOTHING is
+                                    ever written into the user's tree.
 
-  no standing_args, so the  →  the file must live where the agent's own seeded
-  agent reads a fixed path     config expects it, which may be inside a repo.
-                               Cowork establishes that the exact path is ignored
-                               by that repository BEFORE launch, and REFUSES if
-                               it cannot establish it.
+  standing_file alone            →  NOT standing-capable in this build. The
+                                    row is refused standing prose exactly as a
+                                    row with no mechanism at all is
+                                    (cli.standing-not-wired), and capabilities
+                                    says standing=false.
 ```
 
-ADR 025 clause 5 already says cowork chooses the path. The shipped example
-anchors it at `{workspace}` because the agent it documents reads a relative path
-from its own config — that is the constrained case, not the default one.
+The fixed-path carrier — an agent whose own seeded config names a path it
+reads, with no flag for cowork to use — is **out of this bite**, killed by
+round 2 twice over. First, its prose lives inside the repository and is
+protected only by an ignore fact established before launch; a worker can edit
+the ignore configuration mid-run and then commit the prose, so a point-in-time
+check cannot provide the lifetime invariant. Second, `standing=true` for such a
+row would claim a binding — that the agent's external config still points at
+this carrier — which cowork has no dispatch-time way to observe. Dropping the
+branch closes both at once, and costs only rows that can be given
+`standing_args` instead.
+
+ADR 025 clause 5 already says cowork chooses the path; the shipped example's
+`{workspace}` anchor exists for the fixed-path case this bite excludes.
+
+**"Outside the repository" is a resolved-filesystem fact, not a lexical one**
+— the records root is resolved and compared by real location, because a
+records root reachable through a symlink into a repo would put the prose back
+where round 1 found it.
 
 ### The path is claimed, not merely written
 
@@ -126,8 +142,12 @@ refusal plus `standing=false`, never silent acceptance.
 ## What `capabilities` says, and why each part is separate
 
 ```
-  standing=true                  the mechanism is present — `standing_file`,
-                                 with or without `standing_args`
+  standing=true                  the mechanism is present AND cowork itself
+                                 operates it — `standing_file` and
+                                 `standing_args` together. A row with the file
+                                 key alone is standing=false in this build,
+                                 because the pointer would live in external
+                                 agent config cowork cannot observe
   cli.standing-needs-workspace   {workspace}-anchored, so an unconfined dispatch
                                  is refused before an id exists
   cli.standing-unverified        cowork writes the file and can never watch the
@@ -187,15 +207,16 @@ constraints were put in front of the worker.
 ## Explicitly out, and named so nobody assumes otherwise
 
 ```
-  the unprotected-file WARNING  ADR 025 clauses 6-7 allow a dispatch to run
-                                anyway and carry a durable warning where ignore
-                                cannot be verified. This build does not: it
-                                REFUSES instead. Refusing is the smaller
-                                promise, and a warning is only worth having once
-                                somebody reads warnings.
-                                (The ignore CHECK itself is now IN — round 1
-                                showed deferring it lets a worker commit the
-                                user's standing prose.)
+  the fixed-path carrier        an agent whose seeded config names the path it
+                                reads (the shipped example's opencode case).
+                                Round 2 killed it twice for this bite: an
+                                in-repo carrier is one a worker can un-ignore
+                                mid-run and commit, and standing=true would
+                                claim an external-config binding cowork cannot
+                                observe. Rows that can take standing_args get
+                                standing; the rest refuse honestly.
+  the unprotected-file WARNING  ADR 025 clauses 6-7 — moot in this bite, since
+                                no carrier lives in a repository at all.
   follow_up and role tools      clause 8 names them as carriers too. Neither
                                 exists in this build yet.
   reading the prose             cowork never interprets what it carries.
