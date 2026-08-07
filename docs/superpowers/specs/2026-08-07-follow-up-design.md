@@ -93,7 +93,27 @@ follow-up (ADR 003 clause 6):
                               the handle was read from). Round 1 found only the
                               first here, so a build could change where it reads
                               the handle and still report an exact match
+  the effective invocation    every remaining stable input that decides what the
+                              process IS: base `args`, `task_delivery`, the
+                              configured `env`, `workspace_args`
 ```
+
+**That last line is round 4's finding, and it corrects something I asserted to
+the reviewer rather than checked.** I claimed every invocation input was either
+already fingerprinted or so visible that a change would be a different dispatch.
+It is not: a row can keep its executable, credential, `resume_args` and
+`continuation_field` identical and change base `args` or `env` so that the same
+binary resumes under one and merely echoes the handle back under another —
+`MODE=resume` versus `MODE=echo`. Cowork would have reported an exact match and
+then trusted a witness the new shape never earned.
+
+The spec's own evidence already said as much: adding `--output-format json`
+changed dead-resume behaviour from exit 0 to exit 1. Command shape is
+evidentiary, so command shape is fingerprinted.
+
+**One snapshot decides both.** The fingerprint is derived from the same immutable
+invocation snapshot the launch is built from, so what was measured and what runs
+cannot drift apart between the two.
 
 **The digest is taken through the descriptor that is spawned, and here is
 exactly what that does and does not buy.** Cowork opens the image once, digests
@@ -210,6 +230,29 @@ dispatch:**
 The caller authorised an attempt, which is theirs to authorise. Nobody
 authorised cowork to state something it had not established, and nobody can —
 that is not a permission the caller holds.
+
+### And the forfeit travels with the handle, for ever
+
+Round 4 found the laundering path, one generation deep. `A` issues `P`; the
+caller acknowledges `A → B`; `B` returns a handle and the child correctly settles
+`unwitnessed_after_acknowledged_backend_change`. Now follow up on THAT child,
+with `B` unchanged. The fingerprint matches, the generic rule applies, and `B`
+earns `continued` — having never once been shown to mean anything by returning a
+handle.
+
+**Stability of an unproven issuer is not proof.** So witness eligibility is
+provenance carried on the handle itself, not a property recomputed per dispatch:
+
+```
+  a handle issued under a fingerprint that has never crossed an acknowledged
+  change            →  witnessable
+  a handle issued under one that has        →  NOT witnessable, and every
+                                               descendant of it inherits that,
+                                               however many generations pass
+```
+
+One bit, inherited, never cleared by the passage of time or by a fingerprint
+sitting still. A chain that has been laundered once stays laundered.
 
 ## The refusals, all before anything is launched
 
