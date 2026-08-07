@@ -105,7 +105,13 @@ final class EndpointRelay: Sendable {
     /// Resolving it here as well would be two different questions wearing one
     /// answer: the gate a caller was refused by and the secret the wire
     /// actually carried could then differ.
+    /// `standing` is the caller's standing prose, or `nil` where they gave
+    /// none. The endpoint carrier needs no configuration knob and writes no
+    /// file: cowork owns the message list, so the prose rides on every request
+    /// the dialect encodes — a claim about what cowork SENT, and never one
+    /// about what the model did with it.
     static func request(to provider: Provider, model: String, task: String,
+                        standing: String? = nil,
                         credential: String?, bound: ExecutionBound) -> Built {
         guard let path = provider.chatPath else {
             return .unbuildable("the provider declares no chat path and its dialect has none")
@@ -123,8 +129,18 @@ final class EndpointRelay: Sendable {
         }
         // The MODEL alone. `omlx/qwen` is cowork's own addressing scheme and
         // means nothing to the server it is sent to.
-        let payload: [String: Any] = ["model": model,
-                                      "messages": [["role": "user", "content": task]]]
+        //
+        // The standing prose goes in FIRST and as a `system` message, which is
+        // what the dialect has for rules that hold for the whole exchange. It
+        // travels verbatim beside the task rather than folded into it: a task
+        // with rules glued to the front is a task nobody can read back, and
+        // this build does not reformat what it carries.
+        var messages: [[String: Any]] = []
+        if let standing {
+            messages.append(["role": "system", "content": standing])
+        }
+        messages.append(["role": "user", "content": task])
+        let payload: [String: Any] = ["model": model, "messages": messages]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
             return .unbuildable("the task could not be carried as JSON")
         }

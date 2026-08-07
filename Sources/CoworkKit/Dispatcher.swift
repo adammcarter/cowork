@@ -55,6 +55,17 @@ public struct Dispatcher: Sendable {
             /// nothing. NEVER carries the value: diagnostics are one of the
             /// sinks a secret may not enter (ADR 006 clause 4).
             case credentialUnresolvable(named: String, reference: CredentialReference)
+            /// The prose itself cannot be carried: it instructs nothing, or it
+            /// is over the ceiling and cowork does not deliver a rule in
+            /// pieces. A fact about the PROSE, so it refuses a model dispatch
+            /// exactly as it refuses a worker.
+            case standingUnusable(StandingProse.Refusal)
+            /// Standing prose for a row with no mechanism cowork OPERATES.
+            /// Refused rather than accepted, because rules no worker will ever
+            /// read look exactly like rules that did not help — and ADR 025
+            /// clause 4 makes the absence a capability fact a caller can find
+            /// out about before dispatching.
+            case standingNotWired(named: String)
         }
 
         /// Cowork could not do its part. The caller did nothing wrong.
@@ -67,6 +78,10 @@ public struct Dispatcher: Sendable {
             /// the spawn would not know that `status` is about to go on
             /// claiming a worker that never existed is still running.
             case spawnAndCouldNotRecord(spawn: String, persistence: String)
+            /// Cowork could not claim, write or write DOWN the carrier its own
+            /// design says it owns. A fault and never a refusal: the caller's
+            /// prose was fine and cowork chose the path.
+            case standing(String)
         }
 
         case refused(Refusal)
@@ -148,6 +163,17 @@ public struct Dispatcher: Sendable {
                 """
             case let .refused(.unusableWorkspace(because)):
                 "unusable workspace: \(because)"
+            case let .refused(.standingUnusable(refusal)):
+                refusal.message
+            case let .refused(.standingNotWired(named)):
+                """
+                cli.standing-not-wired: standing instructions are not something \(named) can \
+                carry. Cowork operates the mechanism only where a row declares BOTH \
+                `standing_file` and `standing_args` — with one of them, the pointer would live \
+                in the agent's own configuration, which cowork has no way to observe, and with \
+                neither there is nothing to point at all. Nothing was started: rules no worker \
+                will ever read look exactly like rules that did not help.
+                """
             case let .fault(.persistence(detail)):
                 "the dispatch could not be recorded: \(detail)"
             case let .fault(.spawn(detail)):
@@ -157,6 +183,12 @@ public struct Dispatcher: Sendable {
                 the worker could not be started: \(spawn). The dispatch could \
                 also not be marked as ended: \(persistence) — so its record \
                 still says running, and nothing is coming back to finish it.
+                """
+            case let .fault(.standing(detail)):
+                """
+                the standing instructions could not be carried: \(detail). Nothing was \
+                started — a worker launched without the rules its caller asked for is a worker \
+                working under rules nobody chose.
                 """
             }
         }
@@ -218,7 +250,8 @@ public struct Dispatcher: Sendable {
         task: String,
         backend name: String,
         workspace: Workspace,
-        interactive: Bool = false
+        interactive: Bool = false,
+        standing: String? = nil
     ) async throws(Failure) -> DispatchID {
         // Refusals first: every one of them happens before any side effect.
 
@@ -229,6 +262,20 @@ public struct Dispatcher: Sendable {
         }
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
+        }
+        // BEFORE the branch that decides whether this is a worker or a model,
+        // because neither refusal is about a file, a flag or a carrier. They
+        // are facts about the prose itself, and a build that checked them on
+        // the CLI path alone would put a caller's 65537 bytes on the wire.
+        // Written out rather than through `Optional.map`, which rethrows as an
+        // untyped error and would lose exactly the refusal this has to name.
+        var prose: String?
+        if let standing {
+            do {
+                prose = try StandingProse.admitting(standing)
+            } catch {
+                throw .refused(.standingUnusable(error))
+            }
         }
         // What this project may name at all. A masked backend is refused here,
         // before anything else looks at it, and never appears among the
@@ -258,7 +305,7 @@ public struct Dispatcher: Sendable {
            let model = ModelBackend(name), let provider = configuration.providers[model.provider] {
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
-                                     besides: offered)
+                                     standing: prose, besides: offered)
         }
         if let visible, !visible.contains(name),
            configuration.backends[name] != nil || configuration.unrunnableBackends[name] != nil {
@@ -269,6 +316,18 @@ public struct Dispatcher: Sendable {
         }
         guard let backend = configuration.backends[name] else {
             throw .refused(.noSuchBackend(named: name, configured: offered))
+        }
+        // Beside the interactive refusal below and for the same reason: ahead
+        // of every side effect. For a backend carrying its task in argv the
+        // SPAWN is the disclosure, and no later refusal takes it back.
+        //
+        // There is deliberately no workspace-based refusal here. The carrier
+        // has a home under cowork's own records whether or not the dispatch has
+        // a directory, so `standing` with `workspace = null` simply works —
+        // refusing it would be cowork stating a reason its own design
+        // establishes is false.
+        if prose != nil, !backend.carriesStanding {
+            throw .refused(.standingNotWired(named: name))
         }
         // Before the workspace is opened, before the record is written and
         // before anything is spawned. Obligation 7: the refusal comes ahead of
@@ -341,9 +400,57 @@ public struct Dispatcher: Sendable {
                 DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: granted,
                                session: driver.map { LiveSession(driver: $0) },
                                capture: capturing ? .active
-                                   : .disabled(reason: "resource_limit")))
+                                   : .disabled(reason: "resource_limit"),
+                               // The prose and its size, from the birth of the
+                               // record. Everything else about carrying it is
+                               // an observation nobody has made yet.
+                               standing: prose.map {
+                                   StandingEvidence(prose: $0, requestedBytes: $0.utf8.count)
+                               }))
         } catch {
             throw .fault(.persistence("\(error)"))
+        }
+
+        // The carrier, claimed before anything is authorised and long before
+        // anything is spawned. A worker launched without the rules its caller
+        // asked for would be working under rules nobody chose, so a carrier
+        // cowork cannot claim ends the dispatch rather than starting one.
+        var carrier: StandingEvidence.Claim?
+        if let prose {
+            switch await registry.claimStanding(id, prose: prose) {
+            case let .claimed(claim):
+                carrier = claim
+            case let .refused(because):
+                await registry.observedLaunchFailure(id, because: because)
+                throw .fault(.standing(because))
+            }
+        }
+        // Built here rather than at the launch below, because the argv is what
+        // `standing.offered` is DERIVED from. Round 4's gap was exactly a build
+        // that recorded the claim from the presence of a configuration key: the
+        // only thing that settles whether a worker was told where its rules are
+        // is the argument array cowork is about to launch.
+        let invocation = Invocation.building(task, with: backend, in: granted,
+                                             standingCarrier: carrier?.path)
+        if let prose, let carrier {
+            let offered = invocation.arguments.contains { $0.contains(carrier.path) }
+            let noted = await registry.noteStanding(
+                id, StandingEvidence(prose: prose, requestedBytes: prose.utf8.count,
+                                     claim: carrier,
+                                     // Absent rather than guessed. A claim
+                                     // about argv the argv does not bear out is
+                                     // the false claim this slice exists to
+                                     // prevent.
+                                     carriage: offered ? .argv : nil))
+            if case let .notCommitted(because) = noted {
+                // Nothing launches over a carrier nobody wrote down: a file on
+                // disk with no durable claim is an orphan no later station can
+                // identify, and identifying it is the whole of what stops a
+                // dead dispatch's rules being inherited as somebody's own.
+                await registry.abandonStanding(id)
+                await registry.observedLaunchFailure(id, because: because)
+                throw .fault(.standing(because))
+            }
         }
 
         // One door in, one dispatch wide (ADR 026 clauses 3 and 4). It is
@@ -364,11 +471,15 @@ public struct Dispatcher: Sendable {
             // handed back and the ending is read from `status` — refusing here
             // would deny a dispatch that demonstrably exists.
             channel?.remove()
+            // Nothing is going to read the carrier, so it goes now rather than
+            // waiting for a settlement this path never performs.
+            await registry.settleStanding(id)
             return id
         case let .persistenceFault(because):
             // Nothing spawns on an authorisation nobody wrote down: a worker
             // running on one is work nothing can later account for.
             channel?.remove()
+            await registry.settleStanding(id)
             throw .fault(.persistence(because))
         }
 
@@ -384,7 +495,7 @@ public struct Dispatcher: Sendable {
                                          journal: channel.turnFile, token: channel.token,
                                          firstTurn: task)
         }
-        let guardian = Guardian(invocation: Invocation.building(task, with: backend, in: granted),
+        let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
                                 channel: channel, control: control, events: events(),
                                 conversation: conversation,
@@ -509,7 +620,8 @@ public struct Dispatcher: Sendable {
     /// different questions wearing one answer.
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
-        workspace: Workspace, interactive: Bool, besides offered: [String]
+        workspace: Workspace, interactive: Bool, standing prose: String?,
+        besides offered: [String]
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
         do {
@@ -548,6 +660,7 @@ public struct Dispatcher: Sendable {
         // a dispatch that mysteriously failed.
         let request: URLRequest
         switch EndpointRelay.request(to: provider, model: model.model, task: task,
+                                     standing: prose,
                                      credential: credential, bound: .default) {
         case let .request(built): request = built
         case let .unbuildable(why): throw .refused(.unusableConfiguration(why))
@@ -573,7 +686,17 @@ public struct Dispatcher: Sendable {
             id = try await registry.admit(
                 DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: nil,
                                capture: capturing ? .active
-                                   : .disabled(reason: "resource_limit")))
+                                   : .disabled(reason: "resource_limit"),
+                               // No claim and no carrier: there is no worker to
+                               // hand a path to, so a file here would be prose
+                               // left on disk for nobody. The carriage is
+                               // `request` from the start, because the request
+                               // is BUILT by here and cowork knows exactly what
+                               // it put in it.
+                               standing: prose.map {
+                                   StandingEvidence(prose: $0, requestedBytes: $0.utf8.count,
+                                                    carriage: .request)
+                               }))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

@@ -154,6 +154,16 @@ public actor Registry {
     /// must still be something able to reach it.
     private var relays: [DispatchID: EndpointRelay] = [:]
 
+    /// The standing carrier each dispatch is holding, if it was given one.
+    ///
+    /// Held here because a carrier's life is the DISPATCH's: it is claimed
+    /// before the launch and taken away when the dispatch settles, and this
+    /// actor is the one authority over every ending. It is given up alongside
+    /// the slot, on the same rule as the guardian — while there is still prose
+    /// on disk this process put there, there must still be something able to
+    /// take it away.
+    private var carriers: [DispatchID: StandingCarrier] = [:]
+
     /// The task waiting out each dispatch's ceiling.
     ///
     /// Held here rather than left to whoever started it, because a ceiling that
@@ -243,6 +253,84 @@ public actor Registry {
     @discardableResult
     public func handedOver(_ id: DispatchID) throws -> Durability {
         try records.start(id, owner: owner)
+    }
+
+    /// What claiming a standing carrier for one dispatch came to.
+    ///
+    /// A refusal carries its reason because the dispatch ends on it: "cowork
+    /// could not do its part" is worthless without saying which part.
+    public enum StandingClaim: Equatable, Sendable {
+        case claimed(StandingEvidence.Claim)
+        case refused(String)
+    }
+
+    /// Claim this dispatch's standing carrier under the records root, and write
+    /// the caller's prose into it verbatim.
+    ///
+    /// It happens HERE rather than in the dispatcher because the carrier's life
+    /// is the dispatch's, and this actor is what owns endings: whoever writes
+    /// the file has to be the same thing that later takes it away, or a
+    /// settlement would be reaching into somebody else's resource.
+    ///
+    /// **Under `<records>/<id>/`, and nowhere a caller named.** The dispatch's
+    /// own directory already exists — `admit` reserved it — so the carrier lands
+    /// beside the record, outside every repository, and nothing is ever written
+    /// into the user's tree.
+    public func claimStanding(_ id: DispatchID, prose: String) -> StandingClaim {
+        guard let outputRoot else {
+            return .refused("""
+                this station keeps no records root, so there is nowhere cowork owns to put \
+                standing prose — and the one place it may never go is the caller's own tree
+                """)
+        }
+        switch StandingCarrier.claiming(prose,
+                                        under: outputRoot.appendingPathComponent(id.value)) {
+        case let .claimed(carrier):
+            carriers[id] = carrier
+            return .claimed(StandingEvidence.Claim(path: carrier.path,
+                                                   identity: carrier.identity))
+        case let .refused(because):
+            return .refused(because)
+        }
+    }
+
+    /// Write down what cowork did about this dispatch's standing prose.
+    ///
+    /// Returned rather than swallowed because the caller acts on it: a carrier
+    /// on disk whose claim nobody recorded is an orphan no later station can
+    /// identify, and identifying it is the whole of what stops a dead
+    /// dispatch's rules being inherited as somebody's own.
+    @discardableResult
+    public func noteStanding(_ id: DispatchID, _ standing: StandingEvidence) -> Durability {
+        do {
+            return try records.noteStanding(id, standing, owner: owner)
+        } catch {
+            return .notCommitted("\(error)")
+        }
+    }
+
+    /// Give up this dispatch's carrier, if it has one, and let go of the
+    /// descriptor that held it.
+    ///
+    /// Used by the one path that has to take a carrier away without settling —
+    /// a dispatch whose launch failed before it ever ran. Every other carrier
+    /// goes at settlement, where the outcome is recorded.
+    func abandonStanding(_ id: DispatchID) {
+        _ = carriers.removeValue(forKey: id)?.relinquish()
+    }
+
+    /// Take this dispatch's carrier away now, wherever it is in its life, and
+    /// record what that came to.
+    ///
+    /// For the paths that end a dispatch WITHOUT ever settling it: an ending
+    /// that won before the launch was authorised, or an authorisation nothing
+    /// could write down. Prose left on disk by one of those is the same orphan
+    /// a crash leaves, and this process is still here to prevent it.
+    func settleStanding(_ id: DispatchID) {
+        guard let carrier = carriers.removeValue(forKey: id) else { return }
+        let outcome = carrier.relinquish()
+        guard let current = try? records.record(id), let standing = current.standing else { return }
+        _ = try? records.noteStanding(id, standing.cleanedUp(outcome), owner: owner)
     }
 
     /// Decide whether this dispatch may be launched, and write that decision
@@ -1668,6 +1756,19 @@ public actor Registry {
     private func relinquishIfSettled(_ id: DispatchID) {
         guard let current = try? records.record(id), isFinished(current) else { return }
         live[id] = nil
+        // The carrier goes with the slot, and its outcome is written down as
+        // something OBSERVED rather than assumed. It happens BEFORE the waiters
+        // are released, which is the ordering that makes the fact readable: a
+        // caller whose `wait` returned would otherwise read a status for a
+        // dispatch whose prose was still being taken away.
+        //
+        // Nothing weaker than `isFinished` may reach here. A carrier taken away
+        // at the ending alone would be pulled out from under a worker that is
+        // still draining into the record.
+        if let carrier = carriers.removeValue(forKey: id), let standing = current.standing {
+            _ = try? records.noteStanding(id, standing.cleanedUp(carrier.relinquish()),
+                                          owner: owner)
+        }
         // The guardian goes with the slot, on the same rule. While there is
         // still a worker this process is answerable for, there must still be
         // something able to stop it.

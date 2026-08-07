@@ -28,6 +28,9 @@ public struct DispatchStatus: Equatable, Sendable {
     /// for every one-shot dispatch, which has no turn to report and must not be
     /// given one.
     public let session: LiveSession?
+    /// The standing prose this dispatch was given, and every stage of carrying
+    /// it that cowork OBSERVED. `nil` for a dispatch nobody handed any.
+    public let standing: StandingEvidence?
 
     /// Whether cowork established that the dispatch left nothing running.
     ///
@@ -140,10 +143,54 @@ public extension DispatchStatus {
             // joining them loses where one ends and the next begins.
             lines += verdict.diagnostics.map { "diagnostic: \($0)" }
         }
+        // What cowork DID about the caller's standing prose, and never what the
+        // worker read. Round 1 finding 3: the record carries the stages cowork
+        // actually observed and stops there, so `delivered` and `received` stay
+        // reserved for a proof it holds — and it holds none for a CLI worker.
+        if let standing {
+            // The size beside the fact, rather than a bare token and a separate
+            // count. It is what lets a later reader tell rules that were in
+            // force apart from a caller whose prose was quietly dropped.
+            lines.append("standing.requested=\(standing.requestedBytes)")
+            // The path too, because it is the one thing that makes the claim
+            // checkable: a reader can go and see whether the prose is still
+            // there, and against what the worker was launched with.
+            if let claim = standing.claim {
+                lines.append("standing.written=\(claim.path)")
+            }
+            switch standing.carriage {
+            case .argv:
+                lines.append("standing.offered=argv")
+                // ALWAYS, for the CLI carrier. Cowork cannot see a file being
+                // opened, and prose an agent never read looks exactly like
+                // prose that did not help.
+                lines.append("standing.load=unverified")
+            case .request:
+                // A DIFFERENT claim rather than a stronger one: it is about the
+                // request cowork sent, so it borrows neither the CLI carrier's
+                // word nor its uncertainty.
+                lines.append("endpoint.standing-in-request")
+            case .none:
+                break
+            }
+            if let cleanup = standing.cleanup {
+                lines.append("standing.cleanup=\(cleanup.rawValue)")
+            }
+        }
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
 
+        // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
+        // later reader can see what constraints the work was done under.
+        //
+        // In a labelled block like the two channels below, and for the same
+        // reason: it is somebody else's multi-line text, and folded onto a
+        // `key: value` line it would be a value that can forge fields.
+        if let standing {
+            lines.append("--- standing ---")
+            lines.append(standing.prose)
+        }
         if let output {
             // Loss before content, so a reader cannot take the tail for the
             // whole answer without having been told (ADR 020 clause 5).
@@ -215,7 +262,8 @@ public struct Status: Sendable {
             containment: DispatchStatus.Containment(record.containment),
             outputSettlement: DispatchStatus.OutputSettlement(record.settlement),
             output: record.output,
-            session: record.session)
+            session: record.session,
+            standing: record.standing)
     }
 }
 

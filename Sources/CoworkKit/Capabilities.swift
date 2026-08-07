@@ -161,7 +161,8 @@ public struct Capabilities: Sendable {
             // contact was even possible would be about nothing.
             "reachability: not_applicable",
         ].joined(separator: "\n")
-            + Self.conversation(descriptor.session))
+            + Self.conversation(descriptor.session)
+            + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired))
     }
 
     private func rejectedCLI(_ name: String, because reason: String) -> Row {
@@ -182,7 +183,8 @@ public struct Capabilities: Sendable {
             // A row the reader would not stand behind declares nothing this
             // build will act on, whatever its session sub-table said — the
             // descriptor it would have travelled in was never made.
-            + Self.conversation(nil))
+            + Self.conversation(nil)
+            + Self.standing(.cliNotWired))
     }
 
     private func endpoint(_ name: String, _ provider: Provider) -> Row {
@@ -211,7 +213,52 @@ public struct Capabilities: Sendable {
         // driver frames a worker's stdin, and an endpoint has none. Said as
         // `not_declared` rather than left out, so every row answers the same
         // two questions.
-        return Row(backend: name, text: lines.joined(separator: "\n") + Self.conversation(nil))
+        return Row(backend: name, text: lines.joined(separator: "\n") + Self.conversation(nil)
+            + Self.standing(.endpointInRequest))
+    }
+
+    /// What this row can be given standing instructions, and what that claim is
+    /// worth.
+    ///
+    /// The two are separate lines because they are separate facts, and the
+    /// second is the one that stops the first being read as a promise. ADR 025
+    /// clause 4: absence is a CAPABILITY fact, not a runtime surprise — a caller
+    /// must be able to find out BEFORE dispatching that a backend will refuse.
+    private enum Standing {
+        /// Both keys, so cowork itself writes the carrier and puts the path in
+        /// the argv it launches.
+        case cliOperated
+        /// No mechanism cowork operates. A row with one key alone is here too:
+        /// its pointer would live in the agent's own seeded configuration,
+        /// which cowork has no dispatch-time way to observe, and claiming
+        /// otherwise would be claiming a binding nobody established.
+        case cliNotWired
+        /// Cowork owns the message list, so the prose rides in the request.
+        case endpointInRequest
+
+        var isCapable: Bool {
+            switch self {
+            case .cliOperated, .endpointInRequest: true
+            case .cliNotWired: false
+            }
+        }
+
+        /// Deliberately three words and not two. `endpoint.standing-in-request`
+        /// is a DIFFERENT claim from `cli.standing-unverified` rather than a
+        /// stronger one: one is about a request cowork sent, the other about a
+        /// file it can never watch being opened.
+        var claim: String {
+            switch self {
+            case .cliOperated: "cli.standing-unverified"
+            case .cliNotWired: "cli.standing-not-wired"
+            case .endpointInRequest: "endpoint.standing-in-request"
+            }
+        }
+    }
+
+    private static func standing(_ standing: Standing) -> String {
+        "\n" + ["standing: \(standing.isCapable)",
+                "standing-claim: \(standing.claim)"].joined(separator: "\n")
     }
 
     /// What this row DECLARES about holding a conversation, and about resuming

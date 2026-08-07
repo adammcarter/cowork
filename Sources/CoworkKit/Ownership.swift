@@ -166,7 +166,76 @@ public final class Ownership: Sendable {
         }
     }
 
+    /// Take away every standing carrier whose dispatch nobody is answerable for
+    /// any more.
+    ///
+    /// **A carrier that outlives its dispatch is never launched through.**
+    /// Cowork can be SIGKILLed between writing the file and settling, and the
+    /// residue is worse than ordinary litter: an agent whose seeded
+    /// configuration reads a fixed path would silently inherit a dead
+    /// dispatch's rules as its own. So the claim is durable, and this is what
+    /// reconciles it — before a single tool is served, and before any launch.
+    ///
+    /// **And a carrier belonging to a LIVE dispatch survives.** A sweep that
+    /// removed every carrier it found would satisfy every "the orphan is gone"
+    /// assertion perfectly and pull the rules out from under a worker that is
+    /// still running on another station. So the gate is the same liveness proof
+    /// reconciliation uses everywhere else: the owner's lease coming free, held
+    /// across the removal. An owner still holding it is skipped, not reported —
+    /// a live owner is the ordinary answer.
+    ///
+    /// Bounded, like `sweep`: one pass, one lease attempt per owner, no retry.
+    /// It never throws — a carrier this process could not reach is litter, and
+    /// litter is not a reason to refuse to serve.
+    public func sweepStandingCarriers(_ store: FileSystemDispatchRecords) {
+        // Grouped by owner in a list rather than a dictionary, exactly as
+        // `sweep` groups: an epoch is a NAME with an identity, and giving it a
+        // hash for the convenience of one loop is a wider promise than this
+        // needs.
+        var lost: [(owner: Epoch, carriers: [(id: DispatchID, claim: StandingEvidence.Claim)])] = []
+        for id in (try? store.identifiers()) ?? [] {
+            // A record this store cannot read is not one this process can take
+            // responsibility for, and a record with no durable claim names no
+            // file this process may remove. Both are passed over rather than
+            // guessed at: unlinking on a guess is unlinking a stranger's file.
+            guard let record = try? store.record(id), let claim = record.standing?.claim
+            else { continue }
+            // An unowned record is one written before leases existed, so there
+            // is no lease to prove anything with and nothing may be removed on
+            // its behalf. A record this process owns cannot exist at startup —
+            // the epoch was minted a moment ago.
+            guard let owner = record.owner, owner != epoch else { continue }
+            if let existing = lost.firstIndex(where: { $0.owner == owner }) {
+                lost[existing].carriers.append((id, claim))
+            } else {
+                lost.append((owner, [(id, claim)]))
+            }
+        }
+        for (owner, carriers) in lost {
+            _ = try? RecordLock(leasing: store.leaseFile(of: owner)).withExclusionIfFree {
+                for carrier in carriers {
+                    reclaim(carrier.claim, of: carrier.id, in: store)
+                }
+            }
+        }
+    }
+
     // MARK: -
+
+    /// Take one dead dispatch's carrier away, and write down what that came to
+    /// where nobody has written anything yet.
+    ///
+    /// The outcome is recorded only for a record that carries none. A station
+    /// that observed `failed` and then died observed it truthfully, and
+    /// overwriting that with what a later process managed would erase the
+    /// evidence of a cleanup that really did fail.
+    private func reclaim(_ claim: StandingEvidence.Claim, of id: DispatchID,
+                         in store: FileSystemDispatchRecords) {
+        let outcome = StandingCarrier.reclaiming(claim)
+        guard let record = try? store.record(id), let standing = record.standing,
+              standing.cleanup == nil else { return }
+        _ = try? store.noteStanding(id, standing.cleanedUp(outcome), owner: nil)
+    }
 
     /// Whether a lost owner left anything undone here: a live record to end, or
     /// a terminal one whose evidence never arrived.

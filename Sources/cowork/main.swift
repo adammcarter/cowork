@@ -80,6 +80,20 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
+/// And every standing carrier a dead dispatch left behind, before the first
+/// tool is served and before any launch.
+///
+/// After the record sweep, deliberately: a carrier is reconcilable once nobody
+/// is answerable for its dispatch, and the sweep is what establishes that. It
+/// leaves a LIVE dispatch's carrier alone — a station that swept every carrier
+/// it found would pull the rules out from under a worker still running under
+/// another one.
+///
+/// It cannot fail the startup. A carrier this process could not reach is
+/// litter, and litter is not a reason to refuse to serve; a record that mattered
+/// was already reconciled above.
+ownership.sweepStandingCarriers(records)
+
 /// The ceiling is not enforced by the startup sweep, and the asymmetry is the
 /// point. Only a seal adds bytes to this root and every seal enforces the
 /// ceiling before it returns, so a root cowork comes back to is already under
@@ -157,6 +171,23 @@ await server.withMethodHandler(ListTools.self) { _ in
                              + "`status` says it awaits, and close it with `finish`. Refused "
                              + "by name for a backend whose row selects no reviewed session "
                              + "driver."),
+                     ]),
+                     // DECLARED, and optional. Prose the worker sees on every
+                     // turn rather than only the first — durable task rules
+                     // meant to survive its own context compaction. Cowork
+                     // carries it and never reads it.
+                     "standing": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Instructions the worker should have in front of it on every "
+                             + "turn, not just the first. Carried verbatim: for a CLI backend "
+                             + "cowork writes them to a file of its own and points the worker "
+                             + "at it; for a model they ride in every request. Refused by name "
+                             + "for a backend with no mechanism cowork operates "
+                             + "(`cli.standing-not-wired`), for prose that instructs nothing "
+                             + "(`standing.empty`), and for prose over 64 KiB "
+                             + "(`standing.too-large`) — refused rather than trimmed, because "
+                             + "a rule cut in half is worse than an absent one."),
                      ]),
                  ]),
                  // ADR 016 clause 2: `workspace` is REQUIRED and may be null.
@@ -492,11 +523,11 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     // a caller asking for a CONVERSATION against a build that serves none would
     // be given an ordinary one-shot dispatch and an identifier, and would never
     // learn the difference.
-    let declared: Set<String> = ["task", "backend", "workspace", "interactive"]
+    let declared: Set<String> = ["task", "backend", "workspace", "interactive", "standing"]
     if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "dispatch reads `task`, `backend`, `workspace` and `interactive`; "
-                      + "`\(stray)` is not an argument it declares")
+                      "dispatch reads `task`, `backend`, `workspace`, `interactive` and "
+                      + "`standing`; `\(stray)` is not an argument it declares")
     }
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "dispatch needs a task, as a string")
@@ -530,10 +561,24 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "dispatch needs interactive as a boolean, or not at all")
     }
 
+    // Present as a string, or absent. Absent and empty are NOT the same: saying
+    // nothing is a dispatch with no standing rules, and an empty string is
+    // prose that instructs nothing — which CoworkKit refuses by name. Reading
+    // one as the other here would decide, in the transport, that a caller who
+    // sent nothing meant to send something.
+    let standing: String?
+    switch arguments["standing"] {
+    case let .string(prose)?: standing = prose
+    case .none: standing = nil
+    default:
+        return failed("refused", "dispatch needs standing as a string, or not at all")
+    }
+
     do {
         return succeeded(try await dispatcher.dispatch(task: task, backend: backend,
                                                        workspace: workspace,
-                                                       interactive: interactive).value)
+                                                       interactive: interactive,
+                                                       standing: standing).value)
     } catch {
         return failed(error.kind, error.message)
     }
