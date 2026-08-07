@@ -50,12 +50,12 @@ feature:
     a missing credential refuses before the task can leave the machine.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: dispatch.endpoint.a_model_answers_and_the_reply_is_the_transcript
     title: A dispatch to provider/model sends one chat request and records the reply as its transcript
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -105,7 +105,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_response_is_judged_in_one_order_and_stops_at_the_first_disqualifier
     title: A response is judged in a fixed order, and a completion-shaped body inside an error status is never decoded
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -155,7 +155,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_redirect_is_refused_where_it_stands
     title: A redirect ends the dispatch where it stands and the caller's task is never replayed elsewhere
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -201,7 +201,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_dialect_this_build_does_not_relay_is_refused_by_name
     title: A dispatch to a provider on a dialect this build does not relay is refused by name, and the row stays loadable
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -246,7 +246,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_deadline_is_cowork_stopping_its_wait
     title: An endpoint dispatch runs under the standing ceiling, and reaching it is timed_out with an unknown remote outcome
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
@@ -290,7 +290,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_tool_call_is_a_continuation_and_never_an_answer
     title: A message carrying a tool request fails on its shape, even when it labels itself finish_reason stop
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -335,7 +335,7 @@ use_cases:
 
   - id: dispatch.endpoint.exactly_one_plain_assistant_message_is_an_answer
     title: Zero choices, two choices, and a body that is not this dialect's shape are all dialect violations
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
@@ -379,7 +379,7 @@ use_cases:
 
   - id: dispatch.endpoint.whatever_arrived_survives_a_transport_fault
     title: A transport fault keeps what did arrive, and no response is claimed only when nothing did
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -421,7 +421,7 @@ use_cases:
 
   - id: dispatch.endpoint.a_task_never_leaves_the_machine_without_its_credential
     title: A provider whose credential reference does not resolve refuses every dispatch, before the task can travel
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -465,7 +465,7 @@ use_cases:
 
   - id: dispatch.endpoint.an_oversized_body_is_cancelled_rather_than_buffered
     title: A response larger than the ingress bound cancels the request instead of being buffered and decoded
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -507,7 +507,7 @@ use_cases:
 
   - id: dispatch.endpoint.cowork_stopping_its_wait_is_never_the_provider_stopping
     title: A cancellation wins once, claims only that cowork stopped waiting, and does not close the evidence path
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
