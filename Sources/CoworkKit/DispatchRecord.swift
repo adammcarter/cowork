@@ -51,6 +51,14 @@ public struct DispatchRecord: Equatable, Sendable {
     /// that flattened them would invent an end-of-file and a zero byte count
     /// for a run nobody watched.
     public private(set) var capture: CaptureState?
+    /// The standing prose this dispatch was given, and every stage of carrying
+    /// it that cowork OBSERVED. `nil` for a dispatch nobody handed any.
+    ///
+    /// Durable from admission, because the carrier outlives the process that
+    /// wrote it: a station SIGKILLed between writing the file and settling
+    /// leaves prose on disk, and an orphan nobody can identify is one no later
+    /// station may safely remove.
+    public private(set) var standing: StandingEvidence?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -65,8 +73,9 @@ public struct DispatchRecord: Equatable, Sendable {
     /// be a second chance for the file to have changed underneath it.
     public init(id: DispatchID, backend: String, task: String,
                 workspace: ResolvedWorkspace?, session: LiveSession? = nil,
-                capture: CaptureState? = .active) {
+                capture: CaptureState? = .active, standing: StandingEvidence? = nil) {
         self.capture = capture
+        self.standing = standing
         self.id = id
         self.backend = backend
         self.task = task
@@ -167,6 +176,38 @@ public struct DispatchRecord: Equatable, Sendable {
         var capturing = self
         capturing.capture = capture
         return capturing
+    }
+
+    /// This record, now that the carrier has been claimed and the argv that
+    /// points at it has been built.
+    ///
+    /// Its own transition rather than a field on the birth record, because the
+    /// two are known at different moments and only one of them can fail: the
+    /// prose and its size are the caller's, and the carrier is a claim on the
+    /// filesystem that may be refused.
+    func standingCarried(_ claim: StandingEvidence.Claim?,
+                         offeredAs carriage: StandingEvidence.Carriage?) -> DispatchRecord {
+        guard let standing else { return self }
+        var carried = self
+        carried.standing = standing.carried(claim, offeredAs: carriage)
+        return carried
+    }
+
+    /// This record, with what somebody OBSERVED when the carrier was taken
+    /// away. Never assumed in either direction — the whole point of the word.
+    func standingCleanedUp(_ cleanup: StandingEvidence.Cleanup) -> DispatchRecord {
+        guard let standing else { return self }
+        var settled = self
+        settled.standing = standing.cleanedUp(cleanup)
+        return settled
+    }
+
+    /// This record with the standing evidence a store rebuilt from disk put
+    /// back. Asserts nothing — a decoder putting back what was written.
+    func carrying(standing: StandingEvidence?) -> DispatchRecord {
+        var carrying = self
+        carrying.standing = standing
+        return carrying
     }
 
     /// This record with the conversation a store rebuilt from disk put back.

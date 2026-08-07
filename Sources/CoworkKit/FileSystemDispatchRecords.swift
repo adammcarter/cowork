@@ -297,6 +297,26 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Write down what cowork DID about this dispatch's standing prose, without
+    /// touching anything else the record says.
+    ///
+    /// Its own call rather than a use of `amending`, for the reason
+    /// `settleCapture` is one: a TERMINAL record is exactly what half of this is
+    /// for. The carrier is taken away when the dispatch settles, so the outcome
+    /// of taking it away can only ever be written after the ending has already
+    /// committed — and it may never delay, erase or rewrite the verdict that
+    /// won.
+    @discardableResult
+    public func noteStanding(_ id: DispatchID, _ standing: StandingEvidence,
+                             owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            return try install(existing.carrying(standing: standing).owned(by: owner))
+        }
+    }
+
     /// Change the LIVE facts of a record — the conversation it is holding —
     /// under that record's own lock.
     ///
@@ -892,6 +912,27 @@ private struct Stored: Codable {
     /// for a channel nobody watched.
     let captureState: String?
     let captureDetail: String?
+    /// The standing prose this dispatch carried, and every stage of carrying it
+    /// that cowork OBSERVED. Flat rather than nested, for the reason the
+    /// capture and cause fields are: a person reading `record.json` sees what
+    /// was asked for, where it went and what became of it without parsing
+    /// anything.
+    ///
+    /// The prose is retained as bytes (ADR 025 clause 10) so a later reader can
+    /// see what constraints the work was done under. Inside the record and
+    /// never beside it: a standalone file whose bytes ARE the prose is a
+    /// CARRIER, and an endpoint dispatch must have none.
+    let standingProse: String?
+    let standingBytes: Int?
+    /// The carrier as a LATER process can find it again — the name, and what
+    /// makes it that file rather than whatever now answers to the name. Both
+    /// halves or neither: a path with no identity is a licence to unlink a
+    /// stranger's file.
+    let standingCarrierPath: String?
+    let standingCarrierDevice: UInt64?
+    let standingCarrierInode: UInt64?
+    let standingOffered: String?
+    let standingCleanup: String?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -938,6 +979,13 @@ private struct Stored: Codable {
         sessionInputTransfer = record.session?.inputTransfer?.rawValue
         captureState = record.capture?.stored.state
         captureDetail = record.capture?.stored.detail
+        standingProse = record.standing?.prose
+        standingBytes = record.standing?.requestedBytes
+        standingCarrierPath = record.standing?.claim?.path
+        standingCarrierDevice = record.standing?.claim?.identity.device
+        standingCarrierInode = record.standing?.claim?.identity.inode
+        standingOffered = record.standing?.carriage?.rawValue
+        standingCleanup = record.standing?.cleanup?.rawValue
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -994,6 +1042,19 @@ private struct Stored: Codable {
         sessionInputTransfer = try stored.decodeIfPresent(String.self, forKey: .sessionInputTransfer)
         captureState = try stored.decodeIfPresent(String.self, forKey: .captureState)
         captureDetail = try stored.decodeIfPresent(String.self, forKey: .captureDetail)
+        standingProse = try stored.decodeIfPresent(String.self, forKey: .standingProse)
+        standingBytes = try stored.decodeIfPresent(Int.self, forKey: .standingBytes)
+        standingCarrierPath = try stored.decodeIfPresent(String.self, forKey: .standingCarrierPath)
+        standingCarrierDevice = try stored.decodeIfPresent(UInt64.self,
+                                                           forKey: .standingCarrierDevice)
+        standingCarrierInode = try stored.decodeIfPresent(UInt64.self,
+                                                          forKey: .standingCarrierInode)
+        // Read as STRINGS, exactly as the cause fields are. A spelling outside
+        // the vocabulary leaves the fact absent rather than failing the whole
+        // decode: a record whose carrier word this build does not know is still
+        // a record whose ending a caller is entitled to read.
+        standingOffered = try stored.decodeIfPresent(String.self, forKey: .standingOffered)
+        standingCleanup = try stored.decodeIfPresent(String.self, forKey: .standingCleanup)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1100,5 +1161,33 @@ private struct Stored: Codable {
             // hand every pre-capture record on a user's disk a running capture
             // for a dispatch that ended long ago.
             .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
+            .carrying(standing: standingEvidence)
+    }
+
+    /// The standing prose these bytes describe, or `nil` for a dispatch nobody
+    /// handed any.
+    ///
+    /// The prose is what makes the fact exist at all: a record naming a carrier
+    /// and no prose is one this build cannot rebuild faithfully, and inventing
+    /// an empty rule for it would be worse than reporting none.
+    private var standingEvidence: StandingEvidence? {
+        guard let standingProse else { return nil }
+        // Both halves of the identity or NEITHER. A path with no identity would
+        // let a later station unlink whatever now answers to that name.
+        let claim = standingCarrierPath.flatMap { path -> StandingEvidence.Claim? in
+            guard let device = standingCarrierDevice, let inode = standingCarrierInode
+            else { return nil }
+            return StandingEvidence.Claim(
+                path: path, identity: FileIdentity(device: device, inode: inode))
+        }
+        return StandingEvidence(
+            prose: standingProse,
+            // An absent count is the prose's own size rather than zero: the two
+            // cannot disagree, and zero would report a caller who supplied
+            // bytes as one who supplied none.
+            requestedBytes: standingBytes ?? standingProse.utf8.count,
+            claim: claim,
+            carriage: standingOffered.flatMap { StandingEvidence.Carriage(rawValue: $0) },
+            cleanup: standingCleanup.flatMap { StandingEvidence.Cleanup(rawValue: $0) })
     }
 }

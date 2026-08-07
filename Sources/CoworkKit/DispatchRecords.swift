@@ -92,6 +92,16 @@ public protocol DispatchRecords: Sendable {
     @discardableResult
     func settleCapture(_ id: DispatchID, _ capture: CaptureState,
                        owner: Epoch?) throws -> Durability
+    /// Write down what cowork did about this dispatch's standing prose, without
+    /// touching anything else the record says.
+    ///
+    /// A requirement rather than a convenience on one store, for the reason the
+    /// owner-carrying forms are: callers hold this protocol, and an extension
+    /// method would bind at compile time and quietly drop the evidence on the
+    /// way to a store that does keep it.
+    @discardableResult
+    func noteStanding(_ id: DispatchID, _ standing: StandingEvidence,
+                      owner: Epoch?) throws -> Durability
     /// Change the live facts of a record — the conversation it is holding —
     /// under that record's own lock, deciding from the bytes that read there.
     ///
@@ -201,6 +211,20 @@ public extension DispatchRecords {
     func settleCapture(_ id: DispatchID, _ capture: CaptureState,
                        owner: Epoch?) throws -> Durability {
         .notCommitted("\(id.value) is held by a store that keeps no capture; nothing was installed")
+    }
+
+    /// A store that keeps no standing evidence installs nothing here and says
+    /// so.
+    ///
+    /// `notCommitted` rather than a throw, exactly as the capture form answers:
+    /// nothing on disk is wrong, and the caller asked for something this store
+    /// does not hold. A carrier is only ever written under a records ROOT, so a
+    /// store without one has no carrier to account for either.
+    @discardableResult
+    func noteStanding(_ id: DispatchID, _ standing: StandingEvidence,
+                      owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no standing evidence; "
+            + "nothing was installed")
     }
 
     /// A store that holds no conversation decides nothing and installs nothing.
