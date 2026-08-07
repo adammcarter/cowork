@@ -216,7 +216,13 @@ struct AnEndpointAnswerBecomesTheTranscriptJourney {
         an endpoint dispatch is not listed. Retention, quota and TTL apply to its transcript \
         unchanged — it is a sealed generation like any other: \(listing.raw.prefix(600))
         """)
-        #expect(row.fields["backend-display"] == "omlx/qwen", """
+        // `display`, not `fields`, and every other listing journey does the same.
+        // `list` frames every caller-supplied display value in one renderer-owned
+        // FSI…PDI pair, so the raw field is `⁨omlx/qwen⁩` for a model exactly as it
+        // is for a CLI row — this assertion could not have passed for either.
+        // `display` strips the frame the renderer owns and leaves the value the
+        // caller named.
+        #expect(row.display("backend") == "omlx/qwen", """
         the row does not name the model the work was given to: \(listing.raw.prefix(600))
         """)
         #expect(row.fields["verdict"] == "succeeded (finish_reason_only)",

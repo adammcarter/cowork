@@ -74,13 +74,29 @@ final class StubEndpoint {
         """)
     }
 
-    /// The common case: one whole HTTP response, written once and sent whole.
+    /// The common case: one whole HTTP response, sent once the request is in.
+    ///
+    /// **Answering only after the request has arrived is not politeness, it is
+    /// the difference between a stub and a fixture that no server could be.**
+    /// `cat body | nc -l` writes the whole response the instant the connection
+    /// is accepted — before the client has sent a byte. Against a 4xx or 5xx
+    /// that is a final status arriving mid-upload, and CFNetwork abandons the
+    /// upload rather than finish writing a body nobody will read. The request
+    /// line and headers land; the BODY never does, and six arms of the
+    /// acceptance-order journey then fail their anti-vacuity guard while every
+    /// assertion about cowork's behaviour passes.
+    ///
+    /// It reads as cowork failing to send the task. It is the fixture answering
+    /// a question it had not been asked. The same gate the delayed variant uses
+    /// fixes it: wait for the request log to be non-empty, then reply.
     convenience init(_ stage: JourneyStage, named name: String, replying response: String,
                      servingUpTo connections: Int = 1) throws {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
-        try self.init(stage, named: name, producing: "cat \"\(body)\"",
-                      servingUpTo: connections)
+        let requestLog = stage.path("\(name)-request.log")
+        try self.init(stage, named: name, producing: """
+        { until [ -s "\(requestLog)" ]; do sleep 0.02; done; cat "\(body)"; }
+        """, servingUpTo: connections)
     }
 
     /// The same response, held back until `afterSeconds` have passed SINCE THE

@@ -140,11 +140,25 @@ what has been built.
 
 ### Which channel the bytes land on
 
-**`standardOutput` is exactly what the endpoint sent. `standardError` is cowork's
-own note about it.** RED found the earlier wording ambiguous for a 200 carrying
-an error object — under this rule there is nothing to decide: the body is what
-arrived, so it is stdout, and cowork's observation that it was not a completion
-is stderr. Provider-native evidence is preserved, not sorted (ADR 009 clause 5).
+**Revised at station 7, against the tests.** The earlier rule — "stdout is
+exactly what the endpoint sent, whatever it was" — cannot be implemented: a
+journey requires the first of two refused answers NOT to appear on stdout, and
+under that rule the whole two-choice body is on stdout. One of the two had to
+move, and it was the sentence rather than the tests. The line is not "who sent
+it" but **whether cowork accepted it**:
+
+```
+  stdout   what the endpoint sent, when cowork did not refuse it —
+           an accepted completion whatever its finish reason, and the bytes of
+           a response cowork never got to judge: cut short by a fault, stopped
+           by the ingress bound, or still arriving when an ending was claimed
+  stderr   cowork's own note about what disqualified a response, and beneath it
+           the body that note is about
+```
+
+Nothing is discarded either way (ADR 009 clause 5) — the question is only which
+channel a caller finds it on, and a caller reading stdout should get the answer
+rather than a body cowork refused.
 
 ### One implementation shape is forced, and it should be said out loud
 
