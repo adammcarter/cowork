@@ -148,8 +148,6 @@ refusal plus `standing=false`, never silent acceptance.
                                  key alone is standing=false in this build,
                                  because the pointer would live in external
                                  agent config cowork cannot observe
-  cli.standing-needs-workspace   {workspace}-anchored, so an unconfined dispatch
-                                 is refused before an id exists
   cli.standing-unverified        cowork writes the file and can never watch the
                                  agent load it. Prose an agent never read looks
                                  exactly like prose that did not help
@@ -165,13 +163,19 @@ caller can discover before dispatching that a backend will refuse.
 
 ```
   the backend declares no mechanism      cli.standing-not-wired
-  the file is {workspace}-anchored and   refused before an id exists, because a
-    the dispatch is unconfined           path with nowhere to live is not a path
   prose that is empty                    an instruction that instructs nothing
   prose over 64 KiB                      refused rather than trimmed — clause 2
                                          forbids partial delivery, and a truncated
                                          rule is worse than an absent one
 ```
+
+There is deliberately **no workspace-based refusal**. Round 3 caught the
+leftover: with the carrier in the records root, a `{workspace}` anchor in
+`standing_file` is not a location cowork honours in this bite — the carrier has
+a home whether or not the dispatch has a workspace, so `standing` with
+`workspace = null` simply works. A red test pins exactly that: `standing_args`
+plus an unconfined dispatch creates the carrier under `<records>/<id>/` and
+proceeds.
 
 Delivery is verbatim or the dispatch is refused **by name**. Cowork does not
 truncate, reformat, summarise, re-encode, or partially deliver standing prose.
