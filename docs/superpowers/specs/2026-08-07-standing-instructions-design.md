@@ -242,6 +242,39 @@ The prose itself is retained with the dispatch (ADR 025 clause 10) under the
 same redaction as any other retained bytes, so a later reader can see what
 constraints were put in front of the worker.
 
+## Answers coverage review demanded, so nobody re-derives them
+
+**`standing` + `interactive: true` is IN, and needs no special rule.** The
+carrier lives until the dispatch settles; an interactive session settles at
+`finish` or `cancel`, so the file simply lives for the session. This is the one
+place in this build where "every turn" is literally reachable, and it falls out
+of the settlement rule rather than out of new code. A row pins it.
+
+**`standing_args` without `standing_file` is not a mechanism either.** The
+presence rule is both keys; a row declaring only the flag loads as
+`parsedButNotPerformed` exactly as a row declaring only the file does.
+
+**`{standing_file}` substitution is SUBSTRING substitution.** A combined form
+like `["--rules-file={standing_file}"]` is an ordinary spelling and must work;
+an implementation checking for the placeholder as a whole argument would refuse
+it at load and be wrong.
+
+**The empty and oversize refusals are not CLI-scoped.** `standing.empty` and
+`standing.too-large` apply to a model dispatch identically.
+
+**The records root itself is the user's own trusted configuration.** "Outside
+the repository" is resolved against it. A user who points the records root
+inside a repository has configured that with their own hands, in the trusted
+global origin — cowork does not police the user's choice of records root, and
+this build does not claim to. What it guarantees is that the CARRIER never
+lands in the caller's workspace.
+
+**Two earlier sentences in this spec were false about the current build and
+are corrected here rather than silently.** `capabilities` has no standing field
+at all today — rows will GAIN one, not flip one — and "under the same redaction
+as any other retained bytes" described machinery that does not exist; the prose
+is retained as bytes, and redaction arrives when redaction exists.
+
 ## Explicitly out, and named so nobody assumes otherwise
 
 ```
