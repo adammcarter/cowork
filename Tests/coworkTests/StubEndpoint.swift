@@ -89,13 +89,26 @@ final class StubEndpoint {
     /// It reads as cowork failing to send the task. It is the fixture answering
     /// a question it had not been asked. The same gate the delayed variant uses
     /// fixes it: wait for the request log to be non-empty, then reply.
+    ///
+    /// **The gate is bounded and interruptible, and both halves were paid for.**
+    /// The first spelling was `until …; do sleep 0.02; done` with no ceiling,
+    /// which is correct for every journey where the request arrives and a CPU
+    /// bomb for every journey where it does not — a refusal test, by design,
+    /// never sends one. Fifty wakeups a second, forever, surviving the test, the
+    /// run and the session: 163 of these were found alive at once, the oldest
+    /// after 21 hours, together burning three cores. A shell blocked in a
+    /// foreground loop also defers SIGTERM, so teardown could not reach them.
+    /// Hence the ceiling, the calmer interval, and the trap.
     convenience init(_ stage: JourneyStage, named name: String, replying response: String,
                      servingUpTo connections: Int = 1) throws {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
         let requestLog = stage.path("\(name)-request.log")
         try self.init(stage, named: name, producing: """
-        { until [ -s "\(requestLog)" ]; do sleep 0.02; done; cat "\(body)"; }
+        { trap 'exit 0' TERM INT
+          n=0
+          until [ -s "\(requestLog)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          cat "\(body)"; }
         """, servingUpTo: connections)
     }
 
@@ -122,7 +135,10 @@ final class StubEndpoint {
         try response.write(toFile: body, atomically: true, encoding: .utf8)
         let requestLog = stage.path("\(name)-request.log")
         try self.init(stage, named: name, producing: """
-        { until [ -s "\(requestLog)" ]; do sleep 0.05; done; sleep \(delay); cat "\(body)"; }
+        { trap 'exit 0' TERM INT
+          n=0
+          until [ -s "\(requestLog)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          sleep \(delay); cat "\(body)"; }
         """)
     }
 
