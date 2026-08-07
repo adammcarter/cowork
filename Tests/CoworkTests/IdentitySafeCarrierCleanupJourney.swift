@@ -52,9 +52,19 @@ struct IdentitySafeCarrierCleanupJourney {
     /// `rm` then `printf`, rather than a plain overwrite: an overwrite keeps the
     /// inode, and a cleanup matching on identity would then be right to remove
     /// it. The whole subject here is a pathname that now names something else.
+    ///
+    /// **The `chmod u+w` is the subject, not plumbing.** Cowork takes the write
+    /// bit off the carrier's own directory, so an ordinary worker cannot reach
+    /// this hazard at all — `rm` answers `Permission denied` and no swap
+    /// happens. Reaching it now takes a worker that deliberately unseals the
+    /// directory, which is the same-uid sabotage ADR 002 clause 10 puts outside
+    /// v1's threat model. What is under test is the SECOND lock: even for that
+    /// worker, cowork removes the file it created and never the one left in its
+    /// place.
     private func configured() throws -> [String: String] {
         let worker = try stage.standingWorker("replacer", alsoDoing: """
         if [ -n "$carrier" ]; then
+          chmod u+w "$(dirname "$carrier")"
           rm -f "$carrier"
           printf '\(strangerBytes)' > "$carrier"
         fi

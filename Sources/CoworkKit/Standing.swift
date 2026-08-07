@@ -190,6 +190,12 @@ final class StandingCarrier: Sendable {
     /// because the DIRECTORY already is: identifiers are minted, never supplied.
     static let filename = "standing.md"
 
+    /// The carrier's own directory inside the dispatch's. It exists so the
+    /// write bit can come off ONE directory that holds nothing but the carrier
+    /// — the record and the sealed output live beside it and cowork must go on
+    /// writing those.
+    static let enclosureName = "standing"
+
     /// What claiming a path came to. A refusal carries its reason because the
     /// dispatch ends on it, and "cowork could not do its part" is worthless
     /// without saying which part.
@@ -226,9 +232,16 @@ final class StandingCarrier: Sendable {
     /// summarise, re-encode or partially deliver standing prose, so a short
     /// write is a refusal rather than a smaller file.
     static func claiming(_ prose: String, under dispatchDirectory: URL) -> Claiming {
-        let directory = open(dispatchDirectory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        // A directory of the carrier's own, holding nothing else — which is
+        // what lets the write bit come off it below without locking cowork out
+        // of the record and the sealed output that live beside it.
+        let enclosure = dispatchDirectory.appendingPathComponent(enclosureName)
+        if mkdir(enclosure.path, 0o700) != 0, errno != EEXIST {
+            return .refused("\(enclosure.path) could not be minted: \(reason())")
+        }
+        let directory = open(enclosure.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard directory >= 0 else {
-            return .refused("\(dispatchDirectory.path) could not be opened: \(reason())")
+            return .refused("\(enclosure.path) could not be opened: \(reason())")
         }
         let held = OpenDirectory(directory)
         // O_EXCL and O_NOFOLLOW together: exclusive creation is what makes an
@@ -270,8 +283,31 @@ final class StandingCarrier: Sendable {
             _ = unlinkat(directory, filename, 0)
             return .refused("the carrier's identity could not be read: \(why)")
         }
+
+        // THE SWAP IS MADE UNREPRESENTABLE, NOT MERELY DETECTED.
+        //
+        // An identity check answers "is this still my file?" and is worth
+        // having, but it is a question asked and then acted on — two steps,
+        // with a gap. Taking the write bit off the directory removes the
+        // OPERATION instead: a worker cannot create, rename or unlink an entry
+        // in a directory it may not write to, so there is nothing to swap and
+        // no gap to swap in. `0o500` still lets the worker traverse and open
+        // the carrier, which is the only thing it was ever given the path for.
+        //
+        // A deliberate same-uid worker can chmod this back — it runs as the
+        // user and ADR 002 clause 10 says plainly that hostile same-uid
+        // isolation is not a v1 goal. What this buys is that every ORDINARY
+        // path to the hazard is closed by the filesystem rather than by
+        // cowork's vigilance, and the identity check below stays as the second
+        // lock rather than the only one.
+        guard fchmod(directory, 0o500) == 0 else {
+            let why = reason()
+            held.close()
+            _ = unlinkat(directory, filename, 0)
+            return .refused("the carrier's directory could not be sealed: \(why)")
+        }
         return .claimed(StandingCarrier(
-            path: dispatchDirectory.appendingPathComponent(filename).path,
+            path: enclosure.appendingPathComponent(filename).path,
             identity: identity(of: attributes), directory: held))
     }
 
@@ -281,6 +317,11 @@ final class StandingCarrier: Sendable {
     /// costs one descriptor for the life of its dispatch and never longer.
     func relinquish() -> StandingEvidence.Cleanup {
         defer { directory.close() }
+        // The write bit goes back on before cowork removes its own file: the
+        // seal is there to stop a WORKER swapping the entry, not to stop
+        // cowork tidying up after it. Through the held descriptor, so this
+        // re-opens no path a worker has had the dispatch to interfere with.
+        directory.whileOpen { _ = fchmod($0, 0o700) }
         // `failed` for a handle already given up, because it is the honest
         // answer: nothing looked, so nothing may claim the file is gone.
         return directory.whileOpen { Self.unlinking(Self.filename, in: $0, matching: identity) }
@@ -300,6 +341,10 @@ final class StandingCarrier: Sendable {
                              O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard directory >= 0 else { return errno == ENOENT ? .alreadyAbsent : .failed }
         defer { close(directory) }
+        // The enclosure a dead dispatch left behind is still sealed against
+        // writing; the run that reclaims it has to give itself the write bit
+        // back, exactly as the owning run does.
+        _ = fchmod(directory, 0o700)
         return unlinking(carrier.lastPathComponent, in: directory, matching: claim.identity)
     }
 

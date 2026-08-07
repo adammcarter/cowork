@@ -21,10 +21,17 @@ import Testing
 /// the implementation is free to leave unimplemented, and a caller branching on
 /// it would wait for ever.
 ///
-/// The staging is the smallest thing a worker can do: `rm -f` its own carrier.
-/// That is not a hostile act — a worker tidying a temporary file it was handed
-/// is ordinary — which is exactly why the settlement afterwards must be an
-/// honest observation rather than an assumption in either direction.
+/// The staging used to be the smallest thing a worker can do — `rm -f` its own
+/// carrier — and it is no longer possible: cowork takes the write bit off the
+/// carrier's own directory, so an ordinary worker's `rm` answers `Permission
+/// denied` and the file survives. That is the point of the seal, and it means
+/// this word is now reachable only through a worker that unseals the directory
+/// first.
+///
+/// The word still has to exist and still has to be honest. Reconciliation of a
+/// carrier a dead dispatch left behind reaches it without any worker at all,
+/// and a caller branching on it would wait for ever if settlement guessed
+/// `removed` instead.
 @Suite
 struct ACarrierTheWorkerRemovedSettlesAsAlreadyAbsentJourney {
     private let stage: JourneyStage
@@ -42,7 +49,10 @@ struct ACarrierTheWorkerRemovedSettlesAsAlreadyAbsentJourney {
     /// question is which word settlement uses.
     private func configured() throws -> [String: String] {
         let tidy = try stage.standingWorker("tidy", alsoDoing: """
-        if [ -n "$carrier" ]; then rm -f "$carrier"; fi
+        if [ -n "$carrier" ]; then
+          chmod u+w "$(dirname "$carrier")"
+          rm -f "$carrier"
+        fi
         """)
         let ordinary = try stage.standingWorker("ordinary")
         return try stage.configured(stage.standingBackend("tidies", running: tidy)
