@@ -1,8 +1,9 @@
 # follow_up — the tenth tool
 
-`follow_up(id, task) -> id`: start a NEW dispatch that continues a finished one,
-using the real continuation handle its predecessor left behind, inheriting that
-dispatch's backend and workspace.
+`follow_up(id, task) -> id`: start a NEW dispatch that ATTEMPTS to continue a
+finished one, using the real continuation handle its predecessor left behind and
+inheriting that dispatch's backend and workspace. Whether it did continue is
+something cowork establishes afterwards, and says.
 
 ## What cowork does, and what it refuses to do
 
@@ -24,13 +25,27 @@ Proven at the spike, on this machine, against a real `claude`:
                                --resume + "what number?" → "4271"
   ✔ it survives the resume     the same session_id comes back, so a chain
                                of follow-ups is possible
-  ⚠ A DEAD HANDLE EXITS ZERO   "No conversation found with session ID: …"
-                               and exit code 0
+  ✔ A FAILED RESUME RETURNS NOTHING — measured with the production command
+                               shape, which is the one that matters:
+                                 --output-format json + a dead handle
+                                 → exit 1, ZERO bytes of stdout, and
+                                   "No conversation found with session ID"
+                                   on stderr
 ```
 
-That last line decides half the architecture. Cowork cannot learn from an **exit
-code** that a resume resumed — a fresh session and a resumed one exit identically.
-So every check that can be made before launch is made before launch.
+**That last line is the one round 2 demanded and it was worth measuring.** The
+review asked for the converse of the witness: `same handle → resumed`. It holds,
+and for a stronger reason than a comparison — a non-resume returns no completion
+object at all, so there is nothing that could carry the handle back.
+
+It also corrects an earlier reading in this very spec. The first spike ran
+without `--output-format json` and saw exit 0; the production shape exits 1. A
+measurement taken in a shape the product will not use is not a measurement of the
+product.
+
+Every check that can be made before launch is still made before launch, because
+the fingerprint settles things no run can: a handle that would be sent to the
+wrong backend must never be sent at all.
 
 **But there IS a positive witness afterwards, and round 1 caught this design
 throwing it away.** The spike's third finding is the one that matters: the
@@ -65,11 +80,12 @@ follow-up (ADR 003 clause 6):
 
 ```
   backend identifier          the row's name
-  executable identity         the resolved path AND the file at it — device,
-                              inode, size, mtime. A path alone misses the
-                              upgrade that replaces the binary in place, which
-                              is the ordinary case on this machine, not an
-                              exotic one
+  executable identity         the resolved path and a DIGEST OF ITS CONTENT.
+                              Round 2 was right that metadata is not identity:
+                              device, inode, size and mtime can all be restored
+                              after a rewrite, and mtime is settable by anyone.
+                              Content is the only thing that answers "the same
+                              executable"
   credential commitment       a keyed digest of the resolved secret, never the
                               secret and never the bare pointer — see below
   continuation contract       BOTH keys that define it: `resume_args` (how the
@@ -78,6 +94,14 @@ follow-up (ADR 003 clause 6):
                               first here, so a build could change where it reads
                               the handle and still report an exact match
 ```
+
+**And the digest is taken from the image that RUNS, not from a path read
+earlier.** Round 2 named the gap: check-then-exec leaves a window where the file
+is replaced between the two. Cowork opens the image once, digests through that
+descriptor, and spawns through the same descriptor — so the bytes it measured and
+the bytes that execute are the same bytes, and no rename underneath the path can
+separate them. Where a platform cannot spawn from a descriptor, the dispatch is
+refused rather than run on a hope.
 
 **Exact match or refusal.** No "close enough", no precedence, no field cowork
 decides is cosmetic. A Homebrew upgrade that moves the executable and a
@@ -123,17 +147,29 @@ found the hole: a boolean establishes only that somebody passed `true` — not t
 they saw THIS change. It can be sent blind on the first call, or approved for
 `A → B` and replayed after the world moved to `C`.
 
-```
-  acknowledge_changed_backend: "<the exact fingerprint the caller was shown>"
+It names the **transition**, not the destination — round 2 found that naming only
+where we are going approves nothing:
 
-  cowork re-derives the current fingerprint at launch and compares.
-  it differs from the acknowledged one → REFUSED AGAIN, with the new diff
+```
+  acknowledge_changed_backend: {
+    predecessor:            <the dispatch id being continued>
+    predecessor_fingerprint <what issued the handle>
+    current_fingerprint     <what would run now>
+  }
+
+  at launch cowork re-derives BOTH and refuses again, with the new diff,
+  unless all three still match what was acknowledged.
 ```
 
-So an acknowledgement cannot be guessed, cannot be reused across a later change,
-and cannot be sent before the refusal that produced it. The acknowledged
-fingerprint is recorded with the dispatch, so a later reader sees which change
-was approved rather than merely that one was.
+The hole this closes: with only the current fingerprint, an acknowledgement
+obtained for `A → B` could be replayed against a different predecessor issued
+under `C`, because the destination is still `B` and the check passed. Binding the
+predecessor and its fingerprint makes an acknowledgement mean the one transition
+it was shown, and nothing else. It cannot be guessed, cannot be reused across a
+later change, and cannot be sent before the refusal that produced it.
+
+The whole acknowledgement is recorded with the dispatch, so a later reader sees
+which transition was approved rather than merely that something was.
 
 ## The refusals, all before anything is launched
 
@@ -165,9 +201,21 @@ dispatch boundary are rules nobody chose.
 ## It is a NEW dispatch, with lineage
 
 A follow-up is its own dispatch with its own identifier, record, transcript and
-ending. It carries a pointer to the predecessor it continues, so `list` can show
-the chain. It does not amend, reopen or extend the earlier record — that record
+ending. It does not amend, reopen or extend the earlier record — that record
 settled, and a settled record is not rewritten (ADR 018).
+
+**The pointer is `attempt_of`, and it means nothing more than that.** Round 2
+caught this section contradicting the witness rule two pages above: it called the
+pointer "the predecessor it continues" and handed that to `list`. A pointer is
+written the moment the follow-up is admitted, long before anything is witnessed —
+so a name containing "continues" would let every later reader infer continuation
+from a fact that establishes only intent.
+
+**No projection derives continuation from the pointer.** `list` and `status`
+render it from the witnessed verdict alone. That is a shape decision rather than
+a rule to remember: the pointer and the verdict are different fields, the pointer
+never carries the word, and a reader that wants to say "continued" has to go and
+look at the thing that was actually established.
 
 ## Explicitly out, and named so nobody assumes otherwise
 
