@@ -123,6 +123,14 @@ standing-capable in this build (`standing=false`); prose sent to it refuses as
 signalling for a future bite; the carrier's actual path is cowork's, under the
 records root.
 
+**An endpoint dispatch writes no carrier at all, and retention is not a
+carrier.** RED found these two rules reading as a contradiction: the prose is
+retained with every dispatch (ADR 025 clause 10), so "no file under
+`<records>/<id>/` holds the prose" cannot be right. The distinction is a
+standalone file whose bytes ARE the prose — that is a carrier, and a model
+dispatch has none, because there is no worker to hand a path to. The prose
+embedded inside the record is retention, and every dispatch has it.
+
 **Endpoint.** No config knob. Cowork owns the message list, so the prose rides
 on every request its dialect encodes.
 
@@ -224,7 +232,10 @@ is the first.
 So the record carries stages cowork actually observed, and stops there:
 
 ```
-  standing.requested            the caller supplied prose, and its bytes
+  standing.requested=<bytes>    the caller supplied prose, and how much of it.
+                                One fact carrying its own size, not a bare token
+                                beside a separate standing.bytes= — RED asked
+                                which, and this is the answer
   standing.written              cowork created the carrier at a path it owns
   standing.offered=<how>        the path was put in argv, or the agent's own
                                 config is what reads it

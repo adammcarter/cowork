@@ -20,6 +20,11 @@ import Testing
 ///                 re-encoded, not partially delivered — ADR 025 clause 2, and
 ///                 the reason the size refusals next door refuse rather than
 ///                 trim.
+///
+///   THE MODE      and it is written 0600. A third fact about how cowork WRITES
+///                 the file, which is why it moved here from the row about
+///                 where the file lives: a location and a permission are two
+///                 behaviours.
 /// ```
 ///
 /// The payload is conspicuous on purpose. It ends in three spaces and a
@@ -41,7 +46,7 @@ struct TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney {
     }
 
     @Test func `puts the declared flag and the carrier's path in the worker's own argv`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -60,12 +65,11 @@ struct TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney {
             never in place of it: \(witness.argv)
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `delivers the prose byte for byte`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -81,8 +85,7 @@ struct TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney {
             \(String(decoding: delivered, as: UTF8.self))
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `keeps the last byte, including the whitespace nobody would notice missing`() throws {
@@ -90,7 +93,7 @@ struct TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney {
         // survives a build which "tidies" the payload: trailing whitespace and a
         // final newline are exactly what a normalising writer eats, and a
         // reader comparing trimmed strings would never see it.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -109,8 +112,28 @@ struct TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney {
             """)
         #expect(text.contains("\t"), "the tab was normalised away")
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
+    @Test func `leaves the carrier readable by nobody but its owner`() throws {
+        // The third fact about HOW cowork writes the carrier, beside the flag
+        // and the bytes. It lives here rather than with the row about WHERE the
+        // file goes: a location and a permission are two behaviours, and a row
+        // carrying both is a row that can fail for two unrelated reasons.
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+
+        let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
+                                           in: try configured())
+
+        let witness = stage.witness("reader")
+        #expect(!outcome.wasRefused, "\(outcome.refusal)")
+        #expect(witness.mode == "600", """
+            the carrier's permissions were `\(witness.mode)` while the worker held it, not \
+            `600`. It is prose a caller wrote for one worker, and every other process on this \
+            machine reads argv: \(witness.summary)
+            """)
+
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 }
 //: @use-case:end dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte

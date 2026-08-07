@@ -63,7 +63,7 @@ struct IdentitySafeCarrierCleanupJourney {
     }
 
     @Test func `leaves a stranger's file alone where its own carrier stood`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -85,12 +85,11 @@ struct IdentitySafeCarrierCleanupJourney {
             Found: \(left.map { String(decoding: $0, as: UTF8.self) } ?? "nothing at all")
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `never claims it removed a carrier it did not remove`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -98,19 +97,25 @@ struct IdentitySafeCarrierCleanupJourney {
         // Cleanup is an OBSERVED OUTCOME, never an assumption: round 1 finding 4
         // put `removed`, `already_absent` and `failed` in the vocabulary
         // precisely so a settlement cannot report a removal it did not perform.
-        // The positive half is asserted first, because "does not say removed" is
-        // true of every build that says nothing at all.
+        //
+        // THE EXACT WORD, rather than merely "not removed". The worker deleted
+        // the file cowork created, so the honest observation is that the carrier
+        // was already gone. Accepting anything that is not `removed` accepts
+        // `failed` as well — and `failed` here is a second false claim in the
+        // other direction, saying an attempt went wrong when nothing did. A
+        // vocabulary a caller can branch on is one where each word means one
+        // thing.
         #expect(outcome.status.contains("standing.cleanup"), """
             settlement recorded no cleanup outcome at all, so a removal that failed and one \
             that happened are the same silence: \(outcome.status)
             """)
-        #expect(!outcome.status.contains("standing.cleanup=removed"), """
-            cowork reports having removed its carrier, and the file at that pathname is the \
-            worker's: \(outcome.status)
+        #expect(outcome.status.contains("standing.cleanup=already_absent"), """
+            the carrier cowork created was gone before settlement, so the outcome it observed \
+            is `already_absent` — not `removed`, which it did not do, and not `failed`, which \
+            claims an attempt went wrong when nothing did: \(outcome.status)
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `removes the carrier it did create, and says that it did`() throws {
@@ -118,7 +123,7 @@ struct IdentitySafeCarrierCleanupJourney {
         // being satisfied by a build that never cleans up anything. An ordinary
         // worker leaves the carrier where cowork put it, so the identity still
         // matches at settlement and the removal is real.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let worker = try stage.standingWorker("ordinary")
         let environment = try stage.configured(stage.standingBackend("rules", running: worker))
@@ -135,8 +140,7 @@ struct IdentitySafeCarrierCleanupJourney {
             the prose is still on disk at `\(witness.carrier)` after the dispatch settled
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 }
 //: @use-case:end dispatch.standing.cleanup_unlinks_the_file_cowork_created_and_never_what_replaced_it

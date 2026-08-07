@@ -35,6 +35,23 @@ schema_version: 1
 #   round 5  BUILD — with the implementation point to attack first named:
 #            identity-safe cleanup.
 #
+# AND ONE INDEPENDENT COVERAGE REVIEW OF THE RED SET ITSELF, which found six
+# paths that could never fail and two behaviours with no row at all:
+#
+#   vacuous     the overlap race was serialised away by the helper that staged
+#               it; nothing stopped reconciliation eating a LIVE carrier;
+#               "never launched through" rested on an assertion true by
+#               construction; the endpoint's "every request" was counted
+#               globally; "writes no carrier" read the record rather than the
+#               disk; and `standing.cleanup=already_absent` could never fire.
+#   missing     standing + interactive, and a `standing_args` row with no
+#               `standing_file`.
+#
+# Two properties are DELIBERATELY unreachable from outside and are written into
+# the rows that own them rather than left in a commit message: the TOCTOU
+# variant of the cleanup race, and exclusive creation without following a
+# symlink. Neither has a journey, and neither is claimed to.
+#
 # EXPLICITLY OUT, so nobody assumes otherwise: the fixed-path carrier, the
 # unprotected-file warning (moot — no carrier lives in a repository at all),
 # `follow_up` and role tools as carriers, and cowork ever reading the prose.
@@ -88,9 +105,10 @@ use_cases:
           - Dispatch again to a worker that leaves the carrier alone.
     observable_outcomes:
       - The worker's file is still at that pathname after settlement, byte for byte; cowork removed an identity, not a name.
-      - The record does not say `standing.cleanup=removed` for a carrier cowork did not remove.
+      - "The record uses the exact word for what was observed: `standing.cleanup=already_absent`. The carrier cowork created was gone, which is neither a removal it performed nor an attempt that failed — and a caller can only branch on a vocabulary where each word means one thing."
       - Cleanup is recorded as an OBSERVED OUTCOME rather than assumed — the record carries a `standing.cleanup` fact either way.
       - "For an untouched carrier the removal is real and recorded: `standing.cleanup=removed`, and the prose is gone from disk."
+      - "DECLARED, AND DELIBERATELY NOT TESTED: the stronger TOCTOU variant — a replacement injected between the identity check and the unlink — is closed by cowork unlinking through a descriptor it HOLDS rather than by re-resolving a name, and no black-box journey can observe the difference. From outside the process it can only be raced, and a race that lands sometimes reports the implementation's timing rather than its correctness. It is written here so it cannot be lost, and no journey claims to prove it."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -104,7 +122,7 @@ use_cases:
       mode: none
 
   - id: dispatch.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree
-    title: The carrier is written under cowork's own records, never into the workspace, and is readable only by its owner
+    title: The carrier is written under cowork's own records, never into the workspace
     lifecycle: planned
     value_tier: critical
     journey_role: golden
@@ -130,12 +148,11 @@ use_cases:
         steps:
           - Dispatch with standing prose and a GRANTED workspace, then walk the whole granted directory.
           - Dispatch the same prose with `workspace = null`.
-          - Read the carrier's permission bits while the worker holds it.
     observable_outcomes:
       - Not one file is written anywhere under the granted workspace, whatever its name — a worker running the ordinary commit workflow has nothing to stage.
       - "The carrier is under `<records>/<id>/`, compared by RESOLVED location: a records root reachable through a symlink into a repository would put the prose back where round 1 found it."
       - "A `{workspace}` anchor in `standing_file` is not a location this bite honours: an unconfined dispatch reaches carrier creation rather than being refused for a workspace it does not need."
-      - The carrier is 0600 while it exists.
+      - "NOT HERE, on purpose: the carrier's 0600 is a fact about how cowork WRITES the file and belongs with the verbatim row. This row is about WHERE the file is — one row, one behaviour."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -149,7 +166,7 @@ use_cases:
       mode: none
 
   - id: dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte
-    title: The declared flag and the carrier's path enter the worker's own argv, and the prose arrives verbatim
+    title: The declared flag and the carrier's path enter the worker's own argv, and the prose is written verbatim and 0600
     lifecycle: planned
     value_tier: critical
     journey_role: golden
@@ -174,10 +191,12 @@ use_cases:
         steps:
           - Dispatch with prose that ends in three spaces and a newline, carries a tab, a right-to-left run and an emoji.
           - Have the worker record its OWN arguments and read the bytes at whatever path it was given.
+          - Read the carrier's permission bits while the worker holds it.
     observable_outcomes:
       - The worker's own argv carries the flag its row declares, with the carrier's path after it.
       - The task is still there beside it — the standing flag was added, never substituted for something.
       - The bytes at the carrier equal the caller's prose exactly, including the final newline and the trailing whitespace a normalising writer would eat.
+      - The carrier is 0600 while it exists — prose a caller wrote for one worker, on a machine where every process can read argv.
       - Nothing command-shaped in the prose was interpreted; the canary every fragment names does not exist.
     host_applicability:
       - host_surface: claude.cli
@@ -210,7 +229,8 @@ use_cases:
     intent: Be told plainly, rather than have a worker run under half a rule.
     preconditions:
       - A CLI row declaring both `standing_file` and `standing_args`.
-    trigger: A caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling.
+      - A `[provider.<name>]` row, because neither refusal is CLI-scoped.
+    trigger: A caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling — to a worker and to a model.
     scenarios:
       - id: dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts.main
         kind: steps
@@ -218,10 +238,13 @@ use_cases:
           - Dispatch with an empty `standing`.
           - Dispatch with 65537 bytes of prose.
           - Dispatch with exactly 65536 bytes of prose.
+          - Dispatch both bad shapes again to a MODEL, against a stub that records everything that reaches it.
     observable_outcomes:
       - "Empty prose is refused by name — `standing.empty` — so a caller can branch on it without reading English."
       - "Prose over 64 KiB is refused by name — `standing.too-large` — and the refusal says what the ceiling is, so the caller knows what would fit."
       - No worker starts for either refusal, and no carrier is written for one.
+      - "Both refusals hold for an ENDPOINT dispatch identically, by the same names: they are facts about the prose, not about a file or a flag."
+      - "Nothing reaches the host for either — for an endpoint the REQUEST is the disclosure, exactly as the spawn is for an argv worker."
       - Exactly 64 KiB is DELIVERED, whole. A bound refuses what is over it and nothing else.
     host_applicability:
       - host_surface: claude.cli
@@ -253,18 +276,21 @@ use_cases:
     intent: Have each worker run under its own caller's rules and nobody else's.
     preconditions:
       - Two CLI rows, each declaring both `standing_file` and `standing_args`.
-    trigger: Two dispatches with different standing prose are served by ONE cowork process.
+    trigger: Two dispatches with different standing prose OVERLAP inside ONE cowork process — B is dispatched while A is still running.
     scenarios:
       - id: dispatch.standing.the_carrier_path_is_claimed_by_one_dispatch_and_never_shared.main
         kind: steps
         steps:
-          - Dispatch A with one set of rules and B with another, in one station.
+          - Dispatch A with one set of rules and B with another, in one station, without waiting for A first.
+          - Have A's worker read its rules, wait while B is dispatched beside it, and read them again.
           - Read what each worker was handed and what it read.
           - Read both records once both have settled.
     observable_outcomes:
       - The two carriers are different pathnames, each under its own dispatch's directory.
       - Each worker reads only its own caller's prose.
+      - "A's SECOND reading, taken after B has been dispatched, is byte for byte its first: B neither overwrote the rules A was reading nor removed the file A still needed. This is the finding itself, and it is only reachable while A is still running."
       - Each dispatch's settlement removes only its own carrier and records that it did.
+      - "DECLARED, AND DELIBERATELY NOT TESTED: exclusive creation without following a symlink is not black-box observable — nobody outside the process can predict the path about to be created, so nothing can be planted at it first. The reachable half of the claim is staged instead, as an orphaned carrier reconciled at startup. It is written here so it cannot be lost, and no journey claims to prove it."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -304,12 +330,15 @@ use_cases:
         steps:
           - Dispatch to a worker that makes its own carrier unremovable, so cowork's unlink fails and the carrier survives with the identity cowork created.
           - Read that dispatch's record.
-          - Make the orphan ordinary again, start a NEW station, and dispatch fresh work with different prose.
+          - Make the orphan ordinary again, start a NEW station, and have its FIRST and only interaction be `list` — never a dispatch.
+          - Start another station and dispatch fresh work with different prose.
+          - Start a station beside a dispatch that is STILL RUNNING, and have that worker read its rules again afterwards.
     observable_outcomes:
       - "A removal that failed is a fact about that dispatch: the record says `standing.cleanup=failed` rather than reporting a removal that did not happen."
-      - The new station reconciles the orphan — a dead dispatch's prose is not still sitting in the records root after a fresh station has run work.
-      - The new dispatch is handed its own carrier, never the orphan, and reads only its own caller's prose.
+      - "The orphan is gone after a station that dispatched NOTHING — reconciliation happens at startup, before any launch, and a station that only reconciled on its way into a dispatch would leave the residue reachable by whatever started first."
+      - The next dispatch reads only its own caller's prose; a dead dispatch's rules never reach a live worker.
       - "Residue is reconciled rather than served: ordinary work is not refused because of it."
+      - "A LIVE dispatch's carrier is left alone. A station that swept every carrier it found at startup would satisfy every line above and pull the rules out from under a worker still running — so the worker's late reading is still its own prose."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -351,6 +380,7 @@ use_cases:
           - Read the record back and compare the path it names against the worker's own arguments.
     observable_outcomes:
       - "The record carries `standing.requested`, `standing.written`, `standing.offered=argv` and `standing.load=unverified`."
+      - "`standing.requested` carries the SIZE of what was requested beside the fact that it was: the byte count is what tells rules that were in force apart from prose quietly dropped on the way, and it is the number both size refusals are decided on."
       - "`standing.load=unverified` stands even though the worker demonstrably read the file: cowork did not see it happen, and a build that upgraded the word on this evidence would be inferring rather than observing."
       - No standing fact uses the words `delivered` or `received`; they are reserved for a proof cowork holds and it holds none for a CLI worker.
       - The path the record names is the path the worker was actually launched with.
@@ -386,18 +416,19 @@ use_cases:
     actor: A caller choosing which backend to give rules to
     intent: Find out before dispatching that a backend will refuse, and never have prose accepted that nothing will read.
     preconditions:
-      - One file naming three rows — one with both keys, one with `standing_file` alone, and one with no standing mechanism at all.
+      - One file naming four rows — one with both keys, one with `standing_file` alone, one with `standing_args` alone, and one with no standing mechanism at all.
     trigger: A caller asks `capabilities`, then dispatches the same prose to each row.
     scenarios:
       - id: dispatch.standing.a_backend_with_no_cowork_operated_mechanism_refuses_and_says_so_first.main
         kind: steps
         steps:
           - Read every capability row from the one configuration.
-          - Dispatch the same standing prose to the row with no mechanism, to the row with the file key alone, and to the wired row.
+          - Dispatch the same standing prose to the row with no mechanism, to the row with the file key alone, to the row with the flag alone, and to the wired row.
     observable_outcomes:
       - "The row with no mechanism refuses by name — `cli.standing-not-wired` — and no worker starts, because for an argv backend the spawn IS the disclosure."
       - "The row with `standing_file` alone refuses identically: its pointer would live in agent configuration cowork cannot observe, and standing=true would claim a binding nobody established."
-      - "`capabilities` reports `standing: false` with `cli.standing-not-wired` for both, before anything is dispatched."
+      - "The row with `standing_args` alone refuses identically too: the presence rule is BOTH keys, and a flag with no carrier behind it points at a file nobody decided the location of."
+      - "`capabilities` reports `standing: false` with `cli.standing-not-wired` for all three, before anything is dispatched."
       - "The wired row reports `standing: true` with `cli.standing-unverified` — cowork writes the file and can never watch the agent load it — and carries the same prose perfectly well."
     host_applicability:
       - host_surface: claude.cli
@@ -440,8 +471,9 @@ use_cases:
           - Read the record, and the endpoint's capability row.
     observable_outcomes:
       - The request carries the prose as a system message whose content equals the caller's bytes exactly, with the task still there beside it as a user message.
-      - Every request the station sends carries it, not just the first — prose a worker sees only on the first turn is what this argument exists not to be.
+      - "EACH request the station sends carries it, asked of each one separately: a count over the whole log is satisfied by prose that rode the first request twice and missed the second, which is the build this claim exists to catch."
       - "No carrier is written: the record has no `standing.written`, because there is nothing to point at a file with."
+      - "And no file under that dispatch's own records holds the prose and nothing else — the record can say what it likes, but a carrier is a file whose bytes ARE the rules, and only the filesystem settles whether one exists. Retained bytes are a different thing and are required by ADR 025 clause 10."
       - "The record says `endpoint.standing-in-request` and NOT `standing.load=unverified` — cowork knows exactly what it put in the request it sent, and that is a different claim from the CLI carrier's."
       - "`capabilities` reports the endpoint row `standing: true` with `endpoint.standing-in-request`, never borrowing the CLI's word."
     host_applicability:
@@ -481,12 +513,102 @@ use_cases:
         kind: steps
         steps:
           - "Read rows whose `standing_args` is an unrelated flag, an empty list, a flag with nothing after it, a literal path, a misspelt token, and the wrong token."
-          - Read the one row that names the token properly.
-          - Read the shipped shape that names a file and no flag at all.
+          - Read the rows that name the token properly — as its own argument, and joined to a flag with an equals sign.
+          - Read the shipped shape that names a file and no flag at all, and its mirror, a flag with no file.
     observable_outcomes:
       - Every `standing_args` with no `{standing_file}` in it is refused at LOAD, and the refusal names the row so the line can be found.
       - "A row declaring both halves loads and is reported as unimplemented in neither direction: `standing_args` stops being an unbuilt key and `standing_file` stops being read-and-performed-by-nobody."
+      - "`{standing_file}` is SUBSTRING substitution, so `[\"--rules-file={standing_file}\"]` is an ordinary spelling and loads: an implementation looking for the placeholder as a whole argument would refuse a real flag and be wrong."
       - "A row naming a file and NO flag still loads, exactly as it does today — `examples/config.toml`'s opencode row is that shape and the example is the specification. It is refused at DISPATCH as `cli.standing-not-wired`, not at load."
+      - "Its mirror loads too — a flag with no file — and reports `standing_args` as parsed and performed by nobody. Neither lonely key is malformed; neither is a mechanism."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.a_carrier_the_worker_removed_settles_as_already_absent
+    title: A carrier the worker deleted settles as already_absent — the third cleanup word, and the only one nothing else reaches
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, truthfulness, adversarial-round-1, coverage-review]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: review, ref: "adversarial round 1 finding 4, suggested guard — settlement reports cleanup as an observed outcome (removed, already_absent, failed) rather than assuming removal"}
+          - {kind: design, ref: "2026-08-07 standing design — standing.cleanup=removed | failed | already_absent, the observed cleanup outcome recorded per dispatch"}
+          - {kind: review, ref: "coverage review — already_absent could never fire: every staged arm either leaves the carrier alone or replaces it, so a build that never emitted the word would pass the whole slice"}
+    actor: A worker that tidies up a temporary file it was handed
+    intent: Have the record say what actually happened, in a word a caller can branch on.
+    preconditions:
+      - A CLI row declaring both `standing_file` and `standing_args`.
+    trigger: The worker deletes its own carrier and puts nothing in its place, then exits.
+    scenarios:
+      - id: dispatch.standing.a_carrier_the_worker_removed_settles_as_already_absent.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose to a worker whose last act is `rm -f` on the carrier it was pointed at.
+          - Read that dispatch's record.
+          - Dispatch again to a worker that leaves the carrier exactly where cowork put it.
+    observable_outcomes:
+      - "The record says `standing.cleanup=already_absent`: there was nothing left to unlink, which is neither a removal cowork performed nor an attempt that failed."
+      - "It says neither `removed` — cowork did not do that — nor `failed`, which would put a false red in the record for a file whose absence is not an error."
+      - The untouched carrier settles as `removed` in the same station, so the two words stay two different observations rather than collapsing into one.
+      - A word no journey can reach is a word an implementation is free to leave unbuilt, and a caller branching on it waits for ever. This row exists to make the third word reachable.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.standing.an_interactive_session_keeps_its_rules_until_the_session_settles
+    title: A live session's rules are readable on every turn, and the carrier goes when the session settles
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, standing, session, adr-018, adr-025, coverage-review]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-07 standing design — standing + interactive is IN and needs no special rule: the carrier lives until the dispatch settles, and an interactive session settles at finish or cancel"}
+          - {kind: review, ref: "coverage review — standing with interactive: true had no row at all, and it is the one shape in this build where the every-turn promise is literally measurable"}
+          - {kind: adr, ref: "ADR 018 clause 2 — a turn ending is not a dispatch ending; the session settles at finish"}
+    actor: A caller holding a conversation with a worker under durable rules
+    intent: Have the same rules in front of the worker on turn two as on turn one.
+    preconditions:
+      - "A CLI row declaring both `standing_file` and `standing_args`, and a `[cli.<name>.session]` row selecting the reviewed driver."
+    trigger: A caller dispatches interactively with standing prose, takes a second turn, and finishes the session.
+    scenarios:
+      - id: dispatch.standing.an_interactive_session_keeps_its_rules_until_the_session_settles.main
+        kind: steps
+        steps:
+          - "Dispatch with `interactive: true` and standing prose, and have the worker read its carrier on every turn it takes."
+          - Reply once, so the worker takes a second turn.
+          - Finish the session and read the record.
+    observable_outcomes:
+      - An interactive dispatch is not refused standing prose — the pair needs no special rule, and refusing it would be cowork inventing a restriction its own settlement rule does not have.
+      - The worker reads the caller's prose at the carrier on turn 1 AND on turn 2, byte for byte. This is the one shape in this build where "every turn" is literally reachable.
+      - "The carrier is gone once the session settles at `finish` — not when a turn ends, and not when the worker stops reading."
+      - "The settlement records `standing.cleanup=removed`, exactly as a one-shot dispatch's does."
     host_applicability:
       - host_surface: claude.cli
         supported: true

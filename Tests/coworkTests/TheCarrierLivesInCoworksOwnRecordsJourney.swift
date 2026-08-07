@@ -29,6 +29,12 @@ import Testing
 /// Round 3's half is here too. With the carrier in the records root there is no
 /// workspace-based refusal left: a `{workspace}` anchor is not a location this
 /// bite honours, so `standing` with `workspace = null` simply works.
+///
+/// **The carrier's 0600 is NOT here, and that is deliberate.** It is a fact
+/// about how cowork WRITES the file, alongside writing it verbatim, and it
+/// lives with that claim in
+/// `TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney`. This row is about
+/// WHERE the file is; one row, one behaviour.
 @Suite
 struct TheCarrierLivesInCoworksOwnRecordsJourney {
     private let stage: JourneyStage
@@ -48,26 +54,8 @@ struct TheCarrierLivesInCoworksOwnRecordsJourney {
         return try stage.configured(stage.standingBackend("rules", running: worker))
     }
 
-    /// Every file under a directory, whatever its name, with its bytes.
-    ///
-    /// The whole tree rather than one expected filename: the claim is that
-    /// NOTHING is written into the user's directory, and a journey that looked
-    /// only for `.cowork-standing.md` would miss a build that chose another
-    /// name — which is the same leak wearing a different label.
-    private func everythingUnder(_ directory: URL) -> [String: Data] {
-        var found: [String: Data] = [:]
-        let walker = FileManager.default.enumerator(
-            at: directory, includingPropertiesForKeys: [.isRegularFileKey])
-        while let entry = walker?.nextObject() as? URL {
-            guard (try? entry.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
-            else { continue }
-            found[entry.path] = FileManager.default.contents(atPath: entry.path) ?? Data()
-        }
-        return found
-    }
-
     @Test func `writes nothing into the workspace it granted the worker`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
         let tree = try granted()
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
@@ -81,7 +69,7 @@ struct TheCarrierLivesInCoworksOwnRecordsJourney {
 
         // The leak, measured where it would happen. A worker running
         // `git add -A && git commit` here must have nothing to stage.
-        let left = everythingUnder(tree)
+        let left = everyFileUnder(tree)
         #expect(left.isEmpty, """
             \(left.count) file(s) were written into the granted workspace, which is a worker's \
             ordinary commit material: \(left.keys.sorted())
@@ -98,8 +86,7 @@ struct TheCarrierLivesInCoworksOwnRecordsJourney {
             names no `\(outcome.id)`
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `proceeds with no workspace at all, and the carrier still has a home`() throws {
@@ -108,7 +95,7 @@ struct TheCarrierLivesInCoworksOwnRecordsJourney {
         // unconfined, must reach carrier creation under `<records>/<id>/` rather
         // than being refused for a workspace it does not need. Refusing here
         // would be cowork stating a reason its own design establishes is false.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            workspace: NSNull(), in: try configured())
@@ -125,26 +112,8 @@ struct TheCarrierLivesInCoworksOwnRecordsJourney {
         #expect(witness.prose == Data(conspicuousProse.utf8),
                 "and the prose is there to be read: \(witness.summary)")
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
-    @Test func `leaves the carrier readable by nobody but its owner`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
-
-        let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
-                                           in: try configured())
-
-        let witness = stage.witness("recorder")
-        #expect(!outcome.wasRefused, "\(outcome.refusal)")
-        #expect(witness.mode == "600", """
-            the carrier's permissions were `\(witness.mode)` while the worker held it, not \
-            `600`. It is prose a caller wrote for one worker, and every other process on this \
-            machine reads argv: \(witness.summary)
-            """)
-
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
-    }
 }
 //: @use-case:end dispatch.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree

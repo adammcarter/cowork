@@ -22,6 +22,12 @@ import Testing
 /// across two dispatches, not across a conversation. The multi-turn form of the
 /// claim has nothing to attach to yet, and pretending otherwise would be a
 /// journey asserting about a shape that does not exist.
+///
+/// **And "every" is asked of each request separately.** Counting sentinels
+/// across the whole log answers a different question: two requests and two
+/// sightings is satisfied perfectly by prose that rode the first request twice
+/// and missed the second — the exact build this claim exists to catch. The log
+/// is split on its request lines and each chunk is asked on its own.
 @Suite
 struct StandingRidesEveryEndpointRequestJourney {
     private let stage: JourneyStage
@@ -44,7 +50,7 @@ struct StandingRidesEveryEndpointRequestJourney {
     }
 
     @Test func `puts the prose in the request it actually sent`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
         let stub = try StubEndpoint(stage, named: "carries",
                                     replying: completionResponse(saying: "understood"))
         try stub.start()
@@ -74,12 +80,11 @@ struct StandingRidesEveryEndpointRequestJourney {
             and the task itself is still there beside it: \(request.summary)
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `carries it on every request the station sends, not just the first`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
         let stub = try StubEndpoint(stage, named: "twice",
                                     replying: completionResponse(saying: "understood"),
                                     servingUpTo: 2)
@@ -105,21 +110,26 @@ struct StandingRidesEveryEndpointRequestJourney {
         #expect(replies[2]?.isError == false, "\(replies[2]?.text ?? "no reply")")
         #expect(replies[4]?.isError == false, "\(replies[4]?.text ?? "no reply")")
 
-        let received = stub.received
-        #expect(SentRequest(received).count == 2,
+        // ASKED OF EACH REQUEST SEPARATELY. A count of sentinels over the whole
+        // log is satisfied perfectly by a build that put the prose in the first
+        // request twice and left it out of the second — which is exactly the
+        // build "not just the first" exists to catch, passing on arithmetic.
+        let sent = requestsSeparately(stub.received)
+        #expect(sent.count == 2,
                 "both dispatches must have reached the endpoint: \(stub.trouble)")
-        let carried = received.components(separatedBy: standingSentinel).count - 1
-        #expect(carried == 2, """
-            the prose rode \(carried) of the 2 requests this station sent. Standing prose the \
-            worker sees only on the first turn is exactly what this argument exists not to be.
-            """)
+        for (index, request) in sent.enumerated() {
+            #expect(request.contains(standingSentinel), """
+                request \(index + 1) of the \(sent.count) this station sent carries no standing \
+                prose. Prose a worker sees only on the first turn is exactly what this argument \
+                exists not to be: \(request.prefix(400))
+                """)
+        }
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `writes no carrier for it, and says which claim it is making`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
         let stub = try StubEndpoint(stage, named: "nofile",
                                     replying: completionResponse(saying: "understood"))
         try stub.start()
@@ -139,6 +149,31 @@ struct StandingRidesEveryEndpointRequestJourney {
             an endpoint dispatch wrote a carrier file. There is nothing to point at a file \
             with, so a file is prose left on disk for nobody: \(outcome.status)
             """)
+
+        // AND THE SAME CLAIM MEASURED ON DISK. The line above is about what the
+        // RECORD says; a build that wrote a carrier and recorded nothing about
+        // it satisfies that completely, and leaves the caller's prose sitting in
+        // the records root for a worker that will never look. Only the
+        // filesystem settles this one.
+        //
+        // A CARRIER is a file whose bytes ARE the prose — that is what makes it
+        // readable by a worker pointed at it. RETAINED bytes are a different
+        // thing and are required elsewhere (ADR 025 clause 10): the record holds
+        // the prose inside its own structure, so an equality test tells the two
+        // apart where a substring search would refuse the retention this design
+        // asks for.
+        let carriedProse = Data(conspicuousProse.utf8)
+        let kept = everyFileUnder(stage.records(of: outcome.id))
+        #expect(!kept.isEmpty, """
+            nothing at all is under `\(stage.records(of: outcome.id).path)`, so no file was \
+            examined and the absence asserted below is vacuous
+            """)
+        let carriers = kept.filter { $0.value == carriedProse }
+        #expect(carriers.isEmpty, """
+            \(carriers.count) file(s) under this dispatch's own records hold the caller's prose \
+            and nothing else — that is a carrier, whatever the record does or does not say \
+            about writing one: \(carriers.keys.sorted())
+            """)
         #expect(!outcome.status.contains("standing.load=unverified"), """
             that is the CLI carrier's word, and it is not this one's: cowork knows exactly what \
             it put in the request it sent: \(outcome.status)
@@ -152,8 +187,7 @@ struct StandingRidesEveryEndpointRequestJourney {
             claims: \(row)
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 }
 //: @use-case:end dispatch.standing.an_endpoint_dispatch_carries_the_prose_in_the_request_and_needs_no_file

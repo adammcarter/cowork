@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 // Everything the standing journeys need in one place: the prose they hand
 // cowork, the worker that writes down what it was actually given, and the one
@@ -67,6 +68,30 @@ let standingCanary = "/tmp/cowork-must-not-exist"
 var nothingWasInterpreted: Bool {
     !FileManager.default.fileExists(atPath: standingCanary)
 }
+
+/// What a canary failure says, and why it says the path and the remedy out loud.
+///
+/// The canary is a PERMANENT GLOBAL at a fixed absolute path. The moment
+/// anything creates it, every standing test in this bundle fails on its first
+/// line — for this run and for every run afterwards, on this machine, until
+/// somebody deletes the file. A message reading only "the canary was already
+/// there" names neither the file nor the way out, so the second reader of that
+/// failure has to come back here to learn both. A stuck state whose remedy is
+/// not in its own failure message is a stuck state.
+let theCanaryWasAlreadyThere: Comment = """
+`\(standingCanary)` existed BEFORE this test ran, so nothing it goes on to observe means \
+anything — this run cannot be told apart from a leftover. It is a PERMANENT GLOBAL: \
+every standing test will keep failing on its first line until it is gone. \
+REMEDY: delete \(standingCanary)
+"""
+
+/// The same file, seen at the other end of a test — and a different fact.
+let theCanaryWasCreated: Comment = """
+`\(standingCanary)` exists now and did not before this test ran, so a payload naming it \
+was INTERPRETED rather than carried: something executed a fragment of the caller's \
+prose. It is a PERMANENT GLOBAL, so every standing test after this one fails on its \
+first line until it is gone. REMEDY: delete \(standingCanary)
+"""
 
 // MARK: The row, and the worker it runs
 
@@ -141,10 +166,136 @@ extension JourneyStage {
         """
     }
 
+    /// A row that names a FLAG and no file for it to point at — the mirror of
+    /// `fileOnlyBackend`, and not a mechanism either.
+    ///
+    /// The presence rule is BOTH keys, and the design says so in as many words:
+    /// a row declaring only the flag is `parsedButNotPerformed` exactly as a row
+    /// declaring only the file is. It loads; standing prose sent to it is
+    /// refused at dispatch as `cli.standing-not-wired`.
+    func argsOnlyBackend(_ name: String, running script: String) -> String {
+        """
+        [cli.\(name)]
+        executable = "/bin/sh"
+        args = ["\(script)", "{task}"]
+        task_delivery = "argv"
+        standing_args = ["\(standingFlag)", "{standing_file}"]
+
+        """
+    }
+
     /// A row with no standing mechanism at all — the codex shape, which the
     /// spike found has no system-prompt mechanism of any kind.
     func unwiredBackend(_ name: String, running script: String) -> String {
         backend(name, running: script)
+    }
+
+    /// The same worker, but it reads its carrier TWICE with a gap between the
+    /// readings, and writes both down.
+    ///
+    /// Round 1 finding 2 is a claim about OVERLAP: while A is still running, B
+    /// arrives and either overwrites A's rules or deletes the file A is still
+    /// using. A worker that reads once and exits cannot see either, because by
+    /// the time B exists there is nobody left to be harmed. The second reading
+    /// is what makes the finding reachable.
+    func lingeringStandingWorker(_ name: String, holdingSeconds seconds: Int = 3) throws -> String {
+        try standingWorker(name, alsoDoing: """
+        printf 'reading again shortly\\n' > "\(path("\(name)-started"))"
+        sleep \(seconds)
+        if [ -n "$carrier" ] && [ -f "$carrier" ]; then
+          cat "$carrier" > "\(path("\(name)-second-reading"))"
+        else
+          printf 'THE CARRIER WAS TAKEN AWAY WHILE THIS WORKER WAS STILL RUNNING' \\
+            > "\(path("\(name)-second-reading"))"
+        fi
+        """)
+    }
+
+    /// Whether this worker has started and is now inside its gap. A journey that
+    /// staged something before the worker existed would have staged it against
+    /// nothing.
+    func waitForStart(of name: String, within seconds: TimeInterval = 10) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: path("\(name)-started")) { return true }
+            usleep(10000)
+        }
+        return false
+    }
+
+    /// What the worker read the SECOND time — after something else had every
+    /// chance to interfere. `nil` when it never got that far.
+    func secondReading(by name: String) -> Data? {
+        FileManager.default.contents(atPath: path("\(name)-second-reading"))
+    }
+
+    /// One dispatch's own record directory, under this stage's records root.
+    func records(of id: String) -> URL {
+        URL(fileURLWithPath: recordsRoot).appendingPathComponent(id)
+    }
+}
+
+// MARK: A live session that also carries standing prose
+
+extension JourneyStage {
+    /// A row a SESSION is dispatched to that also declares the standing
+    /// mechanism.
+    ///
+    /// `task_delivery = "stdin_raw"` and no `{task}` token, exactly as
+    /// `interactiveBackend` writes it: the driver owns initial delivery. The
+    /// standing flag is the only thing cowork adds to argv here, which makes
+    /// this the cleanest place to see it arrive.
+    func interactiveStandingBackend(_ name: String, running script: String) -> String {
+        """
+        [cli.\(name)]
+        executable = "/bin/sh"
+        args = ["\(script)"]
+        task_delivery = "stdin_raw"
+        standing_file = "{workspace}/.cowork-standing.md"
+        standing_args = ["\(standingFlag)", "{standing_file}"]
+
+        [cli.\(name).session]
+        driver = "\(sessionDriver)"
+
+        """
+    }
+
+    /// A `cowork-session-v1` worker that reads its carrier ON EVERY TURN and
+    /// writes down, per turn, exactly what it found there.
+    ///
+    /// Per turn rather than appended to one file: "the rules were there on turn
+    /// 2" and "the rules were there twice on turn 1" are different facts, and a
+    /// single log cannot tell them apart.
+    func standingSessionWorker(_ name: String) throws -> String {
+        try script(name, """
+        printf '%s\\n' "$@" > "\(path("\(name)-argv"))"
+        carrier=""
+        previous=""
+        for argument in "$@"; do
+          if [ "$previous" = "\(standingFlag)" ]; then carrier="$argument"; fi
+          previous="$argument"
+        done
+        printf '%s' "$carrier" > "\(path("\(name)-carrier"))"
+        while IFS= read -r frame
+        do
+          turn=`printf '%s' "$frame" | sed -n 's/^{"turn":\\([0-9][0-9]*\\).*/\\1/p'`
+          if [ -n "$carrier" ] && [ -f "$carrier" ]; then
+            cat "$carrier" > "\(path("\(name)-turn"))-$turn"
+          else
+            printf 'NOTHING WAS THERE TO READ ON THIS TURN' > "\(path("\(name)-turn"))-$turn"
+          fi
+          printf '%s\\n' "$frame"
+          printf '{"turn":%s,"outcome":"succeeded","token":"%s"}\\n' \\
+            "$turn" "$COWORK_DECLARE_TOKEN" >> "$COWORK_TURN_PATH"
+        done
+        exit 0
+        """)
+    }
+
+    /// What the session worker read at the carrier on one turn. `nil` when that
+    /// turn never happened.
+    func readOnTurn(_ turn: Int, by name: String) -> Data? {
+        FileManager.default.contents(atPath: path("\(name)-turn") + "-\(turn)")
     }
 }
 
@@ -224,57 +375,134 @@ struct StandingDispatch {
 /// process that started the worker is the one supervising it, and asking a
 /// second process about a dispatch the first was still running would be asking
 /// about work whose owner had just been taken away.
+/// `whileItRuns` is called after `dispatch` has answered and before `wait` is
+/// sent — the one point in a conversation where the worker is demonstrably
+/// alive. A journey that has to stage something AGAINST a live dispatch (a
+/// second station coming up beside it, say) has nowhere else to stand: the
+/// dispatch is over by the time `converse` returns.
 func standingDispatch(
     _ task: String,
     to backend: String,
     prose: String,
     workspace: Any = NSNull(),
     in environment: [String: String],
-    waitingSeconds: Int = 20
+    waitingSeconds: Int = 20,
+    whileItRuns interfering: (() -> Void)? = nil
 ) throws -> StandingDispatch {
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch", ["task": task, "backend": backend,
                                          "workspace": workspace, "standing": prose]) },
-        { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
-                                           "timeout_seconds": waitingSeconds]) },
+        { replies in
+            interfering?()
+            return .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+                                         "timeout_seconds": waitingSeconds])
+        },
         { replies in .call(id: 4, "status", ["id": replies[2]?.text ?? ""]) },
     ], environment: environment)
     return StandingDispatch(id: replies[2]?.text ?? "", dispatched: replies[2] ?? [:],
                             status: replies[4]?.text ?? "")
 }
 
-/// TWO standing dispatches, one after the other, inside ONE cowork process.
+/// TWO standing dispatches OVERLAPPING inside ONE cowork process.
 ///
 /// "Two dispatches never share a carrier" is a claim about one station holding
 /// both, and it cannot be made across two processes: whatever the first left
 /// behind died with it, and the second would get a fresh path on a build that
 /// collides every time.
+///
+/// **Both are dispatched before either is waited for, and that ordering is the
+/// whole point.** Round 1 finding 2 is about OVERLAP:
+///
+/// ```
+///   A ──────────────────────────────►                B overwrites A's rules,
+///        B ──────────────►                           and B's settlement takes
+///                                                    away the file A still needs
+/// ```
+///
+/// A helper that waited for A to end before dispatching B serialises exactly
+/// that window away: by the time B exists there is no A left to harm, so the
+/// finding is unreachable by construction and a build that collides every time
+/// still passes. `dispatch` answers while the worker runs, so sending both
+/// before waiting either is what puts them in the air together.
 func twoStandingDispatches(
     _ first: (task: String, backend: String, prose: String),
     then second: (task: String, backend: String, prose: String),
     in environment: [String: String],
-    waitingSeconds: Int = 20
+    waitingSeconds: Int = 30,
+    afterFirstStarts settling: (() -> Void)? = nil
 ) throws -> (first: StandingDispatch, second: StandingDispatch) {
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch", ["task": first.task, "backend": first.backend,
                                          "workspace": NSNull(), "standing": first.prose]) },
-        { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+        // B while A is still going. The optional gate lets a journey hold here
+        // until A's worker has actually started, so the overlap is a fact rather
+        // than a hope about scheduling.
+        { _ in
+            settling?()
+            return .call(id: 3, "dispatch", ["task": second.task, "backend": second.backend,
+                                             "workspace": NSNull(), "standing": second.prose])
+        },
+        { replies in .call(id: 4, "wait", ["id": replies[2]?.text ?? "",
                                            "timeout_seconds": waitingSeconds]) },
-        { _ in .call(id: 4, "dispatch", ["task": second.task, "backend": second.backend,
-                                         "workspace": NSNull(), "standing": second.prose]) },
-        { replies in .call(id: 5, "wait", ["id": replies[4]?.text ?? "",
+        { replies in .call(id: 5, "wait", ["id": replies[3]?.text ?? "",
                                            "timeout_seconds": waitingSeconds]) },
         { replies in .call(id: 6, "status", ["id": replies[2]?.text ?? ""]) },
-        { replies in .call(id: 7, "status", ["id": replies[4]?.text ?? ""]) },
+        { replies in .call(id: 7, "status", ["id": replies[3]?.text ?? ""]) },
     ], environment: environment)
     return (first: StandingDispatch(id: replies[2]?.text ?? "", dispatched: replies[2] ?? [:],
                                     status: replies[6]?.text ?? ""),
-            second: StandingDispatch(id: replies[4]?.text ?? "", dispatched: replies[4] ?? [:],
+            second: StandingDispatch(id: replies[3]?.text ?? "", dispatched: replies[3] ?? [:],
                                      status: replies[7]?.text ?? ""))
+}
+
+// MARK: Reading what reached an endpoint, request by request
+
+/// An endpoint log split into ONE CHUNK PER REQUEST.
+///
+/// **A count over the whole log cannot make an "every request" claim.** Two
+/// requests and two sentinels is satisfied perfectly by a build that put the
+/// prose in the first request twice and left it out of the second — which is
+/// precisely the build "not just the first turn" exists to catch. Splitting on
+/// the request line and asking each chunk separately is the only shape of the
+/// question that cannot be answered by an accident of arithmetic.
+///
+/// Split on the request LINE rather than on a blank line, because a request has
+/// blank lines inside it and a body may have several.
+func requestsSeparately(_ received: String) -> [String] {
+    let normalised = received.replacingOccurrences(of: "\r\n", with: "\n")
+    var chunks: [String] = []
+    for line in normalised.split(separator: "\n", omittingEmptySubsequences: false) {
+        if line.hasSuffix(" HTTP/1.1") || line.hasSuffix(" HTTP/1.0") {
+            chunks.append(String(line))
+        } else if !chunks.isEmpty {
+            chunks[chunks.count - 1] += "\n" + line
+        }
+    }
+    return chunks
+}
+
+// MARK: Looking at what is actually on disk
+
+/// Every regular file under a directory, with its bytes.
+///
+/// The whole tree rather than an expected filename, everywhere it is used: a
+/// claim that NOTHING was written is not answered by looking for the one name a
+/// build might have chosen, and a build that chose another name is the same leak
+/// wearing a different label.
+func everyFileUnder(_ directory: URL) -> [String: Data] {
+    var found: [String: Data] = [:]
+    let walker = FileManager.default.enumerator(
+        at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+    while let entry = walker?.nextObject() as? URL {
+        guard (try? entry.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+        else { continue }
+        found[entry.path] = FileManager.default.contents(atPath: entry.path) ?? Data()
+    }
+    return found
 }
 
 // MARK: Reading a capability row without the shared reader

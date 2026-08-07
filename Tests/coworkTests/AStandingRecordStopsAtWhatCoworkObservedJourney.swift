@@ -52,7 +52,7 @@ struct AStandingRecordStopsAtWhatCoworkObservedJourney {
     }
 
     @Test func `records the stages it observed, and stops there`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -69,12 +69,36 @@ struct AStandingRecordStopsAtWhatCoworkObservedJourney {
                 """)
         }
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
+    @Test func `says how many bytes the caller supplied, beside the fact that they did`() throws {
+        // The design does not say `standing.requested` on its own: it says "the
+        // caller supplied prose, AND ITS BYTES". The count is what lets a later
+        // reader tell rules that were in force apart from a caller whose prose
+        // was quietly dropped on the way — and it is the one number the two size
+        // refusals next door are decided on.
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+
+        let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
+                                           in: try configured())
+        let counted = "\(conspicuousProse.utf8.count)"
+
+        let requested = standingFacts(in: outcome.status).filter {
+            $0.contains("standing.requested")
+        }
+        #expect(!requested.isEmpty,
+                "the record does not say the caller supplied prose at all: \(outcome.status)")
+        #expect(requested.contains { $0.contains(counted) }, """
+            `standing.requested` is recorded without the size of what was requested. \
+            \(counted) bytes were supplied; the record says: \(requested)
+            """)
+
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `says load is unverified even when the worker demonstrably read the file`() throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -102,15 +126,14 @@ struct AStandingRecordStopsAtWhatCoworkObservedJourney {
                 """)
         }
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `names the same path in the record that the worker was launched with`() throws {
         // Round 4's gap, closed from the outside: `standing.offered=argv` has to
         // be derived from the argv cowork actually launched, and the only thing
         // that can settle that is the worker's own arguments.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -123,15 +146,14 @@ struct AStandingRecordStopsAtWhatCoworkObservedJourney {
             `\(witness.carrier)`; the record says: \(standingFacts(in: outcome.status))
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `retains the prose with the dispatch, so a later reader can see the rules`() throws {
         // ADR 025 clause 10. The worker here prints nothing but a fixed line, so
         // the prose can only reach a status by having been retained — a build
         // that merely echoed the transcript back would show nothing.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "rules", prose: conspicuousProse,
                                            in: try configured())
@@ -143,8 +165,7 @@ struct AStandingRecordStopsAtWhatCoworkObservedJourney {
             \(outcome.status)
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 }
 //: @use-case:end dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read

@@ -18,13 +18,18 @@ import Testing
 ///   standing_file alone             the pointer would live in the   standing=false
 ///                                   agent's own seeded config,      not-wired
 ///                                   which cowork cannot observe
+///   standing_args alone             a flag with no carrier to       standing=false
+///                                   point at — the presence rule    not-wired
+///                                   is BOTH keys
 ///   neither                         no mechanism at all             standing=false
 ///                                                                   not-wired
 /// ```
 ///
-/// `standing=true` for the middle row would claim a binding — that the agent's
-/// external configuration still names this carrier — that cowork has no
-/// dispatch-time way to establish.
+/// `standing=true` for the file-only row would claim a binding — that the
+/// agent's external configuration still names this carrier — that cowork has no
+/// dispatch-time way to establish. `standing=true` for the flag-only row would
+/// claim something simpler and worse: a pointer to a file nobody ever decided
+/// the location of.
 ///
 /// And ADR 025 clause 4: absence is a CAPABILITY fact, not a runtime surprise.
 /// A caller must be able to find out before dispatching that a backend will
@@ -43,14 +48,15 @@ struct ABackendThatCannotCarryStandingRefusesItJourney {
         try stage.configured(
             stage.standingBackend("wired", running: try stage.standingWorker("wired"))
                 + stage.fileOnlyBackend("filed", running: try stage.standingWorker("filed"))
+                + stage.argsOnlyBackend("flagged", running: try stage.standingWorker("flagged"))
                 + stage.unwiredBackend("bare", running: try stage.standingWorker("bare")))
     }
 
-    @Test(arguments: ["bare", "filed"])
+    @Test(arguments: ["bare", "filed", "flagged"])
     func `refuses standing prose a row cannot carry, before any worker starts`(
         backend: String
     ) throws {
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: backend, prose: conspicuousProse,
                                            in: try configured())
@@ -69,15 +75,14 @@ struct ABackendThatCannotCarryStandingRefusesItJourney {
             its task in argv the spawn IS the disclosure
             """)
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `dispatches the same prose perfectly well to the row beside them`() throws {
         // The arm that stops the refusals above being satisfied by a build that
         // refuses standing everywhere. One file, three rows, and the difference
         // is the row rather than the request.
-        #expect(nothingWasInterpreted, "the canary was already there before this test ran")
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
 
         let outcome = try standingDispatch("work", to: "wired", prose: conspicuousProse,
                                            in: try configured())
@@ -86,13 +91,12 @@ struct ABackendThatCannotCarryStandingRefusesItJourney {
         #expect(stage.witness("wired").prose == Data(conspicuousProse.utf8),
                 "\(stage.witness("wired").summary)")
 
-        #expect(nothingWasInterpreted,
-                "a payload naming \(standingCanary) was interpreted rather than carried")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
     @Test func `says which rows will refuse before anybody dispatches to them`() throws {
         let rows = try capabilityRowsRaw(from: try configured())
-        #expect(rows.count == 3, "no rows came back, so this proved nothing: \(rows)")
+        #expect(rows.count == 4, "no rows came back, so this proved nothing: \(rows)")
 
         let wired = try #require(rows["wired"], "\(rows)")
         #expect(wired.contains("standing: true"), """
@@ -103,7 +107,7 @@ struct ABackendThatCannotCarryStandingRefusesItJourney {
             the agent load it: \(wired)
             """)
 
-        for name in ["filed", "bare"] {
+        for name in ["filed", "flagged", "bare"] {
             let row = try #require(rows[name], "\(rows)")
             #expect(row.contains("standing: false"), """
                 `\(name)` reports a standing capability it cannot honour, so a caller \
