@@ -43,6 +43,59 @@ Cowork writes the caller's prose verbatim, `0600`, and removes it when the
 dispatch settles. The worker receives a **path**, never a copy of the prose in
 its environment — ADR 006 keeps environments constructed and inspectable.
 
+### The carrier lives OUTSIDE the repository by default
+
+Round 1 killed the original shape, and it was right: a standing file sitting in
+the workspace for the worker's whole life is a file an agent will commit. These
+workers run `git add -A && git commit` as ordinary behaviour, and `0600` does
+not stop the same user's git from staging it. Removing the file at settlement is
+far too late — the commit already happened.
+
+So cowork chooses a path in its **own records root**, not the workspace, whenever
+the backend can be told where to look:
+
+```
+  standing_args declared    →  the file lives under <records>/<id>/, outside any
+                               repository, and the flag points the worker at it.
+                               NOTHING is written into the user's tree.
+
+  no standing_args, so the  →  the file must live where the agent's own seeded
+  agent reads a fixed path     config expects it, which may be inside a repo.
+                               Cowork establishes that the exact path is ignored
+                               by that repository BEFORE launch, and REFUSES if
+                               it cannot establish it.
+```
+
+ADR 025 clause 5 already says cowork chooses the path. The shipped example
+anchors it at `{workspace}` because the agent it documents reads a relative path
+from its own config — that is the constrained case, not the default one.
+
+### The path is claimed, not merely written
+
+Two dispatches into one workspace would otherwise write the same documented
+filename, and the second would overwrite the first's rules and then delete them
+while the first was still running. The path is therefore claimed exclusively
+before launch:
+
+```
+  created exclusively, never following a symlink
+  a path that already exists and is not this dispatch's is a REFUSAL, never
+    something to overwrite or adopt
+  cowork unlinks the file IDENTITY it created, never whatever now sits at
+    the name — a worker may have replaced it
+```
+
+### A carrier that outlives its dispatch is never launched through
+
+Cowork can be SIGKILLed between writing the file and settling, which leaves the
+prose on disk. That matters more than ordinary litter: an agent whose seeded
+config reads a fixed path would silently inherit a dead dispatch's rules as its
+own. So the claim is durable, reconciled at startup, and a stale or unowned
+carrier is cleaned or refused before any launch — never launched through.
+
+**Cleanup is recorded as an observed outcome**, not assumed. A removal that
+failed is a fact about this dispatch, in the same way a teardown failure is.
+
 **Naming a file and neither way of pointing at it is the one combination that
 fails silently**: cowork writes the prose faithfully and nothing ever opens it.
 That is a configuration mistake and the shipped docs say so; this build refuses
@@ -103,21 +156,46 @@ caller can discover before dispatching that a backend will refuse.
 Delivery is verbatim or the dispatch is refused **by name**. Cowork does not
 truncate, reformat, summarise, re-encode, or partially deliver standing prose.
 
-## Retained as evidence
+## Retained as evidence — of what cowork DID, never of what the worker read
 
-What was delivered is recorded with the dispatch (ADR 025 clause 10), so a later
-reader can tell what constraints the worker actually received, under the same
-redaction as any other retained bytes.
+Round 1 caught this design contradicting itself: it admits in one section that
+cowork can never watch an agent load the file, then in another claims the record
+shows what the worker "actually received". Only one of those can be true, and it
+is the first.
+
+So the record carries stages cowork actually observed, and stops there:
+
+```
+  standing.requested            the caller supplied prose, and its bytes
+  standing.written              cowork created the carrier at a path it owns
+  standing.offered=<how>        the path was put in argv, or the agent's own
+                                config is what reads it
+  standing.load=unverified      ALWAYS, for the CLI carrier. cowork cannot see
+                                a file being opened, and prose an agent never
+                                read looks exactly like prose that did not help
+```
+
+"Delivered" and "received" are reserved for a proof cowork holds. It holds none
+for a CLI worker. The endpoint carrier is different in kind — the prose is in a
+request cowork sent — and says `endpoint.standing-in-request`, which is a claim
+about the request and not about the model.
+
+The prose itself is retained with the dispatch (ADR 025 clause 10) under the
+same redaction as any other retained bytes, so a later reader can see what
+constraints were put in front of the worker.
 
 ## Explicitly out, and named so nobody assumes otherwise
 
 ```
-  the repo-protection warning   ADR 025 clauses 6-7: where the standing file
-                                lands inside a repo under version control,
-                                cowork ensures it is ignored, or records a
-                                durable unprotected-standing-file observation.
-                                Real, and its own slice — it needs a git-state
-                                question this build has never asked.
+  the unprotected-file WARNING  ADR 025 clauses 6-7 allow a dispatch to run
+                                anyway and carry a durable warning where ignore
+                                cannot be verified. This build does not: it
+                                REFUSES instead. Refusing is the smaller
+                                promise, and a warning is only worth having once
+                                somebody reads warnings.
+                                (The ignore CHECK itself is now IN — round 1
+                                showed deferring it lets a worker commit the
+                                user's standing prose.)
   follow_up and role tools      clause 8 names them as carriers too. Neither
                                 exists in this build yet.
   reading the prose             cowork never interprets what it carries.
