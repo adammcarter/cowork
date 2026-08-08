@@ -318,8 +318,16 @@ order** is the partition; the order is the part that makes it one.
         any other acquisition failure  → UNAVAILABLE
   2  query metadata on that descriptor
         the query itself failed        → UNAVAILABLE
-  3  the trust predicate
+  3  the trust predicate, ON THE DESCRIPTOR
         any violation, however many    → UNTRUSTED   (one answer, not several)
+        ⚠ a file the effective UID CANNOT OPEN never reaches this step. It
+          answers UNAVAILABLE at step 1, because cowork established that it
+          could not acquire the object and nothing about the object. Deciding
+          it from a path-level `stat` instead would reintroduce the very race
+          the descriptor predicate exists to remove — and one consequence
+          follows: on a single-account machine, OWNERSHIP CANNOT BE ISOLATED.
+          Anything unowned that cowork can open necessarily has a group or
+          other bit set, which makes it untrusted for a different reason
   4  size
         beyond the ceiling             → OVERSIZED
   5  the bounded read
@@ -426,6 +434,13 @@ validly named, and non-empty. The same fix serves both:
 
 ```
   REFUSED as malformed
+    a value holding CR or LF  MEASURED, and the reason is worse than it looks:
+                              `URLRequest.setValue` silently DISCARDS an
+                              assignment whose value holds CR or LF and leaves
+                              the previous header in place. A credential
+                              carrying either can never be transmitted, and
+                              proceeding would send something other than what
+                              the user configured — silently. Refused instead
     a duplicate name          two answers to one question. The TOML reader
                               already refuses a duplicate key
     an invalid name           [A-Za-z_][A-Za-z0-9_]*, ≤ 256
