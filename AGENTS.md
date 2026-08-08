@@ -20,7 +20,7 @@ one points at.
 ## The process, in one screen
 
 ```
-  ONLY 2 AND 8 NEED THE USER. The rest are mine, stopping only if blocked.
+  ONLY 2 AND 9 NEED THE USER. The rest are mine, stopping only if blocked.
 
   0 ┃ WORKTREE ..................... a sibling, never main. before anything.
   1 ┃ READ MY OWN RULES ............ loop · work-disciplines · agents · comms
@@ -34,8 +34,11 @@ one points at.
   6 ┃ GREEN — a DIFFERENT subagent . make red go green
   7 ┃ CHECK IT WORKS ............... mine. every file · counts · uc verify ·
     ▼                                the real binary. sign off 0–6.
-  8 ┃ SIGN-OFF ..................... demo-prep FIRST, then show it   ◆ USER
-  9 ┃ LAND ......................... commit · push · /merge the worktree
+  8 ┃ COVERAGE ..................... how confident, honestly? every named
+    ▼                                behaviour has a row AND a test that would
+    ▼                                FAIL if it broke — whole suite, all rows
+  9 ┃ SIGN-OFF ..................... demo-prep FIRST, then show it   ◆ USER
+  10┃ LAND ......................... commit · push · /merge the worktree
 ```
 
 Full detail, and the failure each station prevents: **`docs/superpowers/LOOP.md`**.

@@ -1,6 +1,6 @@
 # The loop
 
-Ten stations. **Only 2 and 8 need the user.** Everything else is mine to own,
+Eleven stations. **Only 2 and 9 need the user.** Everything else is mine to own,
 stopping only if genuinely blocked.
 
 Every gate below exists because something got through without it. Where a rule
@@ -38,8 +38,8 @@ Companion to `work-disciplines.md`, which is the general contract.
     ┃   decide everything downstream.
     ┃
     ┃   ★ The ownership rules — do not stop for approval, do not hand work
-    ┃     back — DO NOT APPLY HERE. They govern stations 3 to 7 and 9. At 2
-    ┃     and 8 the user decides and I wait. Resolving that tension the
+    ┃     back — DO NOT APPLY HERE. They govern stations 3 to 8 and 10. At 2
+    ┃     and 9 the user decides and I wait. Resolving that tension the
     ┃     other way is exactly how this station got skipped: an argument was
     ┃     read as a frame, and scope, shape and bounds were then chosen
     ┃     unilaterally and taken straight to review.
@@ -86,13 +86,26 @@ Companion to `work-disciplines.md`, which is the general contract.
     ┃   └─ the REAL BINARY, driving a real worker. Green tests are a signal;
     ┃      this is the gate.
     ▼
-  8 ┃ SIGN-OFF                                                       ◆ USER
+  8 ┃ COVERAGE — HOW CONFIDENT, HONESTLY?
+    ┃   Two questions, answered with numbers rather than a feeling:
+    ┃   ├─ how extensive is the coverage — unit tests AND use-case rows?
+    ┃   │  every behaviour the spec names: is there a row, is there a test,
+    ┃   │  and would either FAIL if the behaviour broke?
+    ┃   └─ have they ALL been run, and are they ALL green? Not the slice's
+    ┃      own suites — the whole suite, and every row of the matrix.
+    ┃
+    ┃   A gap found here is work, not a caveat: write the test, or say
+    ┃   plainly at sign-off what is untested and why it could not be.
+    ┃   "The tests I wrote pass" is not coverage. Coverage is the list of
+    ┃   things that could break and which of them something would catch.
+    ▼
+  9 ┃ SIGN-OFF                                                       ◆ USER
     ┃   use-cases:use-cases-demo-prep FIRST, to rehearse and stage the
     ┃   showcase off-stage. Only take the user's attention once it is READY.
     ┃   High-value journeys, chosen with judgement — not every edge case.
     ┃   THE USER SIGNS OFF. I produce the evidence; they make the decision.
     ▼
-  9 ┃ LAND
+  10┃ LAND
     ┃   Commit, push, /merge the worktree — which removes it and deletes the
     ┃   directory. Never hand-roll the merge; never leave a merged worktree.
     ┃   (Commits happen per logical step throughout 5–7; this is where the
