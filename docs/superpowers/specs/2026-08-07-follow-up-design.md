@@ -252,7 +252,34 @@ handle.
 **Stability of an unproven issuer is not proof.** So witness eligibility is
 provenance carried on the handle itself, not a property recomputed per dispatch:
 
-### And eligibility is PROVEN, not merely untainted
+### The measurement is an ACCEPTANCE TEST, not runtime machinery
+
+**Cut after red, and the cut is the point.** The section below argued eligibility
+must be positively proven, and red found the consequence: nothing in the product
+would ever put a fingerprint into a proven set, so `continued` was unreachable
+and the machinery that computed it was dead code.
+
+The answer is not a runtime registry. It is a test.
+
+```
+  what "proven" means      an acceptance row that dispatches to the REAL agent,
+                           follows up, and asserts the handle came back matching
+  when it is checked       every build, like every other row
+  what happens on upgrade  the row fails, loudly, in the suite — which is where
+                           a changed agent should surface, not in a caller's
+                           record months later
+```
+
+Cowork applies the witness rule and reports what it observed. Whether that
+observation means "resumed" for the agents actually in use is a question the
+acceptance suite answers and keeps answering, and it costs a caller nothing at
+dispatch time.
+
+**So there is no `witness_contract`, no proven set, and no probe.** The rest of
+this section is kept for the reasoning that produced it and is superseded by the
+paragraph above.
+
+### Superseded: eligibility as positive provenance
 
 Round 5 found the root of that provenance was negative, and it was right. "Never
 crossed an acknowledged change" says nothing bad has happened; it does not say

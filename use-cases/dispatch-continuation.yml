@@ -168,50 +168,6 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: dispatch.continuation.a_handle_from_an_unmeasured_issuer_can_never_be_witnessed
-    title: Witness eligibility is proven, not merely untainted — a handle born under a fingerprint nobody measured starts unproven and stays so
-    lifecycle: planned
-    value_tier: critical
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [traced, scar, adr-001, adr-003, continuation, truthfulness]
-    extensions:
-      cowork.dev/provenance:
-        origin: traced
-        strength: scar
-        sources:
-          - {kind: defect, ref: "adversarial-follow-up-round5.md finding 1 — fresh handles under an unmeasured fingerprint are incorrectly born witnessable"}
-          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
-    actor: A user who upgraded their agent this morning
-    intent: Never be told a conversation continued on the strength of a shape nobody ever measured.
-    preconditions:
-      - A backend whose executable content, and therefore whose fingerprint, has changed since any measurement.
-    trigger: An ordinary fresh dispatch under the new fingerprint, then a follow-up on it with nothing changed.
-    scenarios:
-      - id: dispatch.continuation.a_handle_from_an_unmeasured_issuer_can_never_be_witnessed.main
-        kind: steps
-        steps:
-          - Change the backend's executable content in place, crossing no acknowledged transition.
-          - Dispatch fresh under the new fingerprint and read the handle's provenance.
-          - Follow up with the fingerprint unchanged, against a worker that hands the same handle straight back.
-          - Follow up again on that child, and again on its child.
-    observable_outcomes:
-      - A handle issued under a fingerprint that has never been measured is born `unproven` — the absence of a disqualifier is not the presence of proof.
-      - "`continued` needs all three of proven provenance, an exact fingerprint match and handle equality; with the first missing it is unconstructable however the other two hold."
-      - The follow-up is not refused — nothing about it is refusable — and it answers `unwitnessed`, which is the more conservative answer after every upgrade and the true one.
-      - Eligibility is carried with the handle and inherited by every descendant, never cleared by time and never cleared by a fingerprint sitting still.
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: live_demo
-          required_verifiers: [journey]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
   - id: dispatch.continuation.the_fingerprint_covers_the_whole_effective_invocation
     title: The fingerprint records what issued the handle — executable content, credential commitment, both continuation keys and the whole effective invocation
     lifecycle: planned
