@@ -16,13 +16,42 @@ lookup returns nil. So a key that is present on disk and merely unreachable is
 reported by cowork, in cowork's words, as *missing*. Round two corrected the
 first draft here: the failure never had to reach a provider to be wrong.
 
-**v3, after two adversarial rounds.** Round one: eleven findings, four High —
-nine adopted, one declined by the user with the reason recorded, one dissolved
-against the code. Round two: eleven more, two High — **all eleven adopted**,
-and one of them was confirmed by measurement rather than argument. The two
-rounds moved the design four times; each move is named where it happened.
+**v6, after five adversarial rounds — and the fifth returned no structural
+change.**
 
-## The four things review moved
+```
+  round 1   11 findings, 4 High   9 adopted · 1 declined by the user, with the
+                                  reason recorded · 1 dissolved against the code
+  round 2   11 findings, 2 High   all adopted; one confirmed by MEASUREMENT
+  round 3   12 findings, 4 High   all adopted; the fix made the design SMALLER
+  round 4    7 findings, 2 High   all adopted; my "unreachable" was not
+  round 5    3 findings, 0 High   BUILDABLE after them, and no redesign left
+```
+
+Five moved the design structurally; each is named where it happened. Round five
+also answered a question I put to it — whether to drop custom configuration
+paths and support only the default location — with no: a robust default still
+needs secure namespace acquisition, so the walk is not credential-specific
+complexity that scoping could remove.
+
+**And its one recommendation was overturned by measurement.** Round five
+proposed refusing *any* extended ACL as the exact, testable rule, and asked me
+to verify the default install first. Measured on this machine:
+
+```
+  /                        no extended ACL
+  /Users                   no extended ACL
+  /Users/<me>              0: group:everyone deny delete       ← ONE entry
+  /Users/<me>/.cowork      no extended ACL
+```
+
+A macOS home directory carries a DENY entry by default. "Refuse any extended
+ACL" would refuse the default installation over an entry that makes it *safer*.
+So the rule is narrower and exact: **refuse an entry that GRANTS a right to
+another party; a deny-only entry is permitted, because it removes authority
+rather than conferring it.**
+
+## The five things review moved
 
 ```
   1  THE LOOKUP COULD NOT TELL THE TRUTH               round 1, finding 3
@@ -45,6 +74,16 @@ rounds moved the design four times; each move is named where it happened.
      Raised as a hypothesis, CONFIRMED here by measurement (below). A
      writable descriptor opened before `chmod 0600` goes on writing after
      it, and fstat on cowork's own descriptor reports 0600 throughout.
+
+  5  AND NEITHER IS ENOUGH: THE WALK ITSELF               round 4, finding 1
+     I claimed the source contract made path redirection unreachable. It
+     did not. O_NOFOLLOW answers "is this a symlink", not "could somebody
+     choose which real directory this name means before I open it" — two
+     ordinary directories renamed under a mutable ancestor redirect the
+     whole walk with no symlink anywhere. Mutation safety is checked at
+     EVERY ancestor now, and ancestors need mutation safety rather than
+     ownership: a root-owned prefix is fine, because no in-scope attacker
+     can rename its entries.
 ```
 
 ### Finding 4 was measured, not argued
@@ -124,7 +163,7 @@ backends exist and which credentials are referenced before any tool is served.
     regular file, final symlink refused
     effective UID owns it
     owner read present
-    NO GROUP OR OTHER WRITE, and no ACL granting content or security mutation
+    NO GROUP OR OTHER WRITE, and no ACL entry GRANTING a right to another
     group and other READ permitted — confidentiality of configuration is a
       separate question from integrity of it, and this predicate is integrity
 ```
@@ -181,7 +220,7 @@ hold directory descriptors and `openat` through them.
     no group or other bit at all          stricter than the directory, and
                                           deliberately: this object holds the
                                           secret rather than merely naming it
-    no ACL granting another party
+    no ACL entry granting another party a right
 
   SIZE IS NOT PART OF TRUST — round three, finding 6. An oversized but
   otherwise perfect file was landing in two outcomes at once. Trust covers
@@ -240,6 +279,11 @@ two of them, and nothing said which wins. **Five names plus an evaluation
 order** is the partition; the order is the part that makes it one.
 
 ```
+  0  RE-ESTABLISH THE PINNED DIRECTORY'S TRUST — round five, finding 2. The
+     design required this check and then left it out of the exhaustive order,
+     which is how a required step becomes an optional one
+        a positive violation           → UNTRUSTED
+        cannot inspect it              → UNAVAILABLE
   1  acquire the entry, through the pinned directory
         no such entry                  → ABSENT
         the entry is a symlink,
