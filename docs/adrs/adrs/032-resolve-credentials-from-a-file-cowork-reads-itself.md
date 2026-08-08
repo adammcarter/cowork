@@ -54,7 +54,7 @@ Cowork already owns a directory containing the user's configuration. A file besi
 
 A key present on the machine is now findable however cowork was started, which is the condition [ADR 029](029-run-one-resident-cowork-station-per-user.md) makes normal, and the shell wiring that compensated for this can be deleted. Clause 2 means the *effective* credential still depends on the launcher when the environment supplies one; that is a deliberate trade and clause 3 keeps the documentation honest about it.
 
-Pinning the configuration directory changes how configuration itself is read — through a held descriptor rather than by pathname. That is a wider change than a credential feature suggests, and it is the price of the guarantee in clause 5 being true rather than nearly true.
+Pinning the configuration directory changes how configuration itself is read — through a held descriptor rather than by pathname. That sounds wider than it is: `CoworkTOML.read(_:)` already accepts text, so only the acquisition of the bytes changes and the parser is untouched, and the `open(O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)` plus `openat` idiom this needs is already in `WorkerDeclaration` and `Standing`. It is a small change in one place, and it is what makes clause 5 true rather than nearly true.
 
 The credential lookup's signature changes, so every implementation and every caller changes with it. The alternative was an optional that collapses five different answers into one, in a component that already turns nil into the words "credential missing".
 
