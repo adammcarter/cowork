@@ -55,9 +55,14 @@ struct DispatchToolTests {
         // megabytes and fails is the wrong two thousand bytes — reading the rest
         // needs a tool of its own, because it is paged, per channel, and answers
         // about a generation rather than about a record.
+        //
+        // `follow_up` is the tenth, and ten is the number ADR 016 clause 2
+        // fixes. It was the one member of that contract this build did not
+        // serve, and a tool named in the contract and absent from the surface is
+        // a caller reading the record and finding it cannot act on it.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "dispatch", "finish", "list", "output", "reply",
-                "status", "wait"])
+            == ["cancel", "capabilities", "dispatch", "finish", "follow_up", "list", "output",
+                "reply", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])

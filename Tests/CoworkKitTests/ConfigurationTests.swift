@@ -139,7 +139,12 @@ struct ConfigurationTests {
             standingFile: nil,
             isolation: nil,
             output: .jsonField,
-            verdict: .stopReason))
+            verdict: .stopReason,
+            // The two `follow_up` is built out of, carried through for the first
+            // time. This row reaches the descriptor whole, and "whole" now
+            // includes where grok's handle is read from and how it goes back.
+            continuationField: "sessionId",
+            resumeArguments: ["-r", "{resume}"]))
     }
 
     @Test func `every key of the real file is either read or named as unbuilt`() throws {
@@ -147,18 +152,18 @@ struct ConfigurationTests {
         // a key is acted on, or it is in this list.
         let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
+        // `continuation_field` and `resume_args` have LEFT this list, for both
+        // rows that declare them. They are what `follow_up` is built out of, and
+        // a key this build now acts on has no business still being named as
+        // unbuilt — that would be the same lie in the other direction.
         #expect(file.unimplemented.sorted() == [
             .backend(named: "claude", because: "task_delivery = stdin_json_stream_user"),
-            .key(table: "cli.claude", named: "continuation_field"),
             .key(table: "cli.claude", named: "declare_args"),
-            .key(table: "cli.claude", named: "resume_args"),
             .key(table: "cli.claude", named: "session"),
             .parsedButNotPerformed(table: "cli.codex", named: "isolate"),
             .key(table: "cli.codex", named: "session"),
-            .key(table: "cli.grok", named: "continuation_field"),
             .key(table: "cli.grok", named: "output_field"),
             .key(table: "cli.grok", named: "prepend_exe_dir_to_path"),
-            .key(table: "cli.grok", named: "resume_args"),
             .key(table: "cli.grok", named: "session"),
             .key(table: "cli.grok", named: "stop_reason_field"),
             .parsedButNotPerformed(table: "cli.opencode", named: "isolate"),

@@ -251,15 +251,19 @@ struct DescriptorTests {
         executable = "/bin/grok"
         args = ["-p", "{task}"]
         task_delivery = "argv"
-        resume_args = ["-r", "{resume}"]
-        continuation_field = "sessionId"
+        declare_args = ["--declare", "{declare}"]
+        prepend_exe_dir_to_path = true
         """)
 
+        // The example moved, and had to. This test reached for `resume_args` and
+        // `continuation_field`, which are built now — they are what `follow_up`
+        // is made of. A test whose whole subject is "a key nobody acts on" has
+        // to name one nobody acts on, or it stops being about anything.
         #expect(try #require(file.backends["grok"]).arguments == ["-p", "{task}"],
                 "the row still works; the unbuilt keys change nothing about it")
         #expect(file.unimplemented == [
-            .key(table: "cli.grok", named: "continuation_field"),
-            .key(table: "cli.grok", named: "resume_args"),
+            .key(table: "cli.grok", named: "declare_args"),
+            .key(table: "cli.grok", named: "prepend_exe_dir_to_path"),
         ])
     }
 
