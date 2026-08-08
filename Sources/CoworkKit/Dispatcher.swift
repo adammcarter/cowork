@@ -55,6 +55,14 @@ public struct Dispatcher: Sendable {
             /// nothing. NEVER carries the value: diagnostics are one of the
             /// sinks a secret may not enter (ADR 006 clause 4).
             case credentialUnresolvable(named: String, reference: CredentialReference)
+            /// The provider declares a credential and its SOURCE could not
+            /// answer: unreadable, untrustworthy, past the ceiling or
+            /// malformed. Kept apart from `credentialUnresolvable` because "you
+            /// never set this" and "the key is there and cowork could not use
+            /// it" are different statements with different fixes — and
+            /// collapsing them is the false statement ADR 032 exists to stop.
+            case credentialSourceFaulted(named: String, reference: CredentialReference,
+                                         fault: CredentialFault)
             /// The prose itself cannot be carried: it instructs nothing, or it
             /// is over the ceiling and cowork does not deliver a rule in
             /// pieces. A fact about the PROSE, so it refuses a model dispatch
@@ -189,9 +197,18 @@ public struct Dispatcher: Sendable {
                 """
             case let .refused(.credentialUnresolvable(named, reference)):
                 """
-                \(named) needs a credential its reference does not resolve: \
-                \(reference.form.rawValue):\(reference.name) is not set. Nothing was sent — \
-                the task does not leave the machine without it.
+                \(CredentialOutcome.absent.rawValue): \(named) needs a credential nothing \
+                defines. \(reference.form.rawValue):\(reference.name) is named by neither the \
+                process environment nor the credential file beside the configuration. Nothing \
+                was sent — the task does not leave the machine without it.
+                """
+            case let .refused(.credentialSourceFaulted(named, reference, fault)):
+                """
+                \(fault.message) — so \(named)'s \
+                \(reference.form.rawValue):\(reference.name) could not be resolved. The key may \
+                well be on this machine; what cowork could not do is use it, which is a \
+                different statement and a different fix from the reference naming nothing. \
+                Nothing was sent — the task does not leave the machine without its credential.
                 """
             case let .refused(.unusableWorkspace(because)):
                 "unusable workspace: \(because)"
@@ -963,6 +980,9 @@ public struct Dispatcher: Sendable {
             switch error {
             case let .credentialMissing(reference):
                 throw .refused(.credentialUnresolvable(named: name, reference: reference))
+            case let .credentialUnusable(reference, fault):
+                throw .refused(.credentialSourceFaulted(named: name, reference: reference,
+                                                        fault: fault))
             }
         }
 

@@ -40,10 +40,21 @@ private let brokenFiles: [BrokenFile] = [
                "\(name)=\(CredentialPayload.fromFile)\nA-B=x\n"),
     BrokenFile("a name containing a space",
                "\(name)=\(CredentialPayload.fromFile)\nA B=x\n"),
-    // Step 4 strips a BOM at byte offset ZERO only, so this one is part of a
-    // name — and that name does not validate.
-    BrokenFile("a byte-order mark anywhere but offset zero",
+    // Step 4 strips a BOM at byte offset ZERO only, so each of these is part of
+    // a name — and none of those names validates.
+    //
+    // THREE POSITIONS RATHER THAN ONE, because the implementer found the bug
+    // this table did not: `String(bytes:encoding:.utf8)` SILENTLY STRIPS A
+    // LEADING BOM, so a parser that decodes per LINE loses the mark at the start
+    // of any line and the name then validates, while a parser that decodes the
+    // whole file loses it only at byte 0, which is correct. A bug found by an
+    // implementer and pinned by nothing is a bug that comes back.
+    BrokenFile("a byte-order mark starting a later line's name",
                "\(name)=\(CredentialPayload.fromFile)\n\u{FEFF}OTHER=x\n"),
+    BrokenFile("a byte-order mark inside a name",
+               "\(name)=\(CredentialPayload.fromFile)\nOT\u{FEFF}HER=x\n"),
+    BrokenFile("a byte-order mark at the end of a name",
+               "\(name)=\(CredentialPayload.fromFile)\nOTHER\u{FEFF}=x\n"),
     // THE LENGTH BOUND, IN THE FILE. Every other invalid-name fixture here
     // violates the SHAPE, so the parser's use of the 256-character bound — the
     // half of clause 16 that says ONE validator serves both readers — is

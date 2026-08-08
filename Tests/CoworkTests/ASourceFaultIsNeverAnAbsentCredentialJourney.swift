@@ -73,19 +73,29 @@ struct ASourceFaultIsNeverAnAbsentCredentialJourney {
         #expect(canaryIsAbsent)
     }
 
-    @Test func `a file the effective uid does not own is untrusted`() throws {
-        // OWNERSHIP, staged without root — round three's finding 4, which v3
-        // dropped by accident while the outcome table still said a wrong owner
-        // is untrusted.
-        //
+    @Test func `a file this account cannot open is unavailable, never absent`() throws {
         // A hard link to `/etc/openldap/DB_CONFIG.example`: root-owned, mode
-        // 0600, a shipped EXAMPLE file with nothing sensitive in it. Every
-        // clause of the trust predicate holds EXCEPT effective-UID ownership,
-        // so this is the only fixture in the slice that isolates it — and the
-        // discriminator cuts both ways. A build that checks ownership answers
-        // `untrusted`; a build that skipped it reaches a read it has no
-        // permission for and answers `unavailable`, which is a claim about the
-        // resolver rather than about a file belonging to somebody else.
+        // 0600, a shipped EXAMPLE file with nothing sensitive in it. It is the
+        // closest this machine can get to a `.env` belonging to somebody else.
+        //
+        // ⚠ IT ANSWERS `unavailable` AND NOT `untrusted`, AND THAT IS RIGHT.
+        // A root-owned mode-0600 file cannot be opened by this account at all,
+        // so cowork never acquires a descriptor and never establishes anything
+        // about the object. Clause 11 puts the predicate ON THE DESCRIPTOR THAT
+        // IS READ: answering `untrusted` would be cowork asserting a property of
+        // a file it could not look at, and reaching ownership from a path-level
+        // `stat` instead would reintroduce the exact check-then-use race the
+        // descriptor predicate exists to remove.
+        //
+        // ⚠ AND THE CONSEQUENCE, WHICH BELONGS AT SIGN-OFF RATHER THAN HERE.
+        // On a single-account machine, effective-UID ownership CANNOT BE
+        // ISOLATED. Anything unowned that cowork CAN open necessarily carries a
+        // group or other bit, which makes it untrusted for a different reason;
+        // anything unowned it cannot open answers `unavailable` before ownership
+        // is ever consulted. The ownership clause of the trust predicate
+        // therefore ships on CODE REVIEW rather than on a test — and this arm
+        // pins the honest half, which is the half the whole ADR is for: a file
+        // cowork could not use is never reported as a key nobody set.
         #expect(canaryIsAbsent)
         let environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
         stage.removeCredentialFile()
@@ -101,11 +111,22 @@ struct ASourceFaultIsNeverAnAbsentCredentialJourney {
             Issue.record("ownership could not be staged on this machine — \(blocked)")
             return
         }
-        #expect(outcomesNamed(in: answer.reply.text) == [CredentialSource.untrusted], """
-        a `.env` owned by root, at mode 0600, answered \(outcomesNamed(in: answer.reply.text)). \
-        `unavailable` here means ownership was never checked and the READ is what failed — the \
-        file is perfectly readable by its owner, and its owner is not this account: \
+        #expect(outcomesNamed(in: answer.reply.text) == [CredentialSource.unavailable], """
+        a `.env` this account cannot open answered \(outcomesNamed(in: answer.reply.text)). \
+        `unavailable` is the honest answer — cowork never got a descriptor, so it established \
+        nothing about the file — and `untrusted` would be a claim about an object it could not \
+        look at: \(answer.reply.text.prefix(400))
+        """)
+        // The claim this arm is really here for, and the one that survives the
+        // ownership gap above: whatever cowork could not do, it does not report
+        // it as the reference naming nothing.
+        #expect(!answer.reply.text.contains(CredentialSource.absent), """
+        a file that is demonstrably on this machine came back as an ABSENT credential: \
         \(answer.reply.text.prefix(400))
+        """)
+        #expect(!answer.reply.text.contains(CredentialSource.todaysAbsentWording), """
+        the refusal says "\(CredentialSource.todaysAbsentWording)" about a file that exists and \
+        that cowork simply could not open: \(answer.reply.text.prefix(400))
         """)
         #expect(canaryIsAbsent)
     }

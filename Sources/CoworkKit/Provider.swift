@@ -57,16 +57,32 @@ public struct Provider: Equatable, Sendable {
     /// set this" and "the provider said no" need different fixes.
     public func resolvedCredential(from credentials: some Credentials) throws(Unusable) -> String? {
         guard let credential else { return nil }
-        guard let value = credentials.value(of: credential) else {
+        let resolved: String?
+        do {
+            resolved = try credentials.value(of: credential)
+        } catch {
+            // A SOURCE FAULT IS NEVER AN ABSENT CREDENTIAL (ADR 032 clause 14).
+            // This is the seam the whole ADR turns on: a key that is present on
+            // disk and merely unreachable used to be reported by cowork, in
+            // cowork's own words, as missing.
+            throw Unusable.credentialUnusable(reference: credential, fault: error)
+        }
+        guard let resolved else {
             throw Unusable.credentialMissing(reference: credential)
         }
-        return value
+        return resolved
     }
 
     /// Why this provider cannot be used. Never carries a resolved value:
     /// diagnostics are one of the sinks a secret may not enter (ADR 006
     /// clause 4).
     public enum Unusable: Error, Equatable, Sendable {
+        /// The reference names nothing, in any source. Absence, and absence
+        /// alone.
         case credentialMissing(reference: CredentialReference)
+        /// A source cowork could not read, could not trust, or could not parse.
+        /// A different statement and a different fix: the key is on the machine
+        /// and cowork could not use it.
+        case credentialUnusable(reference: CredentialReference, fault: CredentialFault)
     }
 }

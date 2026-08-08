@@ -28,7 +28,11 @@ struct TheFileSuppliesValuesAndNothingElseJourney {
 
     /// A name the BACKEND ROW declares, so the file and the row are arguing
     /// about the same name and the row must win outright.
-    private static let declared = "COWORK_RED_DECLARED_BY_THE_ROW"
+    /// NOT `COWORK_`-prefixed. `ChildEnvironment.protectedPrefixes` has refused
+    /// that prefix since the live-session slice (5628720), long before this one,
+    /// so a fixture using it tested cowork's oldest refusal rather than this
+    /// slice's rule — and would have failed against `main` just as loudly.
+    private static let declared = "RED_DECLARED_BY_THE_ROW"
     private static let rowsValue = "declared-by-the-row-032"
     private static let filesValue = "this-value-must-never-reach-a-worker-032"
 

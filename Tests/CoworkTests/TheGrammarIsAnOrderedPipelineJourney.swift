@@ -85,11 +85,8 @@ private let grammarShapes: [GrammarShape] = [
     // Step 5 strips AT MOST ONE terminal CR, so the second one is value.
     GrammarShape(named: "a CRLF line ending", name: "RED_CRLF",
                  line: "RED_CRLF=\(secret)-crlf\r\n", value: "\(secret)-crlf"),
-    GrammarShape(named: "two carriage returns, of which one is value", name: "RED_TWO_CR",
-                 line: "RED_TWO_CR=\(secret)-twocr\r\r\n", value: "\(secret)-twocr\r"),
-    // Not terminal at all, so nothing strips it.
-    GrammarShape(named: "a carriage return in the middle of a value", name: "RED_MID_CR",
-                 line: "RED_MID_CR=\(secret)\r-midcr\n", value: "\(secret)\r-midcr"),
+    // A value carrying CR or LF is MALFORMED, and those files live in
+    // `unsendableShapes` below rather than here. See the comment on that table.
     GrammarShape(named: "a name at exactly the 256-character bound",
                  name: String(repeating: "A", count: 256),
                  line: "\(String(repeating: "A", count: 256))=\(secret)-longname\n",
@@ -105,6 +102,74 @@ private let wholeGrammarFile: String =
     + "\n \t \n"
     + "   \t# a comment indented with layout\n"
     + grammarShapes.map(\.line).joined()
+
+/// A file holding one impeccable assignment and one value a credential could
+/// never be transmitted as.
+///
+/// **These get a file of their own, and finding out why was worth the detour.**
+/// They began as two rows in the batched table above, and with them there the
+/// transactional rule bit: one malformed line makes the WHOLE source malformed,
+/// so preflight refused, cowork never started, and all twenty-two arms failed
+/// reporting "line 23" — which tells a reader nothing about the shape they were
+/// looking at. Batching is what made that visible, and the test it forced is
+/// better than the one it replaced.
+///
+/// **Measured on Foundation, and it is why this is a refusal rather than a
+/// transmission.** `URLRequest.setValue` does not fail on a CR or an LF inside a
+/// header value — it silently DISCARDS the assignment and leaves whatever header
+/// was there before it standing:
+///
+/// ```
+///   setValue("Bearer abc \t")   → stored: "Bearer abc \t"
+///   setValue("Bearer a<CR>b")   → stored: "Bearer abc \t"   ← the PREVIOUS one
+///   setValue("Bearer a<LF>b")   → stored: "Bearer abc \t"   ← still the previous
+/// ```
+///
+/// So a value carrying either byte cannot reach a provider at all, and a build
+/// that resolved one would send something other than what the user configured,
+/// with no failure anywhere to reveal it. Clause 17 makes it `malformed`.
+///
+/// Each file pairs the offending line with a perfectly good assignment UNDER THE
+/// REQUESTED NAME, so one arm proves two rules against each other: the CR rule,
+/// and the transactional rule that stops the good line answering anyway.
+///
+/// The trailing SPACE and TAB shapes above are the opposite case and stay
+/// exactly as they are: both were measured surviving to the wire intact.
+/// A NAMED STRUCT rather than a tuple, and that is not a matter of style.
+///
+/// This table was `[(named: String, file: String)]` and the test took ONE
+/// parameter of that tuple type. Swift Testing DESTRUCTURES a tuple argument
+/// into separate parameters, so the arity never matched, the test was never
+/// registered, and it reported "No result" — which from any distance reads
+/// exactly like a pass. `GrammarShape` and `BrokenFile` are structs in this same
+/// slice, and both ran.
+struct UnsendableShape: Sendable, CustomStringConvertible {
+    let named: String
+    let file: String
+    var description: String { named }
+}
+
+private let unsendableShapes: [UnsendableShape] = [
+    // Step 5 strips at most ONE terminal CR, so the second one is value — and a
+    // value is the one thing it must not be.
+    UnsendableShape(named: "two terminal carriage returns",
+                    file: "\(CredentialPayload.reference)=\(secret)\n"
+                        + "RED_CR_OTHER=x-twocr\r\r\n"),
+    // Not terminal at all, so nothing strips it.
+    UnsendableShape(named: "a carriage return in the middle of a value",
+                    file: "\(CredentialPayload.reference)=\(secret)\n"
+                        + "RED_CR_OTHER=x\r-midcr\n"),
+    // A lone CR with no LF after it anywhere: `\r` is not a line terminator in
+    // this grammar (step 5 splits on LF), so this is one line whose value has a
+    // CR in the middle and a CR at the end.
+    UnsendableShape(named: "a lone carriage return with no line feed",
+                    file: "\(CredentialPayload.reference)=\(secret)\n"
+                        + "RED_CR_OTHER=x\r-lonecr\r"),
+    // NO LF CASE, deliberately. There is no continuation syntax (clause 18), so
+    // an LF always ends the line and a value can never contain one — a fixture
+    // claiming to stage it would really be staging "a second line with no `=`",
+    // which is a different refusal, already covered next door.
+]
 
 /// Files that parse perfectly and define nothing the reference can use.
 private let absentShapes: [String] = [
@@ -245,6 +310,45 @@ struct TheGrammarIsAnOrderedPipelineJourney {
         A VALUE FROM ANOTHER LINE TRAVELLED. The answer is the REQUESTED NAME's value (clause 14 \
         step 7) — a file's first assignment is not an answer to a question about a different \
         name: \(endpoint.request.summary)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test(arguments: unsendableShapes)
+    func `a value carrying a carriage return is malformed and takes the good line with it`(
+        shape: UnsendableShape
+    ) throws {
+        // TWO RULES PROVING EACH OTHER IN ONE ARM. The offending value is on the
+        // second line; the FIRST line is a perfectly good assignment under the
+        // requested name. So this fails a build that resolves an untransmittable
+        // credential, AND a build that answers from the good line while never
+        // reaching the bad one.
+        //
+        // Planted after the handshake, for the reason every fault arm is:
+        // a malformed file at start-up is one preflight refuses to serve on.
+        #expect(canaryIsAbsent)
+        let environment = try stage.credentialStation(port: endpoint.port)
+        stage.removeCredentialFile()
+
+        let answer = try credentialDispatchAfterPlanting({
+            try self.stage.plantCredentialFile(shape.file)
+        }, in: environment)
+
+        #expect(answer.planting == nil, "\(String(describing: answer.planting))")
+        #expect(outcomesNamed(in: answer.reply.text) == [CredentialSource.malformed], """
+        `\(shape.named)` answered \(outcomesNamed(in: answer.reply.text)). It is `malformed`: \
+        the byte cannot travel in a header, so resolving it would authorise with something other \
+        than the configured credential: \(answer.reply.text.prefix(400))
+        """)
+        #expect(!endpoint.received.contains(secret), """
+        THE GOOD ASSIGNMENT ON LINE ONE RESOLVED ANYWAY. One malformed line makes the whole \
+        source malformed — a reader that answered before reaching line two would send this value \
+        out of a file cowork had not finished validating: \(endpoint.request.summary)
+        """)
+        #expect(endpoint.received.isEmpty, """
+        something was sent for a source that is malformed. Foundation would have dropped a \
+        header carrying a CR and left the request holding whatever was there before it: \
+        \(endpoint.received.prefix(400))
         """)
         #expect(canaryIsAbsent)
     }

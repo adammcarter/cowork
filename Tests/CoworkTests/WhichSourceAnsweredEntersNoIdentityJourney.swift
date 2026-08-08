@@ -75,17 +75,27 @@ struct WhichSourceAnsweredEntersNoIdentityJourney {
     }
 
     @Test func `no identity names the source, the file or the value`() throws {
-        // The positive claim underneath the equality: two rows can match and
-        // both be wrong. What a row carries is the REFERENCE.
+        // Two publications can match and both be wrong, so the equality arm
+        // above needs this one underneath it: nothing about the SOURCE is in
+        // what cowork publishes, whichever source answered.
+        //
+        // WHAT IS DELIBERATELY NOT ASSERTED HERE, so nobody restores it as an
+        // oversight: that a row NAMES the credential reference. That would be a
+        // new requirement on the capabilities contract, and clause 20 does not
+        // make one — it claims the narrower and more interesting thing, that
+        // which source answered does not enter identity. `capabilities` has its
+        // own ADR and its own fixed row vocabulary; whether a row should publish
+        // the credential a backend needs is a fair question, and it is a
+        // capabilities change that does not travel in this slice.
         #expect(canaryIsAbsent)
         let environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
         try stage.plantCredential()
 
         let rows = try published(in: environment)
 
-        #expect(rows.contains(CredentialPayload.reference), """
-        no row names the credential reference, so a caller cannot see which credential a backend \
-        needs: \(rows.prefix(500))
+        #expect(!rows.isEmpty, """
+        `capabilities` published nothing at all, so every absence below is satisfied by an empty \
+        answer rather than by a row that keeps the source out of itself.
         """)
         #expect(!rows.contains(CredentialPayload.fromFile), """
         a resolved credential value reached a capability row. `capabilities` LOOKS and does not \

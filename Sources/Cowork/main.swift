@@ -13,15 +13,57 @@ let configurationPath = ProcessInfo.processInfo.environment["COWORK_CONFIG"]
 let recordsPath = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
     ?? home.appendingPathComponent(".cowork/dispatches").path
 
+/// The configuration source, walked from `/` and acquired through a descriptor
+/// cowork holds for its whole life (ADR 032 clause 5 and clause 10).
+///
+/// A configuration source is stated and everything else is refused BY NAME,
+/// before the file is parsed: the boundary that entitles cowork to open `.env`
+/// beside the configuration is exactly this walk. `EX_CONFIG` like every other
+/// answer about the configuration — an operator's fix is in the same place
+/// whether the file is unreachable, unsafe or malformed.
+let source: ConfigurationSource
+do {
+    source = try ConfigurationSource.acquire(at: configurationPath)
+} catch {
+    FileHandle.standardError.write(Data("cowork: \(error)\n".utf8))
+    exit(78)   // EX_CONFIG
+}
+
 /// Configuration is read once, before any tool is served (ADR 005 clause 2).
 /// A configuration cowork cannot read is a reason to refuse service, never a
 /// reason to serve a narrower set of backends and say nothing about it.
 let configuration: Configuration
 do {
-    configuration = try Configuration.read(contentsOf: configurationPath)
+    configuration = try Configuration.read(source: source.text)
 } catch {
     FileHandle.standardError.write(Data("cowork: \(configurationPath): \(error)\n".utf8))
     exit(78)   // EX_CONFIG
+}
+
+/// The credential file beside that configuration, and the start-up look at it.
+///
+/// **Preflight runs only when the file could actually answer** (ADR 032
+/// clause 13). It runs iff at least one loaded `env:NAME` reference returns
+/// absent from the launch environment, under the same empty-value rule used at
+/// resolution — because under clause 2's precedence a name the environment
+/// already supplies can never reach the file, and refusing service over that
+/// file would be cowork declining to start over a file it was never going to
+/// open.
+///
+/// A fault REFUSES SERVICE rather than being noted and served around: the same
+/// treatment ADR 005 clause 2 gives a configuration cowork cannot read, and the
+/// reason preflight is worth having at all. It grants nothing — permissions are
+/// established again at every resolution.
+let launchEnvironment = EnvironmentCredentials()
+let credentialFile = CredentialFile(besides: source)
+if configuration.providers.values.compactMap(\.credential)
+    .contains(where: { launchEnvironment.supplied($0) == nil }) {
+    do {
+        try credentialFile.establish()
+    } catch {
+        FileHandle.standardError.write(Data("cowork: \(error.message)\n".utf8))
+        exit(78)   // EX_CONFIG
+    }
 }
 
 /// The trust boundary, checked before the store so much as touches the root.
@@ -113,7 +155,13 @@ let registry = Registry(records: records, owner: ownership.epoch,
                         outputRoot: expiryRoot,
                         sealedCeiling: configuration.retention.sealedBytesTotal,
                         sealedAge: configuration.retention.ttlSeconds)
-let dispatcher = Dispatcher(configuration: configuration, registry: registry)
+/// The environment first, then the file beside the configuration (ADR 032
+/// clause 2). Cowork says nothing when the environment shadows the file: the
+/// silent override was put to the user with its exposure stated and chosen on
+/// purpose.
+let dispatcher = Dispatcher(
+    configuration: configuration, registry: registry,
+    credentials: ResolvedCredentials(launch: launchEnvironment, file: credentialFile))
 let status = Status(records: records)
 let listing = Listing(records: records)
 /// The bytes live under the same root the records do — one records root is one

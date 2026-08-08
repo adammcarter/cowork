@@ -256,6 +256,22 @@ public struct Configuration: Equatable, Sendable {
         return try read(document)
     }
 
+    /// The same file, read from bytes somebody else acquired.
+    ///
+    /// ADR 032 clause 10 pins configuration to the descriptor the walk opened
+    /// rather than to a pathname resolved a second time — and `CoworkTOML.read`
+    /// already takes text, so the parser is untouched and only the acquisition
+    /// changes.
+    public static func read(source text: String) throws(Invalid) -> Configuration {
+        let document: [String: CoworkTOML.Value]
+        do {
+            document = try CoworkTOML.read(text)
+        } catch {
+            throw .malformed(error)
+        }
+        return try read(document)
+    }
+
     /// What the global file may contain at the top level. Anything else is a
     /// misspelling or a table this build has never heard of, and either way it
     /// would take effect as silence.
