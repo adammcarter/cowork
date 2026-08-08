@@ -60,6 +60,38 @@ public struct Dispatcher: Sendable {
             /// pieces. A fact about the PROSE, so it refuses a model dispatch
             /// exactly as it refuses a worker.
             case standingUnusable(StandingProse.Refusal)
+            /// Asked to follow up a dispatch nobody minted. Its own case rather
+            /// than the store's, so the caller reads it in `follow_up`'s own
+            /// voice alongside the seven refusals below.
+            case noSuchPredecessor(String)
+            /// A dispatch still running has no handle to give. It is not a
+            /// FAILURE of the predecessor and says so: the fix is to wait.
+            case predecessorNotTerminal(String, state: String)
+            /// ADR 016 clause 4 names it: a worker that stopped because it
+            /// could not proceed is not a conversation to continue. What must
+            /// change is the grant, not the next thing said to the worker.
+            case predecessorBlocked(String)
+            /// The backend declared no mechanism cowork operates, or the run
+            /// produced no handle. Either way there is nothing to send back,
+            /// and a guess is not a handle.
+            case noContinuationHandle(String, backend: String)
+            /// The backend that issued the handle is not one this project may
+            /// name now. A profile change is a decision somebody made, and it
+            /// is not follow_up's to overrule.
+            case backendNotVisibleNow(named: String, visible: [String])
+            /// The issuer moved. Carries the DIFF field by field, because a
+            /// refusal that says only "no" makes the caller guess — and a
+            /// caller guessing is a user who is never asked.
+            case backendChanged(predecessor: String, was: String, now: String,
+                                differences: [ContinuationFingerprint.Difference])
+            /// A continuation into a directory that no longer validates is not
+            /// the same work, and inheriting is not the same as improvising.
+            case inheritedWorkspaceGone(path: String, because: String)
+            /// A model dispatch is one bounded request that keeps no provider
+            /// continuation handle. Refused BY NAME rather than as a missing
+            /// handle: the caller learns this is a shape follow_up does not
+            /// serve, not that one run was unlucky.
+            case endpointHasNoContinuation(named: String)
             /// Standing prose for a row with no mechanism cowork OPERATES.
             /// Refused rather than accepted, because rules no worker will ever
             /// read look exactly like rules that did not help — and ADR 025
@@ -173,6 +205,61 @@ public struct Dispatcher: Sendable {
                 in the agent's own configuration, which cowork has no way to observe, and with \
                 neither there is nothing to point at all. Nothing was started: rules no worker \
                 will ever read look exactly like rules that did not help.
+                """
+            case let .refused(.noSuchPredecessor(id)):
+                "no such dispatch: \(id)"
+            case let .refused(.predecessorNotTerminal(id, state)):
+                """
+                follow_up.predecessor_not_terminal: \(id) is \(state), and a dispatch still \
+                running has no handle to give. Wait for it to end — `wait` holds for exactly \
+                that — and follow it up then.
+                """
+            case let .refused(.predecessorBlocked(id)):
+                """
+                follow_up.predecessor_blocked: \(id) stopped because it could not proceed, and \
+                ADR 016 clause 4 names that as something other than an ending to carry on from. \
+                What must change is the grant, not the next thing said to the worker.
+                """
+            case let .refused(.noContinuationHandle(id, backend)):
+                """
+                follow_up.no_continuation_handle: \(id) left no continuation handle. Either \
+                \(backend) declares no mechanism cowork operates — it needs BOTH \
+                `continuation_field` and `resume_args` — or the run produced no handle at all. \
+                There is nothing to send back, and a guess is not a handle.
+                """
+            case let .refused(.backendNotVisibleNow(named, visible)):
+                """
+                follow_up.backend_not_visible: \(named) issued this handle and is not a backend \
+                this project may name now. A profile change is a decision somebody made and it \
+                is not follow_up's to overrule; the record itself is ordinary history and `list` \
+                still finds it. Available here: \(visible.joined(separator: ", "))
+                """
+            case let .refused(.backendChanged(predecessor, was, now, differences)):
+                """
+                follow_up.backend_changed: the backend that issued this handle is not the one \
+                configured now.
+                \(differences.map(\.rendered).joined(separator: "\n"))
+                predecessor: \(predecessor)
+                predecessor-fingerprint: \(was)
+                current-fingerprint: \(now)
+                Ask your user, then call follow_up again with acknowledge_changed_backend naming \
+                this exact transition — predecessor, predecessor_fingerprint and \
+                current_fingerprint, all three — or dispatch fresh. Cowork asks nobody: it is a \
+                server with no user, and it will not decide which of these differences matters.
+                """
+            case let .refused(.inheritedWorkspaceGone(path, because)):
+                """
+                follow_up.workspace_gone: the workspace this dispatch would inherit no longer \
+                validates: \(path) (\(because)). A continuation into a directory that is not \
+                there is not the same work, and inheriting is not the same as improvising.
+                """
+            case let .refused(.endpointHasNoContinuation(named)):
+                """
+                follow_up.endpoint_has_no_continuation: \(named) is a model, and a model \
+                dispatch in this build is one bounded request that keeps no provider \
+                continuation handle. Handing back a fresh request under a lineage pointer is the \
+                silent degradation ADR 016 clause 4 forbids, so it is refused by name instead. \
+                Dispatch it again, or follow up a CLI dispatch.
                 """
             case let .fault(.persistence(detail)):
                 "the dispatch could not be recorded: \(detail)"
@@ -346,15 +433,54 @@ public struct Dispatcher: Sendable {
             }
             driver = reviewed
         }
+        // What issued whatever handle this run leaves behind, measured from the
+        // same snapshot the launch below is built from — so what was measured
+        // and what runs cannot drift apart between the two. `nil` for a row that
+        // declares no continuation mechanism, which is most of them, and no file
+        // is opened for one.
+        let continuation = ContinuationFingerprint
+            .of(name, backend, committing: await registry.continuationCommitment())
+            .map { ContinuationEvidence(fingerprint: $0) }
+
         // Resolved before the task is disclosed to anything: a grant cowork
         // cannot open ends the dispatch rather than starting a worker somewhere
-        // nobody named.
+        // nobody named. The grant is handed OVER — `launch` closes it on every
+        // way out, including the ones that never reach a spawn.
         let granted: ResolvedWorkspace?
         do {
             granted = try workspaces.resolve(workspace)
         } catch {
             throw .refused(.unusableWorkspace(because: "\(error)"))
         }
+
+        return try await launch(task: task, named: name, with: backend, workspace: granted,
+                                driver: driver, standing: prose, continuation: continuation,
+                                resuming: nil)
+    }
+
+    /// Everything a dispatch does once its refusals are behind it: the grant,
+    /// the rings, the record, the carrier, the authorisation and the worker.
+    ///
+    /// Its own method because `follow_up` reaches it too, by a completely
+    /// different road — its refusals are about a predecessor rather than about a
+    /// caller's arguments — and two copies of this would be two places for the
+    /// ordering of a record, a carrier and a spawn to drift.
+    private func launch(
+        task: String,
+        named name: String,
+        with backend: Descriptor,
+        workspace granted: ResolvedWorkspace?,
+        driver: SessionDriver?,
+        standing prose: String?,
+        continuation: ContinuationEvidence?,
+        resuming handle: String?
+    ) async throws(Failure) -> DispatchID {
+        // The grant is resolved by the CALLER and handed over here, because the
+        // two callers refuse an unusable one under different names — a caller's
+        // own path is `unusable workspace`, and a path inherited from a
+        // predecessor is `follow_up.workspace_gone`, which is a different
+        // question with a different answer.
+        //
         // The grant holds a directory open from here, and this call is what
         // gives it up — on every way out, including the ones that never reach a
         // spawn. It cannot be released any earlier: `posix_spawn` reads the
@@ -406,7 +532,12 @@ public struct Dispatcher: Sendable {
                                // an observation nobody has made yet.
                                standing: prose.map {
                                    StandingEvidence(prose: $0, requestedBytes: $0.utf8.count)
-                               }))
+                               },
+                               // Frozen at birth beside the driver, and for the
+                               // same reason: a later process holding nothing
+                               // but the file has to be able to say what issued
+                               // this dispatch's handle.
+                               continuation: continuation))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -431,7 +562,7 @@ public struct Dispatcher: Sendable {
         // only thing that settles whether a worker was told where its rules are
         // is the argument array cowork is about to launch.
         let invocation = Invocation.building(task, with: backend, in: granted,
-                                             standingCarrier: carrier?.path)
+                                             standingCarrier: carrier?.path, resuming: handle)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -595,6 +726,188 @@ public struct Dispatcher: Sendable {
         }
 
         return id
+    }
+
+    // MARK: The tenth tool
+
+    /// Start a NEW dispatch that ATTEMPTS to continue a finished one, using the
+    /// real continuation handle its predecessor left behind and inheriting that
+    /// dispatch's backend and workspace.
+    ///
+    /// **Whether it did continue is something cowork establishes afterwards,
+    /// and says.** Nothing here claims a continuation: the pointer written at
+    /// admission carries no claim, and the verdict comes from comparing the
+    /// handle that came back with the one that was sent.
+    ///
+    /// The refusals, all of them before anything is launched — for an argv
+    /// backend the SPAWN is the disclosure, and no later refusal takes it back:
+    ///
+    /// ```
+    ///   an empty task                        the refusal every dispatch makes
+    ///   a model dispatch                     one bounded request; it keeps no
+    ///                                        provider continuation handle
+    ///   the predecessor is not terminal      it has no handle to give yet
+    ///   the predecessor is `blocked`         not a conversation to continue
+    ///   the backend is not visible now       somebody's profile decision
+    ///   no continuation handle recorded      nothing to send, and a guess is
+    ///                                        not a handle
+    ///   the fingerprint differs              the diff, unless acknowledged
+    ///   the inherited workspace is gone      not the same work
+    /// ```
+    ///
+    /// **Inherited**: the backend and the workspace. **Not inherited**: the
+    /// task, which is the caller's new one, and `standing` prose, because rules
+    /// that silently survived a dispatch boundary are rules nobody chose.
+    public func followUp(
+        _ predecessor: String,
+        task: String,
+        acknowledging acknowledgement: ContinuationTransition? = nil
+    ) async throws(Failure) -> DispatchID {
+        // The same two the ordinary dispatch makes, by the same route and in
+        // the same order. A second spelling of "empty task" would be a second
+        // thing for a caller to branch on for one fact.
+        guard !task.contains("\u{0}"), !predecessor.contains("\u{0}") else {
+            throw .refused(.unrepresentableArgument)
+        }
+        guard !task.isEmpty else {
+            throw .refused(.emptyTask)
+        }
+
+        let id = DispatchID(value: predecessor)
+        let held: DispatchRecord?
+        do {
+            held = try await registry.record(id)
+        } catch {
+            // The record is there and cowork cannot make sense of it. A fault
+            // and not a refusal: the caller's request was fine.
+            throw .fault(.persistence("\(error)"))
+        }
+        guard let record = held else {
+            throw .refused(.noSuchPredecessor(predecessor))
+        }
+
+        // A fact about the predecessor's SHAPE, so it is decided first — before
+        // its state, its handle or anything about today's configuration. The
+        // same branch `dispatch` uses to tell a worker from a model, asked of
+        // the name the record kept.
+        if configuration.backends[record.backend] == nil,
+           configuration.unrunnableBackends[record.backend] == nil,
+           let model = ModelBackend(record.backend),
+           configuration.providers[model.provider] != nil {
+            throw .refused(.endpointHasNoContinuation(named: record.backend))
+        }
+
+        guard record.state.isTerminal else {
+            throw .refused(.predecessorNotTerminal(predecessor, state: record.state.rawValue))
+        }
+        guard record.state != .blocked else {
+            throw .refused(.predecessorBlocked(predecessor))
+        }
+
+        let visible: Set<String>?
+        do {
+            visible = try configuration.visibleCLIBackends()
+        } catch {
+            throw .refused(.unusableConfiguration("\(error)"))
+        }
+        let offered = configuration.backends.keys
+            .filter { visible?.contains($0) ?? true }
+            .sorted()
+        // Configured AND visible. A row this project's profile masks is exactly
+        // as unavailable to a follow-up as one that is not in the file at all,
+        // and both are somebody's decision rather than follow_up's to overrule.
+        guard let backend = configuration.backends[record.backend],
+              visible?.contains(record.backend) ?? true else {
+            throw .refused(.backendNotVisibleNow(named: record.backend, visible: offered))
+        }
+
+        // Read out of the transcript the predecessor already settled, through
+        // the field IT froze — never through today's row, which may have been
+        // told to read the handle from somewhere else entirely.
+        guard let issuer = record.continuation,
+              let handle = ContinuationHandle.read(issuer.field, from: record.output) else {
+            throw .refused(.noContinuationHandle(predecessor, backend: record.backend))
+        }
+
+        // Derived from the same snapshot the launch will be built from, and
+        // derived HERE rather than earlier: the fingerprint settles what no run
+        // can, because a handle that would be sent to the wrong backend must
+        // never be sent at all.
+        let current = ContinuationFingerprint.measuring(
+            record.backend, backend, committing: await registry.continuationCommitment())
+
+        var acknowledged: ContinuationTransition?
+        if issuer.fingerprint.value != current.value {
+            // The transition this call would need approved. Comparing the whole
+            // value is what binds all three parts at once: an acknowledgement
+            // obtained for `A → B` names a predecessor and a pair of
+            // fingerprints, so it cannot be sent before the refusal that
+            // produced it, cannot be replayed against a dispatch another shape
+            // issued, and stops meaning anything the moment the world moves to
+            // `C`.
+            let transition = ContinuationTransition(
+                predecessor: predecessor,
+                predecessorFingerprint: issuer.fingerprint.value,
+                currentFingerprint: current.value)
+            guard acknowledgement == transition else {
+                throw .refused(.backendChanged(
+                    predecessor: predecessor,
+                    was: issuer.fingerprint.value, now: current.value,
+                    differences: issuer.fingerprint.differences(to: current)))
+            }
+            acknowledged = transition
+        }
+        // An acknowledged change can leave a row that no longer declares the
+        // mechanism at all: the caller approved the move and there is still
+        // nowhere to put the handle. Refused by the name that says which half
+        // is missing rather than launched with the flag and no handle in it.
+        guard backend.carriesContinuation else {
+            throw .refused(.noContinuationHandle(predecessor, backend: record.backend))
+        }
+
+        // The workspace is INHERITED, because a continuation into a different
+        // directory is a different piece of work wearing the same handle. It is
+        // re-resolved rather than trusted: a record stores a name and two
+        // numbers, and no run of cowork can reopen another's descriptor.
+        let inherited: Workspace = record.workspace
+            .map { .granted(path: $0.path) } ?? .unconfined
+        let granted: ResolvedWorkspace?
+        do {
+            granted = try workspaces.resolve(inherited)
+        } catch {
+            throw .refused(.inheritedWorkspaceGone(path: record.workspace?.path ?? "",
+                                                   because: "\(error)"))
+        }
+
+        // An acknowledgement permits a LAUNCH and cannot earn a witness. The
+        // equality it bought was measured against one issuer's shape, so when a
+        // different shape hands the same string back, that says only that the
+        // new shape returned a string. The caller authorised an attempt, which
+        // is theirs to authorise; nobody authorised cowork to state something it
+        // had not established, and nobody can.
+        //
+        // And the forfeit travels with the handle, for ever. It is read off the
+        // PREDECESSOR's evidence rather than recomputed here, which is what
+        // makes it survive a fingerprint that then sits still: stability of an
+        // unproven issuer is not proof, and a chain laundered once stays
+        // laundered.
+        let witness: ContinuationWitness =
+            acknowledged == nil && issuer.witness == .proven ? .proven : .unproven
+
+        return try await launch(
+            task: task, named: record.backend, with: backend, workspace: granted,
+            // One-shot. A conversation is a different mechanism with a different
+            // driver, and clause 8 puts interactive out of this bite entirely.
+            driver: nil,
+            // Not inherited, and the caller supplies it again or omits it.
+            standing: nil,
+            continuation: ContinuationEvidence(
+                fingerprint: current,
+                attempt: ContinuationEvidence.Attempt(predecessor: predecessor,
+                                                      handleSent: handle,
+                                                      acknowledged: acknowledged),
+                witness: witness),
+            resuming: handle)
     }
 
     // MARK: A model, which is relayed rather than spawned

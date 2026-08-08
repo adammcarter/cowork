@@ -487,6 +487,66 @@ await server.withMethodHandler(ListTools.self) { _ in
                  "required": .array([.string("id"), .string("source")]),
                  "additionalProperties": .bool(false),
              ])),
+        Tool(name: "follow_up",
+             description: """
+             Start a NEW dispatch that ATTEMPTS to continue a finished one, \
+             using the continuation handle its predecessor left behind and \
+             inheriting that dispatch's backend and workspace. The task is \
+             yours and is not inherited; neither is `standing` prose. Whether \
+             it did continue is established AFTER the run and read from \
+             `status`: `continuation: continued` only where the handle that \
+             came back is the one cowork sent, and `unwitnessed` otherwise. \
+             Refused before anything is launched when the predecessor is still \
+             running, stopped `blocked`, left no handle, is a model, ran under \
+             a backend this project no longer sees, or ran under a backend that \
+             has since changed — and that last refusal carries the diff field \
+             by field, so you can put it to your user and come back with \
+             `acknowledge_changed_backend`.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "id": .object([
+                         "type": .string("string"),
+                         "description": .string("The dispatch to continue."),
+                     ]),
+                     "task": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "The NEW work. It is never inherited: a follow-up that repeated "
+                             + "the predecessor's task would be asking for the work twice."),
+                     ]),
+                     // DECLARED, so resuming across a change the caller has
+                     // looked at is something they can do rather than a key
+                     // that is silently dropped — and an OBJECT rather than a
+                     // boolean, because a boolean establishes only that
+                     // somebody sent `true`.
+                     "acknowledge_changed_backend": .object([
+                         "type": .string("object"),
+                         "description": .string(
+                             "The transition a `follow_up.backend_changed` refusal published, "
+                             + "named back in full: `predecessor`, `predecessor_fingerprint` "
+                             + "and `current_fingerprint`. Cowork re-derives both fingerprints "
+                             + "at launch and refuses again, with the new diff, unless all "
+                             + "three still match. An acknowledged change buys the launch and "
+                             + "never the witness: the dispatch and every descendant report "
+                             + "`continuation-witness: unproven` for ever."),
+                         "properties": .object([
+                             "predecessor": .object(["type": .string("string")]),
+                             "predecessor_fingerprint": .object(["type": .string("string")]),
+                             "current_fingerprint": .object(["type": .string("string")]),
+                         ]),
+                         "required": .array([.string("predecessor"),
+                                             .string("predecessor_fingerprint"),
+                                             .string("current_fingerprint")]),
+                         "additionalProperties": .bool(false),
+                     ]),
+                 ]),
+                 // The acknowledgement is OPTIONAL because it is the answer to
+                 // a refusal that has not happened yet.
+                 "required": .array([.string("id"), .string("task")]),
+                 "additionalProperties": .bool(false),
+             ])),
     ])
 }
 
@@ -579,6 +639,61 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
                                                        workspace: workspace,
                                                        interactive: interactive,
                                                        standing: standing).value)
+    } catch {
+        return failed(error.kind, error.message)
+    }
+}
+
+func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
+    // A key nobody declared is a key nobody reads, and here that is the whole
+    // point: a caller who transposes the override into `acknowledge_backend_
+    // changed` must learn that rather than get an unacknowledged launch under a
+    // different meaning.
+    let declared: Set<String> = ["id", "task", "acknowledge_changed_backend"]
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "follow_up reads `id`, `task` and `acknowledge_changed_backend`; "
+                      + "`\(stray)` is not an argument it declares")
+    }
+    guard case let .string(id)? = arguments["id"] else {
+        return failed("refused", "follow_up needs an id, as a string")
+    }
+    guard case let .string(task)? = arguments["task"] else {
+        return failed("refused", "follow_up needs a task, as a string")
+    }
+
+    // Present as the whole transition, or absent. A BOOLEAN is refused rather
+    // than read as consent: it establishes only that somebody sent `true` — not
+    // that they saw this change — so it can be sent blind before any refusal
+    // exists to look at. The argument names a transition or it is not an
+    // acknowledgement.
+    var acknowledgement: ContinuationTransition?
+    switch arguments["acknowledge_changed_backend"] {
+    case .none:
+        break
+    case let .object(named)?:
+        guard case let .string(predecessor)? = named["predecessor"],
+              case let .string(was)? = named["predecessor_fingerprint"],
+              case let .string(now)? = named["current_fingerprint"] else {
+            return failed("refused",
+                          "acknowledge_changed_backend names a transition: `predecessor`, "
+                          + "`predecessor_fingerprint` and `current_fingerprint`, all three as "
+                          + "strings, exactly as the refusal published them")
+        }
+        acknowledgement = ContinuationTransition(predecessor: predecessor,
+                                                 predecessorFingerprint: was,
+                                                 currentFingerprint: now)
+    default:
+        return failed("refused",
+                      "acknowledge_changed_backend is the transition you were shown, as an "
+                      + "object naming `predecessor`, `predecessor_fingerprint` and "
+                      + "`current_fingerprint` — a bare boolean approves no particular change, "
+                      + "which is why it is not what this argument takes")
+    }
+
+    do {
+        return succeeded(try await dispatcher.followUp(id, task: task,
+                                                       acknowledging: acknowledgement).value)
     } catch {
         return failed(error.kind, error.message)
     }
@@ -974,6 +1089,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "reply": await replied(request.arguments ?? [:])
     case "finish": await finished(request.arguments ?? [:])
     case "output": paged(request.arguments ?? [:])
+    case "follow_up": await followedUp(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare
     // "unknown method" from the transport.
     default: failed("refused", "no such tool: \(request.name)")
