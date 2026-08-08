@@ -186,6 +186,15 @@ public actor Registry {
     /// and in the same place, so the three cannot drift apart.
     private var sessions: [DispatchID: Task<Void, Never>] = [:]
 
+    /// The key this records root commits configured values under, minted on
+    /// first use and read back thereafter.
+    ///
+    /// It lives here because the records root does, and the root is the scope
+    /// the comparison spans: one process writes a commitment into a record and
+    /// another recomputes it hours later, so a key that did not outlive a
+    /// process would make every follow-up read as a rotation.
+    private var commitment: ContinuationCommitment?
+
     /// Whether this registry has begun leaving. Set in the same turn as the
     /// shutdown snapshot and never cleared: a registry that is going does not
     /// come back, and a dispatch admitted after the snapshot would be one
@@ -219,6 +228,19 @@ public actor Registry {
         self.outputRoot = outputRoot
         self.sealedCeiling = sealedCeiling
         self.sealedAge = sealedAge
+    }
+
+    /// How a configured value enters a fingerprint: committed to, never copied.
+    ///
+    /// Asked of the registry rather than minted where it is used, so one root
+    /// has one key however many dispatches ask for it — two keys over one root
+    /// would make two dispatches' commitments incomparable, and every follow-up
+    /// between them would be refused for a rotation that never happened.
+    func continuationCommitment() -> ContinuationCommitment {
+        if let commitment { return commitment }
+        let minted = ContinuationCommitment.minted(under: outputRoot)
+        commitment = minted
+        return minted
     }
 
     /// Write a dispatch down before anything is spawned, and answer with the

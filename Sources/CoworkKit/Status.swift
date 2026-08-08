@@ -31,6 +31,9 @@ public struct DispatchStatus: Equatable, Sendable {
     /// The standing prose this dispatch was given, and every stage of carrying
     /// it that cowork OBSERVED. `nil` for a dispatch nobody handed any.
     public let standing: StandingEvidence?
+    /// What this dispatch froze about continuing. `nil` for a row that declares
+    /// no continuation mechanism, which is most of them.
+    public let continuation: ContinuationEvidence?
 
     /// Whether cowork established that the dispatch left nothing running.
     ///
@@ -180,6 +183,7 @@ public extension DispatchStatus {
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
+        lines += continuationLines
 
         // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
         // later reader can see what constraints the work was done under.
@@ -213,6 +217,55 @@ public extension DispatchStatus {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Everything this dispatch has to say about continuing, in the order a
+    /// reader meets it: what it was built from, what was approved to build it,
+    /// what came back, what that established, and what it left behind.
+    ///
+    /// **The pointer and the verdict are different fields and only the second
+    /// ever carries a claim.** `attempt-of` is written the moment a follow-up is
+    /// admitted, long before anything is witnessed, so it never says
+    /// `continued` — and nothing here derives one from the other. A reader that
+    /// wants to say a conversation carried on has to look at the thing that was
+    /// actually established.
+    ///
+    /// Every line is DERIVED, none is stored: the handle is read out of the
+    /// transcript that already settled, and the verdict from comparing it with
+    /// what was sent. A record that could be amended after its ending to say it
+    /// continued would be an ending revised by evidence (ADR 018 clause 5).
+    private var continuationLines: [String] {
+        guard let continuation else { return [] }
+        var lines: [String] = []
+        // The handle that came back to THIS dispatch, whoever it was for.
+        let returned = ContinuationHandle.read(continuation.field, from: output)
+
+        if let attempt = continuation.attempt {
+            lines.append("attempt-of: \(attempt.predecessor)")
+            // The whole acknowledgement, so a later reader sees WHICH transition
+            // was approved rather than merely that something was.
+            if let acknowledged = attempt.acknowledged {
+                lines.append("predecessor-fingerprint: \(acknowledged.predecessorFingerprint)")
+                lines.append("current-fingerprint: \(acknowledged.currentFingerprint)")
+            }
+            lines.append("continuation-handle-sent: \(attempt.handleSent)")
+            // "A different handle came back" and "no handle came back at all"
+            // are different facts and a caller acts differently on them, so the
+            // absence is SAID rather than left out.
+            lines.append("continuation-handle-returned: \(returned ?? "none")")
+            if let verdict = continuation.verdict(handleReturned: returned) {
+                lines.append("continuation: \(verdict.rawValue)")
+            }
+        }
+        // What this dispatch itself issued, for a successor to use — and whether
+        // that handle may ever be witnessed. Beside each other because the
+        // second is about the first: a run that issued nothing has neither, and
+        // a witness marker over an absent handle would describe nothing.
+        if let returned {
+            lines.append("continuation-handle: \(returned)")
+            lines.append("continuation-witness: \(continuation.witness.rawValue)")
+        }
+        return lines
     }
 }
 
@@ -263,7 +316,8 @@ public struct Status: Sendable {
             outputSettlement: DispatchStatus.OutputSettlement(record.settlement),
             output: record.output,
             session: record.session,
-            standing: record.standing)
+            standing: record.standing,
+            continuation: record.continuation)
     }
 }
 

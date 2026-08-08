@@ -933,6 +933,16 @@ private struct Stored: Codable {
     let standingCarrierInode: UInt64?
     let standingOffered: String?
     let standingCleanup: String?
+    /// What this dispatch froze about continuing. NESTED rather than flattened,
+    /// which is the one place this file departs from its own habit and does so
+    /// on purpose: the flat fields above are each one fact, and this is a
+    /// structured MEASUREMENT — an issuer's whole identity, plus the transition
+    /// a caller approved — whose parts mean nothing apart from each other.
+    ///
+    /// No resolved value is in here. The configured environment enters as
+    /// commitments, so a person reading `record.json` can see WHICH entries were
+    /// pinned and can recover none of them.
+    let continuation: ContinuationEvidence?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -986,6 +996,7 @@ private struct Stored: Codable {
         standingCarrierInode = record.standing?.claim?.identity.inode
         standingOffered = record.standing?.carriage?.rawValue
         standingCleanup = record.standing?.cleanup?.rawValue
+        continuation = record.continuation
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1055,6 +1066,12 @@ private struct Stored: Codable {
         // a record whose ending a caller is entitled to read.
         standingOffered = try stored.decodeIfPresent(String.self, forKey: .standingOffered)
         standingCleanup = try stored.decodeIfPresent(String.self, forKey: .standingCleanup)
+        // ABSENT is the ordinary answer and not a gap to fill in: every record
+        // this build's predecessors wrote has none, and so does every dispatch
+        // to a row that declares no continuation mechanism. `follow_up` refuses
+        // such a record by name rather than guessing at an issuer for it.
+        continuation = try stored.decodeIfPresent(ContinuationEvidence.self,
+                                                  forKey: .continuation)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1162,6 +1179,7 @@ private struct Stored: Codable {
             // for a dispatch that ended long ago.
             .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
             .carrying(standing: standingEvidence)
+            .carrying(continuation: continuation)
     }
 
     /// The standing prose these bytes describe, or `nil` for a dispatch nobody

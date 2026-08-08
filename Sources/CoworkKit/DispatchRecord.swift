@@ -59,6 +59,21 @@ public struct DispatchRecord: Equatable, Sendable {
     /// leaves prose on disk, and an orphan nobody can identify is one no later
     /// station may safely remove.
     public private(set) var standing: StandingEvidence?
+    /// What this dispatch froze about continuing: the identity of what is about
+    /// to run, the predecessor it was built from if it was built from one, and
+    /// whether a handle issued here may ever be witnessed. `nil` for a row that
+    /// declares no continuation mechanism, and for every model dispatch.
+    ///
+    /// Frozen at birth for the reason the session driver is: what issued a
+    /// handle has to be readable by a later process holding nothing but the
+    /// file, and a configuration reload must not change what a settled dispatch
+    /// says it ran under.
+    ///
+    /// **Nothing is ever written back into it.** The handle this dispatch
+    /// ISSUED and the verdict about the one it was GIVEN are read out of the
+    /// transcript that settled, so a follow-up reopens nothing and a settled
+    /// record is not rewritten (ADR 018).
+    public private(set) var continuation: ContinuationEvidence?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -73,9 +88,11 @@ public struct DispatchRecord: Equatable, Sendable {
     /// be a second chance for the file to have changed underneath it.
     public init(id: DispatchID, backend: String, task: String,
                 workspace: ResolvedWorkspace?, session: LiveSession? = nil,
-                capture: CaptureState? = .active, standing: StandingEvidence? = nil) {
+                capture: CaptureState? = .active, standing: StandingEvidence? = nil,
+                continuation: ContinuationEvidence? = nil) {
         self.capture = capture
         self.standing = standing
+        self.continuation = continuation
         self.id = id
         self.backend = backend
         self.task = task
@@ -207,6 +224,14 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(standing: StandingEvidence?) -> DispatchRecord {
         var carrying = self
         carrying.standing = standing
+        return carrying
+    }
+
+    /// This record with the continuation evidence a store rebuilt from disk put
+    /// back. Asserts nothing — a decoder putting back what was written.
+    func carrying(continuation: ContinuationEvidence?) -> DispatchRecord {
+        var carrying = self
+        carrying.continuation = continuation
         return carrying
     }
 
