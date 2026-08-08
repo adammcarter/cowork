@@ -31,12 +31,12 @@ feature:
     anything less is an honest `attempted`.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments
     title: follow_up is served as the tenth tool with a declared, closed schema, and capabilities stops calling resume undeclarable
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -81,7 +81,7 @@ use_cases:
 
   - id: dispatch.continuation.the_witness_is_the_handle_that_came_back
     title: Continuation is established after the run by comparing the handle that came back with the one cowork sent, and never assumed
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -125,7 +125,7 @@ use_cases:
 
   - id: dispatch.continuation.a_failed_resume_returns_nothing_cowork_can_read_as_success
     title: A resume against a dead handle produces no completion object, and cowork reads no success out of the silence
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -170,7 +170,7 @@ use_cases:
 
   - id: dispatch.continuation.the_fingerprint_covers_the_whole_effective_invocation
     title: The fingerprint records what issued the handle — executable content, credential commitment, both continuation keys and the whole effective invocation
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -216,7 +216,7 @@ use_cases:
 
   - id: dispatch.continuation.a_credential_is_committed_to_and_never_stored
     title: The credential is committed to with a keyed digest, so a rotated value reads as the change it is and the secret is nowhere in the record
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -259,7 +259,7 @@ use_cases:
 
   - id: dispatch.continuation.a_refusal_carries_the_diff_and_names_the_way_through
     title: A refusal is a question the agent can put to its user — the field-by-field diff, both fingerprints, the named way through, and no judgement
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: occasional
@@ -301,7 +301,7 @@ use_cases:
 
   - id: dispatch.continuation.an_acknowledgement_names_one_transition_and_no_other
     title: The acknowledgement names the transition — predecessor, what issued the handle, and what would run now — and is refused when replayed, guessed or stale
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
@@ -347,7 +347,7 @@ use_cases:
 
   - id: dispatch.continuation.an_acknowledged_change_forfeits_the_witness_for_ever
     title: An acknowledgement permits a launch and can never earn a witness, and every descendant of that chain inherits the forfeit
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
@@ -393,7 +393,7 @@ use_cases:
 
   - id: dispatch.continuation.every_follow_up_refusal_happens_before_anything_launches
     title: All seven refusals are decided before anything is launched, and none of them ever puts the predecessor's handle in an argv
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
@@ -444,7 +444,7 @@ use_cases:
 
   - id: dispatch.continuation.a_follow_up_is_a_new_dispatch_and_never_an_amendment
     title: A follow-up is its own dispatch with its own identifier, transcript and ending, and the settled predecessor is left exactly as it was
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -490,7 +490,7 @@ use_cases:
 
   - id: dispatch.continuation.the_lineage_pointer_carries_no_claim
     title: The lineage pointer says only which dispatch this one was built from, and no projection anywhere derives continuation from it
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -532,7 +532,7 @@ use_cases:
 
   - id: dispatch.continuation.a_model_dispatch_is_refused_by_name
     title: A model dispatch keeps no provider continuation handle in this build, and following one up is refused by name rather than quietly restarted
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
