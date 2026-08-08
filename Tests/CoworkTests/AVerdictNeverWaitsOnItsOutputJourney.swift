@@ -57,7 +57,7 @@ struct AVerdictNeverWaitsOnItsOutputJourney {
                          ["task": "OUTPUT JOURNEY: end while the seal fails",
                           "backend": "unsealable", "workspace": NSNull()]) },
             { replies in
-                let id = replies[2]?.text ?? ""
+                let id = identifier(replies[2])
                 #expect(self.occupyTheGeneration(of: id), """
                 the fixture did not take: nothing could occupy the generation path, so this \
                 run staged no seal failure at all
@@ -88,12 +88,12 @@ struct AVerdictNeverWaitsOnItsOutputJourney {
                          ["task": "OUTPUT JOURNEY: commit the outcome anyway",
                           "backend": "unsealable_twice", "workspace": NSNull()]) },
             { replies in
-                let id = replies[2]?.text ?? ""
+                let id = identifier(replies[2])
                 #expect(self.occupyTheGeneration(of: id), "the fixture did not take")
                 return .call(id: 3, "wait", ["id": id, "timeout_seconds": 30])
             },
         ], environment: environment)
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
 
         let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
                             environment: environment)

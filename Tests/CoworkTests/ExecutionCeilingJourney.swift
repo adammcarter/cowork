@@ -45,7 +45,7 @@ struct ExecutionCeilingJourney {
                          ["task": "something that will never come back", "backend": "wedged",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 40]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
 
         let elapsed = Date().timeIntervalSince(started)
@@ -82,7 +82,7 @@ struct ExecutionCeilingJourney {
                          ["task": "be quick about it", "backend": "prompt",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
         let status = try #require(replies[3]).text

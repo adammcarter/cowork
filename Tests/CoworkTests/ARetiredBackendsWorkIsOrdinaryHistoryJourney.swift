@@ -38,9 +38,9 @@ struct ARetiredBackendsWorkIsOrdinaryHistoryJourney {
                          ["task": "FILTER JOURNEY: work the old courier carried",
                           "backend": "filter_journey_retired", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: yesterday)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
         #expect(try #require(ran[3]).text.contains("state: succeeded"),
                 "the retired backend really did record an ending first")
 

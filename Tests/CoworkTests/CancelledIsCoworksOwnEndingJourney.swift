@@ -55,7 +55,7 @@ struct CancelledIsCoworksOwnEndingJourney {
                 // — and this one is about stopping a worker that is genuinely
                 // going.
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -84,8 +84,8 @@ struct CancelledIsCoworksOwnEndingJourney {
                          ["task": "a job that finishes first", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "cancel", ["id": replies[2]?.text ?? ""]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "cancel", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let afterwards = try #require(replies[4])

@@ -34,9 +34,9 @@ struct SealedPagesReturnRawBytesJourney {
                          ["task": "OUTPUT JOURNEY: write bytes", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment).replies
-        return (try #require(replies[2]).text, environment)
+        return (identifier(replies[2]), environment)
     }
 
     @Test func `every byte value survives the round trip`() throws {

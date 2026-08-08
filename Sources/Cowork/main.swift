@@ -616,6 +616,43 @@ func succeeded(_ message: String) -> CallTool.Result {
     CallTool.Result(content: [.text(text: message, annotations: nil, _meta: nil)], isError: false)
 }
 
+/// The lines every tool that can return while its dispatch is still live puts
+/// FIRST — the directive, and the dispatch it is about.
+///
+/// **Position is the whole defence and it cannot have an exception.** A caller's
+/// own task is rendered verbatim inside a status, so a task carrying a newline
+/// can plant a well-formed `next:` line above every field cowork writes except
+/// the first. So the rule is absolute: the directive is line one, or it is not
+/// cowork speaking — and a rule with one exception is a rule somebody forgets.
+///
+/// Read back off the RECORD rather than assumed from the call that just ran.
+/// A dispatch that had already ended by the time its identifier came back is a
+/// dispatch nothing advances, and telling its caller to wait would be cowork
+/// stating something it had not established.
+func directing(_ id: DispatchID) -> [String] {
+    // The record cannot be read? Then cowork has established nothing about what
+    // advances this and says nothing about it. Never a directive derived from a
+    // guess, which is the same class of defect as calling an unreadable key a
+    // missing one.
+    let next = (try? status.of(id))?.nextCall
+    return (next.map { ["next: \($0)"] } ?? []) + ["next-for: \(id.value)"]
+}
+
+/// What `dispatch` and `follow_up` answer with: the directive, the identifier,
+/// the dispatch the directive is about.
+///
+/// The identifier is no longer the whole reply and cannot be. Line one belongs
+/// to the directive, and the identifier cannot BE line one, because a reader
+/// that looked anywhere else for a directive would accept a forged one. It moves
+/// into a field of its own. The cost is real, was named in advance, and is paid
+/// by every caller that used to read a mint reply whole.
+func minted(_ id: DispatchID) -> String {
+    let lines = directing(id)
+    return (lines.prefix(lines.count - 1)
+        + ["id: \(id.value)"]
+        + lines.suffix(1)).joined(separator: "\n")
+}
+
 /// How long `wait` holds when the caller named no limit.
 ///
 /// A number rather than no limit at all: a caller that said nothing has not
@@ -683,10 +720,10 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await dispatcher.dispatch(task: task, backend: backend,
-                                                       workspace: workspace,
-                                                       interactive: interactive,
-                                                       standing: standing).value)
+        return succeeded(minted(try await dispatcher.dispatch(task: task, backend: backend,
+                                                              workspace: workspace,
+                                                              interactive: interactive,
+                                                              standing: standing)))
     } catch {
         return failed(error.kind, error.message)
     }
@@ -740,8 +777,8 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await dispatcher.followUp(id, task: task,
-                                                       acknowledging: acknowledgement).value)
+        return succeeded(minted(try await dispatcher.followUp(id, task: task,
+                                                              acknowledging: acknowledgement)))
     } catch {
         return failed(error.kind, error.message)
     }
@@ -835,12 +872,19 @@ func replied(_ arguments: [String: Value]) async -> CallTool.Result {
         // acknowledgement carries evidence about a turn and never an echo of
         // the message or of the worker's output — `reply` is not a read tool,
         // and stdout stays `output`'s job.
-        return succeeded("""
+        //
+        // The directive comes first, and `reply` is a carrier because it CAN
+        // return while its dispatch is still live — a turn is in flight the
+        // instant this answers. The first draft named `reply` as the call for
+        // `awaiting_input` and then left it out of the carriers, which is the
+        // original bug one step later: obey the directive and you are stranded,
+        // worker live and nothing telling you what advances it.
+        return succeeded((directing(id) + ["""
         reply-admission: committed
         in-response-to-turn: \(admission.inResponseTo)
         turn-id: \(admission.turnID)
         input-transfer: pending
-        """)
+        """]).joined(separator: "\n"))
     case let .failure(refusal):
         return failed("refused", refusal.message)
     }
@@ -873,14 +917,15 @@ func finished(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
-func reported(_ arguments: [String: Value]) -> CallTool.Result {
+func reported(_ arguments: [String: Value],
+              after expiry: DispatchStatus.WaitExpiry? = nil) -> CallTool.Result {
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "status needs an id, as a string")
     }
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try status.of(value).rendered)
+        return succeeded(try status.of(value).rendered(after: expiry))
     } catch let refusal as Status.Refused {
         switch refusal {
         case let .noSuchDispatch(id): return failed("refused", "no such dispatch: \(id.value)")
@@ -1058,13 +1103,18 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
     default:
         return failed("refused", "wait needs timeout_seconds as a number of seconds")
     }
-    guard await registry.wait(DispatchID(value: value), for: limit) != nil else {
+    let held = await registry.held(DispatchID(value: value), for: limit)
+    guard held.record != nil else {
         return failed("refused", "no such dispatch: \(value)")
     }
     // Rendered from the store rather than from the record the wait returned, so
     // one reader decides what a dispatch looks like. A second rendering here
     // would be this file deciding something.
-    return reported(arguments)
+    //
+    // The expiry is the exception, and it is not a second rendering: it is the
+    // one fact this CALL holds and the store does not — that the whole limit
+    // elapsed with the dispatch still live — handed to the same reader to place.
+    return reported(arguments, after: held.expiry)
 }
 
 func paged(_ arguments: [String: Value]) -> CallTool.Result {

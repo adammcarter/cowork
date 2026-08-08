@@ -36,13 +36,13 @@ struct DispatchReturnsWhileWorkRunsJourney {
                                                          "workspace": NSNull()]) },
             { replies in
                 clock.answered = Date()
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let identifier = try #require(replies[2]).text
-        #expect(identifier.hasPrefix("d_"), "cowork minted it; the caller never supplied one")
-        #expect(!identifier.contains("slow") && !identifier.contains("take"),
+        let id = identifier(replies[2])
+        #expect(id.hasPrefix("d_"), "cowork minted it; the caller never supplied one")
+        #expect(!id.contains("slow") && !id.contains("take"),
                 "and nothing about the task can be read back out of it")
 
         let elapsed = clock.answered.timeIntervalSince(clock.started)
@@ -74,14 +74,14 @@ struct DispatchReturnsWhileWorkRunsJourney {
             { _ in .call(id: 4, "dispatch",
                          ["task": "three", "backend": "counter", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 6, "wait",
-                               ["id": replies[3]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[3]), "timeout_seconds": 20]) },
             { replies in .call(id: 7, "wait",
-                               ["id": replies[4]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 
-        let identifiers = try [2, 3, 4].map { try #require(replies[$0]).text }
+        let identifiers = [2, 3, 4].map { identifier(replies[$0]) }
         #expect(Set(identifiers).count == 3, "no two dispatches share an identifier")
 
         // Each worker echoes its own task, so a shared identifier or a crossed

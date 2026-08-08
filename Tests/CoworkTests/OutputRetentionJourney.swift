@@ -31,7 +31,7 @@ struct OutputRetentionJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "say far too much", "backend": name, "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
         return try #require(replies[3]).text
     }

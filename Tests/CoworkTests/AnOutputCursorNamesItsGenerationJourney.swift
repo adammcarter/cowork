@@ -41,9 +41,9 @@ struct AnOutputCursorNamesItsGenerationJourney {
                          ["task": "OUTPUT JOURNEY: say enough to page", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
-        return try #require(ran.replies[2]).text
+        return identifier(ran.replies[2])
     }
 
     @Test func `a continuation into a generation that is gone reports the loss`() throws {

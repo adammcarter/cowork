@@ -51,10 +51,10 @@ struct HavingNoBytesStaysSeveralAnswersJourney {
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
-        let lost = try #require(held[2]).text
+        let lost = identifier(held[2])
         let orphans = processesRecorded(in: pids)
         defer { stopSurvivors(orphans) }
 

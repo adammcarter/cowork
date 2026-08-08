@@ -41,7 +41,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -71,7 +71,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "run too long", "backend": "slow", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 25]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -95,7 +95,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "be quick", "backend": "prompt", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 25]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
 
         let read = try #require(ran[3]).text
@@ -125,7 +125,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             },
         ], environment: environment)
 
-        let id = try #require(departure.replies[2]).text
+        let id = identifier(departure.replies[2])
         #expect(departure.exitStatus == 0)
         #expect(allGone(processesRecorded(in: pids)))
 
@@ -157,12 +157,12 @@ struct EndingsAreCommittedBeforeTheKillJourney {
                 // there is left exactly as it is.
                 try? FileManager.default.setAttributes(
                     [.posixPermissions: 0o500],
-                    ofItemAtPath: records.appendingPathComponent(replies[2]?.text ?? "").path)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                    ofItemAtPath: records.appendingPathComponent(identifier(replies[2])).path)
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let id = try #require(refused[2]).text
+        let id = identifier(refused[2])
         try? FileManager.default.setAttributes(
             [.posixPermissions: 0o700],
             ofItemAtPath: records.appendingPathComponent(id).path)

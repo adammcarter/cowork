@@ -63,7 +63,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                          ["task": "look for yourself", "backend": "witness",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let said = spokenOnStdout(try #require(replies[3]).text)
@@ -121,7 +121,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                          ["task": "outlive your owner", "backend": "patient",
                           "workspace": NSNull()]) },
         ], environment: environment)
-        let id = try #require(first[2]).text
+        let id = identifier(first[2])
 
         let orphans = processesRecorded(in: alive)
         defer { for pid in orphans { kill(pid, SIGKILL) } }

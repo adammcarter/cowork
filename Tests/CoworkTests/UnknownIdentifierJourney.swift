@@ -56,10 +56,10 @@ struct UnknownIdentifierJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "keep going", "backend": "slow", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": replies[2]?.text ?? ""]) },
-            { replies in .call(id: 4, "status", ["id": replies[2]?.text ?? ""]) },
+            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let once = try #require(replies[3]).text
@@ -89,17 +89,17 @@ struct UnknownIdentifierJourney {
                          ["task": "something worth losing", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
-        let identifier = try #require(replies[2]).text
+        let id = identifier(replies[2])
         let record = URL(fileURLWithPath: try #require(environment["COWORK_RECORDS"]))
-            .appendingPathComponent(identifier)
+            .appendingPathComponent(id)
             .appendingPathComponent("record.json")
         try "{ this was a record once".write(to: record, atomically: true, encoding: .utf8)
 
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": identifier])],
+                            .call(id: 2, "status", ["id": id])],
                            environment: environment)
 
         let answer = try #require(read[2])

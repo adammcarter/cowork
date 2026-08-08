@@ -80,9 +80,9 @@ struct OneEndingAcrossTwoProcessesJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
         #expect(try #require(ran[3]).text.contains("state: succeeded"))
 
         // A different process, asking for an ending that was decided before it
@@ -122,10 +122,10 @@ struct OneEndingAcrossTwoProcessesJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         #expect(try #require(held[3]).text.contains("state: running"),
                 "there was live work to abandon, which is what gives the race something to settle")
 

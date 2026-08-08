@@ -108,9 +108,9 @@ struct ATaskCannotForgeARowJourney {
                          ["task": Self.forgery, "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
 
         let page = try listedPage(from: environment, maxRows: 20)
 

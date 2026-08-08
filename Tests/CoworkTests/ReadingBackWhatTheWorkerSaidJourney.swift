@@ -44,9 +44,9 @@ struct ReadingBackWhatTheWorkerSaidJourney {
                          ["task": "answer, and warn", "backend": "speaker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
-        let id = try #require(first.replies[2]).text
+        let id = identifier(first.replies[2])
         #expect(first.exitStatus == 0, "the first process left cleanly")
 
         let second = try ask([
@@ -83,7 +83,7 @@ struct ReadingBackWhatTheWorkerSaidJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "take your time", "backend": "slow",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": replies[2]?.text ?? ""]) },
+            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let status = try #require(replies[3]).text
@@ -109,7 +109,7 @@ struct ReadingBackWhatTheWorkerSaidJourney {
                          ["task": "say more than can be kept", "backend": "verbose",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let status = try #require(replies[3]).text

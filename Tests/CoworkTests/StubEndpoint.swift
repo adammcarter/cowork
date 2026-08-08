@@ -426,11 +426,11 @@ func endpointEnding(
                      ["task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in
             refused = replies[2]?.isError ?? false
-            return .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            return .call(id: 3, "wait", ["id": identifier(replies[2]),
                                          "timeout_seconds": waitingSeconds])
         },
     ], environment: environment)
-    return (id: replies[2]?.text ?? "", status: replies[3]?.text ?? "",
+    return (id: identifier(replies[2]), status: replies[3]?.text ?? "",
             dispatchWasRefused: refused)
 }
 
@@ -454,15 +454,15 @@ func twoEndpointEndings(
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch", ["task": first.task, "backend": first.backend,
                                          "workspace": NSNull()]) },
-        { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+        { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
         { _ in .call(id: 4, "dispatch", ["task": second.task, "backend": second.backend,
                                          "workspace": NSNull()]) },
-        { replies in .call(id: 5, "wait", ["id": replies[4]?.text ?? "",
+        { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
                                            "timeout_seconds": waitingSeconds]) },
     ], environment: environment)
-    return (first: (id: replies[2]?.text ?? "", status: replies[3]?.text ?? ""),
-            second: (id: replies[4]?.text ?? "", status: replies[5]?.text ?? ""))
+    return (first: (id: identifier(replies[2]), status: replies[3]?.text ?? ""),
+            second: (id: identifier(replies[4]), status: replies[5]?.text ?? ""))
 }
 
 // MARK: Reading a request off the wire

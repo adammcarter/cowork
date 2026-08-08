@@ -68,10 +68,10 @@ struct NothingIsReadableUntilTerminalJourney {
                           "backend": "earlyclose", "workspace": NSNull()]) },
             { replies in
                 _ = self.awaitMark(closed)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
             { replies in .call(id: 4, "output",
-                               ["id": replies[2]?.text ?? "", "source": "stdout"]) },
+                               ["id": identifier(replies[2]), "source": "stdout"]) },
         ], environment: environment)
 
         #expect(try #require(replies[3]).text.contains("state: running"), """
@@ -102,9 +102,9 @@ struct NothingIsReadableUntilTerminalJourney {
                          ["task": "OUTPUT JOURNEY: close early, then finish",
                           "backend": "earlydone", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
         #expect(ran.exitStatus == 0, "the first process left cleanly")
 
         let page = try outputPage(from: environment, id: id, source: "stdout")

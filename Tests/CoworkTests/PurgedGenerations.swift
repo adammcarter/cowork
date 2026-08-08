@@ -66,11 +66,11 @@ func ranInOrder(_ count: Int, to backend: String, in environment: [String: Strin
         }
         steps.append { replies in
             .call(id: call + 1, "wait",
-                  ["id": replies[call]?.text ?? "", "timeout_seconds": 60])
+                  ["id": identifier(replies[call]), "timeout_seconds": 60])
         }
     }
     let ran = try drain(steps, environment: environment)
-    return (0..<count).map { ran.replies[10 + $0 * 2]?.text ?? "" }
+    return (0..<count).map { identifier(ran.replies[10 + $0 * 2]) }
 }
 
 // MARK: Counting what is really on the disk

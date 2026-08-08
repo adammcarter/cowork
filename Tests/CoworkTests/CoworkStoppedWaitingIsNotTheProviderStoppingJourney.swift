@@ -52,27 +52,27 @@ struct CoworkStoppedWaitingIsNotTheProviderStoppingJourney {
     /// Dispatch, cancel while the provider is still holding, then read the
     /// record back once the late answer has had time to land.
     private func cancelledWhileWaiting() throws -> (stopped: String, settled: String, id: String) {
-        var identifier = ""
+        var dispatchID = ""
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch", ["task": Self.task, "backend": "omlx/qwen",
                                              "workspace": NSNull()]) },
             { replies in
-                identifier = replies[2]?.text ?? ""
+                dispatchID = identifier(replies[2])
                 // Long enough for the request to have gone out and nowhere near
                 // the six seconds the stub holds its answer for.
                 Thread.sleep(forTimeInterval: 1.5)
-                return .call(id: 3, "cancel", ["id": identifier])
+                return .call(id: 3, "cancel", ["id": dispatchID])
             },
             { _ in
                 // Past the stub's delay, so the whole completion has been
                 // delivered by the time this asks.
                 Thread.sleep(forTimeInterval: 8)
-                return .call(id: 4, "status", ["id": identifier])
+                return .call(id: 4, "status", ["id": dispatchID])
             },
         ], environment: environment)
-        return (stopped: replies[3]?.text ?? "", settled: replies[4]?.text ?? "", id: identifier)
+        return (stopped: replies[3]?.text ?? "", settled: replies[4]?.text ?? "", id: dispatchID)
     }
 
     @Test func `a cancellation wins once and a later answer does not overturn it`() throws {
@@ -181,21 +181,21 @@ struct CoworkStoppedWaitingIsNotTheProviderStoppingJourney {
         try answering.start()
         let station = try stage.endpointConfigured(port: answering.port)
 
-        var identifier = ""
+        var dispatchID = ""
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch", ["task": Self.task, "backend": "omlx/qwen",
                                              "workspace": NSNull()]) },
             { replies in
-                identifier = replies[2]?.text ?? ""
-                return .call(id: 3, "wait", ["id": identifier, "timeout_seconds": 25])
+                dispatchID = identifier(replies[2])
+                return .call(id: 3, "wait", ["id": dispatchID, "timeout_seconds": 25])
             },
             // The dispatch is over and settled by here: `wait` has returned its
             // ending. This is a caller cancelling work that finished while they
             // were deciding to.
-            { _ in .call(id: 4, "cancel", ["id": identifier]) },
-            { _ in .call(id: 5, "status", ["id": identifier]) },
+            { _ in .call(id: 4, "cancel", ["id": dispatchID]) },
+            { _ in .call(id: 5, "status", ["id": dispatchID]) },
         ], environment: station)
         answering.stop()
 

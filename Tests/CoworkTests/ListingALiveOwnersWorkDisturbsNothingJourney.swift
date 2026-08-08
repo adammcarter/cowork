@@ -53,7 +53,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
                          ["task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
-                let id = replies[2]?.text ?? ""
+                let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
                 alongside.before = storedRecord(id, under: records)
                 alongside.page = try? listedPage(from: environment, maxRows: 20)
@@ -62,7 +62,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
             },
         ], environment: environment)
 
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         let workers = processesRecorded(in: pids)
         defer { stopSurvivors(workers) }
 
@@ -123,11 +123,11 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         defer { stopSurvivors(processesRecorded(in: pids)) }
 
         // The session above ended by signal, so it wrote nothing on its way

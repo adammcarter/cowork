@@ -55,7 +55,7 @@ struct ServedFromTheConfigurationItStartedWithJourney {
                               "workspace": NSNull()])
             },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
                          ["task": "run the backend that appeared afterwards", "backend": "omega",
                           "workspace": NSNull()]) },

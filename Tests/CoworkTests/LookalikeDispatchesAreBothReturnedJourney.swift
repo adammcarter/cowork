@@ -57,12 +57,12 @@ struct LookalikeDispatchesAreBothReturnedJourney {
                          ["task": Self.other, "backend": "list_journey_talker",
                           "workspace": granted.path]) },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[3]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[3]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let first = try #require(ran[2]).text
-        let second = try #require(ran[3]).text
+        let first = identifier(ran[2])
+        let second = identifier(ran[3])
         #expect(first != second, "cowork minted one identifier for two dispatches")
 
         let page = try listedPage(from: environment, maxRows: 20)
@@ -95,8 +95,8 @@ struct LookalikeDispatchesAreBothReturnedJourney {
                          ["task": Self.one, "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": replies[2]?.text ?? ""]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let read = try #require(ran[4]).text

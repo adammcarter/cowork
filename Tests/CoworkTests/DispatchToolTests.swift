@@ -267,7 +267,7 @@ struct DispatchToolTests {
             { _ in .call(id: 2, "dispatch",
                          ["task": task, "backend": backend, "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 10]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 10]) },
         ], environment: environment)
         return try #require(replies[2])
     }
@@ -277,7 +277,7 @@ struct DispatchToolTests {
         let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
 
         #expect(!dispatched.isError)
-        let id = dispatched.text
+        let id = identifier(dispatched)
         #expect(id.hasPrefix("d_"))
 
         // A second process, reading the records the first one wrote — which is
@@ -300,7 +300,7 @@ struct DispatchToolTests {
         #expect(!dispatched.isError, "the dispatch succeeded; the work failed")
 
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": dispatched.text])],
+                            .call(id: 2, "status", ["id": identifier(dispatched)])],
                            environment: environment)
         let status = try #require(read[2])
         #expect(status.text.contains("state: failed"))
@@ -313,7 +313,7 @@ struct DispatchToolTests {
         let environment = try sandbox(twoBackends)
         let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": dispatched.text])],
+                            .call(id: 2, "status", ["id": identifier(dispatched)])],
                            environment: environment)
 
         let status = try #require(read[2]).text
@@ -335,7 +335,7 @@ struct DispatchToolTests {
         """)
         let dispatched = try dispatchAndWait("work", to: "speaks", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": dispatched.text])],
+                            .call(id: 2, "status", ["id": identifier(dispatched)])],
                            environment: environment)
 
         let status = try #require(read[2]).text

@@ -396,12 +396,12 @@ func standingDispatch(
                                          "workspace": workspace, "standing": prose]) },
         { replies in
             interfering?()
-            return .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            return .call(id: 3, "wait", ["id": identifier(replies[2]),
                                          "timeout_seconds": waitingSeconds])
         },
-        { replies in .call(id: 4, "status", ["id": replies[2]?.text ?? ""]) },
+        { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
     ], environment: environment)
-    return StandingDispatch(id: replies[2]?.text ?? "", dispatched: replies[2] ?? [:],
+    return StandingDispatch(id: identifier(replies[2]), dispatched: replies[2] ?? [:],
                             status: replies[4]?.text ?? "")
 }
 
@@ -446,16 +446,16 @@ func twoStandingDispatches(
             return .call(id: 3, "dispatch", ["task": second.task, "backend": second.backend,
                                              "workspace": NSNull(), "standing": second.prose])
         },
-        { replies in .call(id: 4, "wait", ["id": replies[2]?.text ?? "",
+        { replies in .call(id: 4, "wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
-        { replies in .call(id: 5, "wait", ["id": replies[3]?.text ?? "",
+        { replies in .call(id: 5, "wait", ["id": identifier(replies[3]),
                                            "timeout_seconds": waitingSeconds]) },
-        { replies in .call(id: 6, "status", ["id": replies[2]?.text ?? ""]) },
-        { replies in .call(id: 7, "status", ["id": replies[3]?.text ?? ""]) },
+        { replies in .call(id: 6, "status", ["id": identifier(replies[2])]) },
+        { replies in .call(id: 7, "status", ["id": identifier(replies[3])]) },
     ], environment: environment)
-    return (first: StandingDispatch(id: replies[2]?.text ?? "", dispatched: replies[2] ?? [:],
+    return (first: StandingDispatch(id: identifier(replies[2]), dispatched: replies[2] ?? [:],
                                     status: replies[6]?.text ?? ""),
-            second: StandingDispatch(id: replies[3]?.text ?? "", dispatched: replies[3] ?? [:],
+            second: StandingDispatch(id: identifier(replies[3]), dispatched: replies[3] ?? [:],
                                      status: replies[7]?.text ?? ""))
 }
 

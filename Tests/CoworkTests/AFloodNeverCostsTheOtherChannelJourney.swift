@@ -60,9 +60,9 @@ struct AFloodNeverCostsTheOtherChannelJourney {
                          ["task": "OUTPUT JOURNEY: flood one channel", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 60]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment)
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
         #expect(try #require(ran.replies[3]).text.contains("state: succeeded"),
                 "the worker finished, so nothing below is about a run that wedged")
         return FloodedRun(id: id, environment: environment,

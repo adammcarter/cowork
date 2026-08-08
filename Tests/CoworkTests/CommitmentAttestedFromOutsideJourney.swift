@@ -109,11 +109,11 @@ struct CommitmentAttestedFromOutsideJourney {
                          ["task": "boil the kettle", "backend": "talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try environment())
         #expect(try #require(ran[3]).text.contains("output: complete"),
                 "it settled properly first, so what the tests below remove was really there")
-        return try #require(ran[2]).text
+        return identifier(ran[2])
     }
 
     /// Where commitment is attested: beside the dispatch directories, named for

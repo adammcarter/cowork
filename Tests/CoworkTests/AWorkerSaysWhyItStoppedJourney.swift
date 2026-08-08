@@ -44,7 +44,7 @@ struct AWorkerSaysWhyItStoppedJourney {
                          ["task": "look at the schemas", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         return try #require(replies[3]).text
     }
@@ -130,7 +130,7 @@ struct AWorkerSaysWhyItStoppedJourney {
                          ["task": "ask, then hang", "backend": "wedged",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let status = try #require(replies[3]).text

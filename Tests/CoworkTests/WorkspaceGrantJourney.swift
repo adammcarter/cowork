@@ -65,7 +65,7 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "seconds": 15]) },
+                               ["id": identifier(replies[2]), "seconds": 15]) },
         ], environment: environment)
 
         let landed = try #require(replies[3]).text
@@ -112,7 +112,7 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "seconds": 15]) },
+                               ["id": identifier(replies[2]), "seconds": 15]) },
         ], environment: environment)
 
         #expect(swapped.happened, "the swap never landed, so this journey proved nothing")
@@ -135,7 +135,7 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "seconds": 15]) },
+                               ["id": identifier(replies[2]), "seconds": 15]) },
         ], environment: environment)
 
         let rendered = try #require(replies[3]).text

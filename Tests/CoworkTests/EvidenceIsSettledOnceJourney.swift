@@ -46,12 +46,12 @@ struct EvidenceIsSettledOnceJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
             { _ in .call(id: 4, "dispatch",
                          ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[4]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -88,7 +88,7 @@ struct EvidenceIsSettledOnceJourney {
                          ["task": "refuse to stop", "backend": "stubborn", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -122,14 +122,14 @@ struct EvidenceIsSettledOnceJourney {
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
             { replies in
                 // Long enough for the worker's own exit to reach the registry
                 // behind the cancellation. It arrives with nothing to say, and
                 // the record it meets is already settled.
                 usleep(500_000)
-                return .call(id: 4, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 4, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 

@@ -111,9 +111,9 @@ struct RetentionIsAdmittedBeforeTheWorkerStartsJourney {
                          ["task": "OUTPUT JOURNEY: the rings that do not fit", "backend": "pair",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[3]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[3]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let second = try #require(replies[3])
@@ -126,7 +126,7 @@ struct RetentionIsAdmittedBeforeTheWorkerStartsJourney {
             // The other admitted answer: it runs, and says out loud that
             // nothing is being kept. Silence here would be a caller believing
             // they have a transcript coming.
-            let page = try outputPage(from: environment, id: second.text, source: "stdout")
+            let page = try outputPage(from: environment, id: identifier(second), source: "stdout")
             #expect(page.state == "capture_disabled", """
             the second dispatch was neither refused nor told its capture was off, so it was \
             silently given less than the first: \(page.summary)

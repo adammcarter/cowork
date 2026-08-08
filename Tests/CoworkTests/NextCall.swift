@@ -95,6 +95,23 @@ enum NextCall {
     /// off the reply is how a journey tests derivation rather than a size it
     /// guessed.
     static let droppedBytes = "output-dropped-bytes"
+
+    /// What a `wait` that reached its ceiling establishes, and the two lines it
+    /// reports it under.
+    ///
+    /// **GREEN chose this shape and RED is pinning it rather than the design.**
+    /// The design says a repeat carries "a different sentence" and never says
+    /// what differs — and at equal timeouts its own example is byte-identical,
+    /// so the obligation it states could not be met by the wire it drew. The
+    /// count is what closes that: the limit alone distinguishes a timed-out wait
+    /// from a first reply, and only a counter distinguishes the second timeout
+    /// from the third.
+    static let expiredAfter = "wait-expired-after"
+    static let waitsExpired = "waits-expired"
+
+    /// The handle a dispatch issued, as the record reports it. Somebody else's
+    /// bytes, arriving through a channel nobody had counted.
+    static let continuationHandle = "continuation-handle"
 }
 
 /// One call, ready to make.
@@ -161,18 +178,18 @@ func directiveLookalikes(in reply: String) -> [String] {
 /// The identifier out of a `dispatch` or `follow_up` reply.
 ///
 /// **v3 moved this.** Line one is the directive, so the identifier can no
-/// longer be the whole reply — `dispatch` gains an `id:` line of its own, and
-/// this reads that field.
+/// longer be the whole reply — `dispatch` states an `id:` field of its own, and
+/// this reads that field and nothing else.
 ///
-/// The fallback is deliberate and is RED's, not the design's: against today's
-/// build there is no `id:` line at all, and without it every journey below would
-/// fail at the STEP — a conversation addressing an empty identifier — rather
-/// than at the assertion. The contract itself is asserted explicitly and loudly
-/// in `ALiveDispatchSaysWhichCallAdvancesItJourney`, so the fallback hides
-/// nothing: it only keeps the other twenty-odd assertions honest reds.
-func dispatchIdentifier(in reply: String) -> String {
-    fact("id", in: reply) ?? reply.trimmingCharacters(in: .whitespacesAndNewlines)
-}
+/// **The fallback that used to be here is gone, and its removal matters.** It
+/// answered with the whole reply when no `id:` field existed, purely so these
+/// journeys could drive a real conversation before the behaviour landed. The
+/// moment the field arrived that fallback turned from scaffolding into a mask: a
+/// build that dropped `id:` would fall back to a reply whose FIRST LINE is now
+/// `next: {…}`, and every journey here would address a garbage identifier
+/// instead of failing on the field that went missing. An empty string names no
+/// dispatch and is refused, which is the loud failure this wants.
+func dispatchIdentifier(in reply: String) -> String { fact("id", in: reply) ?? "" }
 
 /// The identifier a mint reply carried, at one request id.
 func minted(_ replies: [Int: [String: Any]], at request: Int) -> String {
@@ -271,8 +288,22 @@ enum NextCallWorkers {
     ///
     /// `WorkerDeclaration` performs no newline validation on `reason` or
     /// `question`, which is the finding this fixture exists to prove.
-    static func declaring(_ stop: String, reason: String, question: String? = nil) -> String {
-        let asked = question.map { #","question":"\#($0)""# } ?? ""
+    ///
+    /// **`question` is REQUIRED, and that is a scar rather than a preference.**
+    /// It was optional, one caller declared `needs_input` without one, and
+    /// `WorkerDeclaration` refuses exactly that by name — `declare.question-required`,
+    /// because a `needs_input` with nothing to answer is a dead end wearing a
+    /// live one's name. So the worker never declared, the dispatch never reached
+    /// the state the arm was about, and the wait ran until the harness gave up.
+    /// **The arm's first assertion could not have held on ANY build.**
+    ///
+    /// That is the failure mode this whole slice is least able to see: a fixture
+    /// that cannot land looks exactly like a behaviour that is not built yet, and
+    /// at RED everything is expected to fail, so nothing distinguishes them.
+    /// Making the argument required is the only fix that generalises — a comment
+    /// saying "remember the question" would have been read by nobody.
+    static func declaring(_ stop: String, reason: String, question: String) -> String {
+        let asked = #","question":"\#(question)""#
         return """
         IFS= read -r frame
         printf '%s\\n' "$frame"

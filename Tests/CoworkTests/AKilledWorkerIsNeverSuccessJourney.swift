@@ -39,7 +39,7 @@ struct AKilledWorkerIsNeverSuccessJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "stop abruptly", "backend": name, "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         return try #require(replies[3]).text
     }

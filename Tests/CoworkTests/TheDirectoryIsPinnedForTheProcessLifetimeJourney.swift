@@ -93,7 +93,7 @@ struct TheDirectoryIsPinnedForTheProcessLifetimeJourney {
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },
-            { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
         ], environment: station.environment)
 

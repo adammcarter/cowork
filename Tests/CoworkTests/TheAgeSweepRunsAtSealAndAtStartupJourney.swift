@@ -53,22 +53,22 @@ struct TheAgeSweepRunsAtSealAndAtStartupJourney {
             { _ in .initialized },
             { _ in .call(id: 10, "dispatch", ["task": "TTL JOURNEY: the run that expires",
                                               "backend": "brisk", "workspace": NSNull()]) },
-            { replies in .call(id: 11, "wait", ["id": replies[10]?.text ?? "",
+            { replies in .call(id: 11, "wait", ["id": identifier(replies[10]),
                                                 "timeout_seconds": 60]) },
             { _ in .call(id: 12, "dispatch", ["task": "TTL JOURNEY: the run that seals late",
                                               "backend": "slow", "workspace": NSNull()]) },
-            { replies in .call(id: 13, "wait", ["id": replies[12]?.text ?? "",
+            { replies in .call(id: 13, "wait", ["id": identifier(replies[12]),
                                                 "timeout_seconds": 60]) },
         ], environment: environment)
 
         // No identifier means no dispatch and no transcript to age. The usual
         // cause is the configuration naming `retention.ttl_seconds`, which this
         // build's closed schema refuses the whole file for.
-        let first = try #require(ran.replies[10]?.text, """
+        let first = try #require(fact("id", in: ran.replies[10]?.text ?? ""), """
         cowork returned no identifier for the first dispatch, so this journey never got a \
         sealed transcript to expire.
         """)
-        let second = try #require(ran.replies[12]?.text, """
+        let second = try #require(fact("id", in: ran.replies[12]?.text ?? ""), """
         cowork returned no identifier for the second dispatch, so no seal ever ran the sweep.
         """)
 

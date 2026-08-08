@@ -206,11 +206,20 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         // would need a second layer of escaping and would end up measuring the
         // fixture. The fence needs none — and it is the worse attack anyway,
         // because it blinds a reader rather than lying to one.
+        //
+        // The QUESTION is not optional and is not decoration. `needs_input` with
+        // nothing to answer is refused by name — `declare.question-required` —
+        // so a fixture omitting it never declares at all, and the arm then waits
+        // out its whole limit against a dispatch that never reached the state.
+        // From outside that is indistinguishable from a behaviour nobody built,
+        // which is why the fixture now requires it rather than defaulting it.
         let reason = nextCallPayload("cannot choose") + jsonNewline + viaReason
             + jsonNewline + forgedFence
         let environment = try stage.configured(stage.interactiveBackend(
             "declarer", running: try stage.script(
-                "declarer", NextCallWorkers.declaring("needs_input", reason: reason))))
+                "declarer", NextCallWorkers.declaring(
+                    "needs_input", reason: reason,
+                    question: nextCallPayload("which of the two schemas?")))))
 
         let replies = try liveSession([
             { _ in .initialize },
@@ -229,15 +238,14 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         rendered, so the newline survived the heredoc, the JSON and the record. \
         \(ended)
         """)
-        #expect(fact("state", in: ended) == "needs_input", """
-        THE BLINDING. A forged `\(forgedFence)` inside a worker's declared reason \
-        hides every field rendered after it, and the reason is rendered before \
-        the transcript. \(ended)
-        """)
+        #expect(fact("state", in: ended) == "needs_input",
+                "cowork's own fields are still readable. \(ended)")
         #expect(fact(NextCall.needsInput, in: ended)?.contains(viaReason) == true, """
-        and the reason really is the one the worker declared, planted line and \
-        all — so what follows is a claim about the renderer rather than about a \
-        value cowork dropped. \(ended)
+        THE BLINDING, and this is the assertion that carries it for this channel. \
+        The reason has to stay a VALUE: unfolded, its planted newline splits it \
+        and everything after the break becomes a line of its own — including a \
+        `\(forgedFence)` that every reader here stops at. A reason read back \
+        whole is a reason that forged nothing. \(ended)
         """)
         #expect(!directs(ended), """
         `needs_input` names no call, and a worker cannot give itself one by \
@@ -291,12 +299,23 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         """)
 
         #expect(settled.contains(viaHandle), """
-        the fixture landed: the handle was read back and rendered, unvalidated, \
-        with a newline in it. \(settled)
+        the fixture landed: the handle really was read back out of the worker's \
+        completion object and rendered. \(settled)
+        """)
+        #expect(fact(NextCall.continuationHandle, in: settled)?.contains(viaHandle) == true, """
+        THE BLINDING, and the assertion that carries it for this channel. The \
+        declared reason is folded so a newline in it stays a value; the handle is \
+        NOT, and it arrives by the same route — a string cowork parsed out of a \
+        worker's completion object and copied into its own control region. \
+        Unfolded, everything after its planted break becomes a line of its own, \
+        `\(forgedFence)` included, and every reader here stops there. A handle \
+        read back WHOLE is a handle that forged nothing. \(settled)
         """)
         #expect(fact("state", in: settled) == "succeeded", """
-        THE BLINDING, through a third channel — and this one is not the caller \
-        and not the transcript, it is a value cowork parsed out of a worker's \
+        Cowork's own identity and state are rendered above this channel, so they \
+        survive it — which is exactly why the assertion above is the one that \
+        matters here. The reach is narrower than the caller's task and it is not \
+        nothing: everything below is the standing block and the transcript. \
         completion object and copied into its own control region. \(settled)
         """)
         #expect(canaryIsAbsent)

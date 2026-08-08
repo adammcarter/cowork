@@ -53,7 +53,7 @@ struct TheLineagePointerCarriesNoClaimJourney {
                                              backend: "agent", in: environment)
         let next = try followedUp(first.id, task: followUpPayload("\(subject), attempt"),
                                   in: environment)
-        return (first.id, next.reply.text, next.status, environment)
+        return (first.id, identifier(next.reply), next.status, environment)
     }
 
     @Test func `writes the pointer at admission and names it for the attempt it is`() throws {

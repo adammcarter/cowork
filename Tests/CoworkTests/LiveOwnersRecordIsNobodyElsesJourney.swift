@@ -62,7 +62,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
-                let id = replies[2]?.text ?? ""
+                let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
                 alongside.status = try? ask(
                     [.initialize, .initialized, .call(id: 2, "status", ["id": id])],
@@ -71,7 +71,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             },
         ], environment: environment)
 
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         let orphans = processesRecorded(in: pids)
         defer { stopSurvivors(orphans) }
 
@@ -118,7 +118,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
-                let id = replies[2]?.text ?? ""
+                let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
                 // A second cowork, alive at the same moment as the first, asking
                 // to end work it does not own.
@@ -167,8 +167,8 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             },
         ], environment: environment)
 
-        let damaged = try #require(held[2]).text
-        let intact = try #require(held[3]).text
+        let damaged = identifier(held[2])
+        let intact = identifier(held[3])
         let orphans = processesRecorded(in: first) + processesRecorded(in: second)
         defer { stopSurvivors(orphans) }
 
@@ -203,11 +203,11 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         let orphans = processesRecorded(in: pids)
         defer { stopSurvivors(orphans) }
 

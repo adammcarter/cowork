@@ -51,9 +51,9 @@ struct TheAccountingKeepsItsFactsApartJourney {
                          ["task": "OUTPUT JOURNEY: account for what you kept", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 60]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment).replies
-        return (try #require(replies[2]).text, environment)
+        return (identifier(replies[2]), environment)
     }
 
     @Test func `a truncated channel states what it read, what it kept and what it dropped`() throws {

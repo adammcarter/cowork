@@ -30,7 +30,7 @@ struct ADispatchIsRunningUntilItEndsJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": replies[2]?.text ?? ""]) },
+            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }

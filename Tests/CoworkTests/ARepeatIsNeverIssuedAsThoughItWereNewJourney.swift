@@ -85,6 +85,31 @@ struct ARepeatIsNeverIssuedAsThoughItWereNewJourney {
         advances this. \(second)
         """)
 
+        // WHAT differs, pinned. The design says only "a different sentence" and
+        // never says what — and at equal timeouts its own example is
+        // byte-identical, so the obligation it states could not be met by the
+        // wire it drew. GREEN closed that with a count, and this is where the
+        // choice is recorded rather than left for the next reader to rediscover:
+        // the limit alone tells a timed-out wait from a first reply, and only a
+        // counter tells the second timeout from the third.
+        let mintReply = replies[2]?.text ?? ""
+        #expect(fact(NextCall.expiredAfter, in: second) == "1s",
+                "the limit that actually elapsed, in cowork's own words. \(second)")
+        #expect(fact(NextCall.waitsExpired, in: first) == "1"
+                && fact(NextCall.waitsExpired, in: second) == "2"
+                && fact(NextCall.waitsExpired, in: third) == "3", """
+        and the count MOVES. Three equal-limit waits is the case the design's own \
+        example could not distinguish: without a counter the second and third \
+        replies are byte-identical, and "never a repeat presented as new" fails \
+        on its own terms.\n\nFIRST:\n\(first)\n\nSECOND:\n\(second)\n\nTHIRD:\n\(third)
+        """)
+        #expect(!states(NextCall.expiredAfter, in: mintReply)
+                && !states(NextCall.waitsExpired, in: mintReply), """
+        And a reply about a dispatch nobody has waited on carries none of it. A \
+        count present before anything expired would be cowork reporting an \
+        observation it never made. \(mintReply)
+        """)
+
         #expect(second != first, """
         And not the same REPLY. The second time, "this worker is still running" \
         is a fact cowork established by waiting the whole limit out, where the \

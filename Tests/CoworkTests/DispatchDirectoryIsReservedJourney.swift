@@ -39,14 +39,14 @@ struct DispatchDirectoryIsReservedJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "first", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
                          ["task": "second", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[4]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 
-        let identifiers = try [2, 4].map { try #require(ran[$0]).text }
+        let identifiers = [2, 4].map { identifier(ran[$0]) }
         #expect(Set(identifiers).count == 2, "two dispatches, two identifiers")
 
         let directories = dispatchDirectories(under: records)

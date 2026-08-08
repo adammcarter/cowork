@@ -53,11 +53,11 @@ struct UnavailableRatherThanEmptyJourney {
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         #expect(try #require(held[3]).text.contains("state: running"),
                 "there was live capture to lose, which is what makes the rest mean anything")
         let orphans = processesRecorded(in: pids)
@@ -101,10 +101,10 @@ struct UnavailableRatherThanEmptyJourney {
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
-        let id = try #require(held[2]).text
+        let id = identifier(held[2])
         let orphans = processesRecorded(in: pids)
         defer { stopSurvivors(orphans) }
 
@@ -133,9 +133,9 @@ struct UnavailableRatherThanEmptyJourney {
                          ["task": "OUTPUT JOURNEY: speak once", "backend": "erased",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
 
         let sealed = try outputPage(from: environment, id: id, source: "stdout")
         #expect(sealed.state == "available", "there was a generation to remove: \(sealed.summary)")

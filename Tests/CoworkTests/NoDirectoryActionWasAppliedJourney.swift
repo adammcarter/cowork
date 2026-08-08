@@ -40,7 +40,7 @@ struct NoDirectoryActionWasAppliedJourney {
                          ["task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let status = try #require(replies[3]).text
@@ -80,7 +80,7 @@ struct NoDirectoryActionWasAppliedJourney {
                          ["task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[4]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let served = try #require(replies[2])

@@ -262,7 +262,7 @@ struct TheGrammarIsAnOrderedPipelineJourney {
                                                 "workspace": NSNull()])
             }
             steps.append { replies in
-                .call(id: request + 1, "wait", ["id": replies[request]?.text ?? "",
+                .call(id: request + 1, "wait", ["id": identifier(replies[request]),
                                                 "timeout_seconds": 20])
             }
         }

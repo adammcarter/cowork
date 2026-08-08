@@ -65,7 +65,7 @@ struct TheExecutableTravelsWithTheArgumentsJourney {
                          ["task": "identify yourself", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: configured)
         return (try #require(replies[2]), replies[3] ?? [:])
     }

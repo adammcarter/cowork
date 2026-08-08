@@ -79,11 +79,11 @@ func ranAged(_ count: Int, to backend: String, in environment: [String: String],
         }
         steps.append { replies in
             .call(id: call + 1, "wait",
-                  ["id": replies[call]?.text ?? "", "timeout_seconds": 60])
+                  ["id": identifier(replies[call]), "timeout_seconds": 60])
         }
     }
     let ran = try drain(steps, environment: environment)
-    let identifiers = (0..<count).map { ran.replies[10 + $0 * 2]?.text ?? "" }
+    let identifiers = (0..<count).map { identifier(ran.replies[10 + $0 * 2]) }
     // A fixture that produced no dispatch has nothing to say about an age rule,
     // and it must not report that as one. The ordinary cause is the whole
     // reason these suites exist: the configuration names `ttl_seconds`, this

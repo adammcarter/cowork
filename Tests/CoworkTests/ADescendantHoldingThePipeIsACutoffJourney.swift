@@ -46,7 +46,7 @@ struct ADescendantHoldingThePipeIsACutoffJourney {
                          ["task": "OUTPUT JOURNEY: leave a helper holding the pipe",
                           "backend": "leaky", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 40]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         let took = Date().timeIntervalSince(started)
 
@@ -57,7 +57,7 @@ struct ADescendantHoldingThePipeIsACutoffJourney {
                 "the helper had already gone, so nothing was holding the pipe open")
         #expect(took < 30, "the run returned when the worker exited, not when the helper did")
 
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
         let page = try outputPage(from: environment, id: id, source: "stdout")
         #expect(page.state == "available", "the bytes that did arrive are still readable")
         #expect(page.end == "forced_cutoff", """
@@ -98,12 +98,12 @@ struct ADescendantHoldingThePipeIsACutoffJourney {
                          ["task": "OUTPUT JOURNEY: hold one channel open",
                           "backend": "halfleaky", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 40]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         let helpers = processesRecorded(in: survivors)
         defer { stopSurvivors(helpers) }
 
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
         let page = try outputPage(from: environment, id: id, source: "stderr")
         #expect(page.end == "eof", "\(page.summary)")
         #expect(page.suffix == "complete", "\(page.summary)")

@@ -41,7 +41,7 @@ struct ADeclarationIsReadUnderABoundJourney {
                          ["task": "OUTPUT JOURNEY: abuse the declaration path", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 40]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         return (try #require(replies[3]).text, Date().timeIntervalSince(started))
     }
@@ -161,9 +161,9 @@ struct ADeclarationIsReadUnderABoundJourney {
                          ["task": "OUTPUT JOURNEY: bury my own record", "backend": "unlistable",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 60]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment)
-        let id = try #require(ran.replies[2]).text
+        let id = identifier(ran.replies[2])
 
         let page = try listedPage(from: environment)
         let row = try #require(page.row(id), "the dispatch is not in the listing at all: \(page.raw.prefix(400))")

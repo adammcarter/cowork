@@ -37,10 +37,10 @@ struct TheFirstEndingIsTheEndingJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 4, "cancel", ["id": replies[2]?.text ?? ""]) },
-            { replies in .call(id: 5, "status", ["id": replies[2]?.text ?? ""]) },
+            { replies in .call(id: 4, "cancel", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -75,11 +75,11 @@ struct TheFirstEndingIsTheEndingJourney {
                          ["task": "finish soon", "backend": "brief", "workspace": NSNull()]) },
             { replies in
                 usleep(400_000)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
-            { replies in .call(id: 5, "status", ["id": replies[2]?.text ?? ""]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let settled = try #require(raced[4]).text

@@ -82,25 +82,80 @@ public extension DispatchStatus {
     /// which facts appear, in what order, and how absence is spelt — and a
     /// decision made inside the MCP layer is one no test below the transport
     /// can reach.
-    var rendered: String {
-        var lines = ["id: \(id.value)",
-                     "backend: \(backend)",
-                     // The exact text, whole — this is the surface a list
-                     // row's bounded preview sends a caller to, and it reads
-                     // one record on purpose (ADR 016 clause 2).
-                     "task: \(task)",
-                     "state: \(state.rawValue)",
-                     // Said, not omitted: an absent line reads as a workspace
-                     // nobody recorded, and applying no directory action is a
-                     // choice somebody made.
-                     //
-                     // NOT "unconfined". That word describes the worker's
-                     // AUTHORITY — that it is loose on the machine by grant —
-                     // and cowork established nothing of the kind. What it did
-                     // is narrower and duller, and it is all it may say: it
-                     // applied no directory-changing action, and whatever the
-                     // worker can reach it could reach anyway.
-                     "workspace: \(workspace?.path ?? "none applied")"]
+    var rendered: String { rendered(after: nil) }
+
+    /// The same rendering, plus what a `wait` established by holding to its
+    /// ceiling — which is a fact only `wait` holds and no reader of the record
+    /// can recover.
+    ///
+    /// A parameter rather than a second rendering in the transport, on the rule
+    /// this file already keeps: what a caller is told is decided where it can be
+    /// tested without one.
+    func rendered(after expiry: WaitExpiry?) -> String {
+        // THE CONTROL REGION, and it is FIRST because position is the only
+        // defence there is. A caller's own task is rendered by this function
+        // verbatim, so "above the stdout fence" is a place an attacker reaches;
+        // the first line is not. Nothing below line one is cowork instructing
+        // anybody, and every reader in this repository is written that way.
+        var lines: [String] = []
+        if let nextCall { lines.append("next: \(nextCall)") }
+        lines.append("id: \(id.value)")
+        // The dispatch a directive is about, named beside it. It is NOT an
+        // omission control and must never be sold as one: `next-for` without
+        // `next` is *defined* as "no call advances this one", so the omission it
+        // would be meant to catch is once again the intended encoding. It is
+        // here because naming the dispatch is worth having on its own.
+        lines.append("next-for: \(id.value)")
+        lines.append("state: \(state.rawValue)")
+        lines.append("backend: \(backend)")
+        // Said, not omitted: an absent line reads as a workspace nobody
+        // recorded, and applying no directory action is a choice somebody made.
+        //
+        // NOT "unconfined". That word describes the worker's AUTHORITY — that
+        // it is loose on the machine by grant — and cowork established nothing
+        // of the kind. What it did is narrower and duller, and it is all it may
+        // say: it applied no directory-changing action, and whatever the worker
+        // can reach it could reach anyway.
+        lines.append("workspace: \(workspace?.path ?? "none applied")")
+        if let expiry {
+            // What the CALL established, not what the record says. A wait that
+            // reaches its ceiling has learned something it did not know when it
+            // started — this worker was still there after the whole limit — and
+            // handing back the reply it gave last time would be cowork failing
+            // to use a fact it had just acquired. The count is what makes a
+            // repeat legible as a repeat; cowork still does not decide when a
+            // caller should give up, because it has no basis to.
+            lines.append("wait-expired-after: \(expiry.limit.components.seconds)s")
+            lines.append("waits-expired: \(expiry.count)")
+        }
+        // A live worker with an entirely silent reply is the stranding this
+        // whole feature exists to end. It is a REQUIREMENT and never a call:
+        // `reply` needs a message only the caller can supply and an
+        // `expected_turn_id` it refuses without, so a directive here would be an
+        // instruction no agent could carry out.
+        if state == .awaitingInput {
+            lines.append("awaiting-input: the message is the caller's to give — "
+                + "cowork has no basis to compose one")
+        }
+        // What the worker said about stopping, in the worker's own words.
+        // Cowork knows it stopped and what it said; that no cowork call could
+        // advance this, and that a person is the right actor, are both
+        // inventions and neither is here.
+        if let declaredStop {
+            lines.append("\(declaredStop.key): \(Self.oneLine(declaredStop.reason))")
+        }
+        // The exact text, whole — this is the surface a list row's bounded
+        // preview sends a caller to, and it reads one record on purpose (ADR 016
+        // clause 2).
+        //
+        // AFTER every field above, and that is not cosmetic. The task is
+        // somebody else's bytes rendered verbatim, so a task carrying a newline
+        // can write anything that looks like a field; keeping cowork's own
+        // identity and state above it means a reader has met them before the
+        // caller's text gets a word in. The general defect — that a task can
+        // forge or hide the fields still rendered below it — is pre-existing and
+        // tracked on its own.
+        lines.append("task: \(task)")
         // The conversation, before the ending, because a caller reading a live
         // session is reading it to decide what to say next.
         if let session {
@@ -266,6 +321,168 @@ public extension DispatchStatus {
             lines.append("continuation-witness: \(continuation.witness.rawValue)")
         }
         return lines
+    }
+}
+
+// MARK: The next call
+
+public extension DispatchStatus {
+    /// What a `wait` established by holding until its own limit ran out.
+    ///
+    /// Only `wait` can construct one, and only when its ceiling is what released
+    /// it: a wait the ending released learned nothing about waiting, and a wait
+    /// the session guard released learned that the worker wants a caller, not
+    /// that it outlasted anything.
+    struct WaitExpiry: Equatable, Sendable {
+        /// The limit that elapsed, whole, without the dispatch settling.
+        public let limit: Duration
+        /// How many waits on this dispatch have now run to their ceiling,
+        /// counting this one. One is a hope confirmed once; the second is the
+        /// fact that this worker is outlasting the calls asking about it.
+        public let count: Int
+
+        public init(limit: Duration, count: Int) {
+            self.limit = limit
+            self.count = count
+        }
+    }
+
+    /// The one call that advances what a caller knows about THIS dispatch, as
+    /// the single-line JSON object line one carries — or `nil` when cowork has
+    /// established that no call would.
+    ///
+    /// **It answers one question and never a second.** Not "what should you do
+    /// next", and never "before anything else": an orchestrator that dispatched
+    /// A and obeyed a mandatory `wait A` before dispatching B would have its
+    /// fan-out destroyed by a helpful line. It is authoritative if the caller
+    /// chooses to go on observing this dispatch, and a caller that abandons one
+    /// has disobeyed nothing.
+    ///
+    /// **Every arm is derived from something cowork established.** The live arm
+    /// from the state, because a worker that may still move is moved by nothing
+    /// else. The ending arm from the OUTPUT — never from `isTerminal`, which
+    /// says the worker is gone and says nothing whatever about whether the
+    /// caller is holding what it said. Today every non-trivial ending is partial
+    /// because the inline transcript is silently cut to a tail; when that is
+    /// fixed this rule changes nothing and simply stops naming a call nobody
+    /// needs, which is what deriving it from a fact rather than from a state
+    /// buys.
+    var nextCall: String? {
+        guard state.isTerminal else {
+            // Live, and still nothing to call: `reply` needs a message only the
+            // caller can supply and an `expected_turn_id` it refuses without, so
+            // a directive here would be an instruction no agent could carry out.
+            // The requirement is stated instead, as its own line.
+            guard state != .awaitingInput else { return nil }
+            return Self.call("wait", ["id": id.value])
+        }
+        guard let remaining = unfetchedSource else { return nil }
+        return Self.call("output", ["id": id.value, "source": remaining])
+    }
+
+    /// Which channel still has bytes the caller is not holding, or `nil` when
+    /// cowork established that the transcript is whole.
+    ///
+    /// Read off the SAME fact `output-dropped-bytes` is rendered from, so the
+    /// directive and the evidence for it can never disagree — a caller can see
+    /// why it was sent.
+    private var unfetchedSource: String? {
+        guard let output, !output.isComplete else { return nil }
+        // stdout when stdout lost bytes, stderr when only stderr did. Naming the
+        // channel that dropped nothing would send a caller to a page that holds
+        // exactly what they already have.
+        if !output.standardOutput.isComplete { return "stdout" }
+        if !output.standardError.isComplete { return "stderr" }
+        return nil
+    }
+
+    /// The worker's own account of why it stopped, under the key its ending
+    /// names — or `nil` for an ending no worker declared.
+    ///
+    /// Reported and never interpreted. "Is there more to read" and "why did it
+    /// stop" are orthogonal questions that were once tangled: the first is the
+    /// completeness fact above and applies to all six endings, the second is
+    /// this and applies to these two. Neither displaces the other.
+    fileprivate var declaredStop: (key: String, reason: String)? {
+        guard let verdict, verdict.strength == .declared else { return nil }
+        let key: String
+        switch state {
+        case .needsInput: key = "needs-input"
+        case .blocked: key = "blocked"
+        default: return nil
+        }
+        guard let reason = verdict.diagnostics
+            .first(where: { $0.hasPrefix("reason=") })?
+            .dropFirst("reason=".count) else { return nil }
+        return (key, String(reason))
+    }
+
+    /// One call, ready to make, in the one canonical serialisation.
+    ///
+    /// A single-line JSON object because `next: <tool> key=value` is not a
+    /// grammar: it has no answer for a value containing a space, an `=`, a quote
+    /// or a newline, and the ellipsis the first draft wrote in place of the
+    /// missing arguments was the missing operand admitting itself.
+    ///
+    /// Built by hand rather than through `JSONSerialization` because the ORDER
+    /// is part of what is being promised — a caller reads `tool` first — and the
+    /// serialiser sorts or shuffles keys as it pleases.
+    private static func call(_ tool: String, _ arguments: KeyValuePairs<String, String>) -> String {
+        let named = arguments
+            .map { #""\#(quoted($0.key))":"\#(quoted($0.value))""# }
+            .joined(separator: ",")
+        return #"{"tool":"\#(quoted(tool))","arguments":{\#(named)}}"#
+    }
+
+    /// One JSON string's contents. Every identifier cowork mints is safe raw;
+    /// escaping anyway is what keeps that a property of the encoder rather than
+    /// of the minting rule it happens to sit next to.
+    private static func quoted(_ text: String) -> String {
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": escaped += #"\""#
+            case "\\": escaped += #"\\"#
+            case "\n": escaped += #"\n"#
+            case "\r": escaped += #"\r"#
+            case "\t": escaped += #"\t"#
+            case let other where other.value < 0x20:
+                let digits = String(other.value, radix: 16, uppercase: true)
+                escaped += #"\u"# + String(repeating: "0", count: 4 - digits.count) + digits
+            case let other: escaped.unicodeScalars.append(other)
+            }
+        }
+        return escaped
+    }
+
+    /// Somebody else's sentence, on ONE line, so it stays a value.
+    ///
+    /// Narrow on purpose: it is the newline that turns a value into a field, and
+    /// the field it most easily forges is `--- stdout ---`, which does not lie to
+    /// a reader — it BLINDS one, because every reader here stops at the first
+    /// banner and a hidden field is indistinguishable from one cowork chose not
+    /// to write. Ordinary prose passes through byte-identical, so what a caller
+    /// reads back is what the worker declared.
+    ///
+    /// The grammar is injective — the backslash is escaped first — so exactly
+    /// one source text decodes from every rendered value. This is the field this
+    /// slice adds and it is well-formed by construction; the general unescaped
+    /// rendering of tasks and diagnostics is a pre-existing defect tracked on its
+    /// own, and deliberately not swept in here.
+    fileprivate static func oneLine(_ text: String) -> String {
+        var folded = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            // First, and that is what keeps the grammar injective: a worker that
+            // writes the two characters `\n` itself gets `\\n` back, which does
+            // not decode to a newline.
+            case "\\": folded += #"\\"#
+            case "\n": folded += #"\n"#
+            case "\r": folded += #"\r"#
+            case let other: folded.unicodeScalars.append(other)
+            }
+        }
+        return folded
     }
 }
 

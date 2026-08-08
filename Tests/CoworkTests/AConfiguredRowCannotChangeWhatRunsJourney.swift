@@ -54,7 +54,7 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
                          ["task": "say what you were given", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         return spokenOnStdout(try #require(replies[3]).text)
     }

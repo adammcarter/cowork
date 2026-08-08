@@ -38,9 +38,9 @@ struct RecordOutlivesItsWriterJourney {
                          ["task": "boil the kettle", "backend": "talker",
                           "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
 
         let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
                             environment: environment)
@@ -73,11 +73,11 @@ struct RecordOutlivesItsWriterJourney {
                          ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
-        let id = try #require(stopped[2]).text
+        let id = identifier(stopped[2])
         defer { stopSurvivors(processesRecorded(in: pids)) }
         #expect(try #require(stopped[3]).text.contains("state: cancelled"))
 
@@ -109,7 +109,7 @@ struct RecordOutlivesItsWriterJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         watching.stop()
 

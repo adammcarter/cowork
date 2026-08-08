@@ -71,7 +71,7 @@ struct TheTaskReplacesAWholeArgumentJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": task, "backend": "substituting", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try reporting())
 
         let status = try #require(replies[3]).text

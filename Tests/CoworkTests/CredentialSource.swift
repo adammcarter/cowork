@@ -482,7 +482,7 @@ func credentialDispatch(in environment: [String: String],
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch", ["task": CredentialPayload.task,
                                          "backend": backend, "workspace": NSNull()]) },
-        { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+        { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
     ], environment: environment)
     let reply = replies[2] ?? [:]

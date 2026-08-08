@@ -120,6 +120,21 @@ public actor Registry {
     private var waiting: [DispatchID: [Ticket: CheckedContinuation<Void, Never>]] = [:]
     private var nextTicket: Ticket = 0
 
+    /// The tickets whose OWN limit is what released them.
+    ///
+    /// Recorded rather than inferred, and the difference matters: a wait can come
+    /// back on a live dispatch because the session guard released it — a worker
+    /// that wants a caller — and that has learned something entirely different
+    /// from a wait that outlasted its ceiling. Reading the state back cannot tell
+    /// those two apart.
+    private var ranOut: Set<Ticket> = []
+    /// How many waits on each dispatch have now run to their ceiling.
+    ///
+    /// This process's own count, and nothing durable: it is a tally of calls
+    /// cowork answered, not a fact about the dispatch, and it is reported as
+    /// such. A dispatch nobody has waited on twice is absent rather than zero.
+    private var waitsRunOut: [DispatchID: Int] = [:]
+
     /// Every dispatch this registry is holding a worker for, and the token that
     /// authorised it.
     ///
@@ -1099,8 +1114,33 @@ public actor Registry {
     /// `awaiting_input`, so its `wait` is the shipped one exactly.
 //: @use-case:dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     public func wait(_ id: DispatchID, for limit: Duration) async -> DispatchRecord? {
-        guard let current = try? records.record(id) else { return nil }
-        guard !isFinished(current) else { return current }
+        await held(id, for: limit).record
+    }
+
+    /// What one `wait` came back with, and what the CALL itself established.
+    ///
+    /// The record alone cannot say why a wait returned. A live dispatch on the
+    /// other side of one may mean the ceiling ran out, or may mean the session
+    /// guard released a worker that wants a caller — the same state, two
+    /// different things learned. Only the call knows which, and a caller that
+    /// waits twice is owed the difference: emitting a byte-identical reply the
+    /// second time would be cowork failing to use a fact it had just acquired.
+    ///
+    /// Cowork still does not decide when to give up, because it has no basis to.
+    /// What it will not do is present a repeat as though nothing had happened.
+    public struct Held: Sendable {
+        /// The dispatch as the store holds it now, or `nil` for one nobody
+        /// minted.
+        public let record: DispatchRecord?
+        /// The limit that elapsed whole, without this dispatch settling, and
+        /// how many waits on it have now done so — `nil` when something other
+        /// than the ceiling released this call.
+        public let expiry: DispatchStatus.WaitExpiry?
+    }
+
+    public func held(_ id: DispatchID, for limit: Duration) async -> Held {
+        guard let current = try? records.record(id) else { return Held(record: nil, expiry: nil) }
+        guard !isFinished(current) else { return Held(record: current, expiry: nil) }
 
         let ticket = nextTicket
         nextTicket += 1
@@ -1123,10 +1163,18 @@ public actor Registry {
             waiting[id, default: [:]][ticket] = continuation
         }
         expiry.cancel()
+        // Whether this call's OWN ceiling is what released it, taken from the
+        // one place that knows and cleared as it is read, so a ticket number
+        // reused later cannot inherit an answer.
+        let ownLimitElapsed = ranOut.remove(ticket) != nil
         // Re-read rather than carrying a record through the resume. Whoever
         // released this waiter wrote something, and the timeout wrote nothing
         // at all — only the store knows which, and only now.
-        return try? records.record(id)
+        return Held(record: try? records.record(id),
+                    expiry: ownLimitElapsed
+                        ? DispatchStatus.WaitExpiry(limit: limit,
+                                                    count: waitsRunOut[id] ?? 1)
+                        : nil)
     }
 
     /// What cowork holds about this dispatch. A read and nothing more: nothing
@@ -1852,6 +1900,10 @@ public actor Registry {
     private func expire(_ ticket: Ticket, of id: DispatchID) {
         guard let continuation = waiting[id]?.removeValue(forKey: ticket) else { return }
         if waiting[id]?.isEmpty == true { waiting[id] = nil }
+        // Marked HERE, where the limit is what did it. Anywhere else and the
+        // fact would have to be guessed at from a state that cannot carry it.
+        ranOut.insert(ticket)
+        waitsRunOut[id, default: 0] += 1
         continuation.resume()
     }
 }

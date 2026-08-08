@@ -120,7 +120,7 @@ struct AnAcknowledgedChangeForfeitsTheWitnessForEverJourney {
         // fingerprint matches exactly; the handle is echoed back, so equality
         // holds; and nothing about THIS call was acknowledged, so a per-dispatch
         // rule sees a clean, ordinary follow-up.
-        let grandchild = try followedUp(approved.child.text,
+        let grandchild = try followedUp(identifier(approved.child),
                                         task: followUpPayload("\(subject), laundered"),
                                         in: approved.under)
 

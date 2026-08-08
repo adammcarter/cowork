@@ -237,14 +237,35 @@ while true; do sleep 1; done
 /// gone, the other says it is still there, and that is the whole feature.
 func terminallyDeclaringSessionWorker(_ stop: String, reason: String,
                                       question: String? = nil) -> String {
-    let asked = question.map { #","question":"\#($0)""# } ?? ""
+    // The statement is built inside a SINGLE-QUOTED `printf` format, so an
+    // apostrophe in a reason or a question closes the quote and the script the
+    // stage writes is not a script at all — `sh` reports "unexpected EOF while
+    // looking for matching `''" and the worker dies before it declares
+    // anything. Silently, from the test's point of view: what comes back is an
+    // ordinary `failed` with an exit code, which reads exactly like a build that
+    // never carried the declaration.
+    //
+    // Every value goes through the shell's own escape, so a reason with no
+    // apostrophe emits the byte-identical script it always did, and one with an
+    // apostrophe now arrives whole instead of taking the worker down.
+    let asked = question.map { #","question":"\#(shellQuoted($0))""# } ?? ""
     return """
     IFS= read -r frame
     printf '%s\\n' "$frame"
-    printf '{"stop":"\(stop)","reason":"\(reason)"\(asked),"token":"%s"}' \\
+    printf '{"stop":"\(stop)","reason":"\(shellQuoted(reason))"\(asked),"token":"%s"}' \\
       "$COWORK_DECLARE_TOKEN" > "$COWORK_DECLARE_PATH"
     while true; do sleep 1; done
     """
+}
+
+/// One value, safe to sit inside a single-quoted shell word.
+///
+/// The only character a single-quoted word cannot hold is the apostrophe, and
+/// the only way to carry one is to leave the quotes, escape it, and go back in.
+/// Everything else — including the backslash — passes through untouched, which
+/// keeps the `printf` FORMAT's own escape processing exactly as it was.
+func shellQuoted(_ text: String) -> String {
+    text.replacingOccurrences(of: "'", with: #"'\''"#)
 }
 
 /// The one-shot worker whose contract the spike found: it SLURPS its whole
@@ -274,11 +295,32 @@ func liveSession(_ steps: [([Int: [String: Any]]) -> Message],
     try drain(steps, environment: environment).replies
 }
 
-/// The identifier a `dispatch` reply carried, or an empty string — which names
-/// no dispatch and is refused, so a broken step fails on the assertion rather
-/// than silently addressing something else.
+/// The identifier a `dispatch` or `follow_up` reply carried, or an empty string
+/// — which names no dispatch and is refused, so a broken step fails on the
+/// assertion rather than silently addressing something else.
+///
+/// **It reads a FIELD now, and used to read the whole reply.** Line one of every
+/// carrier belongs to the directive, so a mint reply is no longer a bare
+/// identifier — it states the directive, then `id:`, then the dispatch the
+/// directive is about. This is a harness reader catching up with the wire, not
+/// an assertion changing its mind: the contract itself is asserted, loudly and
+/// on its own, in `ALiveDispatchSaysWhichCallAdvancesItJourney`.
 func dispatched(_ replies: [Int: [String: Any]], at id: Int) -> String {
-    replies[id]?.text ?? ""
+    identifier(replies[id])
+}
+
+/// The identifier ONE reply carried, whichever tool answered it.
+///
+/// Every carrier states `id:` — a mint reply, a status, a wait — so this reads
+/// the same field off all of them, and a journey that reaches for the identifier
+/// does not have to know which call produced the reply it is holding.
+///
+/// An absent field answers with the empty string, which names no dispatch and is
+/// refused, so a broken step fails on an assertion rather than silently
+/// addressing something else.
+func identifier(_ reply: [String: Any]?) -> String {
+    guard let text = reply?.text else { return "" }
+    return fact("id", in: text) ?? ""
 }
 
 /// Open an interactive session and answer with the replies so far.

@@ -344,9 +344,9 @@ func dispatchedAndSettled(task: String, backend: String, workspace: Any = NSNull
         { _ in .call(id: 2, "dispatch",
                      ["task": task, "backend": backend, "workspace": workspace]) },
         { replies in .call(id: 3, "wait",
-                           ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                           ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies
-    return (replies[2]?.text ?? "", replies[3]?.text ?? "")
+    return (identifier(replies[2]), replies[3]?.text ?? "")
 }
 
 /// Follow one dispatch up, wait for the new dispatch to end, and answer with
@@ -366,7 +366,7 @@ func followedUp(_ predecessor: String, task: String,
         { _ in .initialized },
         { _ in .call(id: 2, "follow_up", arguments) },
         { replies in .call(id: 3, "wait",
-                           ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                           ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies
     let reply = replies[2] ?? [:]
     return (reply, reply.isError ? "" : (replies[3]?.text ?? ""))

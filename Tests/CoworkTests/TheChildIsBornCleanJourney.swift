@@ -34,7 +34,7 @@ struct TheChildIsBornCleanJourney {
                          ["task": "report what you were born with", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: try stage.configured(backends))
         return try #require(replies[3]).text
     }

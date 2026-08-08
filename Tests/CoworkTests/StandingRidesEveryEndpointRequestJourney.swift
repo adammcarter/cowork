@@ -98,12 +98,12 @@ struct StandingRidesEveryEndpointRequestJourney {
             { _ in .call(id: 2, "dispatch", ["task": "first", "backend": "omlx/qwen",
                                              "workspace": NSNull(),
                                              "standing": conspicuousProse]) },
-            { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 25]) },
             { _ in .call(id: 4, "dispatch", ["task": "second", "backend": "omlx/qwen",
                                              "workspace": NSNull(),
                                              "standing": conspicuousProse]) },
-            { replies in .call(id: 5, "wait", ["id": replies[4]?.text ?? "",
+            { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 25]) },
         ], environment: environment)
 

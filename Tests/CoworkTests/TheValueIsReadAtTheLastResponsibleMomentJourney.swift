@@ -61,7 +61,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },
-            { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -89,7 +89,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch", ["task": CredentialPayload.task,
                                              "backend": "omlx/qwen", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait", ["id": replies[2]?.text ?? "",
+            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
             { _ in
                 // The user rotates the key, exactly as the design's protocol
@@ -98,7 +98,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
                 return .call(id: 4, "dispatch", ["task": CredentialPayload.task,
                                                  "backend": "omlx/qwen", "workspace": NSNull()])
             },
-            { replies in .call(id: 5, "wait", ["id": replies[4]?.text ?? "",
+            { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 20]) },
         ], environment: environment)
 

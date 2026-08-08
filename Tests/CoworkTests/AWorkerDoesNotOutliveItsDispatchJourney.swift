@@ -38,7 +38,7 @@ struct AWorkerDoesNotOutliveItsDispatchJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": task, "backend": name, "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
         return try #require(replies[3]).text
     }
@@ -114,7 +114,7 @@ struct AWorkerDoesNotOutliveItsDispatchJourney {
                          ["task": "look for what is not yours", "backend": "prying",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[3]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[3]), "timeout_seconds": 30]) },
         ], environment: try stage.configured(backends))
 
         let occupiers = processesRecorded(in: occupied)

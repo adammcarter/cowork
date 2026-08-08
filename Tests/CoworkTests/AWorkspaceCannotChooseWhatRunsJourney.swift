@@ -178,7 +178,7 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
                          ["task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "by_name", "workspace": workspace.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let finished = try #require(replies[3]).text
@@ -200,7 +200,7 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
                          ["task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "relative_argument", "workspace": workspace.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let finished = try #require(replies[3]).text
@@ -220,7 +220,7 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
                          ["task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "honest", "workspace": workspace.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let finished = try #require(replies[3]).text

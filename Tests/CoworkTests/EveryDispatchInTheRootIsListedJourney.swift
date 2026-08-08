@@ -49,9 +49,9 @@ struct EveryDispatchInTheRootIsListedJourney {
                          ["task": "LIST JOURNEY: say something inert",
                           "backend": "list_journey_talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
         #expect(try #require(ran[3]).text.contains("state: succeeded"),
                 "the first process really did record an ending, so there is something to find")
 
@@ -85,9 +85,9 @@ struct EveryDispatchInTheRootIsListedJourney {
                          ["task": task, "backend": "list_journey_talker",
                           "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
 
         let page = try listedPage(from: environment)
         let found = try #require(page.row(id), "the dispatch is not in the listing: \(page.raw)")
@@ -182,9 +182,9 @@ struct EveryDispatchInTheRootIsListedJourney {
                          ["task": "LIST JOURNEY: run me nowhere in particular",
                           "backend": "list_journey_talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
-        let id = try #require(ran[2]).text
+        let id = identifier(ran[2])
 
         let page = try listedPage(from: environment, maxRows: 20)
         let found = try #require(page.row(id), "the dispatch is not in the listing: \(page.raw)")

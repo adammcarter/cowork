@@ -45,9 +45,9 @@ struct AnEndingDisturbsNothingElseJourney {
             { replies in
                 _ = processesRecorded(in: speaking)
                 _ = processesRecorded(in: untouched)
-                return .call(id: 4, "cancel", ["id": replies[2]?.text ?? ""])
+                return .call(id: 4, "cancel", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 5, "status", ["id": replies[3]?.text ?? ""]) },
+            { replies in .call(id: 5, "status", ["id": identifier(replies[3])]) },
             { _ in .call(id: 6, "cancel", ["id": "d_\(UUID().uuidString)"]) },
         ], environment: environment)
 
@@ -66,7 +66,7 @@ struct AnEndingDisturbsNothingElseJourney {
         #expect(spokenOnStdout(ended).contains("I got this far"),
                 "and so did what the worker managed to say before it was stopped")
 
-        let id = try #require(run[2]).text
+        let id = identifier(run[2])
         #expect(storedRecord(id, under: records)?["task"] as? String == "say something first",
                 "the task the dispatch was accepted with is still the task on the record")
 

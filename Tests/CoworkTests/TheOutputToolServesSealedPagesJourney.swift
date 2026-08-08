@@ -41,9 +41,9 @@ struct TheOutputToolServesSealedPagesJourney {
                          ["task": "OUTPUT JOURNEY: say a page and a half", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment).replies
-        return try #require(replies[2]).text
+        return identifier(replies[2])
     }
 
     // MARK: What a client is told exists

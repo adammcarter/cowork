@@ -58,12 +58,12 @@ struct AFollowUpIsANewDispatchNotAnAmendmentJourney {
                                   in: environment)
 
         #expect(!next.reply.isError, "the follow-up was admitted: \(next.reply.text)")
-        #expect(next.reply.text != first.id,
+        #expect(identifier(next.reply) != first.id,
                 """
                 its own identifier. A tool that answered with the predecessor's would have \
                 extended a settled dispatch rather than started one: \(next.reply.text)
                 """)
-        #expect(fact("id", in: next.status) == next.reply.text,
+        #expect(fact("id", in: next.status) == identifier(next.reply),
                 "and the record it names is the one it answered with: \(next.status)")
         #expect(try dispatchIDsListed(in: environment).count == 2,
                 "two dispatches in the root, not one that grew")

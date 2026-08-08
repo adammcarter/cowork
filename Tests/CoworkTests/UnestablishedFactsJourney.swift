@@ -41,9 +41,9 @@ struct UnestablishedFactsJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "take a moment", "backend": "deliberate",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": replies[2]?.text ?? ""]) },
+            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
         let live = try #require(replies[3]).text
@@ -88,9 +88,9 @@ struct UnestablishedFactsJourney {
                          ["task": "say why you stopped", "backend": "spoken",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 5, "wait",
-                               ["id": replies[3]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[3]), "timeout_seconds": 20]) },
         ], environment: environment)
 
         #expect(try #require(replies[4]).text.contains("verdict: succeeded (exit_code_only)"),

@@ -57,7 +57,7 @@ struct LeavingTakesEveryWorkerJourney {
                 // takes its workers with it.
                 _ = processesRecorded(in: first)
                 _ = processesRecorded(in: second)
-                return .call(id: 4, "status", ["id": replies[2]?.text ?? ""])
+                return .call(id: 4, "status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -72,7 +72,7 @@ struct LeavingTakesEveryWorkerJourney {
 
         // Read by a second cowork, because the first is gone — which is the
         // point of writing the records down at all.
-        let identifiers = try [2, 3].map { try #require(departure.replies[$0]).text }
+        let identifiers = [2, 3].map { identifier(departure.replies[$0]) }
         let read = try ask([.initialize, .initialized,
                             .call(id: 2, "status", ["id": identifiers[0]]),
                             .call(id: 3, "status", ["id": identifiers[1]])],

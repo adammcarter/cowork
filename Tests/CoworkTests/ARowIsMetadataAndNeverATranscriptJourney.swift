@@ -48,17 +48,17 @@ struct ARowIsMetadataAndNeverATranscriptJourney {
                          ["task": "LIST JOURNEY: speak up", "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": replies[2]?.text ?? "", "timeout_seconds": 20]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
                          ["task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 5, "cancel", ["id": replies[4]?.text ?? ""])
+                return .call(id: 5, "cancel", ["id": identifier(replies[4])])
             },
         ], environment: environment)
 
-        return (try #require(ran[2]).text, try #require(ran[4]).text, environment, pids)
+        return (identifier(ran[2]), identifier(ran[4]), environment, pids)
     }
 
     @Test func `no transcript appears in a list row`() throws {
