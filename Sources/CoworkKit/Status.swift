@@ -293,6 +293,18 @@ public extension DispatchStatus {
         guard let continuation else { return [] }
         var lines: [String] = []
         // The handle that came back to THIS dispatch, whoever it was for.
+        //
+        // **Folded, and every handle below is, for the reason a declared reason
+        // is.** `Continuation` validates no character in what it reads back out
+        // of a worker's completion object, and these lines are rendered ABOVE
+        // the transcript fence — so an unfolded handle carrying a newline stops
+        // being a value and becomes a line of cowork's, `--- stdout ---`
+        // included. That does not lie to a reader, it BLINDS one: every reader
+        // here stops at the first banner, and a field hidden that way is
+        // indistinguishable from one cowork chose not to write.
+        //
+        // A handle is a token a successor hands straight back, so ordinary ones
+        // pass through byte-identical and nothing about continuing changes.
         let returned = ContinuationHandle.read(continuation.field, from: output)
 
         if let attempt = continuation.attempt {
@@ -303,11 +315,14 @@ public extension DispatchStatus {
                 lines.append("predecessor-fingerprint: \(acknowledged.predecessorFingerprint)")
                 lines.append("current-fingerprint: \(acknowledged.currentFingerprint)")
             }
-            lines.append("continuation-handle-sent: \(attempt.handleSent)")
+            // The predecessor's worker wrote this one, one dispatch earlier, and
+            // it reaches the same region by the same route. A channel closed on
+            // two of its three fields is a channel a row would claim closed.
+            lines.append("continuation-handle-sent: \(Self.oneLine(attempt.handleSent))")
             // "A different handle came back" and "no handle came back at all"
             // are different facts and a caller acts differently on them, so the
             // absence is SAID rather than left out.
-            lines.append("continuation-handle-returned: \(returned ?? "none")")
+            lines.append("continuation-handle-returned: \(Self.oneLine(returned ?? "none"))")
             if let verdict = continuation.verdict(handleReturned: returned) {
                 lines.append("continuation: \(verdict.rawValue)")
             }
@@ -317,7 +332,7 @@ public extension DispatchStatus {
         // second is about the first: a run that issued nothing has neither, and
         // a witness marker over an absent handle would describe nothing.
         if let returned {
-            lines.append("continuation-handle: \(returned)")
+            lines.append("continuation-handle: \(Self.oneLine(returned))")
             lines.append("continuation-witness: \(continuation.witness.rawValue)")
         }
         return lines

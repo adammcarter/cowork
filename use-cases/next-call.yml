@@ -273,6 +273,9 @@ use_cases:
       - Each names the SAME call. Cowork does not withdraw the only call that advances this, because deciding when a caller should give up is not cowork's to make.
       - "No two replies are identical. After a timeout `this worker is still running` is a fact cowork established by waiting the whole limit out, where before it was a hope — and handing back identical text is cowork failing to use something it just learned."
       - The worker says nothing on either channel, so a difference between replies cannot come from a line of transcript arriving between the calls.
+      - "WHAT differs is the limit that elapsed and a COUNT of the waits that have expired. The design said only `a different sentence` and never said what — and at equal timeouts its own example was byte-identical, so three equal-limit waits is the case it could not distinguish and only a counter separates the second from the third."
+      - A reply about a dispatch nobody has waited on carries neither line, because a count present before anything expired would be cowork reporting an observation it never made.
+      - "The count is held IN PROCESS, so a restart forgets it — correct rather than a limitation, because what cowork established is what THIS process observed and a durable count would claim knowledge of waits made by callers it never saw. It is evidence that a repeat is a repeat, and nothing may be derived from it: it is not a measure of how long a caller has been waiting, and no give-up threshold may be built on it."
       - A caller that keeps going is answered rather than refused. Continuing to observe a live dispatch is not an error.
     host_applicability:
       - host_surface: claude.cli
