@@ -61,19 +61,36 @@ consequence here is immediate: **after an ending there IS something to do.**
 
 ## The shape, v2
 
-### One: the directive is scoped to the dispatch, not to the agent's plan
+### One: the directive is conditional on wanting to know, and scoped to one dispatch
 
-It answers *"what must I call to learn what became of THIS dispatch?"* It never
-answers "what should I do next in my work". That resolves finding 3 without
-weakening finding 3's own point: dispatching B is not disobedience, because the
-directive was never about B.
+**Round two, findings 1 and 6, and they are the same defect seen twice.** v2
+scoped the directive to its dispatch and thought that fixed the loop. It did
+not: `live → wait → live → wait` repeats for ever whatever sentence accompanies
+it, and changing the words is dodging rather than fixing. And "the caller owes
+each dispatch a call eventually" quietly restored the obligation that scoping
+had just removed — deliberately abandoning a dispatch became disobedience.
+
+An indefinitely repeatable call cannot be both unconditional and mandatory. So
+the condition is stated rather than implied:
+
+```
+  THE DIRECTIVE IS AUTHORITATIVE IF THE CALLER CHOOSES TO GO ON OBSERVING
+  THIS DISPATCH.
+
+  It answers  "what call advances what I know about THIS dispatch?"
+  It does not answer  "what should I do next", and it never says
+                      "before anything else", and it never says
+                      "you must keep watching"
+```
+
+That is still one named call rather than a menu — the caller never chooses
+*which* call, only whether they are still following this dispatch. Abandoning
+one is a decision cowork has no standing to overrule, and waiting for ever is
+now the caller's choice rather than cowork's instruction.
 
 ```
   next-for: d_2EA24F51-…        the dispatch this is about, always named
 ```
-
-An agent fanning out reads four directives, one per dispatch, and owes each of
-them a call eventually. None of them says "before anything else".
 
 ### Two: it is derived from proven post-state, never from a hand-picked list
 
@@ -95,10 +112,11 @@ be settled by evidence rather than by assertion.
 
 ### Three: a repeat is never issued as though it were new
 
-Finding 1. When a `wait` reaches its ceiling, cowork has established something
-it did not know before: that the ceiling passed and the worker is still there.
-Emitting the identical instruction would be cowork failing to use a fact it just
-acquired.
+Round one, finding 1. This is necessary and — round two was right — nowhere near
+sufficient on its own; the condition above is what actually stops the loop. It
+stays because when a `wait` reaches its ceiling cowork has established something
+it did not know before, and emitting the identical instruction would be cowork
+failing to use a fact it just acquired.
 
 ```
   after dispatch            next-for: <id>
@@ -122,21 +140,29 @@ gone. It establishes nothing about whether the work is done.
 
 ```
   succeeded · failed · cancelled · timed_out
-        the worker is gone and cowork has its output. The directive is
-        `output`, BECAUSE OF THE MEASUREMENT ABOVE: what the reply shows
-        inline is a silent tail, and a caller that stops here has read
-        2,227 characters of 87,804 believing it read all of them
+        the worker is gone. Whether anything remains to fetch is decided by
+        an established FACT about the output and never by the state —
+        round two, finding 5, and it is right: the measurement proves
+        today's inline output CAN be incomplete, not that an ending
+        inherently requires another call. So:
+            output complete and shown in full   → no directive
+            output partial, or more pages exist → `output`
+        Today every non-trivial ending is partial, because of the
+        truncation defect. When that is fixed this rule changes nothing
+        and stops emitting a call nobody needs — which is what deriving it
+        from a fact rather than from a state buys.
 
   needs_input · blocked
-        the worker is gone AND it stopped because something outside cowork
-        must happen. There is no cowork call that fixes either, so there is
-        no directive — and silence here would be the exact wrong reading,
-        so these say what is required instead:
-            needs-input: this dispatch stopped waiting for input nobody gave
-            blocked: this dispatch stopped because it could not proceed
-        Cowork does not invent a recovery it has no basis for. It says the
-        worker is gone and why, and hands the decision to the agent, which
-        asks the person.
+        the worker is gone and it declared WHY it stopped. No directive,
+        and the reason as the worker gave it:
+            needs-input: <the worker's own reason>
+            blocked: <the worker's own reason>
+        Round two, finding 7: v2 said "something outside cowork must
+        happen" and "the agent asks the person". Neither is established.
+        Cowork knows the worker stopped and what it said about stopping; it
+        does not know that no cowork call could advance this, nor that a
+        person is the right actor. Reporting the declaration is what cowork
+        has; anything more is the invention this project refuses.
 ```
 
 ### Five: the control region is fenced, and worker output cannot reach it
@@ -195,26 +221,40 @@ of thing for capability rows.)
   (finding 4), so the directive for `awaiting_input` names the call and
   leaves the message to the caller — it is a call to make, not a call
   already made:
-      next: {"tool":"reply","arguments":{"id":"d_…","message":null}}
-      awaiting-input: this worker is waiting for a person
+      awaiting-input: this worker is waiting for a person, and the message
+                      is theirs to give — cowork has no basis to compose one
+
+  Round two, finding 3: v2 put `{"message":null}` under `next:` while claiming
+  arguments there are complete and ready to call. That is a template wearing an
+  executable's clothes. A continuation that needs a fact from outside cowork is
+  NOT a `next:` — it is its own statement, and the caller forms the call once
+  the person has answered.
 ```
 
-### Six: omission is detectable
+### Six: omission is NOT detectable, and that is now stated rather than mitigated
 
-Finding 6. The user chose silence over `next: nothing`, and that choice makes a
-dropped directive invisible — a bug and a finished job look identical. The
-mitigation cannot only be a test.
+Round one, finding 6 said a dropped directive is invisible. v2 answered with
+`next-for` present even when `next` is absent. **Round two, finding 2 killed
+that**, and correctly: `next-for` without `next` is *defined* as "no call
+advances this one", so the exact omission it was meant to catch is once again
+indistinguishable from the intended encoding. I moved the silence one field
+over and called it a control.
+
+The only thing that would work is a mandatory key whose value can be explicitly
+null — which is `next: nothing` in JSON clothes, and the user considered that
+form and declined it in favour of quieter replies.
 
 ```
-  EVERY carrying reply states `next-for: <id>` whenever it concerns a
-  dispatch, including when there is no `next:` line. So the pair is the
-  control: `next-for` present and `next` absent is cowork saying "no call
-  advances this one"; BOTH absent from a carrier is a broken reply, and a
-  caller can tell.
+  SO THE POSITION IS: the exposure is REAL, ACCEPTED, AND UNMITIGATED.
+  A rendering regression that drops a directive is indistinguishable from a
+  dispatch that legitimately needs no call. Tests are the only defence, and
+  tests defend the implementation rather than the protocol.
 ```
 
-That keeps the user's decision — no `next: nothing` noise, and silence still
-means nothing to call — while making the silence falsifiable.
+`next-for` stays, because naming the dispatch a directive is about is worth
+having on its own — but it is no longer claimed as an omission control, because
+it is not one. This goes to the user at sign-off as an accepted exposure, in
+these words, rather than as a solved problem.
 
 ## Open, and named rather than assumed
 
