@@ -51,6 +51,30 @@ struct TheWitnessIsHandleEqualityAndNothingElseJourney {
         return (first.status, next.status, next.reply)
     }
 
+    @Test func `witnesses the continuation when the handle that came back is the one sent`()
+        throws {
+        // The control, and station 8 is what found it missing. Every other
+        // assertion in this suite — and in the acknowledgement and lineage
+        // suites beside it — reads `!= continued`, so a build that answered
+        // `unwitnessed` to EVERY follow-up there is would have left the whole
+        // matrix green while the tool's one positive outcome was unreachable.
+        #expect(canaryIsAbsent, "the canary was already there before this journey ran")
+        let run = try chain("resumes",
+                            ContinuationWorkers.echoing(issued, saying: followUpPayload(subject)))
+
+        #expect(fact(Continuation.sent, in: run.followUp) == issued,
+                "cowork sent the predecessor's own handle: \(run.followUp)")
+        #expect(fact(Continuation.returned, in: run.followUp) == issued,
+                "and the same one came back — that IS the witness: \(run.followUp)")
+        #expect(fact(Continuation.verdict, in: run.followUp) == Continuation.continued,
+                """
+                so the verdict is `continued`, and this is the ONLY shape that earns it: an \
+                unchanged fingerprint, no acknowledgement in the chain, and handle equality: \
+                \(run.followUp)
+                """)
+        #expect(canaryIsAbsent, "a journey's worker created the canary path")
+    }
+
     @Test func `refuses the witness when a different handle comes back`() throws {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         let run = try chain("startsover",

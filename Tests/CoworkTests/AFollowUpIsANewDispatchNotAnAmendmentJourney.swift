@@ -156,6 +156,48 @@ struct AFollowUpIsANewDispatchNotAnAmendmentJourney {
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 
+    @Test func `sends the handle back after the workspace flags rather than anywhere else`()
+        throws {
+        // The spec decides this ordering rather than leaving it to whoever
+        // wrote the launch, because it is observable to a real agent — and
+        // every other journey's worker deliberately SCANS for the handle, so
+        // not one of them could tell a correct order from a wrong one. Station
+        // 8 found the decision unpinned; this reads the argv the worker was
+        // actually handed.
+        #expect(canaryIsAbsent, "the canary was already there before this journey ran")
+        let argv = stage.path("ordered-argv")
+        let environment = try stage.configured(stage.continuingBackend(
+            "agent",
+            running: try stage.continuationExecutable(
+                "ordering",
+                ContinuationWorkers.recordingItsArgv(to: argv, issuing: handle,
+                                                     saying: followUpPayload(subject))),
+            arguments: ["run", "{task}"],
+            workspaceArgs: ["--cwd", "{workspace}"]))
+        let place = stage.path("ordered-workspace")
+        try FileManager.default.createDirectory(atPath: place, withIntermediateDirectories: true)
+
+        let task = followUpPayload("\(subject), placed")
+        let first = try dispatchedAndSettled(task: task, backend: "agent", workspace: place,
+                                             in: environment)
+        // Only the follow-up's launch is the subject; the predecessor's argv
+        // was written to the same file and would otherwise be read as part of it.
+        try FileManager.default.removeItem(atPath: argv)
+        let continuing = followUpPayload("\(subject), continuing")
+        _ = try followedUp(first.id, task: continuing, in: environment)
+
+        let handed = (try String(contentsOfFile: argv, encoding: .utf8))
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .dropLast().map(String.init)
+        #expect(handed == ["run", continuing, "--cwd", place, "--resume", handle],
+                """
+                the row's own arguments, then the workspace flags, then the resume flags — \
+                and the handle immediately after the flag that introduces it, never a flag \
+                with nothing behind it: \(handed)
+                """)
+        #expect(canaryIsAbsent, "a journey's worker created the canary path")
+    }
+
     @Test func `ends on its own account rather than borrowing the predecessors ending`() throws {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         // The predecessor succeeds; the follow-up's own run fails. A build that
