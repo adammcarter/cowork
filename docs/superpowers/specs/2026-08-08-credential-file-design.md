@@ -76,11 +76,18 @@ rest by name.**
 
 ```
   A CONFIGURATION SOURCE IS
-    a REGULAR FILE, not a symlink, not a stream
-    in a directory reached WITHOUT TRAVERSING A SYMLINK — walked component by
-      component with directory-relative opens, each refusing to follow a link
-    in a directory the effective UID owns and NO OTHER PARTY CAN MUTATE
-    whose basename is NOT `.env`
+    an ABSOLUTE path, walked from a descriptor for `/`. No `..`, no empty or
+      `.` components — refused rather than given backtracking semantics
+    walked COMPONENT BY COMPONENT, and at each step, BEFORE resolving the next
+      name, the current directory is established as not mutable by any
+      unprivileged principal in ADR 002's threat model. Ancestors do NOT need
+      to be owned by the effective UID: a root-owned `/` or `/Users` is fine
+      precisely because no in-scope attacker can rename entries in it
+    each component opened O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    ending in a directory the effective UID owns and no other party can mutate
+    holding a REGULAR FILE, not a symlink, not a stream
+    that file having its OWN integrity predicate — see below
+    and NOT the same inode as the credential file — see below
 
   ANYTHING ELSE IS REFUSED BY NAME, BEFORE THE FILE IS PARSED
     `/dev/stdin` and friends       have no sibling directory to hold a
@@ -88,14 +95,54 @@ rest by name.**
                                    an invented credential root
     a symlinked config             would put the configuration outside the
                                    directory whose trust justifies the boundary
-    a config named `.env`          one inode would have to be valid TOML at
-                                   start-up and valid credential syntax at
-                                   resolution. Refused as a collision
+    a relative path                has no anchor this design can name, and two
+                                   implementations would pick different ones
+    an ancestor another account    round four, finding 1: `O_NOFOLLOW` answers
+      can rename entries in        "is this a symlink", NOT "could somebody
+                                   choose which real directory this name means
+                                   before I open it". A rename of two ordinary
+                                   directories redirects the whole walk, with
+                                   no symlink anywhere. Refused even when the
+                                   FINAL directory is private
 ```
 
-The default install — `~/.cowork/config.toml` inside a home directory — passes
-without the user knowing the rule exists. A shared or symlinked location does
-not, and says why.
+**Root is out of scope, and saying so is the honest part.** "No other party can
+mutate" is not establishable against a privileged attacker by any combination of
+ownership, mode and ACL. ADR 002 already excludes the same-UID adversary; this
+design states plainly that it excludes the privileged one too, rather than
+implying that permission bits prove more than they do.
+
+**The configuration file gets its own predicate, not just a safe name.** Round
+four, finding 2, and it is the sharper of the two: v4 protected `config.toml`'s
+*entry* and said nothing about its *bytes*. With group and other search
+permitted on the directory — which the same round asked for — a mode-0666
+`config.toml` is writable by another account, and configuration decides which
+backends exist and which credentials are referenced before any tool is served.
+
+```
+  THE CONFIGURATION FILE, on the descriptor its bytes come from
+    regular file, final symlink refused
+    effective UID owns it
+    owner read present
+    NO GROUP OR OTHER WRITE, and no ACL granting content or security mutation
+    group and other READ permitted — confidentiality of configuration is a
+      separate question from integrity of it, and this predicate is integrity
+```
+
+And the same historical limit applies here as everywhere: current metadata
+cannot prove the file was never rewritten while it was exposed. Recovery is
+restoring trusted contents into a *fresh inode* before restart, never `chmod`.
+
+**Distinct inodes, not distinct names.** Round four, finding 4: `config.toml`
+and `.env` can be two hard links to one inode — different basenames, no symlink,
+every predicate satisfied, and one set of bytes expected to be valid TOML at
+start-up and valid credential grammar at resolution. So the invariant is object
+identity: cowork retains the configuration file's `(st_dev, st_ino)` and refuses
+before parsing if a successfully opened `.env` matches it. The basename rule
+stays as the cheap obvious case, and stops claiming to prove separation.
+
+The default install — `/Users/<you>/.cowork/config.toml` — passes every clause
+without the user knowing they exist. A shared location does not, and says why.
 
 ### Then, one pinned directory, and everything through it
 
@@ -161,10 +208,19 @@ applied the same lesson to the namespace and to ordinary editing, and both land:
     trust observation. Re-checking the predicate each resolution catches the
     careless case; it cannot catch the deliberate one.
 
-  ⚠ EVERY WRITE TO `.env` REPLACES THE INODE — including ordinary rotation.
-    Round three, finding 9: a descriptor is not a snapshot. An editor that
-    truncates and rewrites the live inode can be read torn, with no attacker
-    anywhere. Write a complete fresh file and rename it into place.
+  ⚠ ATOMIC REPLACEMENT IS A PRECONDITION ON WRITERS, NOT A COWORK GUARANTEE.
+    Round three, finding 9 established that a descriptor is not a snapshot.
+    Round four, finding 6 caught v4 turning that into an imperative — "every
+    write replaces the inode" — as though saying it made it so. Cowork is a
+    reader. It has no mechanism to make an editor behave, and by its own
+    standard a rule nothing can enforce is not a rule.
+
+    So: cowork guarantees coherent generation selection only when a writer
+    replaces `.env` atomically — a complete fresh file, renamed into place.
+    In-place mutation is UNSUPPORTED, and a dispatch that reads through it
+    may observe `absent`, `malformed`, or whatever bytes were actually
+    there. That is a statement about the protocol, not a promise about the
+    outcome.
 ```
 
 **Preflight runs only when the file could actually answer.** Round one, finding
@@ -230,7 +286,14 @@ quietly disappearing and the other being accepted.
 
   ENFORCED BY THE READER, not by fstat — round two, finding 4. Read at most
   ceiling + 1 bytes and fail the moment byte 65_537 exists. An fstat size is
-  an early refusal; it is not a bound, because the inode can grow after it
+  not a bound, because the inode can grow after it is measured
+
+  AND IT IS AN EARLY READ-AVOIDANCE CHECK, NEVER AN EARLY OUTCOME — round
+  four, finding 5. Calling it an "early refusal" let one implementation
+  return `oversized` from st_size while another, following the ordered
+  partition, returned `untrusted` for the same hostile-ACL file. A large
+  st_size may be remembered and may skip the read; it cannot win the answer
+  until every trust check, ACL inspection included, has passed
 
   the name       owned by `CredentialReference`, NOT by this parser, and 256
                  ASCII characters inclusive. A file-parser-only limit lets
