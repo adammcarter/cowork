@@ -103,6 +103,22 @@ public struct Descriptor: Equatable, Sendable {
     /// close semantics together, and the only other thing the row may carry is
     /// three bounded numbers.
     public let session: SessionSelection?
+    /// Where this row's continuation handle is read from in what its worker
+    /// printed — `session_id` for a `claude` row, and whatever the agent calls
+    /// it for anybody else.
+    ///
+    /// Half of a mechanism that is BOTH keys, exactly as standing prose is.
+    /// With this alone cowork could read a handle and would have no way to send
+    /// it back; with `resume_args` alone it would have somewhere to put a handle
+    /// it never read. Either way `follow_up` refuses by name rather than
+    /// improvising the missing half.
+    public let continuationField: String?
+    /// How a handle goes back, with `{resume}` where it belongs.
+    ///
+    /// Appended after `workspace_args`, which is decided here rather than left
+    /// to whoever writes the launch: ordering is observable to a real agent, so
+    /// two builds that chose differently would be two products.
+    public let resumeArguments: [String]
 
     public init(
         executable: String,
@@ -116,8 +132,12 @@ public struct Descriptor: Equatable, Sendable {
         output: Output = .raw,
         verdict: VerdictRule = .exitCode,
         bound: ExecutionBound = .default,
-        session: SessionSelection? = nil
+        session: SessionSelection? = nil,
+        continuationField: String? = nil,
+        resumeArguments: [String] = []
     ) {
+        self.continuationField = continuationField
+        self.resumeArguments = resumeArguments
         self.executable = executable
         self.arguments = arguments
         self.taskDelivery = taskDelivery
@@ -141,5 +161,16 @@ public struct Descriptor: Equatable, Sendable {
     /// `capabilities` would be reporting a mechanism a caller cannot use.
     public var carriesStanding: Bool {
         standingFile != nil && !standingArguments.isEmpty
+    }
+
+    /// Whether cowork itself OPERATES a continuation mechanism for this row.
+    ///
+    /// Both keys, on the same rule `carriesStanding` keeps and for the same
+    /// reason: this is the whole of what cowork can establish before it runs
+    /// anything. It reads the handle out of the field the row names and puts it
+    /// back through the arguments the row declares, and a row naming one of them
+    /// declares a mechanism cowork cannot operate.
+    public var carriesContinuation: Bool {
+        continuationField != nil && !resumeArguments.isEmpty
     }
 }

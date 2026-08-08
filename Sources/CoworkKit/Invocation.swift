@@ -51,6 +51,10 @@ public struct Invocation: Equatable, Sendable {
     /// come from a CALLER, and whole-element substitution is what stops one
     /// adding an argument.
     static let standingFileToken = "{standing_file}"
+    /// The handle a follow-up sends back, and whole-element like the task for
+    /// the same reason: the value is opaque bytes a predecessor's worker chose,
+    /// and whole-element substitution is what stops one adding an argument.
+    static let resumeToken = "{resume}"
 
     /// Build the invocation this descriptor makes of this task, in this
     /// workspace, pointing at this dispatch's standing carrier.
@@ -63,7 +67,8 @@ public struct Invocation: Equatable, Sendable {
         _ task: String,
         with descriptor: Descriptor,
         in workspace: ResolvedWorkspace? = nil,
-        standingCarrier carrier: String? = nil
+        standingCarrier carrier: String? = nil,
+        resuming handle: String? = nil
     ) -> Invocation {
         var arguments: [String]
         var stdin: Data?
@@ -84,6 +89,16 @@ public struct Invocation: Equatable, Sendable {
             arguments += descriptor.workspaceArguments.map {
                 $0 == workspaceToken ? workspace.path : $0
             }
+        }
+
+        // AFTER the workspace arguments, which is a decision rather than an
+        // accident of where the code sits: ordering is observable to a real
+        // agent, so leaving it to whoever wrote the launch would make two builds
+        // two products. Only when there is a handle to send — a resume flag with
+        // nothing after it would have the agent read the next argument as its
+        // handle.
+        if let handle, !descriptor.resumeArguments.isEmpty {
+            arguments += descriptor.resumeArguments.map { $0 == resumeToken ? handle : $0 }
         }
 
         // Only when there is a carrier to name, on the same rule the workspace

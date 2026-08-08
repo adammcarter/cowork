@@ -161,7 +161,7 @@ public struct Capabilities: Sendable {
             // contact was even possible would be about nothing.
             "reachability: not_applicable",
         ].joined(separator: "\n")
-            + Self.conversation(descriptor.session)
+            + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
             + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired))
     }
 
@@ -277,12 +277,18 @@ public struct Capabilities: Sendable {
     ///
     /// `resume` is a SEPARATE fact and one never implies the other — a worker
     /// can hold a conversation and be unable to resume a finished one, or the
-    /// reverse. It is `not_declared` for every row because no row can declare
-    /// it yet, which is a fact about the format and not a verdict about the
-    /// backend.
-    private static func conversation(_ session: SessionSelection?) -> String {
+    /// reverse.
+    ///
+    /// It said `not_declared` for every row while no row COULD declare it, which
+    /// was a fact about the format and not a verdict about the backend. A row
+    /// naming both `continuation_field` and `resume_args` declares it now, and a
+    /// tool that went on reporting the absence would be describing the format it
+    /// replaced. `declared_unverified` on the same rule the line above keeps: a
+    /// look at a file is never a resume, and this tool looks and does not run.
+    private static func conversation(_ session: SessionSelection?,
+                                     resuming: Bool = false) -> String {
         var lines = ["interactive: \(session == nil ? "not_declared" : "declared_unverified")",
-                     "resume: not_declared"]
+                     "resume: \(resuming ? "declared_unverified" : "not_declared")"]
         // Which driver, when there is one. The identifier alone: a caller
         // choosing a backend needs to know which protocol it speaks, and the
         // frozen fingerprint is a detail about one dispatch that belongs to

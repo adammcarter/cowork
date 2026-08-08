@@ -81,6 +81,11 @@ public struct Configuration: Equatable, Sendable {
         /// error a reason to refuse service rather than something to discover on
         /// the first dispatch.
         case standingArgsNameNoStandingFile(table: String)
+        /// A row declares how a continuation handle goes back and never names
+        /// the handle in it. See `standingArgsNameNoStandingFile`: the failure
+        /// is the same shape, and the consequence is a resume launched with a
+        /// flag and no handle whose answer would be reported as a continuation.
+        case resumeArgsNameNoHandle(table: String)
         /// A ceiling that bounds nothing. Refused where it was written rather
         /// than clamped to something workable: a user who wrote zero or a
         /// negative meant something, and cowork guessing which would leave them
@@ -195,13 +200,18 @@ public struct Configuration: Equatable, Sendable {
     private static let cliKeys: Set<String> = [
         "executable", "args", "task_delivery", "workspace_args", "standing_file",
         "standing_args", "output", "verdict", "timeout_seconds",
+        // Both halves of the continuation contract, and the slice that gives
+        // them their meaning is `follow_up`. They were accepted, reported
+        // unimplemented and acted on by nothing for as long as there was no
+        // tenth tool to act on them.
+        "continuation_field", "resume_args",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
     /// tolerated: a key has to be one or the other, and the difference between
     /// "not implemented yet" and "you misspelled this" is the whole of clause 3.
     private static let cliKeysNotYetBuilt: Set<String> = [
-        "continuation_field", "resume_args", "declare_args", "prepend_exe_dir_to_path",
+        "declare_args", "prepend_exe_dir_to_path",
         "output_field", "stop_reason_field", "idle_seconds",
     ]
 
@@ -436,6 +446,18 @@ public struct Configuration: Equatable, Sendable {
             unimplemented.append(.parsedButNotPerformed(
                 table: source, named: namesCarrier ? "standing_file" : "standing_args"))
         }
+        // The continuation mechanism is BOTH keys too, and a lonely one is the
+        // same worst kind of key to leave unsaid: the row looks implemented from
+        // every angle except the one that matters. Reading a handle cowork has
+        // nowhere to send back, or declaring somewhere to send one it never
+        // read, is a mechanism cowork cannot operate — so it says so here, and
+        // `follow_up` refuses by name rather than improvising the missing half.
+        let namesField = table["continuation_field"] != nil
+        let namesResume = table["resume_args"] != nil
+        if namesField != namesResume {
+            unimplemented.append(.parsedButNotPerformed(
+                table: source, named: namesField ? "continuation_field" : "resume_args"))
+        }
 
         for key in table.keys where !cliKeys.contains(key) {
             // A sub-table is a row of its own, handled below or not at all.
@@ -543,6 +565,32 @@ public struct Configuration: Equatable, Sendable {
                 throw .standingArgsNameNoStandingFile(table: source)
             }
             standingArguments = arguments
+        }
+
+        var continuationField: String?
+        if let declared = table["continuation_field"] {
+            guard let name = declared.string else {
+                throw .wrongType(table: source, key: "continuation_field", wanted: "a string")
+            }
+            continuationField = name
+        }
+
+        var resumeArguments: [String] = []
+        if let declared = table["resume_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "resume_args",
+                                 wanted: "a list of strings")
+            }
+            // Refused at LOAD, exactly as `standing_args` naming no carrier is.
+            // Such a row satisfies "both keys present" perfectly well, reads a
+            // handle out of the worker's output, launches a resume with the flag
+            // and no handle anywhere in the argv, and then reports whatever came
+            // back — a fresh conversation wearing a follow-up's lineage, which
+            // is the silent degradation ADR 016 clause 4 forbids.
+            guard arguments.contains(Invocation.resumeToken) else {
+                throw .resumeArgsNameNoHandle(table: source)
+            }
+            resumeArguments = arguments
         }
 
         var isolation: Descriptor.Isolation?
@@ -661,7 +709,9 @@ public struct Configuration: Equatable, Sendable {
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
                            standingArguments: standingArguments,
                            isolation: isolation, output: output, verdict: verdict,
-                           bound: bound, session: session),
+                           bound: bound, session: session,
+                           continuationField: continuationField,
+                           resumeArguments: resumeArguments),
                 path,
                 unimplemented)
     }
