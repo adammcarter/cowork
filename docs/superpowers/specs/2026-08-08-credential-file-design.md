@@ -66,52 +66,105 @@ and says what an operator must actually do instead.
 
 ## The trust boundary
 
-**One pinned directory, and everything through it.** The configuration
-directory is opened and validated once at start-up; the configuration is read
-through that descriptor and `.env` is later opened with `openat` relative to the
-same one. This is the repo's existing idiom — `Standing.swift` already holds a
-directory descriptor and does `openat(directory, filename, …)` through it.
+### First, the configuration source contract — because it dissolves four attacks
+
+Round three spent four of its findings on attacks that all begin the same way:
+a configuration path whose *earlier components* another account can redirect.
+Round three's own suggestion is the right one, and it is cheaper than defending
+each attack separately — **say what a configuration source is, and refuse the
+rest by name.**
 
 ```
-  THE DIRECTORY, at start-up, once
+  A CONFIGURATION SOURCE IS
+    a REGULAR FILE, not a symlink, not a stream
+    in a directory reached WITHOUT TRAVERSING A SYMLINK — walked component by
+      component with directory-relative opens, each refusing to follow a link
+    in a directory the effective UID owns and NO OTHER PARTY CAN MUTATE
+    whose basename is NOT `.env`
+
+  ANYTHING ELSE IS REFUSED BY NAME, BEFORE THE FILE IS PARSED
+    `/dev/stdin` and friends       have no sibling directory to hold a
+                                   credential file. Refused rather than given
+                                   an invented credential root
+    a symlinked config             would put the configuration outside the
+                                   directory whose trust justifies the boundary
+    a config named `.env`          one inode would have to be valid TOML at
+                                   start-up and valid credential syntax at
+                                   resolution. Refused as a collision
+```
+
+The default install — `~/.cowork/config.toml` inside a home directory — passes
+without the user knowing the rule exists. A shared or symlinked location does
+not, and says why.
+
+### Then, one pinned directory, and everything through it
+
+The configuration directory is acquired by that walk, validated, and **held for
+the process lifetime** with `O_CLOEXEC`; the configuration is read through it and
+`.env` is opened with `openat` relative to the same descriptor. This is the
+repo's existing idiom — `Standing.swift` and `WorkerDeclaration.swift` already
+hold directory descriptors and `openat` through them.
+
+```
+  THE DIRECTORY, at start-up AND re-established at every resolution
     effective UID owns it                 not "the user" — the account cowork
                                           runs as
     it is a directory                     established on the descriptor
-    no group or other bit at all          write, and therefore rename and
-                                          delete, is what matters here
-    no ACL granting another party         a mode check alone is defeated by one
-    acquired without following a link
+    owner read and search present         the openat below needs them
+    NO GROUP OR OTHER MUTATION            write — and therefore create, rename
+      bit, and no ACL granting it         and delete — is the capability that
+                                          decides which inode `.env` names
+    group or other READ or SEARCH is      round three, finding 10: a mode-0755
+      permitted                           project directory holding private
+                                          files is not the threat, and refusing
+                                          it would make custom locations
+                                          unusable for no security gain
 
   THE FILE, at EVERY resolution, through that directory descriptor
     openat(dir, ".env", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    effective UID owns it                 round three, finding 4 — v3 dropped
+                                          this by accident while the outcome
+                                          table still said wrong owner is
+                                          untrusted. Restored, and load-bearing
     a REGULAR file                        a FIFO at 0600 passes a mode test and
                                           blocks the credential path for ever
-    owner read REQUIRED                   see below — this is not "0600 exactly"
-    owner execute FORBIDDEN
-    no group or other bit at all
+    owner read REQUIRED                   owner write permitted, owner execute
+                                          forbidden: `0400` and `0600` are
+                                          trusted, `0700` is not
+    no group or other bit at all          stricter than the directory, and
+                                          deliberately: this object holds the
+                                          secret rather than merely naming it
     no ACL granting another party
-    within the ceiling, ENFORCED BY THE READER
 
-  and the bytes come from THAT descriptor. Replacing or unlinking the
-  pathname afterwards changes nothing: the descriptor still names the object
-  that was checked, and the race has no window.
+  SIZE IS NOT PART OF TRUST — round three, finding 6. An oversized but
+  otherwise perfect file was landing in two outcomes at once. Trust covers
+  identity, type, ownership, permissions, ACL and links; size and grammar are
+  admissibility, and they are evaluated after it.
 ```
 
-**Owner bits, stated separately** — round two, finding 10 caught the first draft
-saying both "no group or other bits" and "`0600` exactly", which are different
-rules. For a read-only consumer: **owner read required, owner write optional,
-owner execute forbidden, every group and other bit forbidden.** `0400` and
-`0600` are trusted; `0700` is not.
-
-**What the predicate does NOT establish** — round two, finding 2, measured
-above. It can establish that a *new* hostile open would fail. It cannot
-establish that no writable handle opened earlier still exists.
+**What none of this establishes, and the three rules that follow from that.**
+The measurement above proved metadata cannot speak about history. Round three
+applied the same lesson to the namespace and to ordinary editing, and both land:
 
 ```
-  ⚠ RECOVERING AN EXPOSED FILE MEANS REPLACING THE INODE, NOT CHMOD.
-    Write a fresh file at restrictive permissions in the trusted directory
-    and rename it into place. `chmod 0600` on a file another party has had
-    open leaves that party writing to it, and cowork cannot see that.
+  ⚠ AN EXPOSED FILE IS RECOVERED BY REPLACING THE INODE, NEVER BY CHMOD.
+    A party that had it open keeps writing to it, and cowork sees 0600.
+
+  ⚠ AN EXPOSED DIRECTORY IS RECOVERED BY REPLACING IT *AND RESTARTING*.
+    While a directory is mutable by another party, `.env` can be renamed to
+    point at a different, perfectly private, perfectly valid file — no write
+    access to either file's bytes required. Tightening the directory
+    afterwards cannot prove that did not happen. And because cowork holds the
+    OLD directory descriptor on purpose, putting a fresh directory at the
+    same pathname does not reach the running process: it goes on reading the
+    old one. Replacement plus restart is the only recovery that earns a new
+    trust observation. Re-checking the predicate each resolution catches the
+    careless case; it cannot catch the deliberate one.
+
+  ⚠ EVERY WRITE TO `.env` REPLACES THE INODE — including ordinary rotation.
+    Round three, finding 9: a descriptor is not a snapshot. An editor that
+    truncates and rewrites the live inode can be read torn, with no attacker
+    anywhere. Write a complete fresh file and rename it into place.
 ```
 
 **Preflight runs only when the file could actually answer.** Round one, finding
@@ -123,28 +176,49 @@ the same empty-value rule used at resolution.** Not "the configuration mentions
 supplies can never reach the file, and refusing service over it would be the
 foot-gun round one found wearing a smaller hat.
 
-## The five outcomes, one vocabulary
+## The five outcomes, ordered — because names alone are not a partition
 
-Round two, finding 5: the first draft said `unsafe` in one document and
-`untrusted` in the other, and an oversized-but-valid file had no home at all.
-Five outcomes, and the vocabulary is the same everywhere:
+Round two, finding 5 gave them one vocabulary. Round three, finding 6 showed
+that was not enough: an oversized file that is *also* group-readable satisfied
+two of them, and nothing said which wins. **Five names plus an evaluation
+order** is the partition; the order is the part that makes it one.
 
 ```
-  absent        from the PINNED directory, no `.env` entry — or a fully parsed
-                file with no non-empty value under the requested name
-  unavailable   cowork could not open, could not query metadata, or could not
-                read. An observation about the RESOLVER, not about the file:
-                trust was never established either way
-  untrusted     the object is POSITIVELY established to violate the predicate.
-                A directory lands here. A final symlink O_NOFOLLOW refused
-                lands here. Wrong owner, wrong bits, hostile ACL land here
-  oversized     more than the ceiling, decided by the reader
-  malformed     bytes within the bound that violate the grammar
+  1  acquire the entry, through the pinned directory
+        no such entry                  → ABSENT
+        the entry is a symlink,
+        O_NOFOLLOW refused it          → UNTRUSTED
+        any other acquisition failure  → UNAVAILABLE
+  2  query metadata on that descriptor
+        the query itself failed        → UNAVAILABLE
+  3  the trust predicate
+        any violation, however many    → UNTRUSTED   (one answer, not several)
+  4  size
+        beyond the ceiling             → OVERSIZED
+  5  the bounded read
+        I/O failed                     → UNAVAILABLE
+        byte ceiling + 1 exists        → OVERSIZED
+  6  parse the WHOLE file              → MALFORMED on any violation
+  7  the requested name                → its value, or ABSENT
 ```
+
+**Trust dominates.** A file that is both untrusted and oversized is
+`untrusted`, because the earlier question is the more serious one and because a
+reader should never have to ask which of two answers they got.
 
 The distinction that earns its place is `unavailable` versus `untrusted`. "I
 could not read it" and "it is not to be trusted" are different claims, and only
 one of them is about the file.
+
+**And step 6 is the whole file, before step 7 answers.** Round three, finding 7:
+a per-line pipeline with no commit rule lets a streaming implementation return
+`KEY=good` from line one and never see the broken line two, while a whole-file
+implementation refuses — both obeying the same prose. Parsing is transactional:
+every line is validated and the duplicate-name invariant is checked across all
+of them **before** any value is returned. The seen-name set is maintained right
+after name validation and before empty-value collapse, so `KEY=` followed by
+`KEY=good` is a duplicate and therefore malformed, rather than one assignment
+quietly disappearing and the other being accepted.
 
 ## The numbers, and who owns them
 
@@ -186,18 +260,34 @@ they do not commute — trim-then-unquote and unquote-then-trim disagree about
    8  split on the FIRST `=`
    9  trim layout around the name, and around the still-quoted value
   10  validate the name against the shared validator
-  11  if the value's first and last byte are the same supported quote, strip
-      exactly that one pair — and do NOT trim the interior again
+  11  if the value is AT LEAST TWO BYTES and its first and last byte are the
+      same supported quote, strip exactly that one pair — and do NOT trim the
+      interior again. A quote that does not form such a pair is ordinary value
   12  an empty value after all of this is ABSENT, matching what
       `EnvironmentCredentials` already does with an empty variable
 ```
 
-**There is no inline-comment syntax.** Round two, finding 6 caught the first
-draft claiming both that every `#` after the `=` is value and that a comment
-after a value is refused — which cannot both hold, because the parser has no
-fact by which to tell them apart. One rule: **every byte after the first `=`,
-after the steps above, is value.** `TOKEN=secret # rotate-me` is a secret with
-` # rotate-me` on the end of it, and there is no rule that quietly removes it.
+**Two bytes, and round three's finding 12 is why.** `TOKEN="` has a first byte
+and a last byte that are the same byte, so "first and last are the same quote"
+was literally true of a value with no pair in it — and three implementations
+could reasonably read it as a literal quote, as empty, or as malformed. With the
+length rule: `TOKEN="` is the one-character secret `"`, and `TOKEN=""` is empty
+and therefore absent.
+
+**There is no inline-comment syntax, and no interpolation syntax either.** Round
+two, finding 6 caught the first draft claiming both that every `#` after the `=`
+is value and that a comment after a value is refused. Round three, finding 8
+caught the identical shape a second time: `${OTHER}` was declared refused, and
+not one of the twelve steps could refuse it — it is bounded, UTF-8, NUL-free,
+validly named, and non-empty. The same fix serves both:
+
+```
+  EVERY BYTE AFTER THE FIRST `=` IS VALUE. `#`, `$`, `{` and `}` included.
+    TOKEN=secret # rotate-me   a secret ending in " # rotate-me"
+    TOKEN=${OTHER}             a secret that is literally ${OTHER}
+  Nothing is expanded, nothing is stripped, and no claim to refuse either
+  shape survives — a rule a parser cannot enforce is not a rule.
+```
 
 ```
   REFUSED as malformed
@@ -207,8 +297,10 @@ after the steps above, is value.** `TOKEN=secret # rotate-me` is a secret with
     a line with no `=`        neither comment, blank, nor assignment: a typo
     a NUL byte, bad UTF-8
 
-  NOT SUPPORTED, and refused rather than half-honoured
-    ${OTHER} interpolation · multi-line values
+  NOT SUPPORTED, and simply absent from the grammar rather than "refused"
+    multi-line values — there is no continuation syntax, so a value ends at
+    the newline and a second line is its own line, valid or malformed on its
+    own terms
 ```
 
 **A diagnostic never quotes the file.** Round one, finding 9: a secret on a
