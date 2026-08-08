@@ -12,6 +12,14 @@
 # "not proven" long after it worked, and nobody could tell that apart from a row
 # that was genuinely broken.
 #
+# A FEW ROWS ARE ANSWERED BY A UNIT SUITE instead, and the table names which.
+# Station 8 found four rows whose behaviour had real passing tests that this
+# table simply had no line for, so the gate read them as failures for a reason
+# about US. A unit suite is WEAKER evidence than a journey — it proves the rule
+# rather than the running product — so a line pointing at one is a deliberate,
+# visible second best rather than a convention. Upgrade it when the row earns a
+# journey.
+#
 # TWO WAYS TO FAIL, and telling them apart is the point:
 #   the journey ran and the behaviour did not hold   ← a defect in cowork
 #   no journey is written for this row yet           ← a gap in US
