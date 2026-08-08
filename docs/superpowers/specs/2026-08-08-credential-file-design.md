@@ -215,6 +215,40 @@ an unreadable file would have made cowork say *the credential is missing*, which
 is precisely a claim it had not established. That is the rule this repo breaks
 least often and it would have been broken by the obvious implementation.
 
+### The four faults, and exactly where each case lands
+
+A partition is only useful if every case has one home. These are the ones that
+are not obvious:
+
+```
+  open fails ENOENT              → ABSENT. There is no file, which is ordinary
+  open fails EACCES, EIO, …      → UNREADABLE. A file exists and cowork cannot
+                                   have it, which is not the same as no file
+  it is a directory, FIFO,       → UNTRUSTED. "Regular file" is a clause of the
+  socket or device               → trust predicate, not a read failure
+  owner, mode or ACL wrong       → UNTRUSTED
+  over the size ceiling          → UNTRUSTED, decided from the descriptor's own
+                                   size before a byte is parsed
+  bad UTF-8, NUL, bad grammar,   → MALFORMED
+  duplicate name, bad name
+  unlinked after cowork opened   → NOTHING. It cannot happen: `fstat` and the
+  it                               read are both on the descriptor, which holds
+                                   the inode alive. This is the strongest
+                                   argument for checking the descriptor rather
+                                   than the path — the race has no window
+```
+
+### The numbers, taken from this repo rather than invented
+
+```
+  whole file    65_536 bytes — `Standing.ceilingBytes` exactly. A file cowork
+                reads as text already has a ceiling here and a second, different
+                number would be one to remember for no reason
+  one line       4_096 bytes — `WorkerDeclaration.maximumFieldBytes` exactly.
+                A credential longer than four kilobytes is not a credential
+  a name        [A-Za-z_][A-Za-z0-9_]*, bounded by the line ceiling
+```
+
 ## Dissolved against the code, with the evidence
 
 Round one, finding 8 — resolving two names for one dispatch could mix two
