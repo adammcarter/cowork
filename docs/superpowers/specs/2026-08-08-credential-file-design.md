@@ -122,7 +122,9 @@ rest by name.**
       unprivileged principal in ADR 002's threat model. Ancestors do NOT need
       to be owned by the effective UID: a root-owned `/` or `/Users` is fine
       precisely because no in-scope attacker can rename entries in it
-    each component opened O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    a SYMLINK COMPONENT IS FOLLOWED when neither the link nor the directory
+      holding it is mutable by an in-scope attacker, and refused otherwise.
+      The walk continues from the target under the same rules
     ending in a directory the effective UID owns and no other party can mutate
     holding a REGULAR FILE, not a symlink, not a stream
     that file having its OWN integrity predicate — see below
@@ -143,7 +145,28 @@ rest by name.**
                                    directories redirects the whole walk, with
                                    no symlink anywhere. Refused even when the
                                    FINAL directory is private
+    a symlink an in-scope          the link itself is the redirection, so the
+      attacker could retarget      link gets the mutation predicate too
 ```
+
+**And refusing symlink traversal outright — which is what v5 said — was wrong.**
+RED found it by writing the tests, and I reproduced it before acting:
+
+```
+  /var  →  private/var      lrwxr-xr-x  root  wheel
+  /tmp  →  private/tmp      lrwxr-xr-x  root  wheel
+  /etc  →  private/etc      lrwxr-xr-x  root  wheel
+  /                         drwxr-xr-x  root  wheel
+```
+
+macOS's own standard layout puts symlinks in the path of `/var`, `/tmp` and
+`/etc` — and every journey in this repo stages its configuration under
+`/var/folders/…`, so the rule refused 161 existing tests as well as any user
+whose configuration lives under an ordinary system path. It refused them over
+links no unprivileged attacker can retarget, which is the tell: **symlink-ness
+was never the property that mattered.** Mutation safety was, exactly as round
+four established for directories, and it applies to a link for the same reason.
+Five rounds of review did not catch this because Albus cannot see the disk.
 
 **Root is out of scope, and saying so is the honest part.** "No other party can
 mutate" is not establishable against a privileged attacker by any combination of
@@ -262,6 +285,10 @@ applied the same lesson to the namespace and to ordinary editing, and both land:
     outcome.
 ```
 
+**A preflight fault refuses service.** It is not noted and served around: the
+same treatment ADR 005 clause 2 gives a configuration cowork cannot read, and
+the reason preflight is worth having at all.
+
 **Preflight runs only when the file could actually answer.** Round one, finding
 5 and round two, finding 8. Preflight exists so an operator learns at start-up
 rather than hours in, and it grants nothing. It runs **iff at least one loaded
@@ -368,7 +395,8 @@ they do not commute — trim-then-unquote and unquote-then-trim disagree about
    9  trim layout around the name, and around the still-quoted value
   10  validate the name against the shared validator
   11  if the value is AT LEAST TWO BYTES and its first and last byte are the
-      same supported quote, strip exactly that one pair — and do NOT trim the
+      same quote — ASCII `"` or `'`, those two and no others — strip exactly
+      that one pair — and do NOT trim the
       interior again. A quote that does not form such a pair is ordinary value
   12  an empty value after all of this is ABSENT, matching what
       `EnvironmentCredentials` already does with an empty variable
