@@ -153,7 +153,18 @@ gone. It establishes nothing about whether the work is done.
         from a fact rather than from a state buys.
 
   needs_input · blocked
-        the worker is gone and it declared WHY it stopped. No directive,
+        RED found the inconsistency and it is right: bytes remain in these
+        endings exactly as they do in the other four, so the `output`
+        directive is derived from the SAME completeness fact here. The two
+        questions are orthogonal and were tangled:
+
+            is there more to read?   → the completeness fact, all six endings
+            why did it stop?         → the worker's declaration, these two
+
+        So these get the `output` directive when bytes remain, AND the
+        worker's own reason. Neither displaces the other.
+
+        The worker declared WHY it stopped. No directive about stopping,
         and the reason as the worker gave it:
             needs-input: <the worker's own reason>
             blocked: <the worker's own reason>

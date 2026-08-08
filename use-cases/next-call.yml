@@ -1,5 +1,5 @@
 schema_version: 1
-# EVERY REPLY THAT LEAVES WORK IN FLIGHT TELLS THE AGENT WHAT TO DO NEXT.
+# EVERY REPLY THAT LEAVES WORK IN FLIGHT TELLS THE AGENT WHAT ADVANCES IT.
 #
 # Measured on the real binary on 2026-08-08: `dispatch` answers with a bare
 # identifier and nothing else, and `status` answers `state: running` with
@@ -9,42 +9,60 @@ schema_version: 1
 # running, a record it will never look at again, and no signal that either is
 # true.
 #
-# The user decided the shape at framing, and two decisions govern every row:
+# Written at RED against docs/superpowers/specs/2026-08-08-next-call-design.md.
+# THE ROWS BELOW ARE v3, AFTER TWO ADVERSARIAL ROUNDS, and three of v1's claims
+# were withdrawn rather than refined. The withdrawn ones are recorded here
+# because a row file that quietly forgot them would let the same mistakes back
+# in:
 #
-#   IT IS A DIRECTIVE, NOT A MENU. The line says DO THIS NEXT. It is not a list
-#   of what happens to be legal and it is not a hint.
+#   "IT IS A DIRECTIVE, DO THIS NEXT"  WITHDRAWN. Round one, finding 3: an
+#       orchestrator obeying `next: wait A` before dispatching B has had its
+#       fan-out destroyed by a helpful sentence, and "never an obligation"
+#       cannot hold beside it. The line is authoritative IF THE CALLER CHOOSES
+#       TO GO ON OBSERVING THIS DISPATCH, and answers only what advances what
+#       is known about that one.
 #
-#   IT APPEARS ONLY WHEN THERE IS A NEXT CALL. When a dispatch has ended the
-#   reply says nothing about what to do, because there is nothing to do. An
-#   explicit `next: nothing` was offered and DECLINED in favour of quieter
-#   replies — so absence carries meaning, and a build that forgot to emit a
-#   directive is indistinguishable from outside from a job that genuinely
-#   finished. THAT IS WHY `an_ended_dispatch_says_nothing_about_what_to_do` is
-#   the row this feature stands or falls on, and not a footnote to the first.
+#   "AN ENDED DISPATCH SAYS NOTHING"   WITHDRAWN, and reversed. It rested on
+#       the caller already holding the output. Measured: `wait` embedded 2,227
+#       characters of 87,804, beginning mid-line, with no marker saying so.
+#       Terminal is not the same as finished.
 #
-# Written at RED, before the behaviour exists, against
-# docs/superpowers/specs/2026-08-08-next-call-design.md. Every row is `planned`
-# until a performed journey against the built executable verifies it.
+#   "A CURSOR IS THE NEXT CALL AS DATA"  WITHDRAWN. Round one, finding 9: a
+#       cursor is continuation data, not an invocation. Pagination is out of
+#       this slice and the claim is not restated anywhere below.
+#
+# One exposure is ACCEPTED and UNMITIGATED, and it belongs in the acceptance
+# contract rather than in a footnote: a rendering regression that drops a
+# directive is indistinguishable from a dispatch that legitimately needs no
+# call. The only protocol fix is a mandatory key that can be explicitly null,
+# which is `next: nothing` in JSON clothes, and the user declined that form.
+# Tests are the whole defence, which is why the silences below are staged
+# beside a live control every time.
+#
+# Every row is `planned` until a performed journey against the built executable
+# verifies it.
 #
 # Provenance convention: see use-cases.yml.
 feature:
   id: dispatch.next_call
   name: The next call, as a directive
   summary: >-
-    A reply about a dispatch that may still be moving names the call to make
-    next, and a reply about one that has ended says nothing at all. The
-    directive is a pure function of the state cowork has already established —
-    four live states against six endings — so there is no new field, nothing to
-    keep in step, and no way for it to survive the ending it describes. It is a
-    direction and never an obligation, it names the dispatch it is about, and no
-    caller's or worker's own bytes can put one in a reply.
+    A reply about a dispatch that may still be moving names the call that
+    advances what a caller knows about it, as a single-line JSON object on the
+    first line and nowhere else. What is named is derived from facts cowork has
+    established — liveness for a running worker, output completeness for an
+    ending, a worker's own declaration for one that stopped — and never from the
+    state alone. It is authoritative only for a caller who chooses to go on
+    observing that dispatch, it names the dispatch it is about, and no caller's
+    task, worker's transcript, declared reason or continuation handle can reach
+    the position it occupies.
 metadata:
   owner: cowork
   lifecycle: planned
 
 use_cases:
-  - id: dispatch.next_call.a_live_dispatch_says_which_call_comes_next
-    title: A reply about work that may still be moving names the call that finds out
+  - id: dispatch.next_call.a_live_dispatch_says_which_call_advances_it
+    title: A reply about work that may still be moving names the call that advances it, on line one
     lifecycle: planned
     value_tier: critical
     journey_role: golden
@@ -55,30 +73,30 @@ use_cases:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "2026-08-08 next-call design — the tools that carry it are the four that hand back, or report on, a dispatch that may still be moving"}
+          - {kind: design, ref: "2026-08-08 next-call design v3 — carriers are DERIVED from proven post-state, not a hand-picked list"}
           - {kind: defect, ref: "measured 2026-08-08 — dispatch returns a bare identifier and nothing says the work is running or that wait is how you find out"}
-          - {kind: spike, ref: "2026-08-08 — a wait that runs out does not refuse; it returns the ordinary status rendering with state: running, so one derivation serves both tools"}
-    actor: An orchestrating agent that has just started work
-    intent: Know, from the reply in front of it, what to call next.
+          - {kind: review, ref: "round one finding 2 — v1 told a caller in awaiting_input to reply and then excluded reply from the carriers, stranding them one step later"}
+    actor: An orchestrating agent that has just started or advanced work
+    intent: Know, from the reply in front of it, what call advances what it knows.
     preconditions:
       - A backend whose worker outlives the call that started it.
-    trigger: A dispatch, a follow-up, a wait that runs out, or a status read while the worker is still going.
+    trigger: A dispatch, a follow-up, a reply, a wait that runs out, or a status read while the worker is still going.
     scenarios:
-      - id: dispatch.next_call.a_live_dispatch_says_which_call_comes_next.main
+      - id: dispatch.next_call.a_live_dispatch_says_which_call_advances_it.main
         kind: steps
         steps:
           - Dispatch to a worker that stays up, and read the reply.
           - Read the same dispatch back with `status`.
-          - Wait with a limit shorter than the work, and read what comes back.
-          - Open an interactive session, hold for the turn, and read what a caller is told.
+          - Wait with a limit shorter than the work.
           - Follow up a dispatch that ended carrying a continuation handle, into a successor that is still running.
+          - Answer a live conversation and read what `reply` itself returns.
     observable_outcomes:
-      - "`dispatch` answers with the identifier on the first line, alone, and the call that comes after it on the next — the identifier's position is part of the contract, because every caller reads a mint reply as an identifier."
-      - "`status` on a dispatch that is still going names `wait` and names that dispatch's own identifier."
-      - A wait whose limit runs out returns the dispatch exactly as it is and says to wait again — the limit bounds the call and never the work, so the work is still there to be waited on.
-      - A wait that lands on a session between turns names `reply`, and carries the turn the record already publishes as `awaiting-reply-to-turn`, because `reply` refuses without one and there is no `latest` shortcut.
-      - "`follow_up` directs the caller to the dispatch it just minted and never to the predecessor it continued, which ended before the call was made."
-      - "`queued` and `launching` are NOT proven by this journey and cannot be — they are windows between a record being written and a worker being registered, and catching one would be timing the machine. The rule for all ten states is pinned by `TheDirectiveIsAPureFunctionOfTheStateTests`; this row is that the built executable applies it."
+      - "The directive is the FIRST line, as a single-line JSON object naming a tool and complete arguments — one canonical serialisation, because `next: <tool> key=value` has no answer for a value containing a space, an `=`, a quote or a newline."
+      - "`dispatch` states its identifier under an `id:` field of its own. It can no longer be the whole reply, because line one belongs to the directive — and this is a breaking change for every caller that reads a mint reply as an identifier."
+      - "`status` and a timed-out `wait` both name `wait` and name that dispatch's own identifier; the limit bounds the call and never the work."
+      - "`follow_up` directs to the dispatch it just minted and never to the predecessor it continued, which ended before the call was made."
+      - "`reply` carries one too. A turn is in flight the instant it returns, so its dispatch is live — and it answers from its own rendering, which no unit suite in this slice can reach."
+      - "`queued` and `launching` are NOT proven by this journey and cannot be — they are windows between a record being written and a worker being registered. `TheDirectiveIsAPureFunctionOfTheStateTests` pins the rule for them; this row is that the built executable applies it."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -91,39 +109,39 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: dispatch.next_call.an_ended_dispatch_says_nothing_about_what_to_do
-    title: Every ending says nothing at all, and that silence is the only thing that can catch a dropped directive
+  - id: dispatch.next_call.an_ending_directs_to_output_only_when_bytes_remain
+    title: Terminal is not finished, and what is named comes from the output fact rather than from the state
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, scar, adr-018, adr-001, next-call, truthfulness]
+    tags: [traced, scar, adr-018, adr-020, next-call, truthfulness]
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: design, ref: "2026-08-08 next-call design — an explicit `next: nothing` was offered and DECLINED, making `no line when finished` a test obligation rather than a caveat"}
-          - {kind: design, ref: "2026-08-08 next-call design — never a loop: a directive that survives the ending it describes has an agent waiting on a worker that finished"}
-          - {kind: adr, ref: "ADR 018 — six of the ten states are terminal, and an ending is committed and cannot change"}
-    actor: An orchestrating agent reading a reply about work it started
-    intent: Stop, because there is nothing left to call.
+          - {kind: defect, ref: "measured 2026-08-08 — wait embedded 2,227 characters of 87,804, beginning MID-LINE with no marker; cowork truncates to a tail and does not say it did"}
+          - {kind: review, ref: "round one finding 13 — inline stdout does not establish that the caller already holds all output"}
+          - {kind: review, ref: "round two finding 5 — the measurement proves the inline output CAN be incomplete, not that an ending inherently requires another call, so derive from the fact"}
+    actor: An orchestrating agent reading a dispatch that has ended
+    intent: Find out whether it is holding the whole answer.
     preconditions:
-      - A dispatch that has reached one of the six endings.
-    trigger: Any reply about it.
+      - A worker that said far more than cowork retains inline, and one that said little enough to fit.
+    trigger: A wait or a status renders the ending.
     scenarios:
-      - id: dispatch.next_call.an_ended_dispatch_says_nothing_about_what_to_do.main
+      - id: dispatch.next_call.an_ending_directs_to_output_only_when_bytes_remain.main
         kind: steps
         steps:
-          - Reach `succeeded`, `failed` and `timed_out` with a real worker, and read the wait and the status.
-          - Reach `cancelled` by stopping a live worker, and read the record after.
-          - Reach `needs_input` and `blocked` by a worker's own declaration inside a session, and read the wait and the status.
+          - Reach `succeeded`, `failed` and `timed_out` with a worker printing four thousand lines, and read the ending.
+          - Fetch the same dispatch through `output` and compare what each returned.
+          - Reach `succeeded` with a worker whose whole transcript fits inline.
     observable_outcomes:
-      - "Every one of the six endings answers with no directive at all — not `next: nothing`, not a weaker word, nothing."
-      - Each arm asserts the ending it reached BEFORE it asserts the silence, so a build that reached no ending at all cannot pass by saying nothing.
-      - The cancelled arm asserts the dispatch was being DIRECTED while it was live, so the silence afterwards is a decision rather than the silence of a build with no directive anywhere.
-      - "`wait` already embeds the transcript inline, so directing a caller anywhere after an ending would send them for something they are already holding — saying nothing is correct and not merely quieter."
-      - "`needs_input` and `blocked` are endings a WORKER declared, and they say nothing even though a person is genuinely wanted. The worker has gone."
+      - An ending whose transcript lost bytes names `output`, so a caller is not left believing a truncated tail beginning mid-line is the whole answer.
+      - The claim is checked rather than asserted — `output` really does return more than `wait` embedded, or the directive would be sending a caller for something they already hold.
+      - "The `output-dropped-bytes` line is read off the reply first: the directive is derived from a fact cowork ESTABLISHED, not from a size the journey guessed."
+      - An ending whose whole transcript is shown names nothing. This is the arm that makes the rule a derivation rather than a lookup — a build keyed on `isTerminal` passes every other arm and fails this one, and it is what stops cowork emitting a needless call the day the truncation defect is fixed.
+      - Three different endings behave identically, so what is named follows the output and not the word `succeeded`.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -136,8 +154,52 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: dispatch.next_call.awaiting_input_is_replied_to_and_needs_input_is_over
-    title: One underscore apart, opposite meanings, and a build keyed on the name gets them backwards
+  - id: dispatch.next_call.a_stopped_worker_reports_its_own_declared_reason
+    title: A worker that stopped and said why has that reason reported, and no call invented on top of it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, scar, adr-001, adr-018, next-call, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: review, ref: "round one finding 5 — terminality establishes the worker is gone and nothing about whether the work is done; a caller reading silence as `nothing to do` stops on a needs_input"}
+          - {kind: review, ref: "round two finding 7 — `something outside cowork must happen` and `the agent asks the person` are both inventions cowork does not establish"}
+          - {kind: existing-row, ref: session.a_worker_that_has_gone_never_reads_as_one_still_waiting}
+    actor: An orchestrating agent whose worker stopped without finishing
+    intent: Learn what the worker said about stopping, and decide for itself.
+    preconditions:
+      - An interactive backend whose worker declares a terminal stop with a reason.
+    trigger: A wait or a status renders the ending.
+    scenarios:
+      - id: dispatch.next_call.a_stopped_worker_reports_its_own_declared_reason.main
+        kind: steps
+        steps:
+          - Open a session against a worker that declares `needs_input` with a reason, and hold for the ending.
+          - Do the same for `blocked`.
+          - Read both back with `status`.
+    observable_outcomes:
+      - Each reports the worker's own reason, verbatim, under a key of its own — not a sentence of cowork's, and not nothing.
+      - Neither names a call. The worker is gone, and naming one would send an agent to talk to a process that exited minutes ago.
+      - "Nothing is said about WHO should act or whether a person is required: cowork knows the worker stopped and what it said about stopping, and anything further is invention."
+      - Every arm keeps a second dispatch live in the same session and asserts it IS directed, so the absent call is a decision rather than a build that names none anywhere.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.next_call.awaiting_input_names_a_requirement_and_never_a_call
+    title: A call needing a fact from outside cowork is named as a requirement, because it cannot be made
     lifecycle: planned
     value_tier: critical
     journey_role: edge
@@ -148,27 +210,26 @@ use_cases:
         origin: traced
         strength: scar
         sources:
-          - {kind: design, ref: "2026-08-08 next-call design — two states say INPUT and only one can be replied to; a directive of reply on needs_input would send an agent to talk to a process that exited minutes ago"}
-          - {kind: adr, ref: "ADR 018 clause 1 — awaiting_input is a live interactive dispatch between completed turns and is NOT terminal"}
-          - {kind: existing-row, ref: session.a_worker_that_has_gone_never_reads_as_one_still_waiting}
-    actor: An orchestrating agent holding a conversation
-    intent: Answer the worker that is there, and never the one that has gone.
+          - {kind: review, ref: "round one finding 4 — a reply body has not been established, and the literal ellipsis was the missing operand admitting itself"}
+          - {kind: review, ref: "round two finding 3 — {\"message\":null} under an executable directive is a template wearing an executable's clothes"}
+          - {kind: code, ref: "main.swift:822-826 — reply REFUSES without an expected_turn_id, and there is deliberately no `latest` shortcut"}
+    actor: An orchestrating agent holding a live conversation
+    intent: Learn that a person is what the dispatch is waiting on, without being handed a call it cannot make.
     preconditions:
-      - An interactive backend, and a worker that either takes turns or declares a terminal stop.
-    trigger: A wait that lands on either state.
+      - An interactive backend whose worker takes turns.
+    trigger: A wait lands between turns.
     scenarios:
-      - id: dispatch.next_call.awaiting_input_is_replied_to_and_needs_input_is_over.main
+      - id: dispatch.next_call.awaiting_input_names_a_requirement_and_never_a_call.main
         kind: steps
         steps:
-          - Open a session against a worker that takes turns, and hold for the turn.
-          - Open a session against a worker that declares `needs_input`, and hold for the ending.
-          - Compare the two answers.
-          - Answer the live one and hold for the second turn.
+          - Open a session against a worker that takes turns and hold for the turn.
+          - Open one against a worker that declares `needs_input` and hold for the ending.
+          - Compare what the two say.
     observable_outcomes:
-      - "`awaiting_input` names `reply` and carries the turn to answer; `needs_input` names nothing."
-      - The two answers are asserted to DIFFER, not merely asserted separately — a build that swapped them would otherwise need two loosened expectations to be caught, and this needs one comparison.
-      - Both states are reached against real workers, so the contrast is between two live behaviours rather than two values a fixture assigned.
-      - The turn in the directive MOVES with the conversation — turn 1, then turn 2 — so it is read off the record rather than hard-coded or counted, and a caller handed a stale turn would be refused by `reply`.
+      - "`awaiting_input` states a requirement and names NO call — a directive there would be an instruction an agent must invent an answer for, send empty, or disobey."
+      - But it is not silence either. A live worker holding the pipe with nothing said is the stranding this feature exists to end.
+      - "`awaiting_input` and `needs_input` both say something and neither names a call, and WHAT they say differs — a harder property to get right than one naming a call and one being silent, and a build that swapped them still fails."
+      - A worker that has gone is never reported as awaiting anything.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -181,37 +242,38 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: dispatch.next_call.the_tools_that_are_complete_on_return_say_nothing
-    title: The tools that leave nothing pending carry no directive, and a listing leaks none into its rows
+  - id: dispatch.next_call.a_repeat_is_never_issued_as_though_it_were_new
+    title: Two consecutive wait timeouts name the same call and are not the same reply
     lifecycle: planned
     value_tier: critical
-    journey_role: negative
-    usage_frequency: common
-    tags: [traced, decided, adr-016, next-call, bounds]
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, next-call, orchestration]
     extensions:
       cowork.dev/provenance:
         origin: traced
-        strength: decided
+        strength: scar
         sources:
-          - {kind: design, ref: "2026-08-08 next-call design — not capabilities or finish, which are complete on return; not cancel, which leaves nothing pending; not list or output, which already carry a cursor"}
-          - {kind: defect, ref: "`Listing.swift` renders its own `state:` line per row, so a directive hung off `state` would appear in every row of every page"}
-    actor: Any caller reading a tool that is not about work in flight
-    intent: Not be given a second, competing answer to a question already answered by a cursor.
+          - {kind: review, ref: "round one finding 1, CRITICAL — wait times out, state is running, the table derives wait again, repeat indefinitely; v1 said `never a loop` on one page and built one on the next"}
+          - {kind: review, ref: "round two finding 1 — v2 changed the accompanying sentence and left the graph identical, which is dodging rather than fixing"}
+          - {kind: design, ref: "2026-08-08 next-call design v3 — cowork does not decide when to give up and has no basis to, but it can never present a repeat as though nothing had been learned"}
+    actor: An orchestrating agent following a worker that will not end
+    intent: Not be handed the same sentence for ever while nothing changes.
     preconditions:
-      - A live dispatch, so the condition that would produce a directive is present.
-    trigger: A call to `list`, `output`, `capabilities`, `cancel` or `finish`.
+      - A worker that stays up longer than several wait limits and says nothing on either channel.
+    trigger: A caller waits, times out, and waits again.
     scenarios:
-      - id: dispatch.next_call.the_tools_that_are_complete_on_return_say_nothing.main
+      - id: dispatch.next_call.a_repeat_is_never_issued_as_though_it_were_new.main
         kind: steps
         steps:
-          - Dispatch a worker that stays up, then call `list`, `output` and `capabilities`.
-          - Dispatch three at once and read a whole page of rows.
-          - Cancel a live dispatch, and finish a live session.
+          - Dispatch a silent worker that stays up.
+          - Wait with a limit far shorter than it, three times in a row.
     observable_outcomes:
-      - None of the five carries a directive, while a carrying tool asked in the same session demonstrably does — so the silence is measured under the condition that would produce one.
-      - "Every row of a three-row listing states a state and none of them states a directive: a build that appended one wherever it printed a state would leak one per row, and this is the arm that can see it."
-      - "`list` and `output` already express the next call as DATA, in a cursor. A second spelling beside it would be one more thing to keep true."
-      - "STATED RATHER THAN IMPLIED: `cancel` and `finish` answer with the record they just settled, which is already terminal — so those two arms cannot separate `the tool does not carry it` from `the record has ended`. The `list` arm is what separates them, and it is why this row is not folded into the terminal one."
+      - All three reach their ceiling against a dispatch that is still live, which is the repro round one asked for and nobody had written.
+      - Each names the SAME call. Cowork does not withdraw the only call that advances this, because deciding when a caller should give up is not cowork's to make.
+      - "No two replies are identical. After a timeout `this worker is still running` is a fact cowork established by waiting the whole limit out, where before it was a hope — and handing back identical text is cowork failing to use something it just learned."
+      - The worker says nothing on either channel, so a difference between replies cannot come from a line of transcript arriving between the calls.
+      - A caller that keeps going is answered rather than refused. Continuing to observe a live dispatch is not an error.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -236,24 +298,25 @@ use_cases:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "2026-08-08 next-call design — never a guess: a wait suggested against a dispatch that already ended is the same class of untruth as calling an unreadable key a missing one"}
+          - {kind: design, ref: "2026-08-08 next-call design v3 — never a guess; a wait suggested against a dispatch that already ended is the same class of untruth as calling an unreadable key a missing one"}
           - {kind: adr, ref: "ADR 001 — cowork never states what it has not established"}
           - {kind: existing-row, ref: dispatch.start.identifier_returns_while_the_work_runs_elsewhere}
     actor: An orchestrating agent running several pieces of work at once
     intent: Act on the reply in front of it without checking whether it is about the right thing.
     preconditions:
-      - Two dispatches live at the same time, or one live beside one that has ended.
-    trigger: Any carrying tool answers about one of them.
+      - Two dispatches live at the same time.
+    trigger: A carrying tool answers about one of them.
     scenarios:
       - id: dispatch.next_call.the_directive_names_the_dispatch_it_is_about.main
         kind: steps
         steps:
           - Dispatch twice to a worker that stays up, and read both mint replies and both statuses.
-          - Let one dispatch end, start another that stays live, and read the ended one back.
+          - Dispatch one worker, then a second whose TASK contains the first one's identifier, and read the second one back.
     observable_outcomes:
-      - Each reply names its own dispatch's identifier and never the other's — one live dispatch could not tell a correct build from one holding the last identifier it minted.
-      - An ended record read back while another dispatch is genuinely live still says nothing, so reading a finished dispatch does not become a question about the newest one.
-      - The identifiers are cowork's own and opaque, so "it named the other one" is a failure the suite can see rather than infer.
+      - Each reply names its own dispatch and never the other's — one live dispatch could not tell a correct build from one holding the last identifier it minted.
+      - "`next-for` names the same dispatch the call does."
+      - A dispatch whose task contains ANOTHER dispatch's identifier is still directed to itself. A build scraping something identifier-shaped out of its own rendering directs a caller to work they never asked about, and nothing about the reply looks wrong.
+      - "`next-for` is NOT tested as an omission control and must not be, because it is not one — `next-for` without `next` is defined as `no call advances this one`, so the omission it was meant to catch is once again the intended encoding."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -266,49 +329,8 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: dispatch.next_call.the_next_call_is_a_direction_and_never_an_obligation
-    title: It says what to do next, not that nothing else is allowed
-    lifecycle: planned
-    value_tier: core
-    journey_role: edge
-    usage_frequency: occasional
-    tags: [traced, decided, adr-016, next-call, orchestration]
-    extensions:
-      cowork.dev/provenance:
-        origin: traced
-        strength: decided
-        sources:
-          - {kind: design, ref: "2026-08-08 next-call design — never an obligation: a caller may cancel instead, or walk away"}
-          - {kind: existing-row, ref: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending}
-    actor: An orchestrating agent that has changed its mind
-    intent: Do something other than what it was told, at no cost.
-    preconditions:
-      - A live dispatch whose reply named a call.
-    trigger: The caller makes a different call, or none.
-    scenarios:
-      - id: dispatch.next_call.the_next_call_is_a_direction_and_never_an_obligation.main
-        kind: steps
-        steps:
-          - Dispatch, be told to wait, and cancel instead.
-          - Dispatch, be told to wait, read the record twice instead, and only then wait.
-    observable_outcomes:
-      - A cancellation on a dispatch the caller was told to wait for is ordinary — not refused, not warned about — and it really stops the worker, which is what makes it a genuine alternative.
-      - The directive is offered again on a second reading, so a directive that appeared only once would leave the second reader with the silence that means finished.
-      - The work reaches the ending it was always going to reach regardless of which call was made.
-    host_applicability:
-      - host_surface: claude.cli
-        supported: true
-    verification_policy:
-      mode: requirements
-      requirements:
-        - evidence_kind: live_demo
-          required_verifiers: [journey]
-          minimum_count: 1
-    approval_policy:
-      mode: none
-
-  - id: dispatch.next_call.a_worker_can_never_forge_the_directive
-    title: Neither a worker's transcript nor a caller's own task can put a call in cowork's mouth
+  - id: dispatch.next_call.only_the_first_line_is_cowork_speaking
+    title: Four channels of somebody else's bytes reach the rendering, and none of them reaches line one
     lifecycle: planned
     value_tier: critical
     journey_role: negative
@@ -319,27 +341,157 @@ use_cases:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "adversarial review 2026-08-08 — a worker's stdout is embedded inline under `--- stdout ---`, so a worker printing `next: cancel id=…` would forge a directive; raised as a REQUIREMENT rather than a nicety"}
-          - {kind: defect, ref: "`SessionWorker.spokenByCowork` — the residual this repository already documents: `task:` renders caller text verbatim and ABOVE `state:`, so a task with a newline can plant a line in the region a reader treats as cowork's"}
-          - {kind: adr, ref: "ADR 020 clause 2 — a worker's channels are labelled and kept apart because which channel said a thing is part of what it means"}
+          - {kind: review, ref: "round one finding 7 — worker stdout can spoof the control line unless the control/data boundary is normative"}
+          - {kind: defect, ref: "reproduced on the real binary 2026-08-08 — a task containing a newline and a directive puts a forged one on LINE 4, above cowork's own fields and nowhere near the stdout fence"}
+          - {kind: code, ref: "WorkerDeclaration validates no newline in `reason` or `question`, and Continuation validates no character in the handle it reads back; both are rendered"}
     actor: Any agent acting on a reply
     intent: Act on cowork's instruction and never on somebody else's.
     preconditions:
-      - A worker that prints a well-formed directive, or a task that contains one.
+      - A caller, a worker, a declaration or a handle carrying a well-formed directive or a boundary marker.
     trigger: A wait, a status or a listing renders the reply.
     scenarios:
-      - id: dispatch.next_call.a_worker_can_never_forge_the_directive.main
+      - id: dispatch.next_call.only_the_first_line_is_cowork_speaking.main
         kind: steps
         steps:
-          - Dispatch to a worker whose stdout is a well-formed directive naming a dispatch nobody minted, and read the ended reply.
-          - Dispatch with a task whose second line is a well-formed directive, and read the ended reply and a listing.
-          - Do the same against a dispatch that is still LIVE, where a real directive also exists.
+          - Dispatch with a task whose second line is a directive and whose third is a boundary marker, live and again as the whole task.
+          - Dispatch to a worker that prints both on its own stdout.
+          - Declare a terminal stop whose reason carries a boundary marker.
+          - Issue a continuation handle carrying one.
     observable_outcomes:
-      - The forged line is demonstrably present in the reply a caller reads, and cowork has still stated no directive — the fixture is asserted to have worked before the claim is made.
-      - An ended dispatch whose task contains a directive still says nothing, so a caller cannot instruct cowork to instruct an agent.
-      - "On a LIVE dispatch the directive a caller reads is the one cowork derived, not the forged line rendered above it: a forgery that arrives first is not noise beside the answer, it is the answer."
-      - A listing escapes caller text into `task-display`, so the same task cannot plant a line in a row.
-      - "A directive is an INSTRUCTION and not a fact, which is what makes this different from forging `state:` or `verdict:` — a forged fact is a lie, a forged directive is a call that gets MADE."
+      - "The directive a caller reads is always the one cowork derived. A forgery arriving first is not noise beside the answer, it IS the answer — which is why the rule is positional and absolute rather than `above the stdout fence`, since a task is rendered above that fence too."
+      - Every arm asserts the forgery LANDED before it asserts anything, so no arm can pass against a payload cowork quietly refused.
+      - "A planted boundary marker is the worse half and is asserted separately: it does not lie to a reader, it BLINDS one. Every reader here stops at the first marker, so a forged one above cowork's fields makes `state:` read as absent — indistinguishable from a field cowork chose not to write."
+      - Two of the four channels are a worker's DECLARED REASON and its CONTINUATION HANDLE, neither of which was known to be a channel until this row asked who else's bytes reach the rendering.
+      - A directive is an instruction rather than a fact, which is what makes this different from forging `state` or `verdict`. A forged fact is a lie; a forged directive is a call that gets made.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.next_call.cancel_and_finish_settle_before_they_answer
+    title: The two tools excluded from the carriers are excluded by measurement, not by assertion
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-001, next-call, bounds]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: review, ref: "round one finding 11 — v1 said cancel `leaves nothing pending` and finish is `complete on return`, and neither postcondition was ever established"}
+          - {kind: design, ref: "2026-08-08 next-call design v3 — carriers are derived from proven post-state, so cancel and finish are excluded PROVISIONALLY pending this measurement"}
+          - {kind: adr, ref: "ADR 001 — cowork never states what it has not established, which makes an unearned exclusion the same class of mistake as an unearned inclusion"}
+    actor: A caller stopping work, or closing a conversation
+    intent: Not be left holding a live dispatch by a tool that was assumed to finish.
+    preconditions:
+      - A worker genuinely running, and a live conversation.
+    trigger: A cancel, or a finish.
+    scenarios:
+      - id: dispatch.next_call.cancel_and_finish_settle_before_they_answer.main
+        kind: steps
+        steps:
+          - Cancel a worker that is genuinely running, and read the state the cancel itself answered with.
+          - Finish a live conversation, and read the state the finish itself answered with.
+    observable_outcomes:
+      - Each answers with its dispatch already in a terminal state, which is the postcondition that earns its exclusion from the carriers.
+      - The cancelled worker is really gone, which is the other half of settled.
+      - "This row asserts the POSTCONDITION and deliberately asserts nothing about a directive. If either tool answers while its dispatch is still live, the design changes rather than the test — guessing which is what round one caught."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.next_call.a_caller_may_stop_observing_and_owes_nothing
+    title: Fan out, cancel, or walk away — the line names a call and never claims the caller's next move
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, adr-016, next-call, orchestration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: review, ref: "round one finding 3 — an orchestrator obeying `next: wait A` blocks and never dispatches B, so a mandatory line destroys fan-out"}
+          - {kind: review, ref: "round two finding 6 — `the caller owes each dispatch a call eventually` quietly restored the obligation scoping had just removed"}
+          - {kind: existing-row, ref: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending}
+    actor: An orchestrating agent that has changed its mind, or has other work
+    intent: Do something other than what was named, at no cost.
+    preconditions:
+      - A live dispatch whose reply named a call.
+    trigger: The caller makes a different call, or none.
+    scenarios:
+      - id: dispatch.next_call.a_caller_may_stop_observing_and_owes_nothing.main
+        kind: steps
+        steps:
+          - Dispatch job A, be told what advances it, and dispatch job B without obeying.
+          - Dispatch, be told what advances it, and cancel instead.
+          - Dispatch, read the record twice instead of waiting, and only then wait.
+    observable_outcomes:
+      - Both jobs are in flight together and the second dispatch did not wait the first out, so the directive is not a precondition and cannot serialise an asynchronous API.
+      - A cancellation on a dispatch the caller was told to wait for is ordinary — not refused, not warned about — and it really stops the worker, which is what makes it a genuine alternative.
+      - The line is offered again on a second reading, so a directive that appeared only once would make observing an obligation by another route.
+      - The work reaches the ending it was always going to reach regardless of which call was made.
+      - "The MODALITY itself is prose and no test can read it. What is pinned is everything downstream of it; the wording goes to the user at sign-off."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.next_call.a_listing_never_carries_a_directive
+    title: A listing renders a state per row, and a directive hung off that place leaks one into every row
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, decided, next-call, bounds]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "Listing.swift:316 — a list row renders its own `state:` line, which is the obvious place to hang a directive and the wrong one"}
+          - {kind: review, ref: "round one finding 9 — a cursor is continuation DATA and not an invocation, so v1's `the next call expressed as data` is withdrawn and pagination leaves this slice"}
+    actor: Any caller enumerating dispatches, or paging output
+    intent: Not be handed a directive per row, none of them about what was asked.
+    preconditions:
+      - Several live dispatches in the records root.
+    trigger: A call to `list`, or to `output`.
+    scenarios:
+      - id: dispatch.next_call.a_listing_never_carries_a_directive.main
+        kind: steps
+        steps:
+          - Dispatch three workers that stay up and read a whole page of rows.
+          - Page a live dispatch's output.
+    observable_outcomes:
+      - Every row of a three-row listing states a state and no line of the page states a directive, so a leak has three chances to show rather than one.
+      - "A leak here is not one wrong line but one per row, each naming a different dispatch and none of them the one the caller asked about."
+      - An output page carries none either, read from line one rather than by scanning — an output page embeds the worker's own bytes, and scanning the whole reply would assert a property of the worker while claiming one of cowork.
+      - "This says nothing about whether either tool should ever gain a directive. That question is outside this slice and is not prejudged."
     host_applicability:
       - host_surface: claude.cli
         supported: true
