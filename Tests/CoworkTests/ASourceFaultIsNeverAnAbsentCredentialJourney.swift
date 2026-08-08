@@ -73,6 +73,43 @@ struct ASourceFaultIsNeverAnAbsentCredentialJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `a file the effective uid does not own is untrusted`() throws {
+        // OWNERSHIP, staged without root — round three's finding 4, which v3
+        // dropped by accident while the outcome table still said a wrong owner
+        // is untrusted.
+        //
+        // A hard link to `/etc/openldap/DB_CONFIG.example`: root-owned, mode
+        // 0600, a shipped EXAMPLE file with nothing sensitive in it. Every
+        // clause of the trust predicate holds EXCEPT effective-UID ownership,
+        // so this is the only fixture in the slice that isolates it — and the
+        // discriminator cuts both ways. A build that checks ownership answers
+        // `untrusted`; a build that skipped it reaches a read it has no
+        // permission for and answers `unavailable`, which is a claim about the
+        // resolver rather than about a file belonging to somebody else.
+        #expect(canaryIsAbsent)
+        let environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        stage.removeCredentialFile()
+
+        let answer = try credentialDispatchAfterPlanting({
+            try self.stage.plantCredentialOwnedByAnotherAccount()
+        }, in: environment)
+
+        // NOT RUN is reported as itself. A machine that restricts hard links to
+        // files the caller does not own cannot stage this, and saying so beats
+        // an obscure failure that reads like a defect in cowork.
+        if let blocked = answer.planting {
+            Issue.record("ownership could not be staged on this machine — \(blocked)")
+            return
+        }
+        #expect(outcomesNamed(in: answer.reply.text) == [CredentialSource.untrusted], """
+        a `.env` owned by root, at mode 0600, answered \(outcomesNamed(in: answer.reply.text)). \
+        `unavailable` here means ownership was never checked and the READ is what failed — the \
+        file is perfectly readable by its owner, and its owner is not this account: \
+        \(answer.reply.text.prefix(400))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a named pipe is answered rather than waited on`() throws {
         // A FIFO at 0600 passes every mode test there is. Opened without
         // `O_NONBLOCK` it waits for a writer that is never coming, and the

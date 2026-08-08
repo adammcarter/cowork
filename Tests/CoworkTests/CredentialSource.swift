@@ -139,6 +139,21 @@ extension JourneyStage {
                 "COWORK_RECORDS": root.appendingPathComponent("dispatches").path]
     }
 
+    /// A station naming TWO references, so preflight's gate can be told apart
+    /// from "every reference is absent".
+    ///
+    /// Clause 13 runs preflight iff AT LEAST ONE loaded `env:NAME` returns
+    /// absent from the launch environment. A station with one reference cannot
+    /// distinguish that from "all of them", and a build reading the gate as
+    /// `allSatisfy` would pass every single-reference arm.
+    func twoReferenceStation(port: Int) throws -> [String: String] {
+        try credentialStation(port: port, extraRows: """
+        [provider.other]
+        base_url = "http://127.0.0.1:\(port)"
+        credential = "env:\(CredentialPayload.secondReference)"
+        """)
+    }
+
     // MARK: Planting `.env`
 
     /// Write `.env` with these exact bytes and this exact mode.
@@ -218,6 +233,48 @@ extension JourneyStage {
                                          toPath: credentialFile.path)
     }
 
+    /// A `.env` the EFFECTIVE UID DOES NOT OWN, staged without root.
+    ///
+    /// A hard link to a root-owned file already on the machine. macOS applies no
+    /// protected-hardlinks restriction, so an unprivileged account can link a
+    /// file it cannot read into a directory it owns — which gives a `.env`
+    /// satisfying every clause of the trust predicate EXCEPT effective-UID
+    /// ownership. That is the discriminator, and it is sharp in both directions:
+    /// a build that checks ownership answers `untrusted`, and a build that
+    /// skipped it reaches a read it has no permission for and answers
+    /// `unavailable`.
+    ///
+    /// `/etc/openldap/DB_CONFIG.example` deliberately: root-owned, mode 0600,
+    /// 845 bytes, a shipped EXAMPLE file with nothing sensitive in it. Never a
+    /// key file and never `/etc/master.passwd` — a fixture that pointed cowork
+    /// at real credentials would be a worse idea than the bug it is testing for.
+    func plantCredentialOwnedByAnotherAccount() throws {
+        let source = "/etc/openldap/DB_CONFIG.example"
+        var facts = stat()
+        guard lstat(source, &facts) == 0, facts.st_uid != geteuid() else {
+            throw CredentialStagingFault.cannotStageForeignOwnership(
+                "\(source) is missing or is owned by this account on this machine")
+        }
+        try? FileManager.default.removeItem(at: credentialFile)
+        guard link(source, credentialFile.path) == 0 else {
+            throw CredentialStagingFault.cannotStageForeignOwnership(
+                "link(2) from \(source) refused with errno \(errno) — this machine restricts "
+                + "hard links to files the caller does not own, so ownership cannot be staged "
+                + "here without root")
+        }
+    }
+
+    /// Add one ACL entry to any path, exactly as `chmod +a` writes it.
+    ///
+    /// Clause 6 covers EVERY object in the walk, the configuration directory,
+    /// the configuration file and the credential file — so the entry has to be
+    /// stageable on all four rather than only on `.env`.
+    func giveTheACL(_ entry: String, to path: String) throws {
+        guard !commandOutput("/bin/chmod", ["+a", entry, path]).failed else {
+            throw CredentialStagingFault.couldNotSetACL(entry)
+        }
+    }
+
     /// Add one ACL entry to `.env`, exactly as `chmod +a` writes it.
     ///
     /// `chmod` rather than an ACL API, because the entry a journey needs to
@@ -251,11 +308,17 @@ extension JourneyStage {
 enum CredentialStagingFault: Error, CustomStringConvertible {
     case couldNotPlant(String)
     case couldNotSetACL(String)
+    /// The one staging that can be unavailable on a given machine. It is its own
+    /// case so a journey can say "this arm could not run HERE, and why" rather
+    /// than reporting an obscure failure that reads like a defect in cowork.
+    case cannotStageForeignOwnership(String)
 
     var description: String {
         switch self {
         case let .couldNotPlant(path): "a journey could not plant \(path)"
         case let .couldNotSetACL(entry): "a journey could not set the ACL entry `\(entry)`"
+        case let .cannotStageForeignOwnership(why):
+            "NOT RUN, and not a failure of cowork: \(why)"
         }
     }
 }

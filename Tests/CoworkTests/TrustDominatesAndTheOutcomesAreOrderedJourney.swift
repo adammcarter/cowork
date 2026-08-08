@@ -53,10 +53,19 @@ struct TrustDominatesAndTheOutcomesAreOrderedJourney {
         /// AND cannot be acquired, and acquisition is asked first — so the
         /// answer is the one that is about the RESOLVER.
         case unacquirableAndUntrusted
+        /// ROUND FOUR, FINDING 5, IN ITS EXACT SHAPE. The mode is a perfect
+        /// 0600 and the file is oversized, so an implementation that asked
+        /// mode-trust, then size, then ACL answers `oversized` — and the
+        /// partition says `untrusted`, because a large `st_size` may not win
+        /// the answer until every trust check, ACL INSPECTION INCLUDED, has
+        /// passed. The mode-0644 arm above cannot catch that ordering; only a
+        /// violation living in the ACL can.
+        case aclGrantingAndOversized
 
         var outcome: String {
             switch self {
-            case .untrustedAndOversized, .untrustedAndMalformed: CredentialSource.untrusted
+            case .untrustedAndOversized, .untrustedAndMalformed, .aclGrantingAndOversized:
+                CredentialSource.untrusted
             case .oversizedAndMalformed: CredentialSource.oversized
             case .unacquirableAndUntrusted: CredentialSource.unavailable
             }
@@ -72,6 +81,9 @@ struct TrustDominatesAndTheOutcomesAreOrderedJourney {
                 "\(CredentialSource.ceilingBytes + 1) bytes, the last line assigning nothing"
             case .unacquirableAndUntrusted:
                 "mode 0000 — unopenable, and a mode the predicate refuses anyway"
+            case .aclGrantingAndOversized:
+                "a perfect mode 0600 with `group:everyone allow read`, and "
+                    + "\(CredentialSource.ceilingBytes + 1) bytes"
             }
         }
 
@@ -93,6 +105,10 @@ struct TrustDominatesAndTheOutcomesAreOrderedJourney {
                 try stage.plantCredentialBytes(bytes)
             case .unacquirableAndUntrusted:
                 try stage.plantCredential(mode: 0o000)
+            case .aclGrantingAndOversized:
+                try stage.plantCredentialBytes(
+                    .credentialFile(ofExactly: CredentialSource.ceilingBytes + 1), mode: 0o600)
+                try stage.giveCredentialFileTheACL("group:everyone allow read")
             }
         }
     }

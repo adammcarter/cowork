@@ -44,6 +44,17 @@ private let brokenFiles: [BrokenFile] = [
     // name — and that name does not validate.
     BrokenFile("a byte-order mark anywhere but offset zero",
                "\(name)=\(CredentialPayload.fromFile)\n\u{FEFF}OTHER=x\n"),
+    // THE LENGTH BOUND, IN THE FILE. Every other invalid-name fixture here
+    // violates the SHAPE, so the parser's use of the 256-character bound — the
+    // half of clause 16 that says ONE validator serves both readers — is
+    // otherwise unpinned on this side of the seam.
+    BrokenFile("a name one character past the 256 bound",
+               "\(name)=\(CredentialPayload.fromFile)\n"
+               + String(repeating: "B", count: 257) + "=x\n"),
+    // An assignment with no name at all: `=value` splits on the first `=` and
+    // leaves nothing to validate.
+    BrokenFile("an assignment with an empty name",
+               "\(name)=\(CredentialPayload.fromFile)\n=orphaned-value-032\n"),
     // Step 2, before UTF-8 validation and before anything is split.
     BrokenFile("a NUL byte", bytes: {
         var bytes = Data("\(name)=\(CredentialPayload.fromFile)\nOTHER=".utf8)

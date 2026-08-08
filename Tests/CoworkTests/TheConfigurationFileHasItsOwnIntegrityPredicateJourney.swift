@@ -106,5 +106,71 @@ struct TheConfigurationFileHasItsOwnIntegrityPredicateJourney {
         """)
         #expect(canaryIsAbsent)
     }
+
+    @Test(arguments: ["the configuration file", "the configuration directory",
+                      "an ancestor in the walk"])
+    func `an ACL granting another party is refused wherever it sits`(object: String) throws {
+        // CLAUSE 6 COVERS EVERY OBJECT IN THE WALK, the configuration directory,
+        // the configuration file AND the credential file — and `.env` is the
+        // only one of the four staged next door. In every arm here the MODE is
+        // impeccable, so nothing but ACL inspection can see the grant, and the
+        // grant hands another account exactly the authority the modes are
+        // checked for.
+        #expect(canaryIsAbsent)
+        var environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        try stage.plantCredential()
+
+        switch object {
+        case "the configuration file":
+            try stage.giveTheACL("group:everyone allow write",
+                                 to: environment["COWORK_CONFIG"] ?? "")
+        case "the configuration directory":
+            try stage.giveTheACL("group:everyone allow write,delete_child", to: stage.root.path)
+        default:
+            // The station moves one level down so the grant sits on a component
+            // of the WALK rather than on the directory holding the
+            // configuration.
+            let ancestor = stage.root.appendingPathComponent("acl-ancestor")
+            let station = ancestor.appendingPathComponent("station")
+            try FileManager.default.createDirectory(at: station,
+                                                    withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                  ofItemAtPath: ancestor.path)
+            try FileManager.default.copyItem(
+                at: URL(fileURLWithPath: environment["COWORK_CONFIG"] ?? ""),
+                to: station.appendingPathComponent("config.toml"))
+            try FileManager.default.copyItem(at: stage.credentialFile,
+                                             to: station.appendingPathComponent(".env"))
+            try stage.giveTheACL("group:everyone allow write,delete_child", to: ancestor.path)
+            environment["COWORK_CONFIG"] = station.appendingPathComponent("config.toml").path
+        }
+
+        #expect(try handshakeAnswered(in: environment) == false, """
+        cowork served with an extended ACL granting `everyone` write on \(object). Every mode \
+        bit is impeccable, so the grant is the only thing wrong — and clause 6 covers every \
+        object in the walk, not only `.env`.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `a deny-only ACL on the configuration directory is permitted`() throws {
+        // THE MEASUREMENT THAT OVERTURNED ROUND FIVE, on the kind of object it
+        // was measured on. A default macOS home carries exactly one entry —
+        // `group:everyone deny delete` — and it is a DIRECTORY entry, so a rule
+        // refusing every extended ACL would refuse `~/.cowork`'s own parent for
+        // an entry that makes it safer. The credential file's deny arm lives
+        // next door; this is the one the default installation depends on.
+        #expect(canaryIsAbsent)
+        let environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        try stage.plantCredential()
+        try stage.giveTheACL("group:everyone deny delete", to: stage.root.path)
+
+        #expect(try handshakeAnswered(in: environment), """
+        cowork refused a configuration directory carrying exactly the ACL entry a stock macOS \
+        home carries. A deny entry removes authority rather than conferring it.
+        """)
+        #expect(canaryIsAbsent)
+    }
 }
 //: @use-case:end credential.source.the_configuration_file_has_its_own_integrity_predicate

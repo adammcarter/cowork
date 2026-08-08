@@ -151,5 +151,52 @@ struct TheDirectoryIsPinnedForTheProcessLifetimeJourney {
                 "\(endpoint.request.summary)")
         #expect(canaryIsAbsent)
     }
+
+    @Test func `step 0 answers before step 1, so an exposed directory is untrusted not absent`()
+        throws {
+        // THE DISCRIMINATOR BETWEEN STEP 0 AND STEP 1, and the arm above cannot
+        // be it: with a valid `.env` present, a build that skipped step 0 and
+        // checked only the FILE's directory later would still reach `untrusted`
+        // by another route.
+        //
+        // Here the directory is exposed AND `.env` is gone. Step 0 —
+        // re-establish the pinned directory's trust — answers `untrusted`. A
+        // build that started at step 1 finds no entry and answers `absent`,
+        // which is the false statement this whole ADR exists to stop: the
+        // directory is not to be trusted, and that is not the same as the key
+        // never having been set.
+        #expect(canaryIsAbsent)
+        let station = try self.station(holding: CredentialPayload.fromFile)
+
+        #expect(try handshakeAnswered(in: station.environment),
+                "the good station did not even start cowork")
+
+        var trouble: Error?
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in
+                do {
+                    try FileManager.default.removeItem(
+                        at: station.directory.appendingPathComponent(".env"))
+                    try FileManager.default.setAttributes([.posixPermissions: 0o777],
+                                                          ofItemAtPath: station.directory.path)
+                } catch { trouble = error }
+                return .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+                                                 "backend": "omlx/qwen",
+                                                 "workspace": NSNull()])
+            },
+        ], environment: station.environment)
+        let answer = replies[2] ?? [:]
+
+        #expect(trouble == nil, "\(String(describing: trouble))")
+        #expect(outcomesNamed(in: answer.text) == [CredentialSource.untrusted], """
+        the directory is one any account can now write and `.env` is gone, and cowork answered \
+        \(outcomesNamed(in: answer.text)). The pinned directory's trust is step 0 and the entry \
+        is step 1 — answering `absent` here reports a namespace nobody can trust as a key \
+        nobody set: \(answer.text.prefix(400))
+        """)
+        #expect(canaryIsAbsent)
+    }
 }
 //: @use-case:end credential.source.the_directory_is_pinned_for_the_process_lifetime

@@ -30,15 +30,66 @@ struct PreflightRunsOnlyWhenTheFileCouldAnswerJourney {
         stage = try JourneyStage()
     }
 
-    @Test func `a file that could answer and cannot be trusted stops cowork serving`() throws {
+    @Test(arguments: ["untrusted", "oversized", "malformed"])
+    func `a file that could answer and is faulty stops cowork serving`(fault: String) throws {
+        // ALL THREE, not `untrusted` alone. Every fault journey in this slice
+        // justifies planting its file mid-session on the claim that a fault at
+        // START-UP is refused — and asserting that for one fault out of three
+        // leaves the other two resting on an assumption of mine.
         #expect(canaryIsAbsent)
         let environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        switch fault {
+        case "untrusted":
+            try stage.plantCredential(mode: 0o644)
+        case "oversized":
+            try stage.plantCredentialBytes(
+                .credentialFile(ofExactly: CredentialSource.ceilingBytes + 1))
+        default:
+            try stage.plantCredentialFile("""
+            \(CredentialPayload.reference)=\(CredentialPayload.fromFile)
+            this line is neither comment, blank nor assignment
+            """)
+        }
+
+        #expect(try handshakeAnswered(in: environment) == false, """
+        cowork served on a station whose only source for a referenced credential is a \(fault) \
+        file. An operator should learn that at start-up rather than hours into a run.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `one absent reference out of two is enough to run preflight`() throws {
+        // THE GATE IS "AT LEAST ONE", and a station with a single reference
+        // cannot tell that from "every one of them". Here the environment
+        // supplies the first reference and not the second, so a build reading
+        // the gate as `allSatisfy` skips preflight entirely and serves on a file
+        // the second reference will fall straight through to.
+        #expect(canaryIsAbsent)
+        var environment = try stage.twoReferenceStation(port: CredentialSource.unreachablePort)
+        environment[CredentialPayload.reference] = CredentialPayload.fromEnvironment
         try stage.plantCredential(mode: 0o644)
 
         #expect(try handshakeAnswered(in: environment) == false, """
-        cowork served on a station whose only source for a referenced credential is a file \
-        another account can read. An operator should learn that at start-up rather than hours \
-        into a run.
+        cowork served with one of its two references supplied by the environment and the other \
+        absent. `\(CredentialPayload.secondReference)` can only come from a file another \
+        account can read, and ONE absent reference is what runs preflight.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `two references both supplied by the environment skip preflight`() throws {
+        // The control for the arm above, and the foot-gun it guards against:
+        // neither name can ever reach the file, so the file's state is none of
+        // cowork's business.
+        #expect(canaryIsAbsent)
+        var environment = try stage.twoReferenceStation(port: CredentialSource.unreachablePort)
+        environment[CredentialPayload.reference] = CredentialPayload.fromEnvironment
+        environment[CredentialPayload.secondReference] = CredentialPayload.fromEnvironment
+        try stage.plantCredential(mode: 0o644)
+
+        #expect(try handshakeAnswered(in: environment), """
+        cowork refused to start over a credential file neither of its references could ever \
+        reach.
         """)
         #expect(canaryIsAbsent)
     }

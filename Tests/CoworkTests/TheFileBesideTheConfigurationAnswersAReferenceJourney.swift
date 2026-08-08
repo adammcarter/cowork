@@ -105,6 +105,40 @@ struct TheFileBesideTheConfigurationAnswersAReferenceJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `only the file called dot env answers`() throws {
+        // Clause 1 names ONE file. A sibling `env`, `.envrc` or `.env.local` is
+        // somebody else's convention — direnv's, a shell's, a bundler's — and
+        // reading any of them would widen the trust boundary to files this
+        // design never inspected, silently, on machines that already have them.
+        #expect(canaryIsAbsent)
+        let environment = try stage.credentialStation(port: endpoint.port)
+        stage.removeCredentialFile()
+        let decoy = "sk-red-WRONG-FILENAME-VALUE-032h"
+        for name in ["env", ".envrc", ".env.local", ".env.bak"] {
+            guard FileManager.default.createFile(
+                atPath: stage.root.appendingPathComponent(name).path,
+                contents: Data("\(CredentialPayload.reference)=\(decoy)\n".utf8),
+                attributes: [.posixPermissions: 0o600]) else {
+                Issue.record("the `\(name)` decoy could not be planted")
+                return
+            }
+        }
+
+        let answer = try credentialDispatch(in: environment)
+
+        #expect(outcomesNamed(in: answer.reply.text) == [CredentialSource.absent], """
+        four decoys sit beside the configuration and `.env` itself does not exist, so the only \
+        correct answer is `absent`. Cowork said \(outcomesNamed(in: answer.reply.text)): \
+        \(answer.reply.text.prefix(400))
+        """)
+        #expect(!endpoint.received.contains(decoy), """
+        A FILE THAT IS NOT `.env` SUPPLIED A CREDENTIAL. `env`, `.envrc` and `.env.local` belong \
+        to other tools, and reading them widens the trust boundary to files this design never \
+        inspected: \(endpoint.request.summary)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a station with no file at all serves and calls the reference absent`() throws {
         // The control for every fault row below: no file is ABSENT, absence is
         // not a fault, and cowork goes on serving. A build that refused to start

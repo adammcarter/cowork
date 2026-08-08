@@ -101,4 +101,22 @@ struct OneValidatorOwnsTheCredentialNameTests {
         #expect(file.providers["x"]?.credential
             == CredentialReference(form: .environment, name: "ANTHROPIC_API_KEY"))
     }
+
+    @Test func `the credential ceiling is the standing ceiling, not a second number`() {
+        // Clause 16: "`Standing.ceilingBytes` already, so it is one number to
+        // remember rather than two." The journeys cannot say this — `CoworkTests`
+        // depends on `Cowork` and not on `CoworkKit`, deliberately, because its
+        // subject is the wire — so here is the only place the two can be
+        // compared at all.
+        //
+        // It pins that the number the credential file is specified against is
+        // the number this repository already has. It does NOT pin that the
+        // reader reads the constant rather than a literal of its own; nothing
+        // outside that reader can, and the journeys' 65,536-then-65,537
+        // boundary is what catches a reader that chose a different one.
+        #expect(StandingProse.ceilingBytes == 65_536, """
+        the standing ceiling moved. The credential file's bound is specified as the SAME number, \
+        so a change here quietly turns one number into two.
+        """)
+    }
 }

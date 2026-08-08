@@ -38,7 +38,21 @@ struct TheFileSuppliesValuesAndNothingElseJourney {
 
     @Test func `nothing in the file reaches a worker's environment`() throws {
         #expect(canaryIsAbsent)
-        let probe = try stage.script("probe", "env\nprintf 'PROBE-DONE-032\\n'\n")
+        // The probe prints its environment AND walks its inherited descriptors.
+        // A directory descriptor that escaped `O_CLOEXEC` is reachable through
+        // `/dev/fd/<n>` as the directory itself, so `/dev/fd/<n>/.env` opens the
+        // credential file — a worker that was never told a path still reads the
+        // secret, and cowork holds that descriptor for its whole life on
+        // purpose. Bounded, quiet, and it creates nothing.
+        let probe = try stage.script("probe", """
+        env
+        n=0
+        while [ $n -le 20 ]; do
+          cat "/dev/fd/$n/.env" 2>/dev/null
+          n=$((n+1))
+        done
+        printf 'PROBE-DONE-032\\n'
+        """)
         let environment = try stage.credentialStation(
             port: CredentialSource.unreachablePort,
             extraRows: """
@@ -89,6 +103,16 @@ struct TheFileSuppliesValuesAndNothingElseJourney {
         """)
         #expect(!sawByTheWorker.contains(stage.credentialFile.path), """
         the child was told where the credential file is: \(sawByTheWorker.prefix(600))
+        """)
+        // The descriptor half of the same claim, and it is not covered by any
+        // assertion above: the pinned directory is held for the process lifetime
+        // and must carry `O_CLOEXEC`, or every worker inherits a handle on the
+        // directory the secret lives in, whatever its environment says.
+        #expect(!sawByTheWorker.contains(CredentialPayload.fromFile), """
+        THE CREDENTIAL REACHED THE WORKER THROUGH AN INHERITED DESCRIPTOR. It read \
+        `/dev/fd/<n>/.env` — the pinned configuration directory was handed to the child because \
+        it was opened without `O_CLOEXEC`, and no amount of care over the environment closes \
+        that: \(sawByTheWorker.prefix(600))
         """)
         #expect(canaryIsAbsent)
     }

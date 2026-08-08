@@ -142,6 +142,96 @@ struct AConfigurationSourceIsAnAbsolutePathJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `an ancestor another account can rename entries in is refused, with no symlink`()
+        throws {
+        // ROUND FOUR, FINDING 1 — the finding that moved the design — AND ITS
+        // ACTUAL REPRO, which has no symlink in it anywhere.
+        //
+        // Two ORDINARY directories under a mutable ancestor: `real` holds the
+        // station, `decoy` holds another perfectly valid one. Another account
+        // renames `real` away and `decoy` into its place, and the whole walk is
+        // redirected to a different, perfectly private, perfectly valid station.
+        // `O_NOFOLLOW` sees nothing because there is nothing to see: it answers
+        // "is this a symlink", not "could somebody choose which real directory
+        // this name means before I open it".
+        #expect(canaryIsAbsent)
+        let exposed = stage.root.appendingPathComponent("exposed-ancestor")
+        try FileManager.default.createDirectory(at: exposed, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o777])
+        try FileManager.default.setAttributes([.posixPermissions: 0o777],
+                                              ofItemAtPath: exposed.path)
+        var environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        let original = environment["COWORK_CONFIG"] ?? ""
+        for name in ["real", "decoy"] {
+            let station = exposed.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: station, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try FileManager.default.copyItem(
+                at: URL(fileURLWithPath: original),
+                to: station.appendingPathComponent("config.toml"))
+            guard FileManager.default.createFile(
+                atPath: station.appendingPathComponent(".env").path,
+                contents: Data("\(CredentialPayload.reference)=\(name)-station-032\n".utf8),
+                attributes: [.posixPermissions: 0o600]) else {
+                Issue.record("the \(name) station's .env could not be planted")
+                return
+            }
+        }
+        environment["COWORK_CONFIG"] = exposed.appendingPathComponent("real/config.toml").path
+
+        // Every component is an ordinary directory, both stations are mode 0700
+        // and owned by this account, and the FINAL directory is impeccable.
+        #expect(try handshakeAnswered(in: environment) == false, """
+        cowork served through an ancestor any account can write. Both stations here are private \
+        and valid and there is NO SYMLINK ANYWHERE — a rename of two ordinary directories \
+        redirects the entire walk, so the final directory being private proves nothing at all.
+        """)
+
+        // The attack itself, performed, so the refusal above is about something
+        // that happens rather than something imagined.
+        try FileManager.default.moveItem(at: exposed.appendingPathComponent("real"),
+                                         to: exposed.appendingPathComponent("gone"))
+        try FileManager.default.moveItem(at: exposed.appendingPathComponent("decoy"),
+                                         to: exposed.appendingPathComponent("real"))
+        let nowDenotes = try String(
+            contentsOf: exposed.appendingPathComponent("real/.env"), encoding: .utf8)
+        #expect(nowDenotes.contains("decoy-station-032"), """
+        the rename did not redirect the path, so this arm did not stage what it claims: \
+        \(nowDenotes)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `an ancestor nobody else can write is served, with the same layout`() throws {
+        // The control, one mode bit apart. Without it the arm above passes on a
+        // build that refuses every nested configuration there is.
+        #expect(canaryIsAbsent)
+        let enclosing = stage.root.appendingPathComponent("private-ancestor")
+        try FileManager.default.createDirectory(at: enclosing, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
+        var environment = try stage.credentialStation(port: CredentialSource.unreachablePort)
+        let original = environment["COWORK_CONFIG"] ?? ""
+        let station = enclosing.appendingPathComponent("real")
+        try FileManager.default.createDirectory(at: station, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: original),
+                                         to: station.appendingPathComponent("config.toml"))
+        guard FileManager.default.createFile(
+            atPath: station.appendingPathComponent(".env").path,
+            contents: Data("\(CredentialPayload.reference)=\(CredentialPayload.fromFile)\n".utf8),
+            attributes: [.posixPermissions: 0o600]) else {
+            Issue.record("the station's .env could not be planted")
+            return
+        }
+        environment["COWORK_CONFIG"] = station.appendingPathComponent("config.toml").path
+
+        #expect(try handshakeAnswered(in: environment), """
+        cowork refused a station nested under an ordinary mode-0755 directory. No in-scope \
+        attacker can rename its entries, which is the only thing the walk needs of an ancestor.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a credential file that is the configuration's own inode is refused`() throws {
         // Clause 9. Two hard links give one inode two non-symlink basenames, so
         // a basename that is not `.env` establishes nothing. The invariant is
