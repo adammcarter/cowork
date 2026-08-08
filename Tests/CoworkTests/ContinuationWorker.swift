@@ -35,9 +35,17 @@ enum Continuation {
     static let returned = "continuation-handle-returned"
     /// The handle this dispatch itself issued, for a successor to use.
     static let issued = "continuation-handle"
-    /// Whether this handle's issuer was ever SHOWN to mean anything by
-    /// returning it — `proven` or `unproven`. Positive provenance, carried with
-    /// the handle and inherited by every descendant (round 5).
+    /// Whether this handle may ever be witnessed at all.
+    ///
+    /// It has ONE cause, not two. Round 5 argued for positive provenance — a
+    /// registry of issuers proven to echo a handle back — and that was cut when
+    /// RED found nothing in the product would ever add to such a registry, so
+    /// `continued` was unreachable and the code computing it dead. What proves
+    /// an issuer now is an acceptance row against the real agent, checked every
+    /// build like every other row.
+    ///
+    /// So `unproven` means exactly one thing: this handle's chain crossed an
+    /// acknowledged backend change, and every descendant inherits that for ever.
     static let provenance = "continuation-witness"
 
     /// The three values `continuation` may take, and no fourth.
