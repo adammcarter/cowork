@@ -68,6 +68,9 @@ struct ACatalogueSaysWhyItCouldNotAnswerJourney {
 
         let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
         #expect(row.listing == "unavailable", "\(row.raw)")
+        #expect(row.faultValue == "env:\(catalogueCredentialName)", """
+        a caller told a credential is unset and not WHICH one cannot fix it: \(row.raw)
+        """)
         #expect(row.fault == CatalogueFault.credentialMissing, """
         the reference names nothing, and the row says `\(row.fault ?? "nothing")`. Absence has \
         its own word so a caller knows which of the two fixes to apply: \(row.raw)
@@ -169,7 +172,11 @@ struct ACatalogueSaysWhyItCouldNotAnswerJourney {
         #expect(row.fault?.contains(CatalogueFault.httpStatus) == true, """
         a non-200 came back as `\(row.fault ?? "nothing")`: \(row.raw)
         """)
-        #expect(row.fault?.contains("503") == true, """
+        // Beside the word rather than inside it: the fault stays one term a
+        // caller can compare against a closed vocabulary, and what it is ABOUT
+        // travels on its own line. A fault that sometimes carried a number and
+        // sometimes did not could not be matched on at all.
+        #expect(row.faultValue == "503", """
         the status NUMBER is what tells a quota from a bad path from a dead host, and the row \
         does not carry it: \(row.raw)
         """)

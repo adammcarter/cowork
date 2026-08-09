@@ -60,7 +60,17 @@ struct CatalogueRow {
     var listing: String? { fields["listing"] }
 
     /// Cowork's own word for why it could not answer. `nil` on a row that did.
+    ///
+    /// The WORD alone, so a journey compares it against a closed vocabulary
+    /// rather than parsing English. Whatever the word needs beside it — a
+    /// status number, the reference a credential fault is about — is
+    /// `faultValue`, on its own line, because a fault that sometimes carried a
+    /// value and sometimes did not would be a word nobody could match on.
     var fault: String? { fields["listing-fault"] }
+
+    /// What the fault is ABOUT: `503`, or `env:NVIDIA_API_KEY`. Never a secret,
+    /// and never anything the endpoint wrote.
+    var faultValue: String? { fields["listing-fault-value"] }
 
     /// What the row CLAIMS it listed, as a number rather than as text, so a
     /// journey comparing it against the ids it can see is comparing two counts.
@@ -135,7 +145,8 @@ private func catalogueField(_ line: String) -> (key: String, value: String)? {
 /// A key missing from this set is a line the wire carries and no journey can
 /// see — indistinguishable from a build that never emitted it.
 private let catalogueKeys: Set<String> = [
-    "backend-id", "listing", "listing-fault", "model-count", "model-id",
+    "backend-id", "listing", "listing-fault", "listing-fault-value",
+    "model-count", "model-id",
     // The continuation, whatever shape the paging takes. `list` spells it
     // `cursor` and the design says the catalogue pages on the same 32 KB bound,
     // so the reader recognises it rather than mistaking a continuation line for
@@ -177,6 +188,7 @@ enum CatalogueFault {
     static let transportFault = "transport_fault"
     static let incompleteListing = "incomplete_listing"
     static let identifierNotRenderable = "identifier_not_renderable"
+    static let responseTooLarge = "response_too_large"
     static let hostNotFound = "host_not_found"
     static let connectionRefused = "connection_refused"
     static let connectionLost = "connection_lost"
@@ -185,7 +197,7 @@ enum CatalogueFault {
     static let every = [credentialMissing, credentialUnusable, noModelsPath, httpStatus,
                         malformedBody, timeout, transportFault, incompleteListing,
                         identifierNotRenderable, hostNotFound, connectionRefused,
-                        connectionLost]
+                        connectionLost, responseTooLarge]
 }
 
 // MARK: Asking

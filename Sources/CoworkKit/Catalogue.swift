@@ -49,6 +49,10 @@ public struct Catalogue: Sendable {
         /// a perfectly legal id, and blaming the provider for cowork's own rule
         /// would state something cowork has not established.
         case identifierNotRenderable = "identifier_not_renderable"
+        /// The body crossed the ingress bound and cowork stopped its own
+        /// receive. Its own word, because the cancellation that follows is
+        /// cowork's and reporting it as a transport fault names the wrong actor.
+        case responseTooLarge = "response_too_large"
         case timeout
         case hostNotFound = "host_not_found"
         case connectionRefused = "connection_refused"
@@ -74,8 +78,15 @@ public struct Catalogue: Sendable {
         func head(showing count: Int) -> String {
             var lines = ["backend-id: \(backend)", "listing: \(listing.rawValue)"]
             if let fault {
-                lines.append("listing-fault: \(fault.rawValue)"
-                    + (detail.map { " \($0)" } ?? ""))
+                // The word alone, so a caller can compare it for equality
+                // against a closed vocabulary rather than parse English out of
+                // it. Anything the word needs beside it — a status number, the
+                // reference a credential fault is about — goes on its own line,
+                // because "you never set this" is useless without saying WHICH,
+                // and a fault word that sometimes carries a value and sometimes
+                // does not is a word nobody can match on.
+                lines.append("listing-fault: \(fault.rawValue)")
+                if let detail { lines.append("listing-fault-value: \(detail)") }
             }
             if listing == .catalogue {
                 lines.append("model-count: \(count)")
@@ -194,19 +205,22 @@ public struct Catalogue: Sendable {
             // unrelated test failures.
             switch error {
             case let .credentialMissing(reference):
-                return failed(.credentialMissing)
+                return failed(.credentialMissing, Self.spelled(reference))
             case let .credentialUnusable(reference, _):
-                return failed(.credentialUnusable)
+                return failed(.credentialUnusable, Self.spelled(reference))
             }
         }
 
         let received = await ask(provider, credential)
 
-        // A fault outranks a status, always. A 200 seen in the headers of a body
-        // that was then cut is not a completed response, and promoting it would
-        // be reporting an answer nobody finished sending.
+        // OVERSIZE FIRST, and the order is the decision. Crossing the ingress
+        // bound makes cowork cancel its own receive, and that cancellation
+        // arrives as a transport fault of -999. Reading the fault first would
+        // report cowork's own limit as something the provider did — the exact
+        // misattribution the chat judge already checks in this order to avoid,
+        // and this had it backwards.
+        if received.oversize { return failed(.responseTooLarge) }
         if let code = received.faultCode { return failed(Self.transport(code)) }
-        if received.oversize { return failed(.malformedBody) }
         guard let status = received.status else { return failed(.transportFault) }
         guard status == 200 else { return failed(.httpStatus, String(status)) }
 
@@ -220,6 +234,13 @@ public struct Catalogue: Sendable {
             return Row(backend: backend, listing: .catalogue, fault: nil,
                        detail: nil, models: ids)
         }
+    }
+
+    /// A reference as configuration spells it — `env:NVIDIA_API_KEY`. The name
+    /// and never the value: "you never set this" is useless without saying
+    /// which one, and a resolved secret may not enter a diagnostic.
+    private static func spelled(_ reference: CredentialReference) -> String {
+        "\(reference.form.rawValue):\(reference.name)"
     }
 
     /// Foundation's transport numbers, each kept as itself. A host that does not
@@ -360,18 +381,29 @@ private struct JSONKeyScan {
         return value()
     }
 
-    private mutating func value() -> Bool {
+    /// How deep this scan will follow a body before giving up.
+    ///
+    /// A hostile listing of forty thousand nested `[` is a few kilobytes on the
+    /// wire — nowhere near the ingress bound — and would recurse this scan
+    /// straight through the stack. The bound is generous for any real listing
+    /// and answers "no duplicate found" past it, which is safe: giving up on
+    /// the scan never turns a malformed body into a catalogue, because the
+    /// decode that follows still has to succeed.
+    private static let deepest = 64
+
+    private mutating func value(_ depth: Int = 0) -> Bool {
+        guard depth < Self.deepest else { return false }
         skipSpace()
         guard index < bytes.count else { return false }
         switch bytes[index] {
-        case UInt8(ascii: "{"): return object()
-        case UInt8(ascii: "["): return array()
+        case UInt8(ascii: "{"): return object(depth)
+        case UInt8(ascii: "["): return array(depth)
         case UInt8(ascii: "\""): _ = string(); return false
         default: skipPrimitive(); return false
         }
     }
 
-    private mutating func object() -> Bool {
+    private mutating func object(_ depth: Int) -> Bool {
         index += 1
         var seen: Set<String> = []
         while index < bytes.count {
@@ -383,21 +415,32 @@ private struct JSONKeyScan {
             skipSpace()
             guard index < bytes.count, bytes[index] == UInt8(ascii: ":") else { return false }
             index += 1
-            if value() { return true }
+            let before = index
+            if value(depth + 1) { return true }
             skipSpace()
             if index < bytes.count, bytes[index] == UInt8(ascii: ",") { index += 1 }
+            // A pass that consumed nothing would repeat forever. It means the
+            // body is malformed, which the decode after this will establish —
+            // this scan's only job is to stop.
+            guard index > before else { return false }
         }
         return false
     }
 
-    private mutating func array() -> Bool {
+    private mutating func array(_ depth: Int) -> Bool {
         index += 1
         while index < bytes.count {
             skipSpace()
             if index < bytes.count, bytes[index] == UInt8(ascii: "]") { index += 1; return false }
-            if value() { return true }
+            let before = index
+            if value(depth + 1) { return true }
             skipSpace()
             if index < bytes.count, bytes[index] == UInt8(ascii: ",") { index += 1 }
+            // `{"data":[}` reaches here having consumed nothing: `}` is not a
+            // closing bracket, and skipping a primitive stops on it without
+            // advancing. Without this the loop never ends and the whole server
+            // wedges on one hostile body — the worst thing in the review.
+            guard index > before else { return false }
         }
         return false
     }
@@ -422,9 +465,26 @@ private struct JSONKeyScan {
                                                    as: UTF8.self), radix: 16)
                     else { return nil }
                     index += 4
-                    // A lone surrogate cannot become a scalar; represented by a
-                    // marker so two of them still compare as one key would.
-                    scalars.append(Unicode.Scalar(code).map(Character.init) ?? "\u{FFFD}")
+                    var scalar = code
+                    // A SURROGATE PAIR IS ONE CHARACTER, and joining it is what
+                    // makes two spellings of a key compare equal. Left as two
+                    // halves, `"𝄞"` and the literal `"𝄞"` are two
+                    // different keys to this scan and one key to the decoder —
+                    // which is a duplicate slipping past the whole point of it.
+                    if (0xD800...0xDBFF).contains(code),
+                       index + 6 <= bytes.count,
+                       bytes[index] == UInt8(ascii: "\\"),
+                       bytes[index + 1] == UInt8(ascii: "u"),
+                       let low = UInt32(String(decoding: bytes[index + 2..<index + 6],
+                                               as: UTF8.self), radix: 16),
+                       (0xDC00...0xDFFF).contains(low) {
+                        scalar = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        index += 6
+                    }
+                    // A half that never found its partner cannot become a
+                    // scalar; a marker stands in so two of them still compare
+                    // as one key would.
+                    scalars.append(Unicode.Scalar(scalar).map(Character.init) ?? "\u{FFFD}")
                 case UInt8(ascii: "n"): scalars.append("\n")
                 case UInt8(ascii: "t"): scalars.append("\t")
                 case UInt8(ascii: "r"): scalars.append("\r")
