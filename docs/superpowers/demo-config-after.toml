@@ -1,0 +1,45 @@
+# What the user's own configuration becomes — staged for sign-off, not installed.
+#
+# Ten rows in ~/.cowork/config.toml differ by nothing but a `-m` value:
+# seven `[cli.zen-*]` and three `[cli.omlx-*]`. They are the reason this slice
+# exists, in the user's words: "yuck im not a fan of these 'one entry per model'".
+#
+#   BEFORE                              AFTER
+#   ──────                              ─────
+#   [cli.zen-big-pickle]                [cli.zen]
+#   [cli.zen-deepseek-v4-flash]           dispatch zen/big-pickle
+#   [cli.zen-nemotron-3-ultra]            dispatch zen/deepseek-v4-flash-free
+#   [cli.zen-longcat-2]                   dispatch zen/nemotron-3-ultra-free
+#   [cli.zen-laguna-s-2-1]                …and every other model the harness
+#   [cli.zen-mimo-v2-5]                     offers, without a config edit
+#   [cli.zen-ling-3-tiny]
+#
+#   [cli.omlx-qwen-27b]                 [cli.omlx]
+#   [cli.omlx-qwen-35b-a3b]               dispatch "omlx/Qwen3.6 35B A3B 8bit"
+#   [cli.omlx-ornith-9b]                  — a model with SPACES in it, which is
+#                                           why the model is opaque text and
+#                                           never parsed
+#
+#   ten rows                            two rows
+
+[cli.zen]
+executable = "/opt/homebrew/bin/opencode"
+args       = ["run", "{task}"]
+model_args = ["-m", "opencode/{model}"]
+task_delivery = "argv"
+output  = "raw"
+verdict = "exit_code"
+
+[cli.omlx]
+executable = "/opt/homebrew/bin/opencode"
+args       = ["run", "{task}"]
+model_args = ["-m", "omlx/{model}"]
+task_delivery = "argv"
+output  = "raw"
+verdict = "exit_code"
+
+# Codex collapses four rows to two rather than one, and the reason is a decision
+# rather than a shortfall: its rows differ on model AND reasoning effort, and
+# effort is not a model. An `{effort}` token would collapse them further and
+# lands separately — pretending effort is part of a model name is how a second
+# axis gets smuggled in through the first.
