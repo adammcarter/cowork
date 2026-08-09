@@ -1,7 +1,7 @@
 # The model belongs to the dispatch, not to the row
 
-**Status:** v5 — revised against four rounds of adversarial review
-(`docs/superpowers/reviews/adversarial-findings-model-in-dispatch-v{1,2,3,4}.md`)
+**Status:** v6 — FINAL. Five rounds of adversarial review, the agreed ceiling.
+(`docs/superpowers/reviews/adversarial-findings-model-in-dispatch-v{1..5}.md`)
 **Date:** 2026-08-09
 
 ## The problem, in the user's own words
@@ -343,19 +343,41 @@ user has since edited can still land somewhere new:
         └── the pre-slice rule now resolves the SAME record as an ENDPOINT
 ```
 
-So for a legacy record the rule is completed by refusing what it cannot
-establish, rather than by picking:
+Round 5 pushed once more: even "exactly one candidate exists today" is not proof,
+because that one candidate may be a provider row added after an exact CLI row was
+deleted. It named the only thing that could answer it — **an immutable record
+field that already proves which transport ran** — and said v5 did not identify
+one.
 
-| Candidates that exist TODAY for a legacy slash-bearing name | Follow-up |
+**There is one, and it was there the whole time.** Read from the source, not
+inferred:
+
+```
+  Dispatcher.swift:407   an endpoint dispatch — "this build stores no
+                         continuation" — never carries continuation evidence
+  Dispatcher.swift:474   the CLI launch path is the ONLY writer of it
+                         · 557 · 921
+  Dispatcher.swift:844   follow_up cannot proceed without one at all
+```
+
+So a legacy record that reaches resolution inside `follow_up` **has** a
+continuation, and only a CLI dispatch can have produced one. The transport is
+established by the bytes, not by today's file:
+
+| A legacy slash-bearing record reaching `follow_up` | Resolve |
 |---|---|
-| exactly one — the exact row, or the provider | resolve to it |
-| both | **refused**: which one ran cannot be established |
-| neither | refused, as an unavailable backend is refused today |
+| a `[cli.*]` row of that exact name exists today | to that row |
+| it does not | refused, as an unavailable backend already is |
+| a `[provider.*]` matches the prefix | **irrelevant — never eligible** |
 
-Never modelCLI, at any of those branches. This narrows a hazard that **already
-exists in the shipped build** — a deleted exact row replaced by a same-named
-provider retargets a follow-up today, with no model routing anywhere near it —
-and this slice will not widen it.
+Never modelCLI at any branch. This is stricter than v5 in the case that matters
+and looser than round 5 proposed: a follow-up that legitimately works today keeps
+working, and the transport can never swap.
+
+It also narrows a hazard that **already exists in the shipped build** — a deleted
+exact row replaced by a same-named provider makes `follow_up` refuse with
+`endpointHasNoContinuation`, a reason about models that has nothing to do with
+why the record cannot be continued.
 
 This repo has already been bitten by the more generous version of this, and the
 comment on `versionThatDemandsACause` is the monument: a rule was applied to bytes
@@ -498,8 +520,10 @@ should constrain BOTH transports at once.
   refusal says the profile masked it — never `no such backend`.
 - A profile permitting the ENDPOINT `zen/x` does not permit a CLI `zen/x` after
   the provider row is replaced by a model-aware CLI row.
-- A legacy record whose slash-bearing name matches BOTH an exact row and a
-  provider today is refused, not resolved.
+- A legacy record followed up after its exact row was deleted and a same-named
+  provider added does NOT become an endpoint dispatch.
+  (Round 5 named this the single behaviour most likely to be wrong while a
+  plausible suite still passes. It is the first failing test written.)
 - A row declaring both `model_args` and a `[cli.*.session]` block is refused at
   load.
 - The exact final argv of every collapsed row — zen, omlx, codex — is proven by
