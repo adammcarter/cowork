@@ -80,6 +80,32 @@ final class EndpointRelay: Sendable {
         work = Task { await receive.perform() }
     }
 
+    /// What a receive established, before anybody decided what it means.
+    ///
+    /// Transport evidence and nothing else. `oversize` is kept apart from
+    /// `faultCode` because cowork cancels its own receive at the ingress bound
+    /// and the cancellation that follows is cowork's, not the provider's —
+    /// reporting it as a transport fault would name the wrong actor.
+    struct Received: Sendable {
+        let status: Int?
+        let body: Data
+        let oversize: Bool
+        let faultCode: Int?
+
+        /// True only where an HTTP response arrived and nothing went wrong
+        /// underneath it. A status seen in the headers of a body that was then
+        /// cut is NOT a complete response, which is why the fault is checked
+        /// rather than only the status.
+        var completed: Bool { status != nil && faultCode == nil && !oversize }
+    }
+
+    /// Send `request`, and answer with what the wire established — no dialect,
+    /// no judgement. The same receive the chat path uses, so the ingress bound,
+    /// the redirect refusal and the timeouts come with it.
+    static func received(sending request: URLRequest) async -> Received {
+        await Receive(request: request, ringBytes: 0).receive()
+    }
+
     /// Stop waiting for this response.
     ///
     /// It cancels the RECEIVE and never the provider: an HTTP request that may
@@ -163,6 +189,38 @@ final class EndpointRelay: Sendable {
         return .request(request)
     }
 
+    /// The request that asks a provider what models it offers.
+    ///
+    /// A GET with no body, and the credential the row declares — nothing else.
+    /// The chat builder above is deliberately POST-and-chat-shaped, which is
+    /// exactly why this is its own builder rather than a flag on that one.
+    ///
+    /// Ten seconds, not the standing `ExecutionBound`. That bound defaults to an
+    /// hour because a model may legitimately think for minutes; a listing that
+    /// takes ten seconds is broken, and without a bound of its own the `timeout`
+    /// fault would name something nothing could produce.
+    static func modelsRequest(to provider: Provider, credential: String?) -> Built {
+        guard let path = provider.modelsPath else {
+            return .unbuildable("the provider's dialect declares no models path")
+        }
+        let base = provider.baseURL.hasSuffix("/") ? String(provider.baseURL.dropLast())
+            : provider.baseURL
+        let leaf = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        guard let url = URL(string: "\(base)/\(leaf)") else {
+            return .unbuildable("`\(provider.baseURL)` and `\(path)` do not make a URL")
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
+                                 timeoutInterval: listingSeconds)
+        request.httpMethod = "GET"
+        if let credential {
+            request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+        }
+        return .request(request)
+    }
+
+    /// How long one listing may take.
+    static let listingSeconds: TimeInterval = 10
+
     /// The request a provider row comes to, or the reason it comes to none.
     ///
     /// Its own answer rather than a thrown error, because neither case is a
@@ -217,8 +275,34 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
         self.ringBytes = max(0, ringBytes)
     }
 
-    /// Send the request, receive the answer, and judge it.
+    /// Send the request and receive the answer, WITHOUT judging it.
+    ///
+    /// Split out so a second consumer can judge the same transport evidence its
+    /// own way. `catalogue` reads a models listing, which has no `choices` and
+    /// no `finish_reason`; sent through `judged()` a perfectly good listing
+    /// comes back `endpoint.dialect=no_choices`, and that refusal path retains
+    /// the remote body — which is the one thing a listing must never carry out.
+    ///
+    /// Everything that makes this receive safe lives BELOW this line and is
+    /// therefore shared rather than reimplemented: the incremental 8 MB ingress
+    /// bound, the redirect refused where it stands, the paired request and
+    /// resource timeouts, and cancellation. A second, simpler HTTP path would
+    /// have had none of them.
     func perform() async -> EndpointRelay.Outcome {
+        await received()
+        return judged()
+    }
+
+    /// The same send and receive, stopping where the judging begins.
+    func receive() async -> EndpointRelay.Received {
+        await received()
+        return lock.withLock {
+            EndpointRelay.Received(status: status, body: body, oversize: oversize,
+                                   faultCode: faultCode)
+        }
+    }
+
+    private func received() async {
         let configuration = URLSessionConfiguration.ephemeral
         // No stored cookies and no cache. One request, one deadline: the bound
         // is on the request itself, and the resource bound matches it so the
@@ -260,7 +344,6 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
             waiting = continuation
             lock.unlock()
         }
-        return judged()
     }
 
     /// Stop the receive. Safe before the task exists and safe after it has

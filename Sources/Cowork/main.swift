@@ -172,6 +172,13 @@ let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath
 /// verbatim: a second read here could contradict the configuration this server
 /// is actually dispatching against.
 let capabilities = Capabilities(configuration: configuration)
+/// The same snapshot again, for the tool that does what `capabilities` refuses
+/// to: contact the endpoints it names. The credentials are the dispatcher's own
+/// resolution and not a second one — a listing refused for a key must be
+/// refused for the same reason a dispatch would be, or the two tools would
+/// disagree about the same file.
+let catalogue = Catalogue(configuration: configuration)
+let catalogueCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
 let server = Server(
     name: "cowork",
@@ -385,6 +392,39 @@ await server.withMethodHandler(ListTools.self) { _ in
                  ]),
                  // Nothing required: a caller that has to CHOOSE a backend is
                  // exactly who calls this, and it holds no name yet.
+                 "required": .array([]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "catalogue",
+             description: """
+             Which models each configured ENDPOINT says it offers. Unlike \
+             `capabilities`, this one CONTACTS those endpoints — one plain GET \
+             each, live, no cache — which is why it is its own tool rather than \
+             a flag on that one. `listing: catalogue` means the endpoint \
+             answered; `unavailable` means it did not, with cowork's own word \
+             for which stop it was beside it; `not_queried` is a CLI row and \
+             says only that cowork did not ask, never that the program has \
+             nothing to offer. A LISTING IS WHAT A SERVICE OFFERS AND NEVER \
+             WHAT YOU CAN RUN: entitlement, billing and whether a key exists on \
+             this machine are all invisible to a model list and surface only by \
+             dispatching. Every `model-id` is the endpoint's exact bytes, never \
+             escaped and never truncated, because it is the value you feed back \
+             into `dispatch` — an identifier cowork cannot render exactly fails \
+             its whole backend instead. Nothing the endpoint wrote is carried \
+             out: no response body, no header, no URL.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "backend": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "Narrow the answer to one configured backend, by "
+                             + "name — and narrow the CONTACT with it: one "
+                             + "backend means one credential resolved and one "
+                             + "connection opened, never all of them."),
+                     ]),
+                 ]),
                  "required": .array([]),
                  "additionalProperties": .bool(false),
              ])),
@@ -1067,6 +1107,31 @@ func enumerated(_ arguments: [String: Value]) -> CallTool.Result {
     }
 }
 
+func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
+    // Same rule as `capabilities`, and it matters more here: a caller who asked
+    // to narrow the CONTACT and had the key silently ignored would have every
+    // configured endpoint contacted on their behalf without knowing.
+    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+        return failed("refused",
+                      "catalogue reads `backend` and nothing else; `\(stray)` is not "
+                      + "an argument it declares")
+    }
+    let backend: String?
+    switch arguments["backend"] {
+    case let .string(value)?: backend = value
+    case .none: backend = nil
+    default:
+        return failed("refused", "catalogue needs backend as a string, or no backend at all")
+    }
+
+    do {
+        return succeeded(try await catalogue.rendered(narrowedTo: backend,
+                                                      credentials: catalogueCredentials))
+    } catch {
+        return failed("refused", error.text)
+    }
+}
+
 func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "cancel needs an id, as a string")
@@ -1182,6 +1247,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "status": reported(request.arguments ?? [:])
     case "list": listed(request.arguments ?? [:])
     case "capabilities": enumerated(request.arguments ?? [:])
+    case "catalogue": await catalogued(request.arguments ?? [:])
     case "cancel": await cancelled(request.arguments ?? [:])
     case "wait": await waited(request.arguments ?? [:])
     case "reply": await replied(request.arguments ?? [:])

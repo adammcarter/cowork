@@ -1,0 +1,455 @@
+import Foundation
+
+/// What each configured endpoint SAYS it offers.
+///
+/// The distinction the whole type turns on: a listing is what a service
+/// catalogues, never what this machine can run. Measured 2026-08-09 by
+/// dispatching for real — a model the gateway lists can still fail because the
+/// login is not entitled to it, because the account has no credit, or because
+/// no key for it exists here. None of that is visible to `/v1/models`, so the
+/// word rendered is `catalogue` and nothing here ever upgrades it.
+///
+/// `capabilities` is forbidden from doing this and says so: "a look that opened
+/// sockets would be a tool that reaches out to a host on a caller's behalf
+/// without being asked". Reaching out is what this tool is, which is why it is
+/// a tool a caller names rather than a flag on that one.
+public struct Catalogue: Sendable {
+
+    /// What one row came to.
+    public enum Listing: String, Sendable {
+        /// Asked, and the endpoint answered with a listing.
+        case catalogue
+        /// Asked, and it did not answer with one. The fault says which stop.
+        case unavailable
+        /// A CLI row. Says what cowork DID — it did not ask — and deliberately
+        /// not that the program has nothing to offer: `opencode models` exists,
+        /// and cowork simply does not query CLI transports.
+        case notQueried = "not_queried"
+    }
+
+    /// Why a listing did not happen, in cowork's OWN words.
+    ///
+    /// Closed, and never a response body, header or URL. A hostile endpoint
+    /// sees the credential cowork sent it and can reflect it straight back, so
+    /// anything it wrote is a sink a secret may re-enter through.
+    public enum Fault: String, Sendable {
+        /// The reference names nothing, in any source. "You never set this."
+        case credentialMissing = "credential_missing"
+        /// A source cowork could not read, trust or parse. A different fix:
+        /// the key is on the machine and cowork could not use it.
+        case credentialUnusable = "credential_unusable"
+        case noModelsPath = "no_models_path"
+        case httpStatus = "http_status"
+        case malformedBody = "malformed_body"
+        /// The body said there are more pages. This build does not follow them
+        /// and will not call a first page the catalogue.
+        case incompleteListing = "incomplete_listing"
+        /// COWORK'S rendering policy refused an identifier. Deliberately not
+        /// `malformed_body`: the response can be perfectly valid JSON carrying
+        /// a perfectly legal id, and blaming the provider for cowork's own rule
+        /// would state something cowork has not established.
+        case identifierNotRenderable = "identifier_not_renderable"
+        case timeout
+        case hostNotFound = "host_not_found"
+        case connectionRefused = "connection_refused"
+        case connectionLost = "connection_lost"
+        case transportFault = "transport_fault"
+    }
+
+    /// One backend's answer.
+    public struct Row: Sendable {
+        public let backend: String
+        public let listing: Listing
+        public let fault: Fault?
+        /// The reference a credential fault is about — `env:NVIDIA_API_KEY`.
+        /// The NAME and never the value: "you never set this" is useless
+        /// without saying which one, and the value may not enter a diagnostic.
+        public let credentialReference: String?
+        public let models: [String]
+
+        var text: String {
+            var lines = ["backend-id: \(backend)", "listing: \(listing.rawValue)"]
+            if let fault {
+                lines.append("listing-fault: \(fault.rawValue)"
+                    + (credentialReference.map { " \($0)" } ?? ""))
+            }
+            if listing == .catalogue {
+                lines.append("model-count: \(models.count)")
+                lines += models.map { "model-id: \($0)" }
+            }
+            return lines.joined(separator: "\n")
+        }
+    }
+
+    /// What one answer may render, in bytes.
+    ///
+    /// Thirty-two kilobytes, the number `list` already uses and for its reason —
+    /// "small enough that a page is always an answer rather than a dump". The
+    /// four reachable providers on this machine render 328 models in under
+    /// 10 KB, so this bounds a hostile listing and never a real one.
+    ///
+    /// It does not PAGE. `list` can page because it has a cursor; adding one
+    /// here would be a second mechanism for a tool whose real answers are a
+    /// third of the budget. A row whose models do not fit keeps everything
+    /// cowork established and loses only the lines, and the caller narrows with
+    /// `backend` — an argument they already have — to read it in full.
+    static let answerBytes = 32 * 1024
+
+    /// The longest identifier this build will render. Ten times the longest
+    /// measured on any real provider.
+    static let identifierBytes = 512
+
+    private let configuration: Configuration
+    private let ask: @Sendable (Provider, String?) async -> EndpointRelay.Received
+
+    public init(configuration: Configuration) {
+        self.init(configuration: configuration) { provider, credential in
+            switch EndpointRelay.modelsRequest(to: provider, credential: credential) {
+            case let .request(request): await EndpointRelay.received(sending: request)
+            case .unbuildable: EndpointRelay.Received(status: nil, body: Data(),
+                                                     oversize: false, faultCode: nil)
+            }
+        }
+    }
+
+    /// The same, with the asking substituted — for tests that must prove a
+    /// question was never asked at all.
+    init(configuration: Configuration,
+         ask: @escaping @Sendable (Provider, String?) async -> EndpointRelay.Received) {
+        self.configuration = configuration
+        self.ask = ask
+    }
+
+    /// Every configured backend's listing, or exactly the one asked about.
+    ///
+    /// **Narrowing happens here, before anything reaches the network.** A call
+    /// about one backend resolves one credential and opens one connection: any
+    /// other order would let an unrelated endpoint observe and delay a question
+    /// about a different one. `capabilities` builds every row and then filters,
+    /// which is harmless while the work is local and would not be here.
+    public func rendered(narrowedTo name: String? = nil,
+                         credentials: some Credentials) async throws(Refused) -> String {
+        let cli = configuration.backends.keys
+        let rejected = configuration.unrunnableBackends.keys
+        let providers = configuration.providers
+        if let name {
+            guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {
+                throw .unknownBackend(named: name,
+                                      configured: (Array(cli) + Array(rejected)
+                                          + Array(providers.keys)).sorted())
+            }
+        }
+        var rows: [Row] = []
+        // One order, decided before any question is asked, so which endpoints
+        // cowork chose to contact never depends on who answered first.
+        for backend in (Array(cli) + Array(rejected)).sorted() where name == nil || name == backend {
+            rows.append(Row(backend: backend, listing: .notQueried, fault: nil,
+                            credentialReference: nil, models: []))
+        }
+        for backend in providers.keys.sorted() where name == nil || name == backend {
+            rows.append(await listed(backend, providers[backend]!, credentials))
+        }
+        rows.sort { $0.backend < $1.backend }
+        return bounded(rows)
+    }
+
+    /// One provider row, asked and judged.
+    private func listed(_ backend: String, _ provider: Provider,
+                        _ credentials: some Credentials) async -> Row {
+        func failed(_ fault: Fault, _ reference: String? = nil) -> Row {
+            Row(backend: backend, listing: .unavailable, fault: fault,
+                credentialReference: reference, models: [])
+        }
+        guard provider.modelsPath != nil else { return failed(.noModelsPath) }
+        let credential: String?
+        do {
+            credential = try provider.resolvedCredential(from: credentials)
+        } catch {
+            // A plain `catch` rather than `catch let error as Provider.Unusable`.
+            // The typed spelling crashes SILGenCleanup on this toolchain — the
+            // whole target stops building and the failure reads as thirty-six
+            // unrelated test failures.
+            switch error {
+            case let .credentialMissing(reference):
+                return failed(.credentialMissing, Self.spelled(reference))
+            case let .credentialUnusable(reference, _):
+                return failed(.credentialUnusable, Self.spelled(reference))
+            }
+        }
+
+        let received = await ask(provider, credential)
+
+        // A fault outranks a status, always. A 200 seen in the headers of a body
+        // that was then cut is not a completed response, and promoting it would
+        // be reporting an answer nobody finished sending.
+        if let code = received.faultCode { return failed(Self.transport(code)) }
+        if received.oversize { return failed(.malformedBody) }
+        guard let status = received.status else { return failed(.transportFault) }
+        guard status == 200 else { return failed(.httpStatus) }
+
+        switch ModelsBody.read(received.body) {
+        case .malformed: return failed(.malformedBody)
+        case .incomplete: return failed(.incompleteListing)
+        case let .listing(ids):
+            guard ids.allSatisfy(Self.renderable) else {
+                return failed(.identifierNotRenderable)
+            }
+            return Row(backend: backend, listing: .catalogue, fault: nil,
+                       credentialReference: nil, models: ids)
+        }
+    }
+
+    /// A reference as configuration spells it — `env:NVIDIA_API_KEY`. The name
+    /// and never the value: "you never set this" is useless without saying
+    /// which one, and a resolved secret may not enter a diagnostic.
+    private static func spelled(_ reference: CredentialReference) -> String {
+        "\(reference.form.rawValue):\(reference.name)"
+    }
+
+    /// Foundation's transport numbers, each kept as itself. A host that does not
+    /// resolve, a host that refuses and a connection lost mid-body are three
+    /// different fixes, and collapsing them would throw away what cowork had.
+    private static func transport(_ code: Int) -> Fault {
+        switch code {
+        case NSURLErrorTimedOut: .timeout
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: .hostNotFound
+        case NSURLErrorCannotConnectToHost: .connectionRefused
+        case NSURLErrorNetworkConnectionLost: .connectionLost
+        default: .transportFault
+        }
+    }
+
+    /// Whether an identifier may be rendered exactly, which is the only way it
+    /// is rendered at all.
+    ///
+    /// The grammar is one `key: value` per line and an id is remote text, so
+    /// `{"id":"safe\nbackend-id: forged"}` — short, well-formed, entirely legal
+    /// JSON — would manufacture a field. Escaping it is not the answer: a
+    /// caller feeds this value straight back into `dispatch`, and an escaped or
+    /// truncated id names nothing. So exactness is bought with a refusal.
+    ///
+    /// U+0020 is allowed and the rest of `Zs` is not: a real configured model on
+    /// this machine has ordinary spaces in its name, and nothing measured needs
+    /// NO-BREAK SPACE — which is harder to see and to copy back faithfully.
+    static func renderable(_ id: String) -> Bool {
+        guard !id.isEmpty, id.utf8.count <= identifierBytes else { return false }
+        return id.unicodeScalars.allSatisfy { scalar in
+            if scalar == " " { return true }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .surrogate, .privateUse, .unassigned,
+                 .lineSeparator, .paragraphSeparator, .spaceSeparator:
+                return false
+            default:
+                return true
+            }
+        }
+    }
+
+    /// The rows as one answer, inside the byte bound.
+    ///
+    /// A row is rendered whole or its models are dropped whole — never cut. Once
+    /// one row's models do not fit, every later row loses its models too, so the
+    /// answer does not depend on which rows happened to be small.
+    private func bounded(_ rows: [Row]) -> String {
+        var rendered: [String] = []
+        var spent = 0
+        var suppressing = false
+        for row in rows {
+            let full = row.text
+            if !suppressing, spent + full.utf8.count + 2 <= Self.answerBytes {
+                rendered.append(full)
+                spent += full.utf8.count + 2
+                continue
+            }
+            suppressing = true
+            let short = Row(backend: row.backend, listing: row.listing, fault: row.fault,
+                            credentialReference: row.credentialReference, models: []).text
+            rendered.append(short)
+            spent += short.utf8.count + 2
+        }
+        return rendered.joined(separator: "\n\n")
+    }
+
+    /// Why a call was refused outright, rather than answered with rows.
+    public enum Refused: Error, Equatable, Sendable {
+        case unknownBackend(named: String, configured: [String])
+
+        public var text: String {
+            switch self {
+            case let .unknownBackend(named, configured):
+                "no such backend: \(named). Configured backends: "
+                    + configured.joined(separator: ", ")
+            }
+        }
+    }
+}
+
+// MARK: -
+
+/// An OpenAI-compatible models listing, read strictly.
+///
+/// Strictly, because "a 2xx arrived" is not the same claim as "this is the
+/// catalogue". A member with no usable `id` fails the WHOLE listing rather than
+/// being skipped: a list with a hole in it, rendered as a catalogue, is exactly
+/// the lie this tool exists not to tell.
+enum ModelsBody {
+    case listing([String])
+    case incomplete
+    case malformed
+
+    static func read(_ data: Data) -> ModelsBody {
+        // Duplicate keys first, and before the object exists. Foundation keeps
+        // the LAST of a repeated key, so `{"has_more":true,"has_more":false}`
+        // would otherwise read as complete while the body itself says it is not.
+        if duplicated(in: data) { return .malformed }
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let members = top["data"] as? [Any]
+        else { return .malformed }
+        switch top["has_more"] {
+        case .none: break
+        case let flag as Bool: if flag { return .incomplete }
+        // Present and not a boolean. Not "therefore false": a body cowork
+        // cannot read the pagination of is a body it cannot call complete.
+        default: return .malformed
+        }
+        var ids: [String] = []
+        for member in members {
+            guard let member = member as? [String: Any],
+                  let id = member["id"] as? String, !id.isEmpty
+            else { return .malformed }
+            ids.append(id)
+        }
+        return .listing(ids)
+    }
+
+    /// Whether any key that decides the reading appears twice at its own level.
+    ///
+    /// A scan of the decoded key TEXT rather than of raw bytes, so
+    /// `"has_more"` and `"has_more"` are recognised as the same key — a
+    /// raw-token scanner would pass the obvious test and miss exactly that.
+    private static func duplicated(in data: Data) -> Bool {
+        var scanner = JSONKeyScan(data)
+        return scanner.hasDuplicate()
+    }
+}
+
+/// A minimal JSON scan that answers one question: does any object repeat a key?
+///
+/// Only the structure is walked; values are skipped. It decodes escapes in key
+/// names before comparing, which is the whole point of not doing this with a
+/// regular expression over the bytes.
+private struct JSONKeyScan {
+    private let bytes: [UInt8]
+    private var index = 0
+
+    init(_ data: Data) { bytes = Array(data) }
+
+    mutating func hasDuplicate() -> Bool {
+        skipSpace()
+        return value()
+    }
+
+    private mutating func value() -> Bool {
+        skipSpace()
+        guard index < bytes.count else { return false }
+        switch bytes[index] {
+        case UInt8(ascii: "{"): return object()
+        case UInt8(ascii: "["): return array()
+        case UInt8(ascii: "\""): _ = string(); return false
+        default: skipPrimitive(); return false
+        }
+    }
+
+    private mutating func object() -> Bool {
+        index += 1
+        var seen: Set<String> = []
+        while index < bytes.count {
+            skipSpace()
+            if index < bytes.count, bytes[index] == UInt8(ascii: "}") { index += 1; return false }
+            guard index < bytes.count, bytes[index] == UInt8(ascii: "\"") else { return false }
+            guard let key = string() else { return false }
+            if !seen.insert(key).inserted { return true }
+            skipSpace()
+            guard index < bytes.count, bytes[index] == UInt8(ascii: ":") else { return false }
+            index += 1
+            if value() { return true }
+            skipSpace()
+            if index < bytes.count, bytes[index] == UInt8(ascii: ",") { index += 1 }
+        }
+        return false
+    }
+
+    private mutating func array() -> Bool {
+        index += 1
+        while index < bytes.count {
+            skipSpace()
+            if index < bytes.count, bytes[index] == UInt8(ascii: "]") { index += 1; return false }
+            if value() { return true }
+            skipSpace()
+            if index < bytes.count, bytes[index] == UInt8(ascii: ",") { index += 1 }
+        }
+        return false
+    }
+
+    /// One JSON string, with its escapes decoded, so two spellings of one key
+    /// compare equal.
+    private mutating func string() -> String? {
+        index += 1
+        var scalars = ""
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "\"") { index += 1; return scalars }
+            if byte == UInt8(ascii: "\\") {
+                index += 1
+                guard index < bytes.count else { return nil }
+                let escape = bytes[index]
+                index += 1
+                switch escape {
+                case UInt8(ascii: "u"):
+                    guard index + 4 <= bytes.count,
+                          let code = UInt32(String(decoding: bytes[index..<index + 4],
+                                                   as: UTF8.self), radix: 16)
+                    else { return nil }
+                    index += 4
+                    // A lone surrogate cannot become a scalar; represented by a
+                    // marker so two of them still compare as one key would.
+                    scalars.append(Unicode.Scalar(code).map(Character.init) ?? "\u{FFFD}")
+                case UInt8(ascii: "n"): scalars.append("\n")
+                case UInt8(ascii: "t"): scalars.append("\t")
+                case UInt8(ascii: "r"): scalars.append("\r")
+                case UInt8(ascii: "b"): scalars.append("\u{08}")
+                case UInt8(ascii: "f"): scalars.append("\u{0C}")
+                default: scalars.append(Character(Unicode.Scalar(escape)))
+                }
+                continue
+            }
+            // A multi-byte scalar arrives one byte at a time; collected as bytes
+            // and decoded at the end would be another pass, so it is decoded
+            // here through the same append.
+            let start = index
+            var length = 1
+            if byte >= 0xF0 { length = 4 } else if byte >= 0xE0 { length = 3 }
+                else if byte >= 0xC0 { length = 2 }
+            index = min(bytes.count, start + length)
+            scalars += String(decoding: bytes[start..<index], as: UTF8.self)
+        }
+        return nil
+    }
+
+    private mutating func skipPrimitive() {
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: ",") || byte == UInt8(ascii: "}")
+                || byte == UInt8(ascii: "]") { return }
+            index += 1
+        }
+    }
+
+    private mutating func skipSpace() {
+        while index < bytes.count, bytes[index] == UInt8(ascii: " ")
+            || bytes[index] == UInt8(ascii: "\n") || bytes[index] == UInt8(ascii: "\t")
+            || bytes[index] == UInt8(ascii: "\r") {
+            index += 1
+        }
+    }
+}

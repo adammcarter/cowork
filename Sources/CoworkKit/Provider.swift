@@ -23,6 +23,20 @@ public struct Provider: Equatable, Sendable {
             }
         }
 
+        /// Where this shape lists its models. No row declares it: every provider
+        /// measured speaks the same convention, and a field nobody would ever
+        /// set is a field that only adds ways to be wrong.
+        ///
+        /// `nil` on the Anthropic shape for the reason its chat path is nil —
+        /// a guess that addressed the wrong resource silently would be worse
+        /// than a row that says it cannot be listed.
+        var defaultModelsPath: String? {
+            switch self {
+            case .openAICompatible: "v1/models"
+            case .anthropic: nil
+            }
+        }
+
         public init?(configValue: String) {
             self.init(rawValue: configValue)
         }
@@ -35,6 +49,10 @@ public struct Provider: Equatable, Sendable {
     /// server with no authentication needs none, and a row naming a credential
     /// it does not need is a secret travelling for no reason.
     public let credential: CredentialReference?
+
+    /// Where this row's models are listed, or `nil` where its dialect has no
+    /// such place. Derived from the dialect and never configured.
+    public var modelsPath: String? { dialect.defaultModelsPath }
 
     public init(
         baseURL: String,
