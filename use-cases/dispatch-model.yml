@@ -387,3 +387,48 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.model.the_fingerprint_covers_the_model_arguments
+    title: "`model_args` is command shape, so it enters the continuation fingerprint and a follow-up across it is refused by name"
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, model, continuation, adr-003, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "verification of this slice — Continuation.swift's canonical form appends backend, executable, executable-digest, args, task_delivery, workspace_args, resume_args, continuation_field and each env commitment, and NOT model_args"}
+          - {kind: design, ref: "2026-08-07 follow-up-design — \"command shape is evidentiary, so command shape is fingerprinted\""}
+          - {kind: review, ref: "follow-up design round 4 — a row can keep its executable, credential, resume_args and continuation_field identical and change base args or env so the same binary resumes under one shape and echoes the handle back under another; cowork would report an exact match and trust a witness the new shape never earned"}
+          - {kind: adr, ref: "ADR 003 clause 6 — the issuer's identity is recorded and compared EXACTLY, with no field cowork decides is cosmetic"}
+    actor: Somebody who changed their harness's model flag between two pieces of work
+    intent: Never have a handle resumed under a command shape nobody compared.
+    preconditions:
+      - "A model-aware `[cli.*]` row that also declares `continuation_field` and `resume_args`, and a finished dispatch against it that recorded a handle."
+    trigger: "`model_args` moves and a follow-up is asked for."
+    scenarios:
+      - id: dispatch.model.the_fingerprint_covers_the_model_arguments.main
+        kind: steps
+        steps:
+          - "Dispatch `harness/<model>` under `model_args = [\"-m\", \"opencode/{model}\"]` and let it record a handle."
+          - "Change that row's `model_args` to `[\"--model\", \"{model}\"]`, leaving executable, `args`, `task_delivery`, `resume_args`, `continuation_field` and `env` byte-identical."
+          - Ask for a follow-up of that dispatch.
+    observable_outcomes:
+      - "The follow-up is REFUSED as `follow_up.backend_changed`: the recorded model is the same model, and the command it would reach the worker in is a different command."
+      - "The refusal NAMES `model_args` as the field that moved, so the caller has a question they can put to their user rather than a search."
+      - The two fingerprints in the refusal differ, because the canonical form covers the model's own argument array and not merely the row's base `args`.
+      - "Nothing about the acknowledgement path changes: a caller who asks its user may still come back naming the exact transition."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

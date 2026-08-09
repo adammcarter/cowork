@@ -210,6 +210,17 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
     public let taskDelivery: String
     public let workspaceArguments: [String]
     public let resumeArguments: [String]
+    /// How the model rides, for a row that takes one at dispatch time.
+    ///
+    /// It is here for the reason round four of the follow_up design gave for
+    /// base `args` and `env`, and it was missed only because `model_args` did
+    /// not exist when that round ran: a row can keep its executable, its
+    /// credential, its `resume_args` and its `continuation_field` identical and
+    /// move the model from `["-m", "opencode/{model}"]` to `["--model",
+    /// "{model}"]`, and the SAME recorded model then reaches the worker as a
+    /// different command. Command shape is evidentiary, so command shape is
+    /// fingerprinted — all of it.
+    public let modelArguments: [String]
     public let continuationField: String
     /// Configured environment entry name → keyed commitment to its value. The
     /// values themselves reach neither this record nor any diagnostic.
@@ -231,6 +242,7 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
         append("task_delivery", Array(taskDelivery.utf8), into: &canonical)
         appendList("workspace_args", workspaceArguments, into: &canonical)
         appendList("resume_args", resumeArguments, into: &canonical)
+        appendList("model_args", modelArguments, into: &canonical)
         append("continuation_field", Array(continuationField.utf8), into: &canonical)
         for name in environmentCommitments.keys.sorted() {
             append("env.\(name)", Array(environmentCommitments[name]!.utf8), into: &canonical)
@@ -291,6 +303,7 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
             taskDelivery: descriptor.taskDelivery.rawValue,
             workspaceArguments: descriptor.workspaceArguments,
             resumeArguments: descriptor.resumeArguments,
+            modelArguments: descriptor.modelArguments,
             // The empty spelling is the row declaring none, and it is a value
             // like any other here: a row that stopped naming a field is a row
             // that reads its handle from somewhere else now.
@@ -350,6 +363,11 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
             moved.append(Difference(field: "resume_args",
                                     detail: "\(Self.listed(resumeArguments)) → "
                                         + Self.listed(other.resumeArguments)))
+        }
+        if modelArguments != other.modelArguments {
+            moved.append(Difference(field: "model_args",
+                                    detail: "\(Self.listed(modelArguments)) → "
+                                        + Self.listed(other.modelArguments)))
         }
         if continuationField != other.continuationField {
             moved.append(Difference(field: "continuation_field",
