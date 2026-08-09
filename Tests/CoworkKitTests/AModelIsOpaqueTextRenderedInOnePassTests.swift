@@ -321,8 +321,7 @@ struct AModelIsOpaqueTextRenderedInOnePassTests {
     @Test func `keeps the declared arrays contiguous and after the row's own arguments`() async
         throws
     {
-        // The design fixes two things about ordering and leaves the third to
-        // whoever builds it, so this asserts exactly the two:
+        // This asserts two things about ordering:
         //
         //   · `args` comes first, which is what puts the model flag AFTER a
         //     positional task — MEASURED against real opencode on 2026-08-09,
@@ -332,10 +331,14 @@ struct AModelIsOpaqueTextRenderedInOnePassTests {
         //     because ordering is observable to a real agent and two builds that
         //     interleaved differently would be two products.
         //
-        // Which conditional array comes first is NOT asserted here: the design
-        // says `model_args` joins the existing order without saying where, and a
-        // test that invented a slot would fail a correct build for a decision
-        // nobody has taken.
+        // **The comment that stood here said the design left the SLOT open. That
+        // was true of v4 and is false of v6**, which decides it in as many words:
+        // `model_args` goes FIRST of the conditionals, because the model selects
+        // WHICH WORKER RUNS where the other three qualify a run whose model is
+        // already chosen. Adjacency cannot tell that apart from `model_args`
+        // last, so the slot is pinned by whole-argv equality in
+        // `TheModelArgumentsComeFirstOfTheConditionalArraysTests` and what stays
+        // here is the claim this test can actually make: nothing interleaves.
         let arguments = try await argv(dispatching: "harness/big-pickle", to: """
         [cli.harness]
         executable = "/bin/sh"

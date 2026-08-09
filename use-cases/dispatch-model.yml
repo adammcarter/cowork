@@ -54,6 +54,7 @@ use_cases:
       - "A row declaring both halves loads, works, and stops being reported as a key this build has not grown into."
       - "`{model}` is SUBSTRING substitution, so `[\"-m\", \"opencode/{model}\"]` is the point and `[\"--model={model}\"]` is an ordinary spelling of the same mechanism."
       - "A row declaring `model_args` AND a `[cli.*.session]` block is refused at load: a reviewed driver runs the conversation and the row's own argv arrays are not what it runs, so the model would have nowhere to go."
+      - "A `[cli.*.session]` table that selects NO driver is the legacy shape the format has always had, and a model-aware row beside one still LOADS: what is refused is a row that authorises a conversation, never a table this build reads and acts on by nothing."
       - "`[provider.zen]` beside a model-aware `[cli.zen]` is refused at LOAD, naming BOTH rows — precedence cannot be right in either direction, so the collision is not resolved."
       - "`[provider.zen]` beside a `model_args`-FREE `[cli.zen]` is NOT a collision: it loads and both keep working exactly as today."
       - "A row with a literal `{model}` in `args` and no `model_args` is not model-aware; it loads, and the token reaches the worker as the text its author wrote."
@@ -165,6 +166,138 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.model.the_model_arguments_come_first_of_the_conditional_arrays
+    title: "`model_args` appends FIRST of the conditional arrays, and the whole argv says so"
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, model, invocation, ordering]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 lines 178-197 — `model_args` goes FIRST of the conditionals; the model selects WHICH WORKER RUNS where the other three qualify a run whose model is already chosen"}
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — ordering is observable to a real agent, so leaving it to whoever writes the launch would make two builds two products"}
+          - {kind: defect, ref: "coverage audit of this slice — the shipped ordering test asserts ADJACENCY only, and its comment claimed the slot was left open (true of v4, false of v6); moving `model_args` last leaves that test green"}
+    actor: Somebody whose harness cares which flag it reads first
+    intent: Get the same command out of two builds of cowork.
+    preconditions:
+      - "One `[cli.*]` row declaring `args`, `model_args`, `workspace_args`, `standing_file` and `standing_args` together."
+    trigger: A dispatch names a model, grants a workspace and carries standing prose in one call.
+    scenarios:
+      - id: dispatch.model.the_model_arguments_come_first_of_the_conditional_arrays.main
+        kind: steps
+        steps:
+          - Dispatch that row with a model, a workspace and standing prose.
+          - Read the WHOLE argument array the worker was started with, element for element.
+    observable_outcomes:
+      - "The argv is exactly `args`, then `model_args`, then `workspace_args`, then `standing_args` — asserted as equality, because adjacency cannot tell a decided order from an accidental one."
+      - "The model flag lands AFTER a positional task, which is the arrangement measured against real opencode on 2026-08-09 (`opencode run \"…\" -m opencode/ling-3.0-tiny-free` answered 391)."
+      - "`resume_args` keeps its place between the workspace and the standing carrier, which a fresh dispatch cannot render because it has no handle to send."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.an_acknowledged_change_cannot_drop_the_model
+    title: An acknowledged backend change buys a launch and never the model being dropped on the way to it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, model, continuation, truthfulness, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "coverage audit of this slice — `descriptor.takesModel` is consulted in four places and none of them is in `follow_up`; an acknowledged fingerprint change reaches `launch` with neither model refusal applied"}
+          - {kind: code, ref: "Dispatcher.swift:1019 — the identical guard for `carriesContinuation` IS written, with the comment `an acknowledged change can leave a row that no longer declares the mechanism at all`"}
+          - {kind: code, ref: "Invocation.swift:112 — the launch appends `model_args` only when there is BOTH a model and a non-empty array, so a row that lost the key skips it whole and the recorded model is dropped in silence"}
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — a build that dropped the model would run whatever the row was baked with and answer as though the caller's model had been honoured"}
+    actor: A caller who asked its user about a changed row and came back naming the transition
+    intent: Have the acknowledgement mean the one thing it says, and nothing more.
+    preconditions:
+      - A settled CLI dispatch that issued a continuation handle, and a row the user has edited since.
+    trigger: "`follow_up` is called with `acknowledge_changed_backend` naming that exact transition."
+    scenarios:
+      - id: dispatch.model.an_acknowledged_change_cannot_drop_the_model.main
+        kind: steps
+        steps:
+          - "Follow up a `modelCLI` record whose row has since LOST `model_args`, acknowledging the transition the first refusal handed back."
+          - "Follow up an `exactCLI` record whose row has since GAINED `model_args`, acknowledging the same way."
+          - Follow up a record whose row moved in some other field and still declares the model mechanism.
+    observable_outcomes:
+      - "A row that no longer takes a model REFUSES the acknowledged follow-up: there is nowhere to put the recorded model, and launching without it is refusal 2's failure wearing an acknowledgement's clothes."
+      - "A row that has since gained `model_args` REFUSES it too: the record's route is `exactCLI`, so there is no model to honour, and deriving one from the stored name is the re-splitting the route field exists to stop."
+      - Neither refusal is about a handle — both name the MODEL as the half that no longer fits.
+      - "NOTHING SPAWNS on either arm: for an argv row the spawn is the disclosure, and no later refusal takes it back."
+      - An acknowledged change that keeps the model mechanism still launches, carrying the model the RECORD kept and never today's default.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.a_follow_up_asks_the_profile_about_the_model
+    title: A follow-up cannot reach a model this project's profile would refuse a fresh dispatch to
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, model, profiles, continuation, adr-012]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "Dispatcher.swift:958-964 — a model-CLI route is permitted by a `cli_models` grant and never by the row's own, asked so a follow-up cannot reach a model a profile would refuse a fresh dispatch to"}
+          - {kind: defect, ref: "coverage audit of this slice — no test runs a follow-up under a `cli_models` profile at all; simplifying that branch to the row alone leaves the whole suite green"}
+          - {kind: adr, ref: "ADR 012 clause 2 — no wildcard and no pattern, because a member that matches by shape would let a backend added later join a profile nobody revisited"}
+    actor: Somebody continuing a conversation inside a project with a narrow profile
+    intent: Have one answer to "may this project run this model", whichever call asks it.
+    preconditions:
+      - A settled `modelCLI` dispatch that issued a handle, and a project selecting a profile.
+    trigger: "`follow_up` names that predecessor."
+    scenarios:
+      - id: dispatch.model.a_follow_up_asks_the_profile_about_the_model.main
+        kind: steps
+        steps:
+          - "Follow it up under a profile naming only `cli = [\"zen\"]`."
+          - "Follow it up under a profile naming `cli_models = [\"zen/big-pickle\"]`."
+          - "Follow it up under a profile naming a SIBLING model on the same row."
+    observable_outcomes:
+      - "A profile naming only the ROW refuses the follow-up as `follow_up.backend_not_visible`, and nothing spawns — the same wall a fresh dispatch hits."
+      - "A profile naming that exact `row/model` carries the follow-up through, with the model the record kept and the handle the predecessor issued."
+      - A grant for one model does not carry a follow-up to a sibling on the same row.
+      - The refusal names what the RECORD kept, never a row name the caller never typed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.model.the_record_keeps_the_route_and_never_resplits_the_name
     title: The record keeps which route was taken and which model ran, and an absent route is history at an old version and damage at the current one
     lifecycle: planned
@@ -244,6 +377,7 @@ use_cases:
     observable_outcomes:
       - "A profile naming only the ROW does not permit `row/model`: a grant that covered every future model the harness gains is the wildcard the enum exists to refuse."
       - "A profile permitting the ENDPOINT `zen/x` does not permit a CLI `zen/x` after the transport changes underneath it."
+      - "Staged literally — `[provider.zen]` deleted, a model-aware `[cli.zen]` in its place, the profile untouched — the dispatch reaches NO WORKER: the two rules holding that closed live in different files, and the outcome is what is pinned rather than which of them answered."
       - "The refusal is the MASKED one, naming the backend and what the profile does allow — never `no such backend`, which sends somebody hunting in the wrong file."
       - A project that selects no profiles may name everything, and that is most of them.
     host_applicability:

@@ -75,34 +75,13 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
         // biggest load-time clause in the slice was pinned by an assertion that
         // could not tell "declared and malformed" from "never heard of it".
         //
-        // The case this build must throw does not exist yet, so it cannot be
-        // named here. What CAN be named is the one wrong answer: a reader that
-        // KNOWS `model_args` and refuses this spelling of it is not a reader
-        // that has never met the key. Green's case should be spelt
+        // The second version could only rule that one answer OUT, because the
+        // case it wanted did not exist yet. It exists now —
         // `modelArgsNameNoModel(table:)`, beside `resumeArgsNameNoHandle` and
-        // `standingArgsNameNoStandingFile`, and this expectation tightened to
-        // `#expect(throws:)` against it once it exists.
-        do {
-            let file = try read(zen(modelArgs: modelArgs))
-            Issue.record("""
-                `model_args = \(modelArgs)` was accepted. Nothing in it names the model, so this \
-                row would take a model at dispatch time and hand the worker a flag pointing at \
-                whatever came next in the argv — the same failure `resume_args` naming no \
-                {resume} is already refused for. Loaded backends: \(file.backends.keys.sorted())
-                """)
-        } catch {
-            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.zen",
-                                                              key: "model_args"), """
-                `model_args = \(modelArgs)` was refused as a key this reader has never heard of, \
-                which is what it answers TODAY for every spelling including the correct ones. \
-                That refusal cannot distinguish a malformed declaration from an unbuilt feature, \
-                so it establishes nothing about this clause — and the row that names the model \
-                properly has to load, which is the assertion below.
-                """)
-            #expect(String(describing: error).contains("cli.zen"), """
-                and the refusal does not name the row it is about, so nobody can find the line \
-                they have to fix: \(error)
-                """)
+        // `standingArgsNameNoStandingFile` — so this names it, and the row it is
+        // about comes with it rather than being looked for in a description.
+        #expect(throws: Configuration.Invalid.modelArgsNameNoModel(table: "cli.zen")) {
+            try read(zen(modelArgs: modelArgs))
         }
     }
 
@@ -174,8 +153,13 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
         // there is the first refusal wearing a different hat, and threading it
         // into a driver is a different slice with its own review. Said plainly:
         // a messageable model-CLI worker is not built.
-        do {
-            let file = try read("""
+        //
+        // **BY ITS CASE**, which its earlier spelling could not do: ruling out
+        // `unknownKey` could not tell "refused for the session driver" from
+        // "refused for any other reason the reader happens to have", and the row
+        // name travels in the case rather than in a description somebody greps.
+        #expect(throws: Configuration.Invalid.modelArgsWithSessionDriver(table: "cli.messenger")) {
+            try read("""
             [cli.messenger]
             executable = "/bin/sh"
             args = ["run", "{task}"]
@@ -185,26 +169,6 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
               [cli.messenger.session]
               driver = "claude_stream_json_v1"
             """)
-            Issue.record("""
-                a row declaring both `model_args` and a session driver was accepted. An \
-                interactive dispatch to it runs through a reviewed driver that never sees this \
-                row's argv, so the model a caller named would be dropped without a word. \
-                Loaded backends: \(file.backends.keys.sorted())
-                """)
-        } catch {
-            let described = String(describing: error)
-            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.messenger",
-                                                              key: "model_args"), """
-                refused as a key this reader has never heard of, which it answers today whatever \
-                else the row says — so nothing here is about a session block at all: \(described)
-                """)
-            #expect(described.contains("cli.messenger"), """
-                the refusal does not name the row it is about: \(described)
-                """)
-            #expect(described.lowercased().contains("session"), """
-                and it does not say that a session block is the other half of the collision, so \
-                the row's author is told to fix the wrong line: \(described)
-                """)
         }
     }
 
@@ -225,6 +189,58 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
                 "an ordinary interactive row stopped loading: \(file.unrunnableBackends)")
     }
 
+    @Test func `still reads a model aware row beside a session table that selects no driver`()
+        throws
+    {
+        // **THE CELL NEITHER TEST ABOVE COVERS, and the guard on the exact shape
+        // of the refusal.** The one refused is a row that SELECTS A DRIVER,
+        // because a reviewed driver runs the conversation and never sees this
+        // row's argv. A `[cli.*.session]` table with no `driver` is the LEGACY
+        // shape the format has always had — every row in the shipped
+        // `examples/config.toml` has one — and it is read and acted on by
+        // nothing at all.
+        //
+        // ```
+        //   guard table["session"]?.table?["driver"] == nil     the rule as written
+        //   guard table["session"] == nil                       the obvious tightening
+        //         └── refuses a legal legacy row, and nothing fails
+        // ```
+        //
+        // So the model mechanism and a driverless session table coexist, and the
+        // row still loads with the model arguments its author wrote.
+        let file = try read("""
+        [cli.legacy]
+        executable = "/bin/sh"
+        args = ["exec"]
+        task_delivery = "stdin_raw"
+        model_args = ["-m", "{model}"]
+
+          [cli.legacy.session]
+          protocol = "mcp"
+          args = ["mcp"]
+        """)
+
+        let legacy = try #require(file.backends["legacy"], """
+            a model-aware row was refused for a `[cli.legacy.session]` table that selects no \
+            driver. That table is the legacy shape every row in the shipped example carries, and \
+            it authorises no conversation for the model to be dropped from: \
+            \(file.unrunnableBackends)
+            """)
+
+        #expect(legacy.modelArguments == ["-m", "{model}"], """
+            it loaded and the model mechanism did not survive with it: \(legacy.modelArguments)
+            """)
+        #expect(legacy.session == nil, """
+            a table selecting no driver became a session selection, which would put this row on \
+            the interactive path the model has nowhere to travel on: \
+            \(String(describing: legacy.session))
+            """)
+        #expect(file.unimplemented.contains(.key(table: "cli.legacy", named: "session")), """
+            and the legacy table stopped being reported as a key this build reads and acts on by \
+            nothing, which is the honest thing to say about it: \(file.unimplemented)
+            """)
+    }
+
     // MARK: Two complete claims on one name — clause 3 of three
 
     @Test func `refuses a provider row beside a model aware CLI row of the same name`() throws {
@@ -240,8 +256,15 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
         // Provider-first makes the CLI route permanently unreachable; CLI-first
         // retargets an already-valid endpoint dispatch. So the collision is not
         // resolved — it is refused at configuration load.
-        do {
-            let file = try read("""
+        //
+        // **BY ITS CASE, carrying BOTH lines.** Ruling `unknownKey` out and
+        // grepping a description for two names could not tell the collision from
+        // any other refusal that happened to mention them; the case names the
+        // CLI row and the provider row itself, which is what a user has to be
+        // told to find the two lines that collided.
+        #expect(throws: Configuration.Invalid.modelAwareRowCollidesWithProvider(
+            table: "cli.zen", provider: "provider.zen")) {
+            try read("""
             [cli.zen]
             executable = "/bin/sh"
             args = ["run", "{task}"]
@@ -251,28 +274,6 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
             [provider.zen]
             base_url = "http://127.0.0.1:1/v1"
             """)
-            Issue.record("""
-                a provider row and a model-aware CLI row of the same name loaded together. \
-                `zen/big-pickle` now means two different things and the file says which only by \
-                accident of implementation — which is the silent retarget round 1 refused \
-                precedence over. Backends: \(file.backends.keys.sorted()); \
-                providers: \(file.providers.keys.sorted())
-                """)
-        } catch {
-            let described = String(describing: error)
-            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.zen",
-                                                              key: "model_args"), """
-                refused as a key this reader has never heard of, which it answers today whether \
-                or not a provider row sits beside it — so nothing here is about a collision: \
-                \(described)
-                """)
-            #expect(described.contains("cli.zen"), """
-                the refusal does not name the CLI row, so a user has to work out for themselves \
-                which two lines collided: \(described)
-                """)
-            #expect(described.contains("provider.zen"), """
-                nor the provider row, which is the half they probably just added: \(described)
-                """)
         }
     }
 

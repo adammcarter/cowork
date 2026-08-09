@@ -198,8 +198,14 @@ struct AProfileMustNameAModelToPermitItTests {
         // itself: the two rules leave no configuration in which an endpoint
         // permission could ever address a worker. The POSITIVE grant that
         // actually needs building is the `.cliModel` arm below.
-        do {
-            let file = try Configuration.read(source: """
+        //
+        // **BY ITS CASE, not by what it is not.** The first version of this
+        // assertion only ruled `unknownKey` out, which could not tell "refused
+        // for the collision" from "refused for anything else at all"; the case
+        // exists now and is named.
+        #expect(throws: Configuration.Invalid.modelAwareRowCollidesWithProvider(
+            table: "cli.zen", provider: "provider.zen")) {
+            try Configuration.read(source: """
             [cli.zen]
             executable = "/bin/sh"
             args = ["run", "{task}"]
@@ -218,21 +224,70 @@ struct AProfileMustNameAModelToPermitItTests {
             cli = ["helper"]
             models = ["zen/big-pickle"]
             """)
-            Issue.record("""
-                a profile permitting the ENDPOINT `zen/big-pickle` loaded beside a model-aware \
-                `[cli.zen]`. That is the one arrangement in which an unchanged, statically valid \
-                profile can address a spawned process, and it has to be unreachable rather than \
-                merely unlikely. Backends: \(file.backends.keys.sorted()); \
-                providers: \(file.providers.keys.sorted())
-                """)
-        } catch {
-            #expect(error != Configuration.Invalid.unknownKey(table: "cli.zen",
-                                                              key: "model_args"), """
-                refused as a key this reader has never heard of, which it answers today for every \
-                row carrying `model_args` — so this establishes nothing about the collision: \
-                \(error)
-                """)
         }
+    }
+
+    @Test func `an endpoint grant reaches no worker once the provider row is gone`() async throws {
+        // **THE ARM THE CHECKLIST NAMES, and it was argued in a comment rather
+        // than run.** Round 4's scenario staged the only way it can be staged:
+        // the profile permits the ENDPOINT `zen/big-pickle`, `[provider.zen]` is
+        // gone, and a model-aware `[cli.zen]` now answers to that prefix. The
+        // unchanged permission must not become authority over a spawned process.
+        //
+        // ```
+        //   [profile.legacy] models = ["zen/big-pickle"]   written for an ENDPOINT
+        //         │
+        //         ├── [provider.zen] deleted, model-aware [cli.zen] added
+        //         └── the permission must reach NOTHING
+        // ```
+        //
+        // WHAT THIS PINS IS THE OUTCOME, and deliberately not the wording. The
+        // closure is held by TWO rules in different files — `ProfileResolution`
+        // refusing a profile that names an undeclared provider, and the load
+        // collision refusing the other arrangement — and neither is this slice's
+        // to re-decide here. What may never happen is a worker starting, and
+        // that is what is asserted.
+        let file = try configured("""
+        [cli.zen]
+        executable = "/bin/sh"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+        model_args = ["-m", "opencode/{model}"]
+
+        [cli.helper]
+        executable = "/bin/sh"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+
+        [profile.legacy]
+        cli = ["helper"]
+        models = ["zen/big-pickle"]
+        """)
+
+        let failure = await #expect(throws: Dispatcher.Failure.self) {
+            try await self.dispatcher(self.selecting(["legacy"], in: file))
+                .dispatch(task: "summarise the release notes", backend: "zen/big-pickle",
+                          workspace: .unconfined)
+        }
+        let refusal = try #require(failure, """
+            a permission written for an HTTP request was honoured against a CLI row of the same \
+            name. Authorization that cannot tell a request from a spawned process is not \
+            authorization
+            """)
+
+        #expect(control.calls.isEmpty, """
+            a WORKER RAN on an endpoint permission. The profile names `zen/big-pickle` as a model \
+            served by a provider row that no longer exists, and nothing about it has ever said \
+            anything about spawning a process on this machine: \(control.calls)
+            """)
+        #expect(refusal.kind == "refused", """
+            and it came back as cowork failing at its own job rather than as something in the \
+            user's own files to correct: \(refusal.message)
+            """)
+        #expect(refusal.message.contains("zen"), """
+            the answer names neither the dispatch nor the profile that refused it, so nobody can \
+            find the line: \(refusal.message)
+            """)
     }
 
     // MARK: The grant that has to exist, or the row is unreachable

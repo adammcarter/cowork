@@ -558,4 +558,9 @@ should constrain BOTH transports at once.
   version with no route reads as an exact-name CLI dispatch and still works.
 - `capabilities` says of every CLI row whether it takes a dispatch-time model, so
   a caller can tell `zen` from `zen/<model>` without reading the user's TOML.
-- The 14 `unimplemented()` failures have not moved.
+- The `unimplemented()` failures have not moved. **There are 12, not the 14 this
+  line claimed** — 9 in `DispatcherTests`, 2 in `GuardianRunTests`, 1 in
+  `VerdictTests`, counted in the source rather than inferred from a run. The
+  number was carried forward from an older slice, and a checklist item stating a
+  figure nobody can reproduce is an item that cannot be satisfied. The coverage
+  audit found it by trying.

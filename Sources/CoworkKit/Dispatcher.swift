@@ -1019,6 +1019,29 @@ public struct Dispatcher: Sendable {
         guard backend.carriesContinuation else {
             throw .refused(.noContinuationHandle(predecessor, backend: record.backend))
         }
+        // AND THE SAME IS TRUE OF THE MODEL. The clause above was written for
+        // the handle and the identical one for the model was never written, so
+        // an acknowledged change walked past both refusals `dispatch` makes:
+        //
+        //   the row LOST model_args   →  Invocation's `!modelArguments.isEmpty`
+        //                                is false, the model is DROPPED, and the
+        //                                run is whatever the row was baked with
+        //                                while the record says otherwise
+        //   the row GAINED model_args →  launched with no model at all, and the
+        //                                `{model}` token reaches the worker
+        //                                verbatim — the measured bug refusal 1
+        //                                exists for
+        //
+        // An acknowledgement says the caller approved a MOVE. Nobody authorised
+        // cowork to answer as though a model it never passed had been honoured,
+        // and that is not a permission the caller holds. Refused by the name a
+        // fresh dispatch to the same row would use, so the row's author is sent
+        // to the half of their row that is actually wrong.
+        guard backend.takesModel == (model != nil) else {
+            throw .refused(model == nil
+                ? .modelRequired(named: row)
+                : .modelNotDeclared(named: record.backend, row: row))
+        }
 
         // The workspace is INHERITED, because a continuation into a different
         // directory is a different piece of work wearing the same handle. It is
