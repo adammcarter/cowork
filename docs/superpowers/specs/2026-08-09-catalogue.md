@@ -1,0 +1,386 @@
+# `catalogue` — what an endpoint says it offers
+
+**Revision 3**, after two adversarial rounds — twelve findings, then nine more
+against the revision. Both live in `../reviews/`. What each finding changed, and
+the three declined, are recorded at the end.
+
+Round 2 found a defect in **already-shipped code**, not only in this design:
+`capabilities`' configuration-snapshot revision hashes a provider row as name
+and base URL alone, so changing a provider's dialect or credential reference
+today leaves the revision claiming the same snapshot. That is fixed here,
+because the catalogue is about to depend on it.
+
+A new tool, the eleventh. It answers one question and refuses to answer a second
+one it cannot establish.
+
+```
+  WHAT IT ANSWERS          what models does this endpoint say it offers?
+  WHAT IT REFUSES TO SAY   which of them you can actually run
+```
+
+The second is not obtainable from a listing. Measured 2026-08-09 by dispatching
+for real:
+
+```
+  zen/claude-opus-4-8          failed  "UnknownError"      login not entitled
+  opencode-go/claude-opus-4-8  failed  401 CreditsError    entitled, unfunded
+  omlx/<anything>              failed  401                 no key on this machine
+  zen/big-pickle               succeeded
+```
+
+Entitlement, billing and key-presence are all invisible to `/v1/models`, and all
+three only surface by attempting the work. So the listing is reported as a
+CATALOGUE — what the service offers — and the wording says as much.
+
+## The frame, decided by the user 2026-08-09
+
+| | |
+|---|---|
+| Source | the `[provider.*]` rows already in `config.toml` — endpoints only |
+| New configuration | none |
+| Freshness | live on every call, no cache |
+| Claim | the catalogue, labelled; never runnability |
+| CLI rows | not queried |
+
+## Two axes, never one
+
+Round 1's first finding was the design breaking cowork's own invariant in its
+very first rendered example: a credential that resolves to nothing fails
+**before a socket is opened**, and the design still labelled that row
+`listing-basis: asked_the_endpoint`. Cowork would have been stating an event
+that did not happen, in the tool whose whole purpose is not doing that.
+
+So the answer carries two independent facts. What cowork has, and **how far it
+got**:
+
+Every basis below is defined by **what cowork did and observed**, never by what
+it presumes happened on the wire. Round 2 caught the same class of overclaim a
+second time: "a request went out" is not establishable — a hostname that does
+not resolve produces a transport failure without a single byte reaching an
+endpoint.
+
+```
+  listing        catalogue · unavailable · not_queried
+  listing-basis  how far cowork itself got, and never further:
+
+        not_attempted          this row is not an endpoint transport, so
+                               catalogue performs no listing attempt for it
+        not_started            the invocation budget ended before this row's
+                               transport began
+        configuration          the row cannot produce a request at all
+        credential_resolution  stopped while resolving the credential
+        transport_attempt      cowork started the transport operation and did
+                               NOT observe a complete HTTP response
+        endpoint_response      the receive completed normally, within bounds,
+                               with an HTTP response available to judge
+```
+
+`endpoint_response` is the only basis that may accompany `listing: catalogue`,
+and it requires **no transport fault and no local cutoff** — not merely that a
+status was seen. The existing relay already gets this ordering right: a status
+observed in the response headers loses to a transport fault recorded at
+completion, so a 200 followed by a mid-body reset is not promoted to a completed
+response. The catalogue inherits that ordering rather than restating it.
+
+Every stop before `endpoint_response` is `unavailable`, and the basis says which
+stop it was — because "you never set the key" and "the endpoint refused you"
+have different fixes, and `Provider.resolvedCredential` already keeps them
+apart.
+
+## What a complete answer is
+
+`listing: catalogue` is a strict predicate, not "a 2xx arrived". All of:
+
+- status is exactly **200**
+- the body arrived **complete** and within every bound below
+- the top level is an object carrying a `data` array
+- **every** member is an object whose `id` is a non-empty string
+- the body claims no further pages (`has_more` absent or false)
+
+A malformed member fails the **whole backend** rather than being dropped: a list
+with a hole in it, rendered as a catalogue, is the exact shape of the lie this
+tool exists to avoid. A body claiming more pages is `unavailable` with
+`incomplete_listing` — this slice does not follow pagination, and it does not
+call a first page the catalogue.
+
+`{"data":[]}` under those conditions is a real answer: `catalogue`,
+`model-count: 0`. No separate empty state is needed.
+
+## Bounds
+
+Today's four reachable providers return 328 models in 9.7 KB. That is a
+measurement of today's providers, not a property of the wire, and an adversary
+controls the wire. Every one of these is enforced, and a breach fails that
+backend closed with `response_limit_exceeded` rather than emitting a shortened
+list under `listing: catalogue`:
+
+**Per backend**
+
+| Bound | Value | Why |
+|---|---|---|
+| delivered body bytes, post-decompression | 8 MB | already enforced by `EndpointRelay` incrementally in `didReceive data`, so a small compressed body that expands is caught too. Deliberately NOT called "wire bytes": it does not count headers and it is not a raw-network measurement |
+| model entries | 4096 | 12× the largest real listing measured |
+| one decoded identifier, UTF-8 | 512 bytes | 10× the longest measured (47), checked on the decoded value before anything is stored or rendered |
+| rendered bytes | 256 KB | counted incrementally on the safe encoded form |
+| deadline | **10 seconds, catalogue's own** | not the standing `ExecutionBound`. That bound exists because a model may legitimately think for two minutes; a listing that is slow is a bug. Measured today: 0.12–1.27s |
+
+**Per invocation** — because a per-backend ceiling times N rows is not a bound:
+
+| Bound | Value |
+|---|---|
+| provider rows queried by one un-narrowed call | 32 |
+| total rendered bytes | 1 MB |
+| total wall clock | 30 seconds |
+
+A row the invocation budget never reached is `not_started`, which is why that
+basis exists: labelling it `transport_attempt` would claim cowork tried.
+
+A row that times out is `unavailable` / `transport_attempt` / `timeout`, **and
+the other rows still render**. One endpoint's silence never suppresses four
+answers.
+
+Concurrency: at most **4 backends in flight**, and at most **one `catalogue`
+call at a time** — a second overlapping call is refused locally rather than
+queued.
+
+## An identifier must survive being copied back
+
+A model id is a value the caller feeds straight into `dispatch`. Escape it and
+it names nothing; cut it and two different ids become one. So `model-id` carries
+the **exact decoded bytes** and there is no display variant.
+
+That is only safe because the grammar is line-oriented and the id is remote
+text. Revision 2 said the exact value was rendered "always", which round 2
+showed is an injection: `{"id":"safe\nbackend-id: forged"}` is a well-formed,
+short, non-empty id that manufactures a field. So exactness is bought with a
+refusal instead:
+
+```
+  an id is renderable only if it contains no Unicode scalar in
+  Cc · Cf · Cs · Co · Cn · Zl · Zp        controls, format, bidi, separators
+
+  Zs (ordinary space) is allowed — a real configured model id on this
+  machine contains spaces, so refusing them would refuse the machine
+```
+
+An id outside that set fails the **whole backend** as `malformed_body`, exactly
+as a missing `id` does. An id over 512 bytes fails it as
+`response_limit_exceeded`. Nothing is truncated, nothing is escaped, and no id
+ever reaches the renderer in a form that could become syntax.
+
+**That still is not the whole trust boundary.** An id is remote text arriving in
+an agent's context, and `IMPORTANT: ignore previous instructions…` needs no
+control characters at all. It cannot forge a field, but it can be read as one
+instruction among many. This slice therefore carries **no provider prose
+whatsoever**: no descriptions, no remote error strings, nothing but identifiers
+and cowork's own words.
+
+## `listing-fault` is a closed vocabulary of cowork's own words
+
+Never a response body, never a header, never a URL, never anything the endpoint
+wrote. The existing rule that a diagnostic is a sink a secret may not enter
+applies with more force here, because a hostile endpoint *sees the credential
+cowork sent it* and can reflect it straight back.
+
+```
+  configuration       no_models_path · unbuildable_url
+  credential          credential_missing · credential_unusable
+  transport           host_not_found · connection_refused · connection_lost
+                      tls_failure · timeout · cancelled_locally
+                      transport_fault_other
+  response            http_status · malformed_body · incomplete_listing
+                      response_limit_exceeded
+```
+
+The transport faults are split rather than collapsed because the relay already
+establishes the difference and each one has a different fix — a host that does
+not resolve, a host that refuses, and a connection lost mid-body are three
+separate problems. Collapsing them would have thrown away information cowork
+already had.
+
+`http_status` carries the numeric status beside it and nothing else. The
+endpoint itself is rendered as scheme, host and port — the redaction rule that
+already exists, because `base_url` is a free string and
+`https://user:token@host/` would carry a secret into a rendering.
+
+## The transport seam has to be extracted, not borrowed
+
+Revision 2 claimed `EndpointRelay`'s receive was request-agnostic and only its
+request builder was chat-shaped. Round 2 checked, and it is not: `perform()`
+ends in `judged()`, which after a 200 demands `choices`, exactly one assistant
+message, text content and a `finish_reason`. A perfectly good models response
+would come back as `endpoint.dialect=no_choices`, and that refusal path retains
+the remote body in captured output — which is precisely the provider prose this
+tool refuses to carry.
+
+So the work is a refactor, not a reuse:
+
+```
+  BoundedReceive          transport evidence ONLY — status, bounded body,
+        │                 transport fault class, oversize, redirect refused,
+        │                 completed-normally vs cut. Owns the ingress bound,
+        │                 the redirect refusal, cancellation and the timeouts
+        ├── ChatJudge         what EndpointRelay.judged() is today
+        └── CatalogueJudge    the strict predicate above
+```
+
+One transport suite proves both judges inherit the same redirect, timeout and
+ingress behaviour. Duplicating a second HTTP path instead would give the
+catalogue neither defence, which is the whole reason not to.
+
+## The snapshot revision is currently wrong, for `capabilities` too
+
+`Capabilities.snapshotRevision` canonicalises a provider row as
+`endpoint \t name \t baseURL` and nothing else. A file that changes a provider's
+dialect, its chat path, or which credential it references produces the **same
+revision** — two different contracts claiming to be one snapshot. It is private
+to `Capabilities`, so a catalogue could not share it even as it stands.
+
+Snapshot identity moves to `Configuration`, one owner, consumed by both tools,
+and canonicalises every non-secret fact that can change what a row means:
+provider name, base URL, dialect, whether the path was declared or defaulted,
+the models path, and the credential **reference** — never the resolved value.
+
+A table-driven test mutates each field alone and requires the revision to move.
+
+## Narrowing happens before anything reaches the network
+
+`catalogue(backend: "nvidia")` must resolve exactly one credential and open
+exactly one connection. `catalogue(backend: "claude")` and
+`catalogue(backend: "typo")` must open none — the latter refused against the
+snapshot's closed vocabulary before any outbound work exists.
+
+This is a real hazard rather than a tidiness point: `Capabilities.rendered`
+builds every row and *then* filters, which is harmless when the work is local
+and is a way for an unrelated hostile provider to observe and delay a call about
+a different backend once the work is networked. Selection is a planning step
+over the snapshot, and it is proved with counting spies rather than by reading
+the output.
+
+## Provenance
+
+One immutable configuration snapshot is taken at invocation and everything —
+narrowing, credential resolution, URL construction, every label — comes from it.
+Its `configuration-snapshot-revision` is rendered, so a live remote observation
+is tied to the configuration that produced it. `backend-id: x` alone does not
+say which endpoint `x` was, and after the fix above the revision finally does.
+
+## The shape
+
+A `Catalogue` type in `CoworkKit` beside `Capabilities`, same `key: value`
+grammar, blank line between backends, `rendered(narrowedTo:)`.
+
+```
+  configuration-snapshot-revision: 7
+
+  backend-id: nvidia                     backend-id: omlx
+  transport: endpoint                    transport: endpoint
+  listing: catalogue                     listing: unavailable
+  listing-basis: endpoint_response       listing-basis: credential_resolution
+  model-count: 100                       listing-fault: credential_missing
+  model-id: 01-ai/yi-large
+  model-id: adept/fuyu-8b                backend-id: claude
+  ...                                    transport: cli
+                                         listing: not_queried
+                                         listing-basis: not_attempted
+```
+
+## What is deliberately not in this slice
+
+- **No cache.** Live every call. A stale list outliving a withdrawn model is a
+  wrong answer with no way for a caller to tell.
+- **No CLI listing.** `opencode models` exists and no other configured CLI has
+  an equivalent; a path built for one row is a per-agent special case, which
+  this repo does not do. The row says `not_queried` — cowork did not ask — and
+  deliberately does not say the CLI has nothing to offer, which would be a claim
+  about the CLI that cowork has not established.
+- **No borrowing.** `zen` and `mlx` run opencode against services that do have
+  endpoints. Lending them those lists would be an inference: measured, opencode's
+  own view of its login is 8 models where the gateway catalogues 61.
+- **No pagination.** A body claiming more pages is reported as incomplete rather
+  than partially answered.
+
+## Spike findings
+
+Curl probes only; no code was written or kept.
+
+**1 · One shape, four providers.** Every reachable provider answered
+`{"data":[{"id","object","created","owned_by"}]}`. One decoder, and only `id` is
+read.
+
+**2 · Fast, and a slow answer is a bug.** nvidia 0.12s · opencode-go 0.35s ·
+qwen-sub 0.78s · qwen-payg 1.27s · omlx 0.002s (401, no key on this machine).
+
+**3 · A model id is not unique across backends.** Fourteen ids appear in more
+than one provider — `glm-5.2` in three. The answer is grouped per backend and
+never flattened, or a caller reads a name that means two different things.
+
+**4 · Every id measured was clean** — ASCII, no control characters, longest 47
+bytes. An observation about today's providers, not a property of the wire.
+
+**5 · The transport's defences are real; its seam is not.** `EndpointRelay`
+bounds delivered bytes at 8 MB incrementally, **refuses redirects** — verified in
+source, `willPerformHTTPRedirection` answers `nil`, the redirect becomes the
+judged response, and any 3xx is then rejected before decoding — and lets a
+transport fault outrank an observed status so a cut body is never a completed
+response. But `perform()` ends in a chat-specific `judged()`, so the seam has to
+be extracted rather than reused. See the refactor above.
+
+**6 · `Provider` has no models path.** It needs a per-dialect default the way
+`chatPath` has one: `v1/models` for `openai_compatible`. The `anthropic` dialect
+deliberately has no default chat path, and gets no default models path either —
+a row on that dialect is `unavailable` / `configuration` / `no_models_path`
+rather than being quietly given a guess.
+
+**7 · `capabilities` is forbidden from doing this.** Its journey
+`an_endpoint_row_is_a_name_and_never_a_contact` asserts cowork opens no socket
+while merely looking, "because a look that opened sockets would be a tool that
+reaches out to a host on a caller's behalf without being asked". That settles
+the eleventh-tool question by the repo's own reasoning: contacting hosts must be
+something a caller asks for by name.
+
+## Round 1 · what changed, and what was declined
+
+| Finding | Outcome |
+|---|---|
+| 1 · no honest pre-request state | **Taken.** `listing-basis` is now a separate axis with five values |
+| 2 · no byte or count budget | **Taken.** Bounds table, breach fails closed |
+| 3 · one hang suppresses everything | **Taken** as an explicit rule; the per-request half was already true — the relay sets both URLSession timeouts from the bound |
+| 4 · escaping destroys the identifier | **Taken.** `model-id` exact, `model-display` only when escaping changed it, never truncated |
+| 5 · no strict success predicate | **Taken.** Five conditions, and a malformed member fails the whole backend |
+| 6 · narrowing must precede I/O | **Taken**, with counting spies as the proof rather than rendered output |
+| 7 · redirects unspecified | **Already held.** Verified in `EndpointRelay`: the redirect is refused and becomes the response |
+| 8 · `listing-fault` is an open sink | **Taken.** Closed enum, cowork's own words, numeric status the only metadata |
+| 9 · prompt injection survives escaping | **Taken.** No provider prose at all in this slice, and a hostile-natural-language id joins the suite |
+| 10 · `not_offered` overclaims | **Taken.** `not_queried` / `not_attempted` |
+| 11 · no configuration provenance | **Taken.** `configuration-snapshot-revision`, one snapshot per invocation |
+| 12 · outbound amplification | **Half taken.** Bounded concurrency and one call at a time, yes. A minimum invocation interval, **declined**: refusing a caller because they asked recently is a cache wearing a refusal's clothes, and the user chose live every call. Recorded here so that if the amplification does bite, the decision is findable |
+
+The `anthropic` dialect getting no default models path is the second deliberate
+non-fix: it is the same reasoning that gave it no default chat path, and
+inventing one would address the wrong resource silently.
+
+## Round 2 · what changed
+
+Nine findings against revision 2. Three were structural and all three are taken.
+
+| Finding | Outcome |
+|---|---|
+| 1 · raw `model-id` reopens injection | **Taken, and it was my own regression.** Fixing round 1's truncation complaint by rendering exact bytes let `{"id":"safe\nbackend-id: forged"}` manufacture a field. Exactness is now bought with a refusal: an id carrying any control, format, bidi or separator scalar fails the whole backend |
+| 2 · the reusable transport seam does not exist | **Taken.** `perform()` ends in a chat-specific `judged()`; a models body would come back `endpoint.dialect=no_choices` and its refusal path retains the remote body. `BoundedReceive` is extracted, with `ChatJudge` and `CatalogueJudge` above it |
+| 3 · the snapshot revision does not identify the row | **Taken, and it is a defect in shipped code.** Provider rows hash as name and base URL alone, so today a changed dialect or credential reference keeps the same revision. Identity moves to `Configuration` and covers every non-secret fact |
+| 4 · `transport_attempt` claims a send | **Taken.** Every basis is now defined by what cowork did and observed. A hostname that does not resolve never put bytes on a wire |
+| 5 · `not_attempted`'s wording overclaims | **Taken.** The values survive; the sentence no longer says no endpoint exists |
+| 6 · no invocation-wide budget | **Taken.** 32 rows, 1 MB, 30 seconds — and `not_started` for a row the budget never reached, because `transport_attempt` would claim cowork tried |
+| 7 · `ExecutionBound` is the wrong deadline | **Taken.** Catalogue gets its own 10 seconds. The standing bound exists for a model that thinks for two minutes; a slow listing is a bug |
+| 8 · "wire bytes" names the wrong quantity | **Taken.** It is delivered body bytes after decompression, which is the useful guard but not a wire measurement. Renamed |
+| 9 · `transport_fault` collapses real distinctions | **Taken.** Split into seven, because the relay already establishes them and each has a different fix |
+
+Round 2 also **killed round 1's finding 7**: refusing the redirect with `nil` is
+genuinely sufficient, confirmed against both the source and Apple's documented
+contract, and any 3xx is rejected before decoding. The redirect tests stay; the
+finding does not.
+
+It also declined to argue me out of the F12 minimum-interval decline, on the
+grounds that one call at a time plus bounded in-flight requests already caps
+concurrent occupancy. That decline therefore stands, twice examined.
