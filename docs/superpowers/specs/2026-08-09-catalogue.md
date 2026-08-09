@@ -13,9 +13,15 @@ asks each one `GET {base_url}/v1/models`, and prints what came back.
                                       listing: not_queried
 ```
 
-No new configuration: `base_url` and `credential` are already there and
-`/v1/models` is the convention all five configured providers speak. Live on
-every call — measured 0.12s to 1.27s, so there is nothing to cache.
+Nothing to configure: `base_url` and `credential` are already there and
+`/v1/models` is the convention all five configured providers speak, so it is the
+dialect's default rather than a field anybody has to write. Live on every call —
+measured 0.12s to 1.27s, so there is nothing to cache.
+
+A row **may** say `models_path` if it ever needs to, the way it may say
+`chat_path` — and the two are read the same way, which is the point: a snapshot
+that could tell a declared path from a defaulted one for chat and not for models
+would be a distinction that held until the day somebody used it.
 
 ## The one thing it must not say
 
