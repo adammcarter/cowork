@@ -1,3 +1,5 @@
+//: @use-case:dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
+//: @use-case:end dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
 import Foundation
 import Testing
 

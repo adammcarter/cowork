@@ -1,3 +1,5 @@
+//: @use-case:dispatch.durability.a_record_outlives_the_process_that_wrote_it
+//: @use-case:end dispatch.durability.a_record_outlives_the_process_that_wrote_it
 import Foundation
 import Testing
 

@@ -1,3 +1,5 @@
+//: @use-case:dispatch.lifecycle.a_dispatch_is_running_until_it_ends
+//: @use-case:end dispatch.lifecycle.a_dispatch_is_running_until_it_ends
 import Foundation
 import Testing
 

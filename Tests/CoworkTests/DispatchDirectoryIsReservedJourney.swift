@@ -1,3 +1,5 @@
+//: @use-case:dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
+//: @use-case:end dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
 import Foundation
 import Testing
 
