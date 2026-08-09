@@ -1,8 +1,8 @@
 # `catalogue` — what an endpoint says it offers
 
-**Revision 4**, after three adversarial rounds — twelve findings, then nine, then
-nine more. All three live in `../reviews/`. What each finding changed, and the
-three declined, are recorded at the end.
+**Revision 5**, after four adversarial rounds — twelve findings, then nine, nine,
+eight. All four live in `../reviews/`. What each changed, and the three declined,
+are recorded at the end.
 
 Round 2 found a defect in **already-shipped code**, not only in this design:
 `capabilities`' configuration-snapshot revision hashes a provider row as name
@@ -77,16 +77,65 @@ endpoint.
 
 **The basis is a PHASE and the fault is a CAUSE**, and they never borrow each
 other's job. `not_started` says only where cowork stopped; which invocation
-bound fired is `invocation_row_limit`, `invocation_deadline` or
-`invocation_output_limit` beside it. A row that reached `endpoint_response` and
-still could not be carried is `unavailable` with `invocation_output_limit` — the
-response WAS established, and saying otherwise in either direction would be a
-different lie.
+bound fired is `invocation_row_limit` or `invocation_deadline` beside it.
 
-**Admission through transport is one uninterrupted preflight.** Once a row is
-admitted, credential resolution, request construction and transport start happen
-with no cancellable gap between them, so there is no state where cowork half
-prepared a row and cannot say which phase it stopped in.
+## A third axis: what cowork has, versus what you are getting
+
+Revision 4 tried to express "cowork got the answer but cannot carry it" by
+moving the row to `unavailable`, and round 4 caught two things wrong with that
+at once. It made `listing` mean observation in one place and delivery in
+another. And rewriting a whole suffix of rows as `endpoint_response` invented
+evidence for rows that had failed their credential, timed out, or were never
+started at all.
+
+So delivery is its own field, and observation is never touched:
+
+```
+  listing        what cowork ESTABLISHED     catalogue · unavailable · not_queried
+  listing-basis  how far cowork GOT          the five phases above
+  models         what you are GETTING        rendered · suppressed
+```
+
+`models: suppressed` carries its own reason — `invocation_output_limit` — and
+appears only on a row that genuinely reached `listing: catalogue`. Every other
+row keeps the basis and fault it actually earned. A credential failure in the
+overflow suffix stays a credential failure.
+
+```
+  backend-id: qwen-payg
+  listing: catalogue                  cowork established it
+  listing-basis: endpoint_response
+  model-count: 156                    and established this
+  models: suppressed                  and cannot carry the lines
+  models-suppressed: invocation_output_limit
+```
+
+**Room for that is reserved before any model line is rendered.** The suppressed
+form of every admitted row is a fixed small size, so the renderer reserves the
+worst case for all of them first and spends what is left on model lines. The
+explanation for a budget can never be the thing that breaks it.
+
+## Deadlines are arbitrated, not raced
+
+"Judge the row's own deadline first" is a rule two sleeping tasks cannot keep: a
+row admitted at 20.0s has its 10-second deadline land on the invocation's
+30-second one, and either can wake first. So there is one arbiter over absolute
+monotonic instants, and an exact tie resolves to the row's own `timeout` by
+rule rather than by luck. A fake clock tests the tie exactly.
+
+**A transport start needs a permit.** Swift cancellation is cooperative, so an
+"uninterrupted preflight" is not a thing that can be relied on — a row admitted
+at 29.999s can finish preparing and open a socket after the invocation is over.
+Instead, the last step before transport takes an atomic permit checked against
+the invocation deadline. A row refused the permit never opened anything, and is
+honestly `not_started` / `invocation_deadline` — which is exactly what that
+basis means, so no new state is needed.
+
+**The 30 seconds bounds admission and transport, and says so.** A response that
+arrived inside the window is judged to completion afterwards; that work is
+already bounded by the 8 MB and 4096-entry ceilings, and abandoning a response
+cowork successfully received in order to honour a network deadline would throw
+away established evidence to keep a promise about a different thing.
 
 `endpoint_response` is the only basis that may accompany `listing: catalogue`,
 and it requires **no transport fault and no local cutoff** — not merely that a
@@ -110,6 +159,11 @@ apart.
 - **every** member is an object whose `id` is a non-empty string
 - the body claims no further pages — `has_more` absent, or present and literally
   `false`. Present with any other type is `malformed_body`, not "not true"
+- **no duplicate key** among `data`, `has_more`, or a member's `id`. A JSON
+  object may legally carry the same key twice and Foundation keeps the last, so
+  `{"data":[…],"has_more":true,"has_more":false}` would otherwise read as
+  complete while the body itself says it is not. Duplicates are refused before
+  the object is materialised, not inspected afterwards
 
 A malformed member fails the **whole backend** rather than being dropped: a list
 with a hole in it, rendered as a catalogue, is the exact shape of the lie this
@@ -158,31 +212,30 @@ Otherwise which external facts cowork chooses to establish would depend on
 dictionary iteration or on which endpoint answered first, and the same row would
 be dropped in one run and kept in the next.
 
+Measured while writing this: the configuration reader imposes **no maximum on
+provider rows**, so the 32 is the only thing standing between an un-narrowed
+call and however many rows a file names.
+
+The repo already has an opinion about this shape. `Configuration` refuses an
+`incoherentBudget` where "one channel promised more than every channel together
+may hold — the inequality that makes the aggregate bound real, checked at load
+rather than described as coherent." The catalogue's two tiers are the same
+shape, with one difference: these ceilings are cowork's own constants rather
+than a user's numbers, so instead of refusing the file, the incoherence is
+resolved deterministically at render time.
+
 **The aggregate cap is stricter than the sum of the per-row ones, deliberately.**
 Four rows at exactly 256 KB already exceed 1 MB once the revision line is
 counted. So the overflow rule is explicit and deterministic rather than a
-packing heuristic: rows are rendered in order until one does not fit, and **that
-row and every row after it** are reported as unavailable with
-`invocation_output_limit`, whatever their individual sizes. A smaller later row
-is not slipped into the gap.
+packing heuristic: rows are rendered in backend-id order until one's model lines
+do not fit, and **that row and every catalogue row after it** get
+`models: suppressed`, whatever their individual sizes. A smaller later row is
+not slipped into the gap. Rows that never reached `listing: catalogue` are
+untouched — they keep the basis and fault they earned, and delivery has nothing
+to suppress.
 
-A row that got its answer and cannot be carried keeps the truth about both
-halves:
-
-```
-  listing: unavailable                 the caller is not getting the list
-  listing-basis: endpoint_response     but cowork DID get an answer
-  listing-fault: invocation_output_limit
-  model-count: 156                     established, so it is still said
-```
-
-The model lines are omitted; the count is not, because cowork established it.
-Nothing is ever truncated under `listing: catalogue`.
-
-**Deadline precedence.** A row is judged against its own 10-second deadline
-first, so `timeout` means the endpoint was slow. The invocation's 30 seconds
-expiring gives an in-flight row `cancelled_locally` and an unadmitted row
-`not_started` / `invocation_deadline`. The two can never race for the same row.
+Nothing is ever truncated: a model line is rendered whole or the row's lines are
+suppressed whole.
 
 A row that times out is `unavailable` / `transport_attempt` / `timeout`, **and
 the other rows still render**. One endpoint's silence never suppresses four
@@ -254,8 +307,11 @@ cowork sent it* and can reflect it straight back.
   response            http_status · malformed_body · incomplete_listing
                       response_limit_exceeded · identifier_not_renderable
   invocation          invocation_row_limit · invocation_deadline
-                      invocation_output_limit
 ```
+
+`models-suppressed` is a separate, one-value vocabulary —
+`invocation_output_limit` — because it is a delivery reason and not a reason
+cowork failed to establish anything.
 
 The transport faults are split rather than collapsed because the relay already
 establishes the difference and each one has a different fix — a host that does
@@ -518,3 +574,19 @@ Nine findings against revision 3. All nine taken; none declined.
 Two cases it raised without calling them findings are also settled here:
 `model-count` counts entries rather than distinct ids, and a `has_more` of the
 wrong type is `malformed_body` rather than quietly read as false.
+
+## Round 4 · what changed
+
+Eight findings. All taken. Three of them were the same mistake wearing three
+costumes — trying to express delivery through a field that means observation.
+
+| Finding | Outcome |
+|---|---|
+| 1 · overflow invents evidence for the suffix | **Taken.** Rewriting later rows as `endpoint_response` claimed cowork queried rows that had failed their credential or were never started. Rows now keep what they earned |
+| 3 · `listing` had two meanings | **Taken, and it is the fix for 1.** A third axis: `listing` is what cowork established, `models: rendered / suppressed` is what the caller gets. They were never the same fact |
+| 2 · the overflow metadata can itself overflow | **Taken.** The suppressed form of every admitted row is reserved before a single model line is rendered. The explanation for a budget cannot be the thing that breaks it |
+| 4 · deadline precedence still races | **Taken.** One arbiter over absolute monotonic instants, an exact tie resolved to the row's own `timeout` by rule, and a fake clock that tests the tie |
+| 5 · the uninterruptible preflight is not a real thing | **Taken.** Swift cancellation is cooperative, so a row admitted at 29.999s could open a socket after the invocation ended. An atomic transport-start permit replaces the promise, and a row refused it is honestly `not_started` |
+| 6 · 30 seconds did not cover judging | **Taken.** It bounds admission and transport, said plainly. A response received inside the window is judged to completion — already bounded by 8 MB and 4096 entries — because abandoning established evidence to honour a network deadline trades the wrong thing away |
+| 7 · the brief could pass with the races intact | **Taken.** Mixed-outcome suffix, self-overflow, exact deadline tie, pre-transport expiry and gate-release tests added |
+| 8 · duplicate JSON keys bypass the predicate | **Taken.** Foundation keeps the last duplicate, so a body could say `has_more: true` and read as complete. Duplicates of `data`, `has_more` and `id` are refused before the object is materialised |

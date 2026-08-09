@@ -3,7 +3,7 @@
 Write the use-case rows AND the failing tests. **No production code.** The row
 says what to build, which is why it is written here and not afterwards.
 
-The design is `../specs/2026-08-09-catalogue.md`, **revision 4**. Read it whole.
+The design is `../specs/2026-08-09-catalogue.md`, **revision 5**. Read it whole.
 Both review rounds are in `../reviews/` — every "Taken" line in the two tables at
 the end of the spec is a behaviour that must have a test, because it is a defect
 someone already found once on paper.
@@ -59,6 +59,10 @@ exists to prevent.
     ever observed. Same-looking symptom, different phase.
 10b. A provider listing the same id twice renders it twice, and `model-count`
     counts entries rather than distinct ids.
+10c. **Duplicate JSON keys.** `{"data":[{"id":"a"}],"has_more":true,"has_more":false}`
+    is `malformed_body` — Foundation keeps the LAST duplicate, so without this
+    rule a body that says it is incomplete reads as complete. Cover duplicate
+    `data`, duplicate `id` within a member, and the conflicting `has_more`.
 
 **Bounds — each fails the backend closed, never a shortened list**
 
@@ -79,19 +83,40 @@ exists to prevent.
     varying response delays and prove the same row is `not_started` every time.
     Its fault is `invocation_row_limit`.
 16. Five rows each rendering ~220 KB — individually legal, together over 1 MB.
-    The first row that does not fit AND EVERY ROW AFTER IT are `unavailable` /
-    `endpoint_response` / `invocation_output_limit`, each keeping its
-    `model-count` and losing its model lines. A smaller later row is not
-    slipped into the gap. Nothing is truncated under `listing: catalogue`.
+    The first row whose lines do not fit AND EVERY CATALOGUE ROW AFTER IT get
+    `models: suppressed` / `invocation_output_limit`, each keeping `listing:
+    catalogue`, its basis and its `model-count`. A smaller later row is not
+    slipped into the gap. Nothing is truncated.
+16b. **The suffix is MIXED, and this is the test that matters.** Put a
+    credential failure, a timed-out row, a `not_started` row and a CLI row
+    after the overflow point. Each must keep the basis and fault it earned —
+    none of them may be rewritten to `endpoint_response`, and none of them
+    gets a `models:` field at all, because there is nothing to suppress.
+16c. **The overflow explanation cannot itself overflow.** Fill almost the whole
+    1 MB with valid rows and leave a large suffix that must all be explained.
+    The complete response, including every suppressed record and the revision
+    line, stays inside 1 MB.
 17. The 30-second invocation deadline: an in-flight row becomes
     `cancelled_locally`, an unadmitted row becomes `not_started` /
     `invocation_deadline`, and the rows that finished still render.
+17b. **Expiry between admission and transport.** Admit a row at 29.999s so the
+    deadline lands while its credential and request are being prepared. It
+    must never open a connection — count at the stub — and it must render
+    `not_started` / `invocation_deadline`, not a transport state.
+17c. A response that arrived at 29.9s is judged to completion after the
+    30 seconds, and renders normally. The deadline bounds admission and
+    transport, not the judging of evidence already in hand.
 18. Catalogue uses its own 10-second deadline even when the standing
     `ExecutionBound` is far larger. Set the bound to minutes and prove the
-    listing still gives up in ten seconds — and that the row says `timeout`
-    rather than `cancelled_locally`, because its own deadline is judged first.
+    listing still gives up in ten seconds.
+18b. **The exact tie.** With a fake clock, admit a row at exactly 20.0s so its
+    10-second deadline and the invocation's 30-second deadline are the same
+    instant. It must be `timeout` EVERY time, never `cancelled_locally`. Run
+    it enough times that a race would show.
 19. At most four backends are in flight at once. Count concurrent connections
     at the stubs.
+19b. After a call is cancelled or fails, the one-call-at-a-time gate is
+    released — a second call afterwards is served, not refused forever.
 
 **Identity — exact, or the backend fails**
 
@@ -158,6 +183,10 @@ exists to prevent.
     request bytes at the stub. The stub must FAIL the test on anything else
     rather than answering a valid models body regardless of method, or a POST
     carrying a chat payload would pass this whole suite.
+
+    The harness already does this: `SentRequest` exposes `requestLine`,
+    case-insensitive `headers`, `body` and a retry `count`. Do not build a
+    second one.
 
 **Narrowing**
 
