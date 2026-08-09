@@ -1,0 +1,63 @@
+# Adversarial Findings
+
+## Summary
+**NOT no-build. Revision 5 still has four structural defects and one test-contract gap.** The three-axis idea is correct, but it has not been applied consistently: the 256 KB per-backend *rendering* ceiling still turns an established catalogue into an observation failure, and `not_started` still claims a row was never admitted even though the new permit test explicitly admits and prepares it.
+
+## Findings
+
+### 1. The 256 KB per-backend render limit still corrupts observation with delivery
+- **Severity:** High
+- **Type:** invariant violation
+- **Trigger / Repro:** Return a complete HTTP 200 models body with, for example, 600 valid ASCII ids of about 500 UTF-8 bytes each. That is below 4096 entries, below 512 bytes per id, and far below the 8 MB delivered-body ceiling, but its `model-id:` rendering exceeds 256 KB.
+- **Why it breaks:** **Confirmed.** Revision 5 correctly separates observation from delivery for the 1 MB invocation limit, but the bounds section still says **every** per-backend bound breach — including `rendered bytes: 256 KB` — “fails that backend closed with `response_limit_exceeded` rather than emitting a shortened list under `listing: catalogue`” (`2026-08-09-catalogue.md:182-198`). The red brief preserves that rule as test 14 (`catalogue-red-brief.md:67-77`). In this trigger cowork has already received and validated the complete catalogue. The thing that failed is only cowork's ability to carry all model lines in this rendering. Moving the row to `unavailable` or naming a `response_limit_exceeded` discards/rewrites an observation that was actually established — exactly the delivery-vs-observation mistake revision 5 fixed at the aggregate layer.
+- **Suggested guard:** Move the 256 KB rendered-row ceiling onto the third axis too. A valid row that exceeds it should remain `listing: catalogue / listing-basis: endpoint_response / model-count: N`, with `models: suppressed` and a delivery reason such as `backend_output_limit` (or `row_output_limit`). Expand `models-suppressed` from one value to the two local delivery causes: per-backend output and invocation output. Keep the 8 MB body, 4096-entry and 512-byte-id limits on the observation/acceptance side; those bound what cowork is willing to establish from the response. Rewrite brief test 14 accordingly.
+
+### 2. `not_started` still says “never admitted” for a row the brief explicitly admits
+- **Severity:** High
+- **Type:** invariant violation
+- **Trigger / Repro:** Execute brief test 17b literally: admit a row at 29.999s, allow credential resolution and request preparation to begin, let the invocation deadline expire, then have the atomic transport-start permit refuse the socket.
+- **Why it breaks:** **Confirmed contradiction.** The normative basis definition says `not_started` means “the scheduler never admitted this row to row-local work. NOTHING about the row was done” (`2026-08-09-catalogue.md:63-80`). The new permit section then says a row can be admitted, prepared, refused transport, and still be “honestly `not_started` / `invocation_deadline`” (`:118-137`). The red brief makes the contradiction executable: test 17b says **“Admit a row”** and let credential/request preparation happen, then require `not_started` (`catalogue-red-brief.md:99-108`). That state would literally state something cowork knows is false: the row was admitted and work was done.
+- **Suggested guard:** You do not necessarily need another state, but you must change the meaning. Make `not_started` mean **transport did not start and no earlier row-local failure terminated the row**, not “scheduler never admitted / nothing was done.” Then `invocation_row_limit` can mean no row-local work was admitted, while `invocation_deadline` can mean local preflight occurred but the atomic transport-start permit was refused. The fault carries the cause; the basis only says transport was never started. If you want the basis to remain a precise local phase instead, add a `pre_transport`/`request_preparation` basis. Update test 17b to prove the chosen semantics, not the current contradiction.
+
+### 3. The 1 MB whole-response bound is impossible for an unbounded number of unadmitted rows
+- **Severity:** High
+- **Type:** resource exhaustion
+- **Trigger / Repro:** Configure a very large number of provider rows — for example 20,000 short backend ids — and invoke un-narrowed `catalogue`. Revision 5 itself records that the configuration reader imposes **no maximum on provider rows**. Only the first 32 may be admitted; the remaining 19,968 still need truthful `not_started / invocation_row_limit` rows in the response.
+- **Why it breaks:** **Confirmed design contradiction.** The response is capped at 1 MB *including every row, revision line and separator* (`2026-08-09-catalogue.md:200-217`). The row-count bound limits providers **queried**, not providers represented. The output-budget fix reserves the suppressed form of “every admitted row” before model lines (`:113-116`), but the huge unadmitted suffix also consumes mandatory output and has no `models` payload that can be suppressed. At a sufficiently large configured vocabulary, the minimum truthful skeleton alone exceeds 1 MB. There is then no legal answer satisfying both “render every row's outcome” and “whole response <= 1 MB.”
+- **Suggested guard:** Add a response-level rule for the minimum skeleton before any network work. The cleanest options are: (a) hard-limit the **total configuration vocabulary** relevant to catalogue; or (b) if the minimum no-model rendering of the selected vocabulary exceeds 1 MB, refuse the un-narrowed invocation as a whole with a cowork-authored `output_budget_exceeded`/“narrow the backend” error, before credential resolution or sockets. Do not silently omit backend rows, because omission would make absence ambiguous again. Add a stress test with enough configured provider rows that the compact `not_started` skeleton alone exceeds 1 MB.
+
+### 4. Duplicate-key detection can be bypassed by escape-equivalent JSON member names
+- **Severity:** Medium
+- **Type:** wrong result
+- **Trigger / Repro:** Return a complete 200 body such as `{"data":[],"has_more":true,"has\u005fmore":false}`. The two member names are different byte spellings but decode to the same JSON string `has_more`. Likewise test `{"data":[{"id":"a","i\u0064":"b"}]}` and `{"data":[],"\u0064ata":[{"id":"x"}]}`.
+- **Why it breaks:** **Strong implementation gap in the brief.** Revision 5 correctly requires duplicates of `data`, `has_more`, and member `id` to be rejected **before** ordinary dictionary materialisation loses them (`2026-08-09-catalogue.md:152-166`). Brief test 10c, however, only demonstrates literal duplicate spellings (`catalogue-red-brief.md:62-65`). A competent implementation that performs a lightweight pre-scan for the raw tokens `"data"`, `"has_more"` and `"id"` can pass every stated test and still miss escape-equivalent duplicates. The subsequent JSON parser then sees duplicate decoded keys and may keep one, reintroducing the exact last-value-wins ambiguity this rule exists to prevent.
+- **Suggested guard:** Define duplicate identity on the **decoded JSON member-name string**, scoped to the object, not on raw source lexemes. The pre-materialisation layer must decode JSON string escapes before comparing keys, or use a parser that exposes duplicate decoded member names. Add the three escape-equivalent cases above to test 10c. This is the **single most likely implementation defect** I would expect a competent engineer to ship from the current brief: the requirement is unusual, the obvious raw scanner is insufficient, and the existing tests would bless it.
+
+### 5. The new third axis is not frozen as a cross-field invariant in the brief
+- **Severity:** Medium
+- **Type:** missing validation
+- **Trigger / Repro:** Implement a normal successful row as `listing: catalogue`, `listing-basis: endpoint_response`, `model-count: 3`, followed by only two `model-id:` lines while still writing `models: rendered`; or omit `models: rendered` entirely on ordinary successful rows. Run the current brief.
+- **Why it breaks:** **Confirmed test-contract gap, not evidence that production would necessarily make this mistake.** Revision 5 introduces `models: rendered · suppressed` as a third independent axis (`2026-08-09-catalogue.md:82-116`), but the canonical “shape” example later still omits `models: rendered` on its normal catalogue row (`:438-455`). The brief's ordinary success tests require catalogue/basis/count/ids, and its overflow tests require `models: suppressed`, but there is no single invariant test stating that every `listing: catalogue` row has exactly one `models` state, that `models: rendered` means exactly `model-count` model lines, and that `models: suppressed` means zero model lines plus a suppression reason.
+- **Suggested guard:** Freeze the algebra explicitly and test it as one table/property:
+  - `listing: catalogue` iff `listing-basis: endpoint_response`, `model-count` is present, and `models` is present.
+  - `models: rendered` => exactly `model-count` `model-id` lines and no `models-suppressed`.
+  - `models: suppressed` => zero `model-id` lines and exactly one `models-suppressed` reason.
+  - `listing != catalogue` => no `models`, no `models-suppressed`, and no catalogue model lines.
+  - `model-count: 0 + models: rendered` => zero model lines.
+  With that invariant, `listing: catalogue + models: rendered + model-count` **cannot honestly disagree** with the number of rendered model lines.
+
+## Survived
+- **The three-axis model itself is the right decomposition.** Observation (`listing`), evidentiary phase (`listing-basis`), and delivery (`models`) are genuinely separate facts. A successfully validated response whose model lines are suppressed should remain `listing: catalogue / endpoint_response` with the established `model-count`; revision 5 fixes the aggregate case correctly (`2026-08-09-catalogue.md:82-116, 227-237`). Finding 1 is that the older 256 KB *row rendering* limit has not yet been migrated to the same model.
+- For an ordinary successful row, the intended count semantics are sound: `model-count` counts entries, duplicate ids are rendered twice, identifiers are never truncated, and aggregate suppression is all-or-none for the row. Under the explicit cross-field invariant proposed in Finding 5, `models: rendered` and `model-count` cannot disagree.
+- The mixed overflow suffix is now honest: rows that never established a catalogue keep their actual basis/fault and get no `models` field. The aggregate limiter no longer manufactures `endpoint_response` evidence.
+- Reserving compact delivery metadata before model lines is the right mechanism for the rows it covers; the remaining problem is the **unbounded unadmitted vocabulary** in Finding 3, not the reservation idea itself.
+- Deadline arbitration by absolute monotonic instants is sound, and exact ties resolving to the row's own 10-second timeout is implementable deterministically. The fake-clock tie test is the right guard.
+- The 30-second boundary is now honestly scoped to admission and transport rather than falsely called end-to-end wall-clock execution. Finishing bounded local judgement after a response arrived in time is coherent.
+- The transport-start permit is the right concurrency primitive: it prevents a socket from opening after the invocation deadline. The only remaining defect is what the resulting pre-transport state is **called**.
+- The Unicode policy, request contract, chat parity matrix, provenance ownership, narrowing-before-I/O, redirect refusal, fault sink, no-cache frame, and seven transport-fault distinctions all survived this round.
+- I found no new reason to revisit the earlier decision not to add a minimum interval between completed catalogue calls.
+
+## Confidence & Gaps
+Findings 1–3 and 5 are directly visible in revision 5 and its brief; they do not depend on implementation details. Finding 4 is the highest-probability implementation trap rather than a proven code bug because the duplicate-key scanner/parser has not been written yet.
+
+I would **not build revision 5 as written**. The fixes are now narrow compared with earlier rounds, but two of them are still architectural honesty issues: move the 256 KB rendering limit onto the delivery axis, and repair the `not_started` definition/phase. The unbounded minimum-response problem also needs an explicit response-level policy before the 1 MB limit can be called a hard bound. After those are resolved, the design is at the point where further adversarial value should come from the implementation rather than another prose-only round.
