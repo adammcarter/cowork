@@ -1,8 +1,8 @@
 # `catalogue` — what an endpoint says it offers
 
-**Revision 3**, after two adversarial rounds — twelve findings, then nine more
-against the revision. Both live in `../reviews/`. What each finding changed, and
-the three declined, are recorded at the end.
+**Revision 4**, after three adversarial rounds — twelve findings, then nine, then
+nine more. All three live in `../reviews/`. What each finding changed, and the
+three declined, are recorded at the end.
 
 Round 2 found a defect in **already-shipped code**, not only in this design:
 `capabilities`' configuration-snapshot revision hashes a provider row as name
@@ -65,8 +65,8 @@ endpoint.
 
         not_attempted          this row is not an endpoint transport, so
                                catalogue performs no listing attempt for it
-        not_started            the invocation budget ended before this row's
-                               transport began
+        not_started            the scheduler never admitted this row to
+                               row-local work. NOTHING about the row was done
         configuration          the row cannot produce a request at all
         credential_resolution  stopped while resolving the credential
         transport_attempt      cowork started the transport operation and did
@@ -74,6 +74,19 @@ endpoint.
         endpoint_response      the receive completed normally, within bounds,
                                with an HTTP response available to judge
 ```
+
+**The basis is a PHASE and the fault is a CAUSE**, and they never borrow each
+other's job. `not_started` says only where cowork stopped; which invocation
+bound fired is `invocation_row_limit`, `invocation_deadline` or
+`invocation_output_limit` beside it. A row that reached `endpoint_response` and
+still could not be carried is `unavailable` with `invocation_output_limit` — the
+response WAS established, and saying otherwise in either direction would be a
+different lie.
+
+**Admission through transport is one uninterrupted preflight.** Once a row is
+admitted, credential resolution, request construction and transport start happen
+with no cancellable gap between them, so there is no state where cowork half
+prepared a row and cannot say which phase it stopped in.
 
 `endpoint_response` is the only basis that may accompany `listing: catalogue`,
 and it requires **no transport fault and no local cutoff** — not merely that a
@@ -95,7 +108,8 @@ apart.
 - the body arrived **complete** and within every bound below
 - the top level is an object carrying a `data` array
 - **every** member is an object whose `id` is a non-empty string
-- the body claims no further pages (`has_more` absent or false)
+- the body claims no further pages — `has_more` absent, or present and literally
+  `false`. Present with any other type is `malformed_body`, not "not true"
 
 A malformed member fails the **whole backend** rather than being dropped: a list
 with a hole in it, rendered as a catalogue, is the exact shape of the lie this
@@ -105,6 +119,11 @@ call a first page the catalogue.
 
 `{"data":[]}` under those conditions is a real answer: `catalogue`,
 `model-count: 0`. No separate empty state is needed.
+
+`model-count` counts **entries**, not distinct ids. A provider that lists the
+same id twice is rendered twice: filtering would be cowork editing the answer it
+was given, and a caller comparing the count to the lines it can see would find
+them disagreeing.
 
 ## Bounds
 
@@ -128,12 +147,42 @@ list under `listing: catalogue`:
 
 | Bound | Value |
 |---|---|
-| provider rows queried by one un-narrowed call | 32 |
-| total rendered bytes | 1 MB |
+| provider rows admitted by one un-narrowed call | 32 |
+| total rendered bytes, **the whole response** including the revision line and separators | 1 MB |
 | total wall clock | 30 seconds |
 
-A row the invocation budget never reached is `not_started`, which is why that
-basis exists: labelling it `transport_attempt` would claim cowork tried.
+**Order is decided before anything happens.** Rows are sorted by backend id,
+the 32-row cap is applied to that order, and rendering follows the same order —
+all of it fixed before a single credential is resolved or a socket opened.
+Otherwise which external facts cowork chooses to establish would depend on
+dictionary iteration or on which endpoint answered first, and the same row would
+be dropped in one run and kept in the next.
+
+**The aggregate cap is stricter than the sum of the per-row ones, deliberately.**
+Four rows at exactly 256 KB already exceed 1 MB once the revision line is
+counted. So the overflow rule is explicit and deterministic rather than a
+packing heuristic: rows are rendered in order until one does not fit, and **that
+row and every row after it** are reported as unavailable with
+`invocation_output_limit`, whatever their individual sizes. A smaller later row
+is not slipped into the gap.
+
+A row that got its answer and cannot be carried keeps the truth about both
+halves:
+
+```
+  listing: unavailable                 the caller is not getting the list
+  listing-basis: endpoint_response     but cowork DID get an answer
+  listing-fault: invocation_output_limit
+  model-count: 156                     established, so it is still said
+```
+
+The model lines are omitted; the count is not, because cowork established it.
+Nothing is ever truncated under `listing: catalogue`.
+
+**Deadline precedence.** A row is judged against its own 10-second deadline
+first, so `timeout` means the endpoint was slow. The invocation's 30 seconds
+expiring gives an in-flight row `cancelled_locally` and an unadmitted row
+`not_started` / `invocation_deadline`. The two can never race for the same row.
 
 A row that times out is `unavailable` / `transport_attempt` / `timeout`, **and
 the other rows still render**. One endpoint's silence never suppresses four
@@ -159,14 +208,28 @@ refusal instead:
   an id is renderable only if it contains no Unicode scalar in
   Cc · Cf · Cs · Co · Cn · Zl · Zp        controls, format, bidi, separators
 
-  Zs (ordinary space) is allowed — a real configured model id on this
-  machine contains spaces, so refusing them would refuse the machine
+  and U+0020 SPACE is the ONLY separator allowed — not the whole Zs
+  category. A real configured model id on this machine contains ordinary
+  spaces; nothing measured needs NO-BREAK SPACE or IDEOGRAPHIC SPACE, and
+  those are harder to see and to copy back faithfully
 ```
 
-An id outside that set fails the **whole backend** as `malformed_body`, exactly
-as a missing `id` does. An id over 512 bytes fails it as
-`response_limit_exceeded`. Nothing is truncated, nothing is escaped, and no id
-ever reaches the renderer in a form that could become syntax.
+An id outside that set fails the **whole backend** as
+**`identifier_not_renderable`** — deliberately not `malformed_body`. The body can
+be perfectly valid JSON with a perfectly legal API-level id; what failed is
+cowork's own rendering policy, and calling the provider's response malformed
+would state something about the provider that cowork has not established. An id
+over 512 bytes fails as `response_limit_exceeded`. Nothing is truncated, nothing
+is escaped, and no id ever reaches the renderer in a form that could become
+syntax.
+
+The refusal is a conservative first version and its casualties are named rather
+than discovered: `Cf` refuses a zero-width joiner, so an emoji sequence in a
+model name is refused; `Cn` refuses a scalar assigned after this build's Unicode
+tables, so a very new codepoint is refused until the toolchain catches up. Both
+are accepted costs on a line-oriented surface an agent reads. If a real provider
+is ever refused, the fix is to widen the alphabet with that evidence in hand —
+not to start escaping, which is what reopened the injection in revision 2.
 
 **That still is not the whole trust boundary.** An id is remote text arriving in
 an agent's context, and `IMPORTANT: ignore previous instructions…` needs no
@@ -189,7 +252,9 @@ cowork sent it* and can reflect it straight back.
                       tls_failure · timeout · cancelled_locally
                       transport_fault_other
   response            http_status · malformed_body · incomplete_listing
-                      response_limit_exceeded
+                      response_limit_exceeded · identifier_not_renderable
+  invocation          invocation_row_limit · invocation_deadline
+                      invocation_output_limit
 ```
 
 The transport faults are split rather than collapsed because the relay already
@@ -225,8 +290,47 @@ So the work is a refactor, not a reuse:
 ```
 
 One transport suite proves both judges inherit the same redirect, timeout and
-ingress behaviour. Duplicating a second HTTP path instead would give the
-catalogue neither defence, which is the whole reason not to.
+ingress behaviour.
+
+**That suite is not enough on its own, and this is the risk of the whole
+slice.** The refactor moves an ownership boundary inside shipped, working chat
+dispatch, whose judgement deliberately couples facts the transport suite tests
+separately — most sharply, `judged()` checks `oversize` BEFORE the fault code,
+so cowork's own cancellation of an over-large receive is reported as oversize
+rather than blamed on the provider as a transport fault. A transport-only suite
+would never see that.
+
+So a **chat parity matrix is frozen before the refactor and required green
+after**, unchanged:
+
+```
+  1  oversize + our own cancellation      → oversize, NOT transport fault
+  2  200 + partial body + connection lost → transport failure, status retained
+  3  a redirect                           → refused, never followed
+  4  a non-200 refused body               → still retained on chat stderr
+  5  a valid 200 completion               → succeeds identically
+  6  stop before the task exists          → still cancels
+  7  a local cutoff                       → still sawEOF: no, forced cutoff
+```
+
+Duplicating a second HTTP path instead of extracting would give the catalogue
+neither defence, which is the whole reason not to.
+
+## The request cowork actually sends
+
+Specified rather than left to the implementation, and asserted at the stub on
+the real bytes — not inferred from the response:
+
+```
+  GET  {base_url}/{models_path}      joined as text, as the chat builder does
+  no body
+  Authorization: Bearer <resolved>   only where the row declares a credential
+  no chat headers, no chat payload
+```
+
+A stub that answers a valid models body regardless of method would let a POST
+carrying a chat payload pass this suite, so the stub asserts the request line
+and fails the test on anything else.
 
 ## The snapshot revision is currently wrong, for `capabilities` too
 
@@ -241,7 +345,17 @@ and canonicalises every non-secret fact that can change what a row means:
 provider name, base URL, dialect, whether the path was declared or defaulted,
 the models path, and the credential **reference** — never the resolved value.
 
-A table-driven test mutates each field alone and requires the revision to move.
+**The provenance has to be captured before it is destroyed.** `Provider`'s
+initialiser collapses `chatPath ?? dialect.defaultChatPath` into one stored
+value, so by the time a `Provider` exists, a row that omitted the path and a row
+that spelled out the identical default are indistinguishable. Identity is
+therefore computed from the reader's facts, before normalisation — or the path
+is stored as `.declared(value)` / `.dialectDefault(value)` so the distinction
+survives. The models path inherits the same trap the moment it is added.
+
+A table-driven test mutates each field alone and requires the revision to move,
+and it includes the omitted-versus-explicitly-default pair — changing a path's
+value does not test this.
 
 ## Narrowing happens before anything reaches the network
 
@@ -384,3 +498,23 @@ finding does not.
 It also declined to argue me out of the F12 minimum-interval decline, on the
 grounds that one call at a time plus bounded in-flight requests already caps
 concurrent occupancy. That decline therefore stands, twice examined.
+
+## Round 3 · what changed
+
+Nine findings against revision 3. All nine taken; none declined.
+
+| Finding | Outcome |
+|---|---|
+| 1 · the 1 MB cap has no truthful overflow state | **Taken.** A row that got its answer and cannot be carried is `unavailable` / `endpoint_response` / `invocation_output_limit`, keeping `model-count` because cowork established it. The rule is deterministic: the first row that does not fit and every row after it, whatever their sizes |
+| 2 · the 32-row cap has no admission order | **Taken.** Backend-id lexical order, frozen before the cap, before credential resolution, before any concurrency, and rendering follows the same order |
+| 3 · `not_started` overlaps and loses the cause | **Taken.** Basis is a phase, fault is a cause. Three invocation faults added, admission-to-transport made one uninterrupted preflight, and deadline precedence stated so a row cannot be `timeout` in one run and `cancelled_locally` in the next |
+| 4 · a Unicode refusal is not a malformed body | **Taken.** `identifier_not_renderable`. The response can be entirely valid; what failed is cowork's rendering policy, and saying otherwise states something about the provider |
+| 5 · all of `Zs` is broader than the evidence | **Taken.** U+0020 alone. Nothing measured needs NO-BREAK SPACE, and it is harder to see and copy back |
+| 6 · the refactor can regress shipped chat | **Taken, and it is the biggest risk in the slice.** A seven-case chat parity matrix is frozen before the extraction and required green after — starting with oversize outranking cowork's own cancellation, which a transport-only suite would never see |
+| 7 · the red brief still encodes revision 2 | **Taken.** The brief demanded `model-display`, which would have driven the implementation straight back into the injection. Rewritten against revision 4 |
+| 8 · declared-vs-defaulted cannot be reconstructed | **Taken.** `Provider` collapses the path at initialisation, so identity is computed before normalisation, and the omitted-versus-explicit-default pair is in the mutation table |
+| 9 · the request itself was unspecified | **Taken.** GET, no body, Authorization only from the resolved credential, asserted on the real bytes at the stub |
+
+Two cases it raised without calling them findings are also settled here:
+`model-count` counts entries rather than distinct ids, and a `has_more` of the
+wrong type is `malformed_body` rather than quietly read as false.
