@@ -324,9 +324,11 @@ func run(
 
     var buffer = Data()
     var notifications: [[String: Any]] = []
+    var ended = false
     let deadline = Date().addingTimeInterval(30)
     while !pending.isEmpty, Date() < deadline {
-        let (chunk, ended) = received.take()
+        let (chunk, endedValue) = received.take()
+        ended = endedValue
         if chunk.isEmpty {
             if ended { break }
             usleep(2000)
@@ -354,18 +356,22 @@ func run(
     // A server that exited on its own keeps the status that says why. One still
     // running was behaving, and is stopped rather than reported.
     //
-    // The patience is not politeness. EOF here means the child closed its pipes,
-    // NOT that the kernel has reaped it, and deciding inside that window reports
-    // a server that refused its configuration as one we had to stop — losing the
-    // 78 that says the configuration was what was wrong. The window is
-    // microseconds on an idle machine and long enough to lose under load, which
-    // is the worst shape a gate can have: it holds until the day it matters.
-    // `session` already waits for exactly this reason; this path did not.
-    let departure = Date().addingTimeInterval(10)
-    while cowork.isRunning, Date() < departure { usleep(2000) }
-    let exitedAlone = !cowork.isRunning
-    if !exitedAlone { cowork.terminate() }
-    cowork.waitUntilExit()
+    // `ended` is stdout EOF, and it is the whole decision. A child that closed
+    // its pipes IS on its way out, so waiting for the reap is right and costs
+    // microseconds — that wait is what keeps the 78 of a refused configuration
+    // instead of reporting a server we had to stop. A child whose stdout is
+    // still open is resident and never going to exit on its own, so waiting ten
+    // seconds to discover that establishes nothing. Every journey used to pay
+    // that ten seconds, which was almost the entire suite.
+    let exitedAlone: Bool
+    if ended {
+        cowork.waitUntilExit()
+        exitedAlone = true
+    } else {
+        exitedAlone = false
+        cowork.terminate()
+        cowork.waitUntilExit()
+    }
     return Outcome(replies: replies, exitStatus: exitedAlone ? cowork.terminationStatus : nil,
                    notifications: notifications)
 }
