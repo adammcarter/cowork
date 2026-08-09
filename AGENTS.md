@@ -29,9 +29,9 @@ one points at.
   3 ┃ SPIKE ........................ feasible? anything glaring?
     ▼                                throwaway · discard it · keep the findings
   4 ┃ SPEC — with Albus ............ spike findings ATTACHED. ≤5 rounds
-  5 ┃ RED — subagent ............... rows AND failing tests, then an
-    ▼                                INDEPENDENT coverage review. ≤5 rounds
-  6 ┃ GREEN — a DIFFERENT subagent . make red go green
+  5 ┃ RED — DISPATCH TO QWEN ....... rows AND failing tests, then a
+    ▼                                CODEX-SOL coverage review. ≤5 rounds
+  6 ┃ GREEN — A SECOND QWEN DISPATCH  make red go green
   7 ┃ CHECK IT WORKS ............... mine. every file · counts · uc verify ·
     ▼                                the real binary. sign off 0–6.
   8 ┃ COVERAGE ..................... how confident, honestly? every named
@@ -42,6 +42,18 @@ one points at.
 ```
 
 Full detail, and the failure each station prevents: **`docs/superpowers/LOOP.md`**.
+
+## Who does the work
+
+```
+  CODE    →  the LOCAL QWEN 35B, cowork backend `omlx-qwen-35b-a3b`
+  REVIEW  →  `codex-sol`
+```
+
+Standing, not per-task. Stations 5 and 6 are DISPATCHED, never typed by the
+agent running the loop. `qwen-sub/qwen3.6-flash` is an endpoint — one HTTP
+request, no process, no filesystem — so it can think about code and can never
+edit a repo.
 
 ## The invariants
 

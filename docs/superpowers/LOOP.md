@@ -13,6 +13,26 @@ Companion to `work-disciplines.md`, which is the general contract.
 
 ```
 ╔═══════════════════════════════════════════════════════════════════════════════╗
+║  WHO DOES THE WORK — not a preference, a standing instruction                 ║
+║                                                                               ║
+║     CODE      →  dispatch to the LOCAL QWEN 35B                               ║
+║                  cowork backend `omlx-qwen-35b-a3b`, workspace = the worktree ║
+║     REVIEW    →  dispatch to `codex-sol`                                      ║
+║                                                                               ║
+║  Stations 5 and 6 are DISPATCHED, never typed here. Writing the code myself   ║
+║  instead of dispatching it is the thing I have been pulled up on twice, and   ║
+║  it does not read as diligence — it reads as ignoring an instruction.         ║
+║                                                                               ║
+║  `qwen-sub/qwen3.6-flash` is an ENDPOINT: one HTTP request, no process, no    ║
+║  filesystem. Cowork refuses it a workspace by name. It cannot edit a repo,    ║
+║  so it is never the code worker. Say so rather than quietly substituting.     ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+```
+
+---
+
+```
+╔═══════════════════════════════════════════════════════════════════════════════╗
 ║  THE INVARIANT — re-checked at every gate                                     ║
 ║  14 deliberate `unimplemented()` failures. THE 14 NEVER MOVE.                 ║
 ║  The TOTAL grows as journeys are added; that is expected. A change in the     ║
@@ -60,20 +80,20 @@ Companion to `work-disciplines.md`, which is the general contract.
     ┃   Stop when a round returns no genuine change, or at five.
     ┃   MORE THAN FIVE NEEDS THE USER.
     ▼
-  5 ┃ RED — subagent                                       ≤5 rounds
+  5 ┃ RED — DISPATCHED TO QWEN                             ≤5 rounds
     ┃   Use-case rows AND failing tests. The row says WHAT TO BUILD, so it is
     ┃   written here and not afterwards.
-    ┃   Then REPEAT with an INDEPENDENT reviewer: is everything covered —
-    ┃   every ADR clause, every logical and common-sense gap? Things are easy
-    ┃   to miss. Stop when a round finds nothing new, or at five.
+    ┃   Then REPEAT with CODEX-SOL as the independent reviewer: is everything
+    ┃   covered — every ADR clause, every logical and common-sense gap?
+    ┃   Stop when a round finds nothing new, or at five.
     ┃   MORE THAN FIVE NEEDS THE USER.
     ▼
-  6 ┃ GREEN — a DIFFERENT subagent
+  6 ┃ GREEN — DISPATCHED TO QWEN
     ┃   Make all of red go green. Correct architecture, clean code, the
     ┃   repo's own idioms.
-    ┃   ★ NOT the agent that wrote the tests. A delegated test once passed
-    ┃     against the very bug it was written to catch, and separating the
-    ┃     two authors is what stops that.
+    ┃   ★ A DIFFERENT dispatch from the one that wrote the tests. A delegated
+    ┃     test once passed against the very bug it was written to catch, and
+    ┃     separating the two authors is what stops that.
     ▼
   7 ┃ CHECK IT WORKS
     ┃   Mine, not a subagent's. Sign off every previous station as correct.
