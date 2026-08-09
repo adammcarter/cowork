@@ -50,20 +50,22 @@ public struct Provider: Equatable, Sendable {
     /// it does not need is a secret travelling for no reason.
     public let credential: CredentialReference?
 
-    /// Where this row's models are listed, or `nil` where its dialect has no
-    /// such place. Derived from the dialect and never configured.
-    public var modelsPath: String? { dialect.defaultModelsPath }
+    /// Where this row's models are listed, or `nil` where nothing declared one
+    /// and the dialect has none of its own.
+    public let modelsPath: String?
 
     public init(
         baseURL: String,
         dialect: Dialect = .openAICompatible,
         chatPath: String? = nil,
+        modelsPath: String? = nil,
         credential: CredentialReference? = nil
     ) {
         self.baseURL = baseURL
         self.dialect = dialect
         // A declared path wins; otherwise the shape's own, which may be none.
         self.chatPath = chatPath ?? dialect.defaultChatPath
+        self.modelsPath = modelsPath ?? dialect.defaultModelsPath
         self.credential = credential
     }
 

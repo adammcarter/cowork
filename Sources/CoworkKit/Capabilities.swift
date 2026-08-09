@@ -412,7 +412,30 @@ public struct Capabilities: Sendable {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"
         }
         for name in configuration.providers.keys.sorted() {
-            canonical += "endpoint\t\(name)\t\(configuration.providers[name]?.baseURL ?? "")\n"
+            let provider = configuration.providers[name]
+            // EVERY non-secret fact that changes what the row does, not just
+            // where it points. This line used to be the name and the base URL
+            // alone, and it was wrong in a way nothing caught: two files
+            // differing only in which credential a provider names, or in which
+            // dialect it speaks, or in which resource it addresses, produced
+            // the SAME revision — two different contracts claiming to be one
+            // snapshot, to a caller checking whether its facts are still current.
+            //
+            // The credential's REFERENCE and never its value: a resolved secret
+            // in a digest is a secret in a sink it may not enter, and the
+            // reference is what actually distinguishes two configurations.
+            canonical += "endpoint\t\(name)\t\(provider?.baseURL ?? "")\t"
+                + "\(provider?.dialect.rawValue ?? "")\t"
+                + "\(provider?.chatPath ?? "")\t"
+                + "\(provider?.modelsPath ?? "")\t"
+                + "\(provider.flatMap(\.credential).map { "\($0.form.rawValue):\($0.name)" } ?? "")\t"
+                // Whether the path was WRITTEN or defaulted. `Provider` folds
+                // the two together at initialisation, so a row that omits its
+                // path and a row spelling out that dialect's exact default
+                // become indistinguishable the moment a `Provider` exists —
+                // and they are two different files, because the first follows
+                // whatever the default becomes and the second does not.
+                + "\(configuration.declaredProviderPaths[name] ?? "")\n"
         }
         return "cw-snapshot-1-" + Self.digest(canonical)
     }

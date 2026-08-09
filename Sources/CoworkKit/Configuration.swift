@@ -161,6 +161,16 @@ public struct Configuration: Equatable, Sendable {
     /// `backends`.
     public let configuredExecutables: [String: String]
     public let providers: [String: Provider]
+    /// What each provider row's file actually SAID about its chat path, before
+    /// `Provider` folded an absent one into its dialect's default.
+    ///
+    /// Its own map for the reason `configuredExecutables` is one: a launch does
+    /// not need it, and it exists so a snapshot revision can tell a row that
+    /// omitted its path from a row spelling out the identical default. Once a
+    /// `Provider` exists those two are the same value, and they are not the same
+    /// file — the first follows whatever the default becomes and the second
+    /// does not.
+    public let declaredProviderPaths: [String: String]
     public let profiles: [Profile]
     /// What this project asked to see. Absent by default: a configuration with
     /// no project file alongside it sees everything the user authorised.
@@ -178,6 +188,7 @@ public struct Configuration: Equatable, Sendable {
         unrunnableBackends: [String: String] = [:],
         configuredExecutables: [String: String] = [:],
         providers: [String: Provider] = [:],
+        declaredProviderPaths: [String: String] = [:],
         profiles: [Profile] = [],
         selection: ProfileSelection = .absent,
         unimplemented: [Unimplemented] = [],
@@ -188,6 +199,7 @@ public struct Configuration: Equatable, Sendable {
         self.unrunnableBackends = unrunnableBackends
         self.configuredExecutables = configuredExecutables
         self.providers = providers
+        self.declaredProviderPaths = declaredProviderPaths
         self.profiles = profiles
         self.selection = selection
         self.unimplemented = unimplemented
@@ -295,7 +307,8 @@ public struct Configuration: Equatable, Sendable {
         "driver", "turn_seconds", "input_wait_seconds", "total_seconds",
     ]
 
-    private static let providerKeys: Set<String> = ["base_url", "kind", "chat_path", "credential"]
+    private static let providerKeys: Set<String> = ["base_url", "kind", "chat_path",
+                                                    "models_path", "credential"]
     /// `cli_models` qualifies `cli` the way `models` qualifies `providers`, and
     /// it exists because none of the other three can say "this row, this
     /// model". A `.cli("zen")` that granted every model the row could reach
@@ -352,6 +365,7 @@ public struct Configuration: Equatable, Sendable {
         var unrunnable: [String: String] = [:]
         var configuredExecutables: [String: String] = [:]
         var providers: [String: Provider] = [:]
+        var declaredProviderPaths: [String: String] = [:]
         var profiles: [Profile] = []
         var unimplemented: [Unimplemented] = []
 
@@ -375,6 +389,12 @@ public struct Configuration: Equatable, Sendable {
                 throw .wrongType(table: "provider", key: name, wanted: "a table")
             }
             providers[name] = try provider(named: name, from: table)
+            // Kept BEFORE `Provider` folds an absent path into its dialect's
+            // default, because afterwards the two are one value and the files
+            // that produced them are two.
+            if let spelled = table["chat_path"]?.string {
+                declaredProviderPaths[name] = spelled
+            }
         }
         // Two complete claims on one name, refused where the second one was
         // written. Checked HERE rather than inside either row, because it is
@@ -401,6 +421,7 @@ public struct Configuration: Equatable, Sendable {
         return Configuration(backends: backends, unrunnableBackends: unrunnable,
                                  configuredExecutables: configuredExecutables,
                                  providers: providers,
+                                 declaredProviderPaths: declaredProviderPaths,
                                  profiles: profiles.sorted { $0.name < $1.name },
                                  unimplemented: unimplemented.sorted(),
                                  retention: try retention(document["retention"]))
@@ -895,6 +916,14 @@ public struct Configuration: Equatable, Sendable {
             chatPath = path
         }
 
+        var modelsPath: String?
+        if let declared = table["models_path"] {
+            guard let path = declared.string else {
+                throw .wrongType(table: source, key: "models_path", wanted: "a string")
+            }
+            modelsPath = path
+        }
+
         var credential: CredentialReference?
         if let declared = table["credential"] {
             guard let value = declared.string else {
@@ -909,7 +938,7 @@ public struct Configuration: Equatable, Sendable {
         }
 
         return Provider(baseURL: baseURL, dialect: dialect, chatPath: chatPath,
-                        credential: credential)
+                        modelsPath: modelsPath, credential: credential)
     }
 
     private static func profile(

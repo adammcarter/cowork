@@ -55,10 +55,15 @@ has already cost this repo six false failures. `SentRequest` already exposes
 14. An id is never escaped and never truncated. The exact decoded bytes, or the
     backend fails.
 
-**It pages like `list` does**
+**It is bounded at 32 KB, and does not page**
 
-15. An answer over 32 KB pages rather than being cut, and a page is always a
-    whole number of rows.
+15. An answer over 32 KB renders the rows that fit in full; the rest keep
+    `listing: catalogue` and their `model-count`, lose their model lines, and
+    say `models: suppressed`. Nothing is cut mid-line. Narrowing with `backend`
+    then returns that one row in full — there is no cursor and none is needed.
+15b. A row's own request gives up after ten seconds even though the standing
+    `ExecutionBound` is an hour. Without this the `timeout` fault names
+    something nothing can produce.
 
 **Nothing the endpoint wrote comes back out**
 

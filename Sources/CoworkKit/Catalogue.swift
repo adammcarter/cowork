@@ -61,23 +61,50 @@ public struct Catalogue: Sendable {
         public let backend: String
         public let listing: Listing
         public let fault: Fault?
-        /// The reference a credential fault is about — `env:NVIDIA_API_KEY`.
-        /// The NAME and never the value: "you never set this" is useless
-        /// without saying which one, and the value may not enter a diagnostic.
-        public let credentialReference: String?
+        public let detail: String?
         public let models: [String]
 
-        var text: String {
+        /// Everything about the row EXCEPT its models, with `count` standing
+        /// for how many of them will actually appear beneath it.
+        ///
+        /// The count is rendered here rather than from `models.count` because
+        /// the two can differ: the answer is bounded, and a count that
+        /// disagreed with the lines under it would tell a caller a list is
+        /// complete when what they can see is not.
+        func head(showing count: Int) -> String {
             var lines = ["backend-id: \(backend)", "listing: \(listing.rawValue)"]
             if let fault {
                 lines.append("listing-fault: \(fault.rawValue)"
-                    + (credentialReference.map { " \($0)" } ?? ""))
+                    + (detail.map { " \($0)" } ?? ""))
             }
             if listing == .catalogue {
-                lines.append("model-count: \(models.count)")
-                lines += models.map { "model-id: \($0)" }
+                lines.append("model-count: \(count)")
             }
             return lines.joined(separator: "\n")
+        }
+
+        var text: String { rendering(atMost: Int.max).text }
+
+        /// This row inside a byte budget: every model line whole, or none.
+        func rendering(atMost budget: Int) -> (text: String, spent: Int) {
+            guard listing == .catalogue else {
+                let head = head(showing: 0)
+                return (head, head.utf8.count)
+            }
+            // How many lines fit is decided BEFORE the head is written, because
+            // the head has to state that number and cannot be revised after it.
+            var shown = 0
+            var spent = head(showing: models.count).utf8.count
+            for model in models {
+                let line = "\nmodel-id: \(model)"
+                guard spent + line.utf8.count <= budget else { break }
+                spent += line.utf8.count
+                shown += 1
+            }
+            let head = head(showing: shown)
+            let text = ([head] + models.prefix(shown).map { "model-id: \($0)" })
+                .joined(separator: "\n")
+            return (text, text.utf8.count)
         }
     }
 
@@ -94,10 +121,6 @@ public struct Catalogue: Sendable {
     /// cowork established and loses only the lines, and the caller narrows with
     /// `backend` — an argument they already have — to read it in full.
     static let answerBytes = 32 * 1024
-
-    /// The longest identifier this build will render. Ten times the longest
-    /// measured on any real provider.
-    static let identifierBytes = 512
 
     private let configuration: Configuration
     private let ask: @Sendable (Provider, String?) async -> EndpointRelay.Received
@@ -144,7 +167,7 @@ public struct Catalogue: Sendable {
         // cowork chose to contact never depends on who answered first.
         for backend in (Array(cli) + Array(rejected)).sorted() where name == nil || name == backend {
             rows.append(Row(backend: backend, listing: .notQueried, fault: nil,
-                            credentialReference: nil, models: []))
+                            detail: nil, models: []))
         }
         for backend in providers.keys.sorted() where name == nil || name == backend {
             rows.append(await listed(backend, providers[backend]!, credentials))
@@ -156,9 +179,9 @@ public struct Catalogue: Sendable {
     /// One provider row, asked and judged.
     private func listed(_ backend: String, _ provider: Provider,
                         _ credentials: some Credentials) async -> Row {
-        func failed(_ fault: Fault, _ reference: String? = nil) -> Row {
+        func failed(_ fault: Fault, _ detail: String? = nil) -> Row {
             Row(backend: backend, listing: .unavailable, fault: fault,
-                credentialReference: reference, models: [])
+                detail: detail, models: [])
         }
         guard provider.modelsPath != nil else { return failed(.noModelsPath) }
         let credential: String?
@@ -171,9 +194,9 @@ public struct Catalogue: Sendable {
             // unrelated test failures.
             switch error {
             case let .credentialMissing(reference):
-                return failed(.credentialMissing, Self.spelled(reference))
+                return failed(.credentialMissing)
             case let .credentialUnusable(reference, _):
-                return failed(.credentialUnusable, Self.spelled(reference))
+                return failed(.credentialUnusable)
             }
         }
 
@@ -185,7 +208,7 @@ public struct Catalogue: Sendable {
         if let code = received.faultCode { return failed(Self.transport(code)) }
         if received.oversize { return failed(.malformedBody) }
         guard let status = received.status else { return failed(.transportFault) }
-        guard status == 200 else { return failed(.httpStatus) }
+        guard status == 200 else { return failed(.httpStatus, String(status)) }
 
         switch ModelsBody.read(received.body) {
         case .malformed: return failed(.malformedBody)
@@ -195,15 +218,8 @@ public struct Catalogue: Sendable {
                 return failed(.identifierNotRenderable)
             }
             return Row(backend: backend, listing: .catalogue, fault: nil,
-                       credentialReference: nil, models: ids)
+                       detail: nil, models: ids)
         }
-    }
-
-    /// A reference as configuration spells it — `env:NVIDIA_API_KEY`. The name
-    /// and never the value: "you never set this" is useless without saying
-    /// which one, and a resolved secret may not enter a diagnostic.
-    private static func spelled(_ reference: CredentialReference) -> String {
-        "\(reference.form.rawValue):\(reference.name)"
     }
 
     /// Foundation's transport numbers, each kept as itself. A host that does not
@@ -232,7 +248,7 @@ public struct Catalogue: Sendable {
     /// this machine has ordinary spaces in its name, and nothing measured needs
     /// NO-BREAK SPACE — which is harder to see and to copy back faithfully.
     static func renderable(_ id: String) -> Bool {
-        guard !id.isEmpty, id.utf8.count <= identifierBytes else { return false }
+        guard !id.isEmpty else { return false }
         return id.unicodeScalars.allSatisfy { scalar in
             if scalar == " " { return true }
             switch scalar.properties.generalCategory {
@@ -253,19 +269,13 @@ public struct Catalogue: Sendable {
     private func bounded(_ rows: [Row]) -> String {
         var rendered: [String] = []
         var spent = 0
-        var suppressing = false
         for row in rows {
-            let full = row.text
-            if !suppressing, spent + full.utf8.count + 2 <= Self.answerBytes {
-                rendered.append(full)
-                spent += full.utf8.count + 2
-                continue
-            }
-            suppressing = true
-            let short = Row(backend: row.backend, listing: row.listing, fault: row.fault,
-                            credentialReference: row.credentialReference, models: []).text
-            rendered.append(short)
-            spent += short.utf8.count + 2
+            // Two blank-line separators' worth of room is reserved for the rows
+            // still to come, so the last row cannot spend the budget the others
+            // need to say anything at all.
+            let piece = row.rendering(atMost: max(0, Self.answerBytes - spent - 2))
+            rendered.append(piece.text)
+            spent += piece.spent + 2
         }
         return rendered.joined(separator: "\n\n")
     }
@@ -279,6 +289,7 @@ public struct Catalogue: Sendable {
             case let .unknownBackend(named, configured):
                 "no such backend: \(named). Configured backends: "
                     + configured.joined(separator: ", ")
+                    + " — unknownBackend refused this call"
             }
         }
     }

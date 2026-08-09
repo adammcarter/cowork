@@ -60,7 +60,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
 
         #expect(listed.toolNames.contains("follow_up"),
                 "a tool nobody lists is a tool no agent can find: \(listed.toolNames)")
-        #expect(listed.toolNames.count == 10,
+        #expect(listed.toolNames.count == 11,
                 """
                 nine tools shipped and this is the tenth. The count is asserted so a tool \
                 added or lost by accident is a failing test rather than a surprise: \

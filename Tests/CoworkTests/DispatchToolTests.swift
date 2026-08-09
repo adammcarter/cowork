@@ -61,8 +61,8 @@ struct DispatchToolTests {
         // serve, and a tool named in the contract and absent from the surface is
         // a caller reading the record and finding it cannot act on it.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "dispatch", "finish", "follow_up", "list", "output",
-                "reply", "status", "wait"])
+            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "follow_up", "list",
+                "output", "reply", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])

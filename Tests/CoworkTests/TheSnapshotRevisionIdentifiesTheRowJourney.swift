@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+
+/// `configuration-snapshot-revision` is the word that says WHICH configuration a
+/// server is holding, and it canonicalises a provider row as its name and base
+/// URL alone. Two files that differ in what the row actually does therefore
+/// claim to be one snapshot.
+///
+/// **Reproduced against shipped code, which is what makes this a regression test
+/// rather than a new requirement:**
+///
+/// ```
+///   credential = "env:KEY_ONE"  vs  "env:KEY_TWO"     same revision today
+///   kind = default              vs  kind = anthropic  same revision today
+///   chat_path = A               vs  chat_path = B     same revision today
+///   models_path                                        not a key yet
+/// ```
+///
+/// Every one of those changes the CONTRACT the row speaks — which secret is
+/// sent, how the request is shaped, which resource is addressed — and a revision
+/// that cannot tell them apart lets two servers holding different contracts say
+/// the same word to a caller who is using it to decide whether their facts are
+/// still current.
+///
+/// The fourth case is the one that pins WHERE identity is computed. `Provider`
+/// normalises an omitted path into its dialect's default at construction, so a
+/// row that says nothing and a row that spells out that exact default are the
+/// same object by the time anything downstream sees them — and identity computed
+/// from the object cannot distinguish a file that named the path from one that
+/// inherited it. They are two different files and two different snapshots.
+///
+/// The credential's VALUE is the one thing that must NOT move it: a revision
+/// that changed when an environment variable did would leak whether a secret is
+/// set, and would make one file two snapshots depending on who launched cowork.
+@Suite
+struct TheSnapshotRevisionIdentifiesTheRowJourney {
+    private let stage: JourneyStage
+
+    init() throws {
+        stage = try JourneyStage()
+    }
+
+    /// A host nothing on this machine holds. `capabilities` contacts no
+    /// endpoint, so nothing here needs a listener — and a journey that started
+    /// one would be staging a contact it is asserting never happens.
+    private static let host = "https://127.0.0.1:8062"
+
+    /// The revision one configuration produces, from one whole cowork process.
+    private func revision(of providerRows: String,
+                          launchedWith extra: [String: String] = [:]) throws -> String? {
+        var environment = try stage.catalogueConfigured(providerRows)
+        for (name, value) in extra { environment[name] = value }
+        return try capabilityAnswer(from: environment).snapshotRevision
+    }
+
+    private func row(_ body: String) -> String {
+        """
+        [provider.served]
+        base_url = "\(Self.host)"
+        \(body)
+
+        """
+    }
+
+    @Test(arguments: [
+        ("the credential it will send",
+         #"credential = "env:COWORK_RED_KEY_ONE""#,
+         #"credential = "env:COWORK_RED_KEY_TWO""#),
+        ("the dialect it speaks", "", #"kind = "anthropic""#),
+        ("the chat resource it addresses",
+         #"chat_path = "v1/chat/completions""#,
+         #"chat_path = "v1/other/completions""#),
+        ("the models resource it addresses",
+         #"models_path = "v1/models""#,
+         #"models_path = "v1/other/models""#),
+    ])
+    func `changes when a row changes what it does`(what: String,
+                                                   before: String, after: String) throws {
+        #expect(canaryIsAbsent)
+
+        let first = try revision(of: row(before))
+        let second = try revision(of: row(after))
+
+        let one = try #require(first, """
+        \(what): no revision came back for `\(before)`, so the configuration was refused before \
+        anything was served and nothing below is about identity.
+        """)
+        let other = try #require(second, """
+        \(what): no revision came back for `\(after)`.
+        """)
+        #expect(one != other, """
+        two configurations differing in \(what) claim to be the same snapshot, `\(one)`. A row \
+        that sends a different secret, speaks a different dialect or addresses a different \
+        resource is a different contract, and a caller checking that its facts are still \
+        current is told nothing changed.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `tells a row that omits a path from one that spells out the default`() throws {
+        // The case that says WHERE identity is computed. `Provider` folds an
+        // omitted path into the dialect's default as it is constructed, so by
+        // the time an object exists the two files are indistinguishable — and a
+        // revision derived from the object cannot fail this however carefully it
+        // is written. It has to be computed from what the file SAID.
+        #expect(canaryIsAbsent)
+
+        let silent = try revision(of: row(""))
+        let explicit = try revision(of: row(#"chat_path = "v1/chat/completions""#))
+
+        let one = try #require(silent, "no revision for a row that omits the path")
+        let other = try #require(explicit, "no revision for a row that spells the default")
+        #expect(one != other, """
+        a row that says nothing about its chat path and a row that spells out that dialect's \
+        exact default produced the same revision, `\(one)`. They are two different files: the \
+        first follows whatever the default becomes, and the second does not.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `never moves because a credential resolved to something different`() throws {
+        // The other direction, and the one a build gets wrong by hashing what it
+        // has to hand. A revision that moved with the VALUE would tell a caller
+        // whether a secret is set, and would make one configuration file two
+        // snapshots depending on who launched the server.
+        #expect(canaryIsAbsent)
+        let declared = row(#"credential = "env:COWORK_RED_KEY_ONE""#)
+
+        let unset = try revision(of: declared)
+        let one = try revision(of: declared,
+                               launchedWith: ["COWORK_RED_KEY_ONE": "sk-revision-VALUE-one"])
+        let another = try revision(of: declared,
+                                   launchedWith: ["COWORK_RED_KEY_ONE": "sk-revision-VALUE-two"])
+
+        #expect(unset == one && one == another, """
+        the revision moved with the credential's VALUE: unset `\(unset ?? "nothing")`, \
+        one `\(one ?? "nothing")`, another `\(another ?? "nothing")`. The reference is part of \
+        the contract; the secret behind it is not, and a revision that carries it leaks whether \
+        it is set.
+        """)
+        #expect(canaryIsAbsent)
+    }
+}
