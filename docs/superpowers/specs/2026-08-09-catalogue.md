@@ -7,9 +7,10 @@ asks each one `GET {base_url}/v1/models`, and prints what came back.
   backend-id: nvidia                  backend-id: omlx
   listing: catalogue                  listing: unavailable
   model-count: 100                    listing-fault: credential_missing
-  model-id: 01-ai/yi-large
-  model-id: adept/fuyu-8b             backend-id: claude
-  ...                                 listing: not_queried
+  model-id: 01-ai/yi-large            env:NVIDIA_API_KEY
+  model-id: adept/fuyu-8b
+  ...                                 backend-id: claude
+                                      listing: not_queried
 ```
 
 No new configuration: `base_url` and `credential` are already there and
@@ -47,9 +48,15 @@ would be per-agent code and this repo does not have any.
 Reasons are cowork's own closed vocabulary — `credential_missing`,
 `credential_unusable`, `no_models_path`, `http_status`, `malformed_body`,
 `incomplete_listing`, `identifier_not_renderable`, `timeout`, `host_not_found`,
-`connection_refused`, `connection_lost` — and never a response body, header or
-URL, because a hostile endpoint sees the credential cowork sent it and can
-reflect it back.
+`connection_refused`, `connection_lost`, `response_too_large` — and never a
+response body, header or URL, because a hostile endpoint sees the credential
+cowork sent it and can reflect it back.
+
+The fault stays one term a caller can compare against a closed vocabulary
+rather than parsing English out of it, and a word that sometimes carried a value
+and sometimes did not could not be matched on at all. The value is a status
+number or a credential reference, never a secret and never anything the endpoint
+wrote.
 
 `credential_missing` names the **reference** — `env:NVIDIA_API_KEY` — because
 "you never set this" is useless without saying which one. It never carries the
@@ -71,12 +78,9 @@ Nothing is escaped and nothing is truncated: an id is a value the caller feeds
 straight back into `dispatch`, and an escaped or cut id names nothing.
 
 **2 · The answer is bounded at 32 KB**, the same number `list` uses — "small
-enough that a page is always an answer rather than a dump". It does **not** page:
-`list` can page because it has a cursor, and adding one here would be a second
-mechanism for a tool whose real answers are 10 KB. Instead, rows whose model
-lines do not fit render without them and say `models: suppressed`, and the
-caller narrows with the `backend` argument they already have to get any one of
-them in full.
+enough that a page is always an answer rather than a dump". It does **not** page.
+Rows whose model lines do not fit render without them, and the caller narrows
+with the `backend` argument they already have to get any one of them in full.
 
 **Every request gets ten seconds of its own.** The standing `ExecutionBound`
 defaults to an hour because a model may legitimately think; a listing that takes

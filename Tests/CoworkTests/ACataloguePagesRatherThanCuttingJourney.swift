@@ -21,10 +21,9 @@ import Testing
 /// the page is a prefix of a real one, which is indistinguishable from a real
 /// short id and will be dispatched against.
 ///
-/// **The continuation grammar is not pinned here**, because the design does not
-/// name one — it names the bound and the idiom (`list`'s `cursor:` line). What
-/// this row fixes is the bound and the row boundary; whichever way the rest of
-/// the answer is reached, no page may carry a fragment.
+/// **The bound falls on a row boundary.** What this row fixes is the bound and
+/// the row boundary; no page may carry a fragment, and every non-blank line on
+/// the page must be a key the grammar declares.
 @Suite
 struct ACataloguePagesRatherThanCuttingJourney {
     private let stage: JourneyStage
@@ -103,7 +102,7 @@ struct ACataloguePagesRatherThanCuttingJourney {
         let answer = try catalogueAnswer(from: environment)
 
         let declared = ["backend-id: ", "listing: ", "listing-fault: ", "model-count: ",
-                        "model-id: ", "cursor: "]
+                        "model-id: "]
         let foreign = answer.raw.split(separator: "\n", omittingEmptySubsequences: true)
             .map(String.init)
             .filter { line in !declared.contains(where: { line.hasPrefix($0) }) }

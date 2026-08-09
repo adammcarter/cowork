@@ -147,11 +147,6 @@ private func catalogueField(_ line: String) -> (key: String, value: String)? {
 private let catalogueKeys: Set<String> = [
     "backend-id", "listing", "listing-fault", "listing-fault-value",
     "model-count", "model-id",
-    // The continuation, whatever shape the paging takes. `list` spells it
-    // `cursor` and the design says the catalogue pages on the same 32 KB bound,
-    // so the reader recognises it rather than mistaking a continuation line for
-    // a row boundary.
-    "cursor",
 ]
 
 /// The three words a `listing` may be, and nothing else is a state. Written out
