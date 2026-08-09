@@ -28,6 +28,16 @@ as production code, and say so if one turns out to need a production seam:
 
 ---
 
+## Scope, decided 2026-08-10: PER-DISPATCH
+
+One log per dispatch, written by the guardian that owns that worker — already the
+only writer, by construction. NOT a machine-wide log: that needs the resident
+station of ADR 029, which is not built, and seven cowork processes are alive on
+this machine that would all want to append to it.
+
+Nothing below asks for a cross-dispatch view, and a test that assumed one would
+be testing a feature nobody built.
+
 ## A · The mirror is a drain of the ring
 
 Unit, `CoworkKitTests`, except where marked.
@@ -224,8 +234,20 @@ Unit, `CoworkKitTests`, except where marked.
 
 71. **Journey, argv.** Exit 0 once the dispatch is terminal and its capture has
     settled.
-72. **Journey, argv.** Exit 0 at the `--for` bound, with the last line
-    **byte-identical** to the command `status` renders for that dispatch.
+72. **Journey, argv.** WITHOUT `--for` — the default, and the shape the receiving
+    harness actually wants — the monitor does NOT exit on a timer. It streams for
+    as long as the dispatch runs, emitting a line per event, and ends only when
+    the dispatch settles. Prove it outlives a bound it used to have: run a worker
+    for longer than sixty seconds and assert the monitor is still attached and
+    still emitting at the end.
+72b. **Journey, argv.** WITH `--for`, for a caller whose runner genuinely is
+    synchronous: exit 0 at the bound, last line **byte-identical** to the command
+    `status` renders for that dispatch.
+72c. **Journey, argv.** SILENCE IS NOT SUCCESS. Every terminal state emits a
+    line — succeeded, failed, cancelled, timed out — never only success. Kill a
+    worker mid-flight and assert the monitor said something. A monitor silent
+    through a crash is indistinguishable from a worker still working, which is
+    the failure v1's own watch script recorded and this one must not repeat.
 73. **Journey, argv.** An already-settled dispatch prints and exits at once.
 74. **Journey, argv.** Owner gone — the owning process `SIGKILL`ed, the record
     left non-terminal, the owner's lease free — the monitor exits non-zero
