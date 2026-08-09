@@ -86,6 +86,42 @@ public struct Configuration: Equatable, Sendable {
         /// is the same shape, and the consequence is a resume launched with a
         /// flag and no handle whose answer would be reported as a continuation.
         case resumeArgsNameNoHandle(table: String)
+        /// A row declares the flag that names which model runs and never names
+        /// the model in it.
+        ///
+        /// Refused at LOAD, beside `resumeArgsNameNoHandle` and
+        /// `standingArgsNameNoStandingFile` and for the reason both of them
+        /// are: such a row satisfies "the key is present" perfectly well, takes
+        /// a model at dispatch time, and hands the worker a flag pointing at
+        /// whatever came next in the argv. ADR 005 clause 2 makes a
+        /// configuration error a reason to refuse service rather than something
+        /// to discover on the first dispatch.
+        case modelArgsNameNoModel(table: String)
+        /// A row declares both a model mechanism and a session driver.
+        ///
+        /// `SessionSelection` is a driver plus bounds and holds no grammar by
+        /// construction: an interactive dispatch launches through a REVIEWED
+        /// DRIVER, and the row's own argv arrays are not what that driver runs.
+        /// So a model-aware row with a session block would take a model on the
+        /// interactive path and have nowhere to put it, and silently dropping
+        /// it there is `modelArgsNameNoModel`'s failure wearing a different
+        /// hat. Said plainly instead: a messageable model-CLI worker is not
+        /// built.
+        case modelArgsWithSessionDriver(table: String)
+        /// A `[provider.*]` row and a model-aware `[cli.*]` row of one name.
+        ///
+        /// Both claim `zen/big-pickle` COMPLETELY and nothing in that string
+        /// says which the caller meant. Precedence cannot be right in either
+        /// direction — provider-first makes the CLI route permanently
+        /// unreachable, CLI-first retargets an already-valid endpoint dispatch
+        /// the moment somebody adds a row for something unrelated — so the
+        /// collision is not resolved. It is refused where the second claimant
+        /// was written.
+        ///
+        /// A `model_args`-free `[cli.zen]` beside `[provider.zen]` is NOT a
+        /// collision and keeps working exactly as today: only model-awareness
+        /// creates the second claimant.
+        case modelAwareRowCollidesWithProvider(table: String, provider: String)
         /// A ceiling that bounds nothing. Refused where it was written rather
         /// than clamped to something workable: a user who wrote zero or a
         /// negative meant something, and cowork guessing which would leave them
@@ -182,6 +218,23 @@ public struct Configuration: Equatable, Sendable {
         })
     }
 
+    /// The CLI models this project may name, spelled `row/model`, or `nil` when
+    /// it selected no profiles and may name every one.
+    ///
+    /// SEPARATE from `visibleModels()`, and that separation is the whole of
+    /// round 4's finding: authorization that cannot tell an HTTP request from a
+    /// spawned process is not authorization. A profile that permitted the
+    /// endpoint `zen/x` would otherwise go on permitting a CLI `zen/x` after
+    /// somebody replaced the provider row with a model-aware one, without the
+    /// profile ever being revisited.
+    public func visibleCLIModels() throws(ProfileResolution.Invalid) -> Set<String>? {
+        guard let visible = try resolvedVisibility() else { return nil }
+        return Set(visible.compactMap {
+            if case let .cliModel(row, model) = $0.identity { "\(row)/\(model)" }
+            else { nil }
+        })
+    }
+
     /// One resolution for both questions, or `nil` for a project that selected
     /// no profiles. Two catalogues built from one snapshot could not disagree,
     /// but two spellings of the same construction eventually do.
@@ -205,6 +258,10 @@ public struct Configuration: Equatable, Sendable {
         // unimplemented and acted on by nothing for as long as there was no
         // tenth tool to act on them.
         "continuation_field", "resume_args",
+        // The model, which belongs to the DISPATCH and not to the row. A row is
+        // model-aware because it declares this and never because `{model}` was
+        // sighted in `args`.
+        "model_args",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -239,7 +296,13 @@ public struct Configuration: Equatable, Sendable {
     ]
 
     private static let providerKeys: Set<String> = ["base_url", "kind", "chat_path", "credential"]
-    private static let profileKeys: Set<String> = ["cli", "providers", "models"]
+    /// `cli_models` qualifies `cli` the way `models` qualifies `providers`, and
+    /// it exists because none of the other three can say "this row, this
+    /// model". A `.cli("zen")` that granted every model the row could reach
+    /// would be the wildcard ADR 012 clause 2 refuses, wearing a different
+    /// name; and reusing `models` for both transports would let a permission
+    /// written for an endpoint survive the row becoming a spawned process.
+    private static let profileKeys: Set<String> = ["cli", "providers", "models", "cli_models"]
     private static let isolateKeys: Set<String> = ["var", "seed"]
 
     // MARK: Loading
@@ -312,6 +375,21 @@ public struct Configuration: Equatable, Sendable {
                 throw .wrongType(table: "provider", key: name, wanted: "a table")
             }
             providers[name] = try provider(named: name, from: table)
+        }
+        // Two complete claims on one name, refused where the second one was
+        // written. Checked HERE rather than inside either row, because it is
+        // the only place both halves are known — and after both loops, because
+        // a file is refused for a collision only once everything in it parses.
+        //
+        // Sorted, so a file with two collisions is refused for the same one
+        // twice running. A dictionary's order is not a fact about the file, and
+        // a refusal that moved between reads would send two people to two
+        // different lines.
+        for name in backends.keys.sorted() where backends[name]?.takesModel == true {
+            guard providers[name] == nil else {
+                throw .modelAwareRowCollidesWithProvider(table: "cli.\(name)",
+                                                         provider: "provider.\(name)")
+            }
         }
         for (name, value) in document["profile"]?.table ?? [:] {
             guard let table = value.table else {
@@ -609,6 +687,33 @@ public struct Configuration: Equatable, Sendable {
             resumeArguments = arguments
         }
 
+        var modelArguments: [String] = []
+        if let declared = table["model_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "model_args",
+                                 wanted: "a list of strings")
+            }
+            // SUBSTRING, never whole-element — `["-m", "opencode/{model}"]` is
+            // the shape this whole mechanism is FOR, and a whole-element check
+            // would refuse it here and be wrong.
+            //
+            // Refused at LOAD exactly as `resume_args` naming no `{resume}` is:
+            // such a row takes a model at dispatch time and hands the worker a
+            // flag pointing at whatever came next in the argv.
+            guard arguments.contains(where: { $0.contains(Invocation.modelToken) }) else {
+                throw .modelArgsNameNoModel(table: source)
+            }
+            // A model with nowhere to go. The session sub-table is read further
+            // down and only for its bounds; what matters here is that the row
+            // SELECTS A DRIVER at all, because an interactive dispatch launches
+            // through that driver and the row's own argv arrays are not what it
+            // runs.
+            guard table["session"]?.table?["driver"] == nil else {
+                throw .modelArgsWithSessionDriver(table: source)
+            }
+            modelArguments = arguments
+        }
+
         var isolation: Descriptor.Isolation?
         if let declared = table["isolate"] {
             guard let entries = declared.table else {
@@ -727,7 +832,8 @@ public struct Configuration: Equatable, Sendable {
                            isolation: isolation, output: output, verdict: verdict,
                            bound: bound, session: session,
                            continuationField: continuationField,
-                           resumeArguments: resumeArguments),
+                           resumeArguments: resumeArguments,
+                           modelArguments: modelArguments),
                 path,
                 unimplemented)
     }
@@ -842,6 +948,27 @@ public struct Configuration: Equatable, Sendable {
                                      wanted: "provider/model selectors")
                 }
                 members.append(.model(provider: String(parts[0]), model: String(parts[1])))
+            }
+        }
+        if let declared = table["cli_models"] {
+            guard let names = declared.strings else {
+                throw .wrongType(table: source, key: "cli_models", wanted: "a list of strings")
+            }
+            for name in names {
+                // `row/model`, the same spelling a dispatch names, and split
+                // ONCE — a model whose own name carries a slash stays whole,
+                // exactly as `ModelBackend` keeps it whole at dispatch. That is
+                // the one place this differs from `models`, which refuses more
+                // than one slash; here the row name is what must be
+                // unambiguous, and everything after the first slash is the
+                // model's own business.
+                let parts = name.split(separator: "/", maxSplits: 1,
+                                       omittingEmptySubsequences: false)
+                guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+                    throw .wrongType(table: source, key: "cli_models",
+                                     wanted: "row/model selectors")
+                }
+                members.append(.cliModel(row: String(parts[0]), model: String(parts[1])))
             }
         }
         return Profile(name: name, members: members)

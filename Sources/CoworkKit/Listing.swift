@@ -80,13 +80,46 @@ public struct RenderedField: Equatable, Sendable {
     /// The most bytes one token can be: `\u{10FFFF}`, ten of them.
     private static let largestTokenBytes = 10
 
-    /// The v5 escape profile, as a property set. Everything else passes
-    /// through untouched — escaping ordinary text would make every non-ASCII
-    /// task unreadable and the tool worse than the attack. The classification
-    /// is the toolchain's; the test suite computes it independently and pins
-    /// the grammar, so a Unicode-table upgrade that moves a scalar between
-    /// classes fails a named fixture rather than drifting silently.
     private static func requiresEscape(_ scalar: Unicode.Scalar) -> Bool {
+        HostileScalars.requiresEscape(scalar)
+    }
+
+    private static func escapeToken(_ scalar: Unicode.Scalar) -> String {
+        HostileScalars.token(scalar)
+    }
+
+    /// How many UTF-8 bytes a scalar occupies, without rendering it first.
+    private static func utf8Width(_ scalar: Unicode.Scalar) -> Int {
+        switch scalar.value {
+        case ..<0x80: 1
+        case ..<0x800: 2
+        case ..<0x1_0000: 3
+        default: 4
+        }
+    }
+}
+
+/// The escape PROFILE, in one place, because two of them is how a character
+/// slips between them.
+///
+/// `RenderedField` is the whole double-escaping defence for `list` and
+/// `capabilities` — one way in, one framed way out, and no function over
+/// arbitrary strings exposed in between. `status` cannot use it: its grammar
+/// promises `backend: <the exact name>` and a caller reads those values back,
+/// so a bidi frame and a `-display` key would change what the surface means.
+/// What it can and must share is the classification, so a scalar that is
+/// hostile in a list row is hostile in a status too.
+enum HostileScalars {
+    /// The v5 escape profile, as a PROPERTY SET rather than a list — `Cc`,
+    /// `Cf`, `Zl`, `Zp`, `Default_Ignorable_Code_Point`, noncharacters, and the
+    /// literal backslash — so U+2028, the Hangul fillers and the tag characters
+    /// are caught by classification rather than by somebody having thought of
+    /// them. Everything else passes through untouched: escaping ordinary text
+    /// would make every non-ASCII task unreadable and the tool worse than the
+    /// attack. The classification is the toolchain's; the test suite computes it
+    /// independently and pins the grammar, so a Unicode-table upgrade that moves
+    /// a scalar between classes fails a named fixture rather than drifting.
+    static func requiresEscape(_ scalar: Unicode.Scalar) -> Bool {
         if scalar == "\\" { return true }
         let properties = scalar.properties
         if properties.isDefaultIgnorableCodePoint || properties.isNoncharacterCodePoint {
@@ -101,19 +134,29 @@ public struct RenderedField: Equatable, Sendable {
     /// The canonical token: `\\` for a backslash — which is what keeps the
     /// grammar injective, or a caller could WRITE what looks like an escape —
     /// otherwise `\u{HEX}`, uppercase, no leading zeroes, no other spelling.
-    private static func escapeToken(_ scalar: Unicode.Scalar) -> String {
+    static func token(_ scalar: Unicode.Scalar) -> String {
         scalar == "\\" ? #"\\"#
             : #"\u{"# + String(scalar.value, radix: 16, uppercase: true) + "}"
     }
 
-    /// How many UTF-8 bytes a scalar occupies, without rendering it first.
-    private static func utf8Width(_ scalar: Unicode.Scalar) -> Int {
-        switch scalar.value {
-        case ..<0x80: 1
-        case ..<0x800: 2
-        case ..<0x1_0000: 3
-        default: 4
+    /// One caller-supplied value as a `key: value` line's value — the same
+    /// grammar, with no bound and no bidi frame.
+    ///
+    /// Unbounded because `status` reads ONE record on purpose and is the
+    /// surface a bounded list row sends a caller to for exact text; unframed
+    /// because the frame would land inside a value callers copy back. A safe
+    /// string passes through byte-identical, so an ordinary backend name
+    /// renders exactly as it always did.
+    static func escaping(_ text: String) -> String {
+        var rendered = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if requiresEscape(scalar) {
+                rendered.append(contentsOf: token(scalar).unicodeScalars)
+            } else {
+                rendered.append(scalar)
+            }
         }
+        return String(rendered)
     }
 }
 

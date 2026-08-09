@@ -74,6 +74,20 @@ public struct DispatchRecord: Equatable, Sendable {
     /// transcript that settled, so a follow-up reopens nothing and a settled
     /// record is not rewritten (ADR 018).
     public private(set) var continuation: ContinuationEvidence?
+    /// WHICH ROUTE this dispatch took and WHICH MODEL it ran, decided once at
+    /// dispatch and never derived again.
+    ///
+    /// Frozen at birth beside the continuation fingerprint and for the same
+    /// reason: a later process holding nothing but the file has to be able to
+    /// say what ran. Re-splitting the stored `backend` name would be
+    /// reconstruction, and reconstruction can disagree with what actually ran —
+    /// `zen/big-pickle` re-split gives *a* model, and a route read back gives
+    /// THE model.
+    ///
+    /// `.exactCLI` is the standing answer, because it is what every dispatch to
+    /// a plain row is and what a record built without one means: a name that
+    /// matched a row whole, and no model.
+    public private(set) var route: DispatchRoute
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -89,7 +103,9 @@ public struct DispatchRecord: Equatable, Sendable {
     public init(id: DispatchID, backend: String, task: String,
                 workspace: ResolvedWorkspace?, session: LiveSession? = nil,
                 capture: CaptureState? = .active, standing: StandingEvidence? = nil,
-                continuation: ContinuationEvidence? = nil) {
+                continuation: ContinuationEvidence? = nil,
+                route: DispatchRoute = .exactCLI) {
+        self.route = route
         self.capture = capture
         self.standing = standing
         self.continuation = continuation
@@ -232,6 +248,15 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(continuation: ContinuationEvidence?) -> DispatchRecord {
         var carrying = self
         carrying.continuation = continuation
+        return carrying
+    }
+
+    /// This record with the route a store read off the disk put back. Asserts
+    /// nothing — a decoder putting back what was written, including the
+    /// `unrecorded` that says these bytes predate routes.
+    func carrying(route: DispatchRoute) -> DispatchRecord {
+        var carrying = self
+        carrying.route = route
         return carrying
     }
 

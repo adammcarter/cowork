@@ -160,6 +160,7 @@ public struct Capabilities: Sendable {
             // Not `not_checked`: a CLI backend is never contacted, so claiming a
             // contact was even possible would be about nothing.
             "reachability: not_applicable",
+            Self.model(descriptor.takesModel ? .required : .notDeclared),
         ].joined(separator: "\n")
             + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
             + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired))
@@ -179,6 +180,10 @@ public struct Capabilities: Sendable {
             // because a row the reader would not stand behind has none.
             "launch-preflight: not_performed(configuration_rejected)",
             "reachability: not_applicable",
+            // A row the reader would not stand behind declares nothing this
+            // build will act on. Reporting `required` here would send a caller
+            // to name a model for a backend that cannot run at all.
+            Self.model(.notDeclared),
         ].joined(separator: "\n")
             // A row the reader would not stand behind declares nothing this
             // build will act on, whatever its session sub-table said — the
@@ -208,6 +213,11 @@ public struct Capabilities: Sendable {
             // would be a tool that reaches out to a host on a caller's behalf
             // without being asked.
             "reachability: not_checked",
+            // An endpoint has always taken its model at dispatch time — that is
+            // what `provider/model` IS, and the shape CLI rows are being made
+            // consistent with. Said here rather than left out, so absence is
+            // never something a caller has to interpret.
+            Self.model(.required),
         ]
         // An endpoint holds no conversation this build can drive: a session
         // driver frames a worker's stdin, and an endpoint has none. Said as
@@ -255,6 +265,28 @@ public struct Capabilities: Sendable {
             }
         }
     }
+
+    /// Whether this row takes a dispatch-time model, so a caller can tell `zen`
+    /// from `zen/<model>` without reading the user's TOML.
+    ///
+    /// Without it the two refusals this slice adds are both discoverable only
+    /// by tripping over them: an agent that names `zen` is refused for wanting
+    /// a model, an agent that names `zen/x` against a plain row is refused for
+    /// supplying one, and nothing anywhere told it which shape the row wanted.
+    ///
+    /// Two words rather than a boolean, on the rule `standing` already keeps:
+    /// the value says what a caller must DO, and `true`/`false` would leave
+    /// "does it take one, or does it need one?" to be guessed.
+    private enum Model: String {
+        /// The row declares the mechanism, so a bare dispatch is refused and a
+        /// model is not optional.
+        case required
+        /// The row declares none, so naming one is a mistake rather than an
+        /// extra.
+        case notDeclared = "not_declared"
+    }
+
+    private static func model(_ model: Model) -> String { "model: \(model.rawValue)" }
 
     private static func standing(_ standing: Standing) -> String {
         "\n" + ["standing: \(standing.isCapable)",
@@ -369,7 +401,12 @@ public struct Capabilities: Sendable {
                 // row speaks is a different snapshot, and a revision that said
                 // otherwise would let two servers holding different contracts
                 // claim the same word.
-                + "\(descriptor?.session?.driver ?? "")\n"
+                + "\(descriptor?.session?.driver ?? "")\t"
+                // And the model mechanism, on exactly the same rule: taking a
+                // model at dispatch time changes which CONTRACT a row speaks —
+                // `zen` starts being refused and `zen/<model>` starts working —
+                // so two files that differ there are two snapshots.
+                + "\((descriptor?.modelArguments ?? []).joined(separator: "\u{1F}"))\n"
         }
         for name in configuration.unrunnableBackends.keys.sorted() {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"

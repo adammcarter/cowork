@@ -106,6 +106,24 @@ public struct Dispatcher: Sendable {
             /// clause 4 makes the absence a capability fact a caller can find
             /// out about before dispatching.
             case standingNotWired(named: String)
+            /// A CLI route was selected, the row declares `model_args`, and no
+            /// model was named.
+            ///
+            /// A MEASURED bug rather than a hypothetical: spiked 2026-08-09
+            /// against the real binary, a `[cli.zen]` carrying `{model}`,
+            /// dispatched as `zen`, SPAWNED — and the worker was handed
+            /// `-m opencode/{model}` verbatim. It cannot be a warning: a
+            /// dispatch that gets a model nobody chose is cowork stating
+            /// something it had not established.
+            case modelRequired(named: String)
+            /// A CLI route was selected, the row declares no `model_args`, and
+            /// a model was named.
+            ///
+            /// Refused rather than dropped, and the difference is the whole
+            /// point: a build that dropped it would run whatever the row was
+            /// baked with and answer as though the caller's model had been
+            /// honoured.
+            case modelNotDeclared(named: String, row: String)
         }
 
         /// Cowork could not do its part. The caller did nothing wrong.
@@ -278,6 +296,20 @@ public struct Dispatcher: Sendable {
                 silent degradation ADR 016 clause 4 forbids, so it is refused by name instead. \
                 Dispatch it again, or follow up a CLI dispatch.
                 """
+            case let .refused(.modelRequired(named)):
+                """
+                dispatch.model_required: \(named) takes its model at dispatch time — the row \
+                declares `model_args`, so there is a flag with nowhere to point until a caller \
+                names one. Dispatch \(named)/<model> instead. Nothing was started: a worker \
+                launched here would have been handed the `{model}` token verbatim.
+                """
+            case let .refused(.modelNotDeclared(named, row)):
+                """
+                dispatch.model_not_declared: \(named) names a model and \(row) declares no \
+                `model_args`, so there is nowhere to put one. Cowork will not drop it and run \
+                whatever the row was baked with — dispatch \(row) on its own, or give the row a \
+                `model_args` naming `{model}`.
+                """
             case let .fault(.persistence(detail)):
                 "the dispatch could not be recorded: \(detail)"
             case let .fault(.spawn(detail)):
@@ -394,31 +426,69 @@ public struct Dispatcher: Sendable {
             .filter { visible?.contains($0) ?? true }
             .sorted()
 
-        // The line this slice moves. `visibleCLIBackends()` used to say in its
-        // own comment that endpoints were excluded because dispatching to a
-        // model needs the turn loop; a model identity is nameable now, and one
-        // branch decides which kind of worker this is. A CLI backend goes to
-        // the guardian; a model goes to the relay, because a provider row has a
-        // host, a dialect and a pointer to a credential, and no executable and
-        // no argv anywhere in it.
+        // RESOLUTION FIRST, and it answers with a typed ROUTE. Everything below
+        // reads the route rather than re-reading the name, which is round 1's
+        // finding made structural: `[cli."zen/big-pickle"]` is a legal row
+        // name, it wins on the exact-name path, and it carries NO dispatch-time
+        // model even though the string it was named by contains a slash. An
+        // implementation reading "contains a slash" as "a model was supplied"
+        // would inject `big-pickle` into a row the user named whole.
         //
-        // A CLI row of the same name wins, and that is not ambiguity: the name
-        // is matched against what the user actually wrote, and a row they can
-        // see in their own file is never denied on the shape of its name.
-        if configuration.backends[name] == nil, configuration.unrunnableBackends[name] == nil,
-           let model = ModelBackend(name), let provider = configuration.providers[model.provider] {
+        // A CLI backend goes to the guardian; a model goes to the relay,
+        // because a provider row has a host, a dialect and a pointer to a
+        // credential, and no executable and no argv anywhere in it.
+        let backend: Descriptor
+        let route: DispatchRoute
+        switch BackendResolution.of(name, in: configuration) {
+        case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
                                      standing: prose, besides: offered)
-        }
-        if let visible, !visible.contains(name),
-           configuration.backends[name] != nil || configuration.unrunnableBackends[name] != nil {
-            throw .refused(.maskedBackend(named: name, visible: offered))
-        }
-        if let because = configuration.unrunnableBackends[name] {
-            throw .refused(.backendNotRunnable(named: name, because: because))
-        }
-        guard let backend = configuration.backends[name] else {
+        case let .exactCLI(row, descriptor):
+            if let visible, !visible.contains(row) {
+                throw .refused(.maskedBackend(named: row, visible: offered))
+            }
+            // REFUSAL 1, and it judges the ROUTE. It fires for `[cli."a/b"]`
+            // declaring `model_args` and dispatched as `a/b` for exactly the
+            // same reason it fires for a bare `zen`: the route is exactCLI, so
+            // the model is nil, whatever the name looks like.
+            guard !descriptor.takesModel else {
+                throw .refused(.modelRequired(named: row))
+            }
+            (backend, route) = (descriptor, .exactCLI)
+        case let .notRunnable(row, because):
+            if let visible, !visible.contains(row) {
+                throw .refused(.maskedBackend(named: row, visible: offered))
+            }
+            throw .refused(.backendNotRunnable(named: row, because: because))
+        case let .cliModel(row, descriptor, model):
+            // REFUSAL 2, and it cannot fire on a PROVIDER route: resolution
+            // already sent `[provider.omlx]` beside a `model_args`-free
+            // `[cli.omlx]` to the relay, because the CLI row makes no claim on
+            // `omlx/qwen` and never did.
+            guard descriptor.takesModel else {
+                throw .refused(.modelNotDeclared(named: name, row: row))
+            }
+            // A profile must NAME the model. `.cli("zen")` grants a bare
+            // dispatch to zen and nothing more — a row selector that reached
+            // every model the harness gains next month is the wildcard ADR 012
+            // clause 2 refuses, and `maskedBackend` is the refusal that says
+            // which wall the caller hit rather than sending them to the wrong
+            // file.
+            let nameable: Set<String>?
+            do {
+                nameable = try configuration.visibleCLIModels()
+            } catch {
+                throw .refused(.unusableConfiguration("\(error)"))
+            }
+            if let nameable, !nameable.contains(name) {
+                throw .refused(.maskedBackend(named: name,
+                                              visible: (offered + nameable).sorted()))
+            }
+            (backend, route) = (descriptor, .modelCLI(row: row, model: model))
+        case let .cliModelNotRunnable(row, because):
+            throw .refused(.backendNotRunnable(named: row, because: because))
+        case .absent:
             throw .refused(.noSuchBackend(named: name, configured: offered))
         }
         // Beside the interactive refusal below and for the same reason: ahead
@@ -472,7 +542,7 @@ public struct Dispatcher: Sendable {
 
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
-                                resuming: nil)
+                                resuming: nil, route: route)
     }
 
     /// Everything a dispatch does once its refusals are behind it: the grant,
@@ -490,7 +560,8 @@ public struct Dispatcher: Sendable {
         driver: SessionDriver?,
         standing prose: String?,
         continuation: ContinuationEvidence?,
-        resuming handle: String?
+        resuming handle: String?,
+        route: DispatchRoute
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -554,7 +625,12 @@ public struct Dispatcher: Sendable {
                                // same reason: a later process holding nothing
                                // but the file has to be able to say what issued
                                // this dispatch's handle.
-                               continuation: continuation))
+                               continuation: continuation,
+                               // And the route, frozen at birth for the same
+                               // reason once more: re-splitting this record's
+                               // `backend` afterwards is reconstruction, and
+                               // reconstruction can disagree with what ran.
+                               route: route))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -578,8 +654,14 @@ public struct Dispatcher: Sendable {
         // that recorded the claim from the presence of a configuration key: the
         // only thing that settles whether a worker was told where its rules are
         // is the argument array cowork is about to launch.
+        // The model comes off the ROUTE, which was decided once — at this
+        // dispatch, or at the predecessor a follow-up read it back from. It is
+        // never re-split out of `named`, because a name that happens to contain
+        // a slash is not a model and a stored name re-split can disagree with
+        // what ran.
         let invocation = Invocation.building(task, with: backend, in: granted,
-                                             standingCarrier: carrier?.path, resuming: handle)
+                                             standingCarrier: carrier?.path, resuming: handle,
+                                             model: route.model)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -804,14 +886,52 @@ public struct Dispatcher: Sendable {
         }
 
         // A fact about the predecessor's SHAPE, so it is decided first — before
-        // its state, its handle or anything about today's configuration. The
-        // same branch `dispatch` uses to tell a worker from a model, asked of
-        // the name the record kept.
-        if configuration.backends[record.backend] == nil,
-           configuration.unrunnableBackends[record.backend] == nil,
-           let model = ModelBackend(record.backend),
-           configuration.providers[model.provider] != nil {
+        // its state, its handle or anything about today's configuration. READ
+        // OFF THE RECORD rather than re-derived from its name: the route was
+        // decided once, at the dispatch that ran, and re-splitting the stored
+        // string is the reconstruction this whole field exists to stop.
+        //
+        // ```
+        //   [cli."zen/big-pickle"] ran, and the user has since deleted it
+        //         │
+        //         ├─ re-split the name   →  [cli.zen], model `big-pickle`
+        //         │                         a different backend, a model
+        //         │                         nobody chose
+        //         └─ read the route      →  exactCLI, and that row is gone
+        //                                   refused, as an unavailable backend
+        // ```
+        let row: String
+        let model: String?
+        switch record.route {
+        case .provider:
             throw .refused(.endpointHasNoContinuation(named: record.backend))
+        case .exactCLI:
+            (row, model) = (record.backend, nil)
+        case let .modelCLI(named, chosen):
+            (row, model) = (named, chosen)
+        case .unrecorded:
+            // Bytes from before routes were recorded, re-derived under the
+            // PRE-SLICE grammar — which had two outcomes and could never
+            // produce a model-CLI route, because no build that wrote such a
+            // record had one.
+            //
+            // **And the transport is established by the BYTES, not by today's
+            // file.** An endpoint dispatch stores no continuation
+            // (`relayed`, below); the CLI launch path is the only writer of
+            // one; and this call cannot proceed without one at all. So a legacy
+            // record that reaches here HOLDING continuation evidence was a CLI
+            // dispatch, whatever rows exist now — and a `[provider.*]` matching
+            // its prefix is never eligible for it. That closes round 5's
+            // temporal swap: a deleted exact row replaced by a same-named
+            // provider cannot turn a stored worker into an HTTP request.
+            if record.continuation == nil,
+               configuration.backends[record.backend] == nil,
+               configuration.unrunnableBackends[record.backend] == nil,
+               let split = ModelBackend(record.backend),
+               configuration.providers[split.provider] != nil {
+                throw .refused(.endpointHasNoContinuation(named: record.backend))
+            }
+            (row, model) = (record.backend, nil)
         }
 
         guard record.state.isTerminal else {
@@ -830,11 +950,29 @@ public struct Dispatcher: Sendable {
         let offered = configuration.backends.keys
             .filter { visible?.contains($0) ?? true }
             .sorted()
+        // What this project may name now, for the route this record kept. A
+        // model-CLI route is permitted by a `cli_models` grant and never by the
+        // row's own — the same distinction `dispatch` draws, asked here so a
+        // follow-up cannot reach a model a profile would refuse a fresh
+        // dispatch to.
+        let permitted: Bool
+        do {
+            if model == nil {
+                permitted = visible?.contains(row) ?? true
+            } else {
+                permitted = try configuration.visibleCLIModels()?.contains(record.backend) ?? true
+            }
+        } catch {
+            throw .refused(.unusableConfiguration("\(error)"))
+        }
         // Configured AND visible. A row this project's profile masks is exactly
         // as unavailable to a follow-up as one that is not in the file at all,
         // and both are somebody's decision rather than follow_up's to overrule.
-        guard let backend = configuration.backends[record.backend],
-              visible?.contains(record.backend) ?? true else {
+        //
+        // The row comes off the ROUTE, and the refusal names what the record
+        // KEPT: a caller who dispatched `zen/big-pickle` is told about
+        // `zen/big-pickle`, not about a row name they never typed.
+        guard let backend = configuration.backends[row], permitted else {
             throw .refused(.backendNotVisibleNow(named: record.backend, visible: offered))
         }
 
@@ -924,7 +1062,12 @@ public struct Dispatcher: Sendable {
                                                       handleSent: handle,
                                                       acknowledged: acknowledged),
                 witness: witness),
-            resuming: handle)
+            resuming: handle,
+            // THE SAME ROUTE the predecessor took, carried forward whole. It is
+            // re-derived from the record and never from today's default, and
+            // the successor keeps it so the conversation stays followable
+            // without anybody re-splitting a name again.
+            route: record.route == .unrecorded ? .exactCLI : record.route)
     }
 
     // MARK: A model, which is relayed rather than spawned
@@ -1029,7 +1172,13 @@ public struct Dispatcher: Sendable {
                                standing: prose.map {
                                    StandingEvidence(prose: $0, requestedBytes: $0.utf8.count,
                                                     carriage: .request)
-                               }))
+                               },
+                               // Written down as the endpoint it is, so a later
+                               // process holding nothing but the file never has
+                               // to ask today's configuration which transport
+                               // ran — the question round 5 showed today's
+                               // configuration cannot honestly answer.
+                               route: .provider(name: model.provider, model: model.model)))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

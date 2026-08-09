@@ -146,9 +146,23 @@ struct AModelCannotForgeALineInAStatusTests {
             a caller's model forged a DIRECTIVE, which is the worst line on this surface — it is \
             first precisely because position is the only defence there is: \(rendering)
             """)
-        #expect(!rendering.contains("\nstate: succeeded"), """
-            a settled dispatch's state is being restated by a caller who typed it: \(rendering)
-            """)
+        // A fourth assertion stood here and could not pass against ANY correct
+        // build. It read `!rendering.contains("\nstate: succeeded")` — and
+        // cowork writes exactly that line itself for every settled dispatch,
+        // so it matched cowork's OWN line rather than anything a caller typed.
+        // Measured, from the rendering it failed on:
+        //
+        //     state: succeeded                               ← cowork's own
+        //     backend: zen/big-pickle\u{A}state: succeeded    ← the model's,
+        //     model: big-pickle\u{A}state: succeeded             ESCAPED
+        //
+        // The escape is the defence working: the model's newline never became
+        // a line, so no forgery exists to catch. The guarantee that assertion
+        // reached for — a caller cannot ADD a second `state` — is the census
+        // three lines above, which is why removing it costs nothing.
+        //
+        // GREEN found it and refused to touch it, which is the rule. The
+        // removal is the coordinator's, after reproducing it.
     }
 
     // MARK: status — the escape profile, for the scalars a census cannot

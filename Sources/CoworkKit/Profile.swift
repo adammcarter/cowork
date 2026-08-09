@@ -9,6 +9,17 @@ public enum BackendSelector: Hashable, Sendable {
     case cli(String)
     case provider(String)
     case model(provider: String, model: String)
+    /// One exact model on one exact `[cli.*]` row.
+    ///
+    /// A fourth case rather than a reuse of `.model`, and it is bought twice
+    /// over. `.cli("zen")` cannot serve: a row selector that granted every
+    /// model the harness gains next month is the wildcard clause 2 refuses,
+    /// wearing a different name. And `.model(provider:model:)` cannot serve
+    /// either, because a permission written for `[provider.zen]` would survive
+    /// somebody removing that row and adding a model-aware `[cli.zen]` — the
+    /// same "a backend added later joins a profile nobody revisited" failure,
+    /// in the transport dimension.
+    case cliModel(row: String, model: String)
 }
 
 /// Something a project can actually name in a dispatch.
@@ -18,6 +29,9 @@ public enum BackendSelector: Hashable, Sendable {
 public enum BackendIdentity: Hashable, Sendable {
     case cli(String)
     case model(provider: String, model: String)
+    /// One model on one CLI row — a spawned process, which is what keeps it
+    /// apart from `.model`. See `BackendSelector.cliModel`.
+    case cliModel(row: String, model: String)
 }
 
 /// A backend the project may reach, and whether it is there right now.
@@ -159,6 +173,13 @@ public enum ProfileResolution {
                             availability: catalogue.discovered[provider]?.contains(model) == true
                                 ? .available
                                 : .notCurrentlyDiscovered)]
+        case let .cliModel(row, model):
+            // AVAILABLE, and not on the endpoint's rule. `discovered` is what a
+            // provider answered when somebody asked it; there is no discovery
+            // for a CLI row and this slice adds none, so a row in the catalogue
+            // is a row this machine has — and reporting `notCurrentlyDiscovered`
+            // would be cowork stating something it never went and found out.
+            [VisibleBackend(.cliModel(row: row, model: model))]
         }
     }
 
@@ -180,6 +201,15 @@ public enum ProfileResolution {
                 // The provider must be declared; the model need not be loaded.
                 guard catalogue.providers.contains(provider) else {
                     throw .undeclaredProvider(profile: profile.name, named: provider)
+                }
+            case let .cliModel(row, _):
+                // The ROW must be configured; the model is the caller's to
+                // name, exactly as it is for an endpoint. There is no list of
+                // models to check it against and this slice deliberately builds
+                // none — a list is something that goes stale and refuses a
+                // model that actually works.
+                guard catalogue.cli.contains(row) else {
+                    throw .unknownCLIBackend(profile: profile.name, named: row)
                 }
             }
         }

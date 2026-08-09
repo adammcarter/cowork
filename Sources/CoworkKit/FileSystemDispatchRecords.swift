@@ -943,6 +943,20 @@ private struct Stored: Codable {
     /// commitments, so a person reading `record.json` can see WHICH entries were
     /// pinned and can recover none of them.
     let continuation: ContinuationEvidence?
+    /// WHICH ROUTE this dispatch took and WHICH MODEL it ran. Three flat
+    /// fields, on this file's own habit: a person reading `record.json` sees
+    /// which kind of backend ran, which row, and on which model, without
+    /// parsing anything.
+    ///
+    /// `route` absent means one of two completely different things, and the
+    /// VERSION is what tells them apart: below
+    /// `DispatchRoute.versionThatCarriesAModelRoute` it is history, and at or
+    /// above it is damage. `routeRow` and `routeModel` are absent for an
+    /// exact-name CLI dispatch, whose row IS the record's own `backend` and
+    /// which carries no model at all.
+    let route: String?
+    let routeRow: String?
+    let routeModel: String?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -957,7 +971,12 @@ private struct Stored: Codable {
     /// whose ending it was, so a record claiming 3 is held to what its writer
     /// could actually have written — and one claiming 4 is held to everything
     /// this build knows.
-    static let currentVersion = TerminalCause.versionThatDemandsACause
+    ///
+    /// Bumped again to 5 with the route, in the same commit that adds the
+    /// field, because a field added without moving the version is exactly the
+    /// mistake `versionThatDemandsACause` is a monument to: the stored version
+    /// had not moved, so nothing could tell an old record from a broken new one.
+    static let currentVersion = DispatchRoute.versionThatCarriesAModelRoute
 
     init(_ record: DispatchRecord) {
         version = Self.currentVersion
@@ -997,6 +1016,9 @@ private struct Stored: Codable {
         standingOffered = record.standing?.carriage?.rawValue
         standingCleanup = record.standing?.cleanup?.rawValue
         continuation = record.continuation
+        route = record.route.storedWord
+        routeRow = record.route.storedRow
+        routeModel = record.route.storedModel
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1072,6 +1094,12 @@ private struct Stored: Codable {
         // such a record by name rather than guessing at an issuer for it.
         continuation = try stored.decodeIfPresent(ContinuationEvidence.self,
                                                   forKey: .continuation)
+        // Read as STRINGS, exactly as the cause fields are, and validated in
+        // `record()` — the two absences mean different things and only the
+        // version can tell them apart, which is a judgement and not a decode.
+        route = try stored.decodeIfPresent(String.self, forKey: .route)
+        routeRow = try stored.decodeIfPresent(String.self, forKey: .routeRow)
+        routeModel = try stored.decodeIfPresent(String.self, forKey: .routeModel)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1104,6 +1132,42 @@ private struct Stored: Codable {
             throw DispatchRecordFault.cannotRead("\(id): \(error.reason)")
         }
 
+        // The route, on the same rule and by the same authority the cause is
+        // read under: **`version` gates the DEMAND and never the
+        // contradiction.**
+        //
+        // ```
+        //   version <  versionThatCarriesAModelRoute   absent is HISTORY
+        //   version >= versionThatCarriesAModelRoute   absent is DAMAGE
+        // ```
+        //
+        // A partial write, an older binary re-installing a record it did not
+        // understand, two binaries sharing a records root — every one of them
+        // produces a record whose version says it should carry a route and does
+        // not. Refused, never quietly downgraded into "no model": that
+        // downgrade is what makes damage into a plausible lie. And a word
+        // outside the vocabulary is refused at any version, because nothing
+        // ever wrote one.
+        let route: DispatchRoute
+        if let word = self.route {
+            guard let read = DispatchRoute(storedWord: word, row: routeRow, model: routeModel)
+            else {
+                throw DispatchRecordFault.cannotRead(
+                    "\(id) is recorded with a route this build cannot read: \(word)")
+            }
+            route = read
+        } else if version >= DispatchRoute.versionThatCarriesAModelRoute {
+            throw DispatchRecordFault.cannotRead("""
+                \(id) is recorded at version \(version), which carries the route its dispatch \
+                took, and carries none
+                """)
+        } else {
+            // Written before routes were recorded. That is all its absence
+            // proves, and it licenses re-derivation under the PRE-SLICE grammar
+            // rather than a guess at which route ran.
+            route = .unrecorded
+        }
+
         guard let verdictState, let verdictStrength else {
             // Enumerated, not "anything non-terminal". Naming `running` alone
             // rejected exactly the queued record ADR 021 clause 4 exists to
@@ -1112,19 +1176,20 @@ private struct Stored: Codable {
             // happens to start as, silently. A record cowork cannot rebuild
             // faithfully is one it must refuse to rebuild at all.
             switch state {
-            case .queued: return restoring(rebuilt)
+            case .queued: return restoring(rebuilt, route: route)
             // A live conversation between turns, rebuilt as itself. It is not
             // resolved into `running`: a reader that did so would report a
             // worker waiting for a person as one that is working, which is the
             // exact distinction the state exists to carry.
-            case .awaitingInput: return restoring(rebuilt.restored(state: .awaitingInput))
+            case .awaitingInput:
+                return restoring(rebuilt.restored(state: .awaitingInput), route: route)
             // Rebuilt as itself and never resolved into `queued` or `running`.
             // A record caught mid-launch may mean nothing was spawned, a worker
             // is running, or one has already finished, and reading it as either
             // neighbour would decide, on no evidence, whether a live process is
             // being left unmanaged (ADR 018 clause 14).
-            case .launching: return restoring(rebuilt.launching())
-            case .running: return restoring(rebuilt.started())
+            case .launching: return restoring(rebuilt.launching(), route: route)
+            case .running: return restoring(rebuilt.started(), route: route)
             default:
                 throw DispatchRecordFault.cannotRead(
                     "\(id) is recorded \(state.rawValue) with no verdict")
@@ -1138,7 +1203,8 @@ private struct Stored: Codable {
                                                      diagnostics: verdictDiagnostics ?? [],
                                                      strength: verdictStrength,
                                                      cause: cause),
-                                         with: output))
+                                         with: output),
+                         route: route)
     }
 
     /// The conversation these bytes describe, or `nil` for the one-shot
@@ -1168,10 +1234,12 @@ private struct Stored: Codable {
     /// ending and the wrong one here: a settlement that was written down is a
     /// fact, and recomputing it would silently discard the answer a guardian
     /// settled after the ending.
-    private func restoring(_ record: DispatchRecord) -> DispatchRecord {
-        record.carrying(generation: Generation(value: generation), containment: containment,
-                        sawEOF: sawEOF, settlement: settlement,
-                        owner: owner.map { Epoch(value: $0) })
+    private func restoring(_ record: DispatchRecord,
+                           route: DispatchRoute) -> DispatchRecord {
+        record.carrying(route: route)
+            .carrying(generation: Generation(value: generation), containment: containment,
+                      sawEOF: sawEOF, settlement: settlement,
+                      owner: owner.map { Epoch(value: $0) })
             .carrying(session: conversation)
             // Put back what was written, and NOTHING for a record that carries
             // no capture at all. A rebuild that supplied `active` here would

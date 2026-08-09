@@ -119,6 +119,25 @@ public struct Descriptor: Equatable, Sendable {
     /// to whoever writes the launch: ordering is observable to a real agent, so
     /// two builds that chose differently would be two products.
     public let resumeArguments: [String]
+    /// Which MODEL runs, with `{model}` somewhere in it for the value a caller
+    /// names at dispatch time.
+    ///
+    /// **A row is model-aware because it DECLARES this array, never because
+    /// `{model}` was sighted in `args`.** A legacy row whose `args` already
+    /// contain the literal text is not model-aware, and `generator/anything`
+    /// against it stays refused — the silent upgrade a token-sighting rule
+    /// would have opened is impossible rather than merely unlikely, because
+    /// this key is one no existing configuration has.
+    ///
+    /// Substitution is SUBSTRING, which is the whole point rather than a
+    /// convenience: `["-m", "opencode/{model}"]` is what confines a caller's
+    /// value behind a fixed prefix, and a whole-element rule cannot express it.
+    /// That confinement is the row author's choice and never cowork's
+    /// guarantee.
+    ///
+    /// Empty is a row that takes no dispatch-time model, and a model named
+    /// against one is refused rather than dropped.
+    public let modelArguments: [String]
 
     public init(
         executable: String,
@@ -134,10 +153,12 @@ public struct Descriptor: Equatable, Sendable {
         bound: ExecutionBound = .default,
         session: SessionSelection? = nil,
         continuationField: String? = nil,
-        resumeArguments: [String] = []
+        resumeArguments: [String] = [],
+        modelArguments: [String] = []
     ) {
         self.continuationField = continuationField
         self.resumeArguments = resumeArguments
+        self.modelArguments = modelArguments
         self.executable = executable
         self.arguments = arguments
         self.taskDelivery = taskDelivery
@@ -173,4 +194,13 @@ public struct Descriptor: Equatable, Sendable {
     public var carriesContinuation: Bool {
         continuationField != nil && !resumeArguments.isEmpty
     }
+
+    /// Whether this row takes its model at DISPATCH time.
+    ///
+    /// One key and not two, unlike standing and continuation: there is nothing
+    /// for a second half to be — the array names the flag and carries the token
+    /// in the same breath, and a `model_args` that names no `{model}` never
+    /// reached a descriptor at all, because the reader refuses it where the
+    /// line was written.
+    public var takesModel: Bool { !modelArguments.isEmpty }
 }

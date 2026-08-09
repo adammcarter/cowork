@@ -34,6 +34,39 @@ public struct DispatchStatus: Equatable, Sendable {
     /// What this dispatch froze about continuing. `nil` for a row that declares
     /// no continuation mechanism, which is most of them.
     public let continuation: ContinuationEvidence?
+    /// The model this dispatch named, read off the route the record kept.
+    /// `nil` for a dispatch that named none.
+    ///
+    /// A caller looking at five live dispatches against one row needs the model
+    /// as a value it can read off, not as a substring it has to re-split out of
+    /// a backend name — and an exact-name CLI dispatch to `[cli."zen/big-pickle"]`
+    /// is precisely the row where a reconstructed one would look plausible and
+    /// be a model nobody chose.
+    public let model: String?
+
+    /// Written out rather than left to the memberwise one, so `model` can be
+    /// DEFAULTED: a dispatch that named none is the ordinary case, and every
+    /// caller that predates the model saying nothing about it is exactly right.
+    public init(id: DispatchID, backend: String, task: String,
+                workspace: ResolvedWorkspace?, state: DispatchState, verdict: Verdict?,
+                containment: Containment, outputSettlement: OutputSettlement,
+                output: RetainedOutput?, session: LiveSession?,
+                standing: StandingEvidence?, continuation: ContinuationEvidence?,
+                model: String? = nil) {
+        self.id = id
+        self.backend = backend
+        self.task = task
+        self.workspace = workspace
+        self.state = state
+        self.verdict = verdict
+        self.containment = containment
+        self.outputSettlement = outputSettlement
+        self.output = output
+        self.session = session
+        self.standing = standing
+        self.continuation = continuation
+        self.model = model
+    }
 
     /// Whether cowork established that the dispatch left nothing running.
     ///
@@ -107,7 +140,27 @@ public extension DispatchStatus {
         // here because naming the dispatch is worth having on its own.
         lines.append("next-for: \(id.value)")
         lines.append("state: \(state.rawValue)")
-        lines.append("backend: \(backend)")
+        // ESCAPED, and it did not have to be until this slice. This line was
+        // `backend: \(backend)` interpolated with no renderer anywhere near it
+        // — safe for exactly as long as a backend name was a TOML table key,
+        // which could never have carried a newline into a snapshot. The moment
+        // `record.backend` is `zen/` plus whatever a caller typed, that stops
+        // being true and a model could write a whole line of cowork's:
+        //
+        //     backend: zen/big-pickle
+        //     state: succeeded          ← the caller wrote this
+        //
+        // A safe name passes through byte-identical, so an unremarkable backend
+        // renders exactly as it always did.
+        lines.append("backend: \(HostileScalars.escaping(backend))")
+        // The model as a FACT OF ITS OWN, and only when there is one. A caller
+        // watching five dispatches against one row reads it off here rather
+        // than re-splitting a name — and a `model:` line on a dispatch that
+        // named none would be cowork stating something the caller never
+        // supplied.
+        if let model {
+            lines.append("model: \(HostileScalars.escaping(model))")
+        }
         // Said, not omitted: an absent line reads as a workspace nobody
         // recorded, and applying no directory action is a choice somebody made.
         //
@@ -549,7 +602,12 @@ public struct Status: Sendable {
             output: record.output,
             session: record.session,
             standing: record.standing,
-            continuation: record.continuation)
+            continuation: record.continuation,
+            // Off the ROUTE the record kept, never re-split out of the backend
+            // name it sits inside — which is the whole reason the route is
+            // stored, and the one thing that tells a model somebody named apart
+            // from a row somebody named whole.
+            model: record.route.model)
     }
 }
 

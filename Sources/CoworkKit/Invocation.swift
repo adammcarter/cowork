@@ -55,6 +55,16 @@ public struct Invocation: Equatable, Sendable {
     /// the same reason: the value is opaque bytes a predecessor's worker chose,
     /// and whole-element substitution is what stops one adding an argument.
     static let resumeToken = "{resume}"
+    /// The model a caller named at dispatch time — meaningful in `model_args`
+    /// and NOWHERE else, and the second SUBSTRING substitution here.
+    ///
+    /// Substring because `["-m", "opencode/{model}"]` is the whole point: that
+    /// prefix is the row author's own confinement of a caller-supplied value,
+    /// and a whole-element rule could not express it. Substring substitution
+    /// cannot endanger the array — replacing bytes inside one element cannot
+    /// produce a second element — so one declared argument still yields exactly
+    /// one argv element.
+    static let modelToken = "{model}"
 
     /// Build the invocation this descriptor makes of this task, in this
     /// workspace, pointing at this dispatch's standing carrier.
@@ -68,7 +78,8 @@ public struct Invocation: Equatable, Sendable {
         with descriptor: Descriptor,
         in workspace: ResolvedWorkspace? = nil,
         standingCarrier carrier: String? = nil,
-        resuming handle: String? = nil
+        resuming handle: String? = nil,
+        model: String? = nil
     ) -> Invocation {
         var arguments: [String]
         var stdin: Data?
@@ -81,6 +92,32 @@ public struct Invocation: Equatable, Sendable {
             // been delivered, and substituting it here too would send it twice.
             arguments = descriptor.arguments
             stdin = Data(task.utf8)
+        }
+
+        // OUTSIDE the delivery switch, and that is the whole of what makes this
+        // work for the backend the user most wants it for. The `stdin_raw`
+        // branch above takes the argv EXACTLY AS DECLARED — codex is a
+        // `stdin_raw` row — so a `{model}` substituted where `{task}` is would
+        // be silently skipped there and the token would reach the worker
+        // verbatim.
+        //
+        // FIRST of the conditional arrays, and stated rather than left to
+        // whoever wrote the launch: the model selects WHICH WORKER RUNS, where
+        // the three below qualify a run whose model is already chosen. Ordering
+        // is observable to a real agent, so two builds that chose differently
+        // would be two products.
+        //
+        // Only when there is a model to name, on the rule every array here
+        // keeps: a flag with nothing after it is worse than no flag at all.
+        if let model, !descriptor.modelArguments.isEmpty {
+            arguments += descriptor.modelArguments.map {
+                // Rendered from the DECLARED argument and never from anything
+                // already rendered, so an inserted value is opaque: never
+                // re-scanned, never recursively expanded, never able to become
+                // another token. A model whose bytes are `{task}` reaches the
+                // worker as `{task}`.
+                $0.replacingOccurrences(of: modelToken, with: model)
+            }
         }
 
         // Only when there is a workspace to name. A flag with nothing after it
