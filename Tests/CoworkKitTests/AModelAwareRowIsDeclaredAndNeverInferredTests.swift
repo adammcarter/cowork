@@ -91,7 +91,7 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
                 {resume} is already refused for. Loaded backends: \(file.backends.keys.sorted())
                 """)
         } catch {
-            #expect(error != Configuration.Invalid.unknownKey(table: "cli.zen",
+            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.zen",
                                                               key: "model_args"), """
                 `model_args = \(modelArgs)` was refused as a key this reader has never heard of, \
                 which is what it answers TODAY for every spelling including the correct ones. \
@@ -193,7 +193,7 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
                 """)
         } catch {
             let described = String(describing: error)
-            #expect(error != Configuration.Invalid.unknownKey(table: "cli.messenger",
+            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.messenger",
                                                               key: "model_args"), """
                 refused as a key this reader has never heard of, which it answers today whatever \
                 else the row says — so nothing here is about a session block at all: \(described)
@@ -260,7 +260,7 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
                 """)
         } catch {
             let described = String(describing: error)
-            #expect(error != Configuration.Invalid.unknownKey(table: "cli.zen",
+            #expect((error as? Configuration.Invalid) != Configuration.Invalid.unknownKey(table: "cli.zen",
                                                               key: "model_args"), """
                 refused as a key this reader has never heard of, which it answers today whether \
                 or not a provider row sits beside it — so nothing here is about a collision: \
