@@ -45,6 +45,10 @@ final class StubEndpoint {
     /// contacted produce the same empty request log, and only this tells them
     /// apart.
     private let faults: String
+    /// A file that does not exist until teardown. The producer polls for it, so
+    /// an orphan left behind by a killed pipeline stops within one poll instead
+    /// of finishing all six hundred of its sleeps.
+    private let halt: String
     private let server = Process()
     private var started = false
 
@@ -60,6 +64,7 @@ final class StubEndpoint {
         port = try reservedPort()
         log = stage.path("\(name)-request.log")
         faults = stage.path("\(name)-endpoint.err")
+        halt = stage.path("\(name)-halt")
         // The log is created up front and every serving appends to it, so a
         // second connection ADDS to what the first recorded rather than
         // replacing it. A truncating redirect inside the loop would hide the
@@ -67,7 +72,7 @@ final class StubEndpoint {
         script = try stage.script("\(name)-endpoint", """
         : > "\(log)"
         served=0
-        while [ $served -lt \(connections) ]; do
+        while [ $served -lt \(connections) ] && [ ! -f "\(halt)" ]; do
           \(producer) | nc -l 127.0.0.1 \(port) >> "\(log)"
           served=$((served+1))
         done
@@ -104,10 +109,11 @@ final class StubEndpoint {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
         let requestLog = stage.path("\(name)-request.log")
+        let haltFile = stage.path("\(name)-halt")
         try self.init(stage, named: name, producing: """
         { trap 'exit 0' TERM INT
           n=0
-          until [ -s "\(requestLog)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
           cat "\(body)"; }
         """, servingUpTo: connections)
     }
@@ -134,10 +140,11 @@ final class StubEndpoint {
         let body = stage.path("\(name)-response.http")
         try response.write(toFile: body, atomically: true, encoding: .utf8)
         let requestLog = stage.path("\(name)-request.log")
+        let haltFile = stage.path("\(name)-halt")
         try self.init(stage, named: name, producing: """
         { trap 'exit 0' TERM INT
           n=0
-          until [ -s "\(requestLog)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
           sleep \(delay); cat "\(body)"; }
         """)
     }
@@ -203,6 +210,12 @@ final class StubEndpoint {
     func stop() {
         guard started else { return }
         started = false
+        // FIRST, and before any signal. The producer is a pipeline child that
+        // neither the shell's SIGKILL nor the pkill can reach, so the only way
+        // to stop it is something it is already looking at — and it polls every
+        // hundred milliseconds. Without this it stays alive as an orphan and
+        // completes all six hundred of its sleeps; a full run left 69 of them.
+        FileManager.default.createFile(atPath: halt, contents: nil)
         // SIGKILL rather than `terminate()`, and the shell BEFORE the `nc`.
         // A stub that relists cannot be allowed to run one more iteration of
         // its loop after `nc` has been killed — it would bind the port again on
