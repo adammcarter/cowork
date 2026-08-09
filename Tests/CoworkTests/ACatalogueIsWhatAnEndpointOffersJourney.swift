@@ -1,3 +1,7 @@
+//: @use-case:catalogue.an_endpoints_own_listing_comes_back_whole
+//: @use-case:end catalogue.an_endpoints_own_listing_comes_back_whole
+//: @use-case:catalogue.a_listing_is_never_a_claim_about_running
+//: @use-case:end catalogue.a_listing_is_never_a_claim_about_running
 import Foundation
 import Testing
 

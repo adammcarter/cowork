@@ -1,3 +1,5 @@
+//: @use-case:catalogue.the_snapshot_revision_identifies_the_row_it_answered_about
+//: @use-case:end catalogue.the_snapshot_revision_identifies_the_row_it_answered_about
 import Foundation
 import Testing
 

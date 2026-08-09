@@ -1,0 +1,279 @@
+schema_version: 1
+# WHAT AN ENDPOINT SAYS IT OFFERS — AND THE THING IT REFUSES TO SAY.
+#
+# The eleventh tool, and the first that CONTACTS the hosts it names. `capabilities`
+# is forbidden from doing this and says so: "a look that opened sockets would be a
+# tool that reaches out to a host on a caller's behalf without being asked".
+# Reaching out is what this one is, which is why a caller has to ask for it by name.
+#
+# Every row here is about the same discipline the rest of cowork is about: a
+# listing is what a service OFFERS and never what this machine can RUN. Measured
+# 2026-08-09 by dispatching for real — a model the gateway catalogues still fails
+# if the login is not entitled to it, if the account has no credit, or if no key
+# for it exists here.
+feature:
+  id: catalogue
+  name: Asking each configured endpoint what models it offers
+  summary: >-
+    A caller choosing a model has no way to know what a configured endpoint holds
+    without asking it. `catalogue` asks — one plain GET each, live, no cache — and
+    renders what came back in cowork's own words. It never upgrades a listing into
+    a claim about runnability, because entitlement, billing and whether a key
+    exists are invisible to a model list and surface only by dispatching.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: catalogue.an_endpoints_own_listing_comes_back_whole
+    title: A caller sees every model an endpoint listed, counted, in the order it listed them
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, catalogue]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-09: five configured providers answered 342 models in one call, 0.12s to 1.27s each"}
+          - {kind: defect, ref: "the first build rendered every model TWICE — the row already carried its lines and the bounding pass appended them again"}
+    actor: A caller — a person or an orchestrating model — choosing which model to dispatch to
+    intent: Find out what a configured endpoint actually holds, rather than guessing a name.
+    preconditions:
+      - A configuration is loaded holding at least one `[provider.*]` row.
+    trigger: A caller asks what each configured endpoint offers.
+    scenarios:
+      - id: catalogue.an_endpoints_own_listing_comes_back_whole.main
+        kind: steps
+        steps:
+          - Ask for the catalogue against a snapshot holding one endpoint that answers a well-formed listing.
+          - Read the row's `model-count` and the `model-id` lines beneath it.
+          - Ask again against an endpoint whose listing is empty, and one that lists the same id twice.
+    observable_outcomes:
+      - Every id the endpoint listed is rendered, in the order it listed them.
+      - The `model-count` equals the number of `model-id` lines beneath it — a count that disagreed would say a list is complete when what a caller can see is not.
+      - "An empty listing is a real answer — `catalogue`, `model-count: 0` — rather than a failure."
+      - A provider listing one id twice renders it twice, because filtering would be cowork editing the answer it was given.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_listing_is_never_a_claim_about_running
+    title: A CLI row says cowork did not ask, and never that the program has nothing to offer
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, catalogue]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-09 by dispatching for real: zen/claude-opus-4-8 failed unentitled, opencode-go/claude-opus-4-8 failed 401 CreditsError, omlx failed for a key that was not on the machine — none of it visible to /v1/models"}
+          - {kind: measurement, ref: "`opencode models` exists and lists 8 models where its gateway catalogues 61, so borrowing one list for the other row would be an inference"}
+    actor: A caller reading a catalogue that contains rows it cannot use
+    intent: Tell a backend cowork did not ask about from one that answered nothing.
+    preconditions:
+      - The snapshot holds CLI rows as well as endpoint rows.
+    trigger: A caller asks for the whole catalogue.
+    scenarios:
+      - id: catalogue.a_listing_is_never_a_claim_about_running.main
+        kind: steps
+        steps:
+          - Ask for the catalogue against a snapshot holding both a CLI row and an endpoint row.
+          - Read the CLI row.
+    observable_outcomes:
+      - The CLI row is present rather than omitted, so a caller is never left wondering whether it was considered.
+      - It reads `not_queried` — what cowork DID — and says nothing about whether the program could have listed anything.
+      - No connection is opened on account of a CLI row.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached
+    title: A listing that did not happen names its own reason, in cowork's closed vocabulary
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-032, catalogue]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never an absent credential"}
+          - {kind: defect, ref: "an adversarial round found the first design labelling a row `asked_the_endpoint` for a credential that failed before a socket was opened"}
+    actor: A caller whose endpoint did not answer
+    intent: Know which of several different fixes applies.
+    preconditions:
+      - The snapshot holds endpoint rows that will fail in different ways.
+    trigger: A caller asks for the catalogue and a row cannot be answered.
+    scenarios:
+      - id: catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached.main
+        kind: steps
+        steps:
+          - Ask against a row whose credential reference resolves to nothing, and one whose credential source cannot be read.
+          - Ask against a dialect that declares no models path, a non-200 status, a body that is not a listing, and a body claiming more pages.
+          - Look for anything the endpoint itself wrote in the answer.
+    observable_outcomes:
+      - The words `credential_missing` and `credential_unusable` stay apart — "you never set this" and "it is on the machine and cowork could not use it" are two different fixes.
+      - A credential fault names the REFERENCE, never the value, because knowing a key is unset is useless without knowing which one.
+      - The fault is one word a caller can compare against a closed vocabulary; whatever it is about travels on its own line.
+      - No socket is opened for a row that failed before a request could be built.
+      - Nothing the endpoint wrote — no body, no header, no URL — appears anywhere in the answer, because a hostile endpoint sees the credential cowork sent it and can reflect it back.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_model_identifier_cannot_forge_a_line
+    title: A model id is rendered exactly or its whole backend fails, and can never manufacture a field
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: rare
+    tags: [traced, decided, catalogue, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "an adversarial round found that rendering ids exactly — the fix for an earlier truncation complaint — let `{\"id\":\"safe\\nbackend-id: forged\"}` manufacture a field"}
+          - {kind: measurement, ref: "a configured model on this machine has ordinary spaces in its name, so refusing the whole space category would refuse the machine"}
+    actor: A caller feeding a model id straight back into `dispatch`
+    intent: Hold the exact bytes that name the model, and never read a field an endpoint invented.
+    preconditions:
+      - An endpoint answers a well-formed listing whose ids are hostile.
+    trigger: A caller asks for the catalogue of an endpoint under someone else's control.
+    scenarios:
+      - id: catalogue.a_model_identifier_cannot_forge_a_line.main
+        kind: steps
+        steps:
+          - Answer with an id carrying a newline that spells a complete second row.
+          - Answer with ids carrying control, format, bidi, private-use, unassigned and separator scalars.
+          - Answer with an ordinary id containing a space, and one far longer than any real model name.
+    observable_outcomes:
+      - The forged field does not appear, and no second row is created.
+      - An unrenderable id fails the WHOLE backend as `identifier_not_renderable` — cowork's rendering policy, not a claim the endpoint's body was malformed.
+      - An ordinary space is accepted; a no-break space and an ideographic space are not, because the allowance is one character rather than a category.
+      - A renderable id is rendered as its exact decoded bytes — never escaped, never truncated — because an escaped or cut id names nothing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.narrowing_narrows_the_contact_and_not_just_the_answer
+    title: Asking about one backend contacts one backend
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, catalogue, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "`Capabilities.rendered` builds every row and then filters — harmless while the work is local, and a way for an unrelated endpoint to observe and delay a call about a different backend once it is networked"}
+    actor: A caller asking about one endpoint while others are configured
+    intent: Ask one host without every other configured host learning that the question was asked.
+    preconditions:
+      - The snapshot holds several endpoint rows and at least one CLI row.
+    trigger: A caller names a single backend.
+    scenarios:
+      - id: catalogue.narrowing_narrows_the_contact_and_not_just_the_answer.main
+        kind: steps
+        steps:
+          - Ask about one endpoint while others are configured, and count connections at every stub.
+          - Ask about a CLI row, and about a name the snapshot does not hold.
+    observable_outcomes:
+      - Exactly one connection is opened, to the endpoint that was named.
+      - Naming a CLI row opens none.
+      - A name outside the snapshot is refused against a closed vocabulary, by name, with no outbound work at all.
+      - An argument the tool does not declare is refused rather than ignored — a caller who asked to narrow the contact and had the key dropped would have every endpoint contacted without knowing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about
+    title: Two configurations that would send different requests never claim to be one snapshot
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-005, catalogue]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "REPRODUCED against the installed binary 2026-08-09: two configurations differing only in `credential = env:KEY_ONE` vs `env:KEY_TWO` rendered the same configuration-snapshot-revision, and so did two differing only in chat_path"}
+    actor: A caller checking whether the facts it holds are still current
+    intent: Detect that the configuration behind an answer has changed.
+    preconditions:
+      - Two configurations differ in exactly one field of one provider row.
+    trigger: A caller compares the revision an answer carried against the one it holds now.
+    scenarios:
+      - id: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about.main
+        kind: steps
+        steps:
+          - Render an answer against configurations differing only in the credential reference, only the dialect, only the chat path, only the models path.
+          - Render one against a row that omits its path and one that spells out that dialect's exact default.
+          - Change only the VALUE a credential reference resolves to.
+    observable_outcomes:
+      - Every field that changes what a row would send changes the revision.
+      - A row that omits a path and a row spelling out the identical default are two different snapshots — the first follows whatever the default becomes and the second does not.
+      - The resolved credential value never affects the revision, because a secret may not enter a digest.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

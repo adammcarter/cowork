@@ -1,3 +1,5 @@
+//: @use-case:catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached
+//: @use-case:end catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached
 import Foundation
 import Testing
 
