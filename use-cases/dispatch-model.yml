@@ -1,0 +1,389 @@
+schema_version: 1
+# THE MODEL BELONGS TO THE DISPATCH — one `[cli.*]` row, every model its harness
+# offers.
+#
+# The rows mirror the spec `docs/superpowers/specs/2026-08-09-model-in-the-dispatch.md`
+# (v6 FINAL, five adversarial rounds). Every row is `planned` until a performed
+# journey against the built executable verifies it; the unit suites pin the
+# decision, the journey proves the product.
+feature:
+  id: dispatch.model
+  name: A CLI row takes its model at dispatch time
+  summary: >-
+    An endpoint row has never needed one entry per model — `provider/model`
+    names the two separately, and one `[provider.nvidia]` serves everything
+    NVIDIA offers. A CLI row could not, because the model was baked into its
+    `args`, so naming a second model meant copying the row: seven `[cli.zen-*]`
+    rows differing only in a `-m` value. A `model_args` array moves the model
+    out of the row and into the dispatch, and the two refusals that make that
+    safe are the whole of what stops a caller getting a model they did not name.
+
+use_cases:
+  - id: dispatch.model.a_row_is_model_aware_because_it_declares_model_args
+    title: Model-awareness is DECLARED by `model_args`, and a malformed or colliding declaration is refused at LOAD
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, model, configuration, adr-005, adversarial-round-3]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — the model gets its OWN argument array; model-awareness is the presence of `model_args`, not a token sighted somewhere"}
+          - {kind: review, ref: "adversarial round 3 — `{model}` in `args` is a SILENT upgrade hazard: a legacy [cli.generator] whose args already contain the literal text {model} would start serving generator/<anything>, a namespace nobody opted into"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error is a reason to refuse service, not something to discover on the first dispatch"}
+          - {kind: code, ref: "Configuration.swift — `resume_args` naming no `{resume}` and `standing_args` naming no `{standing_file}` are already load-time refusals; `model_args` naming no `{model}` joins them"}
+    actor: Somebody collapsing seven near-identical rows into one
+    intent: Have a row that either means one thing or is refused where the line can still be fixed.
+    preconditions:
+      - None. This is decided while the file is read.
+    trigger: A `[cli.<name>]` row declares `model_args`.
+    scenarios:
+      - id: dispatch.model.a_row_is_model_aware_because_it_declares_model_args.main
+        kind: steps
+        steps:
+          - "Read rows whose `model_args` names no `{model}` — an unrelated flag, an empty list, a flag with nothing after it, a literal model id, a misspelt token, and a token belonging to another surface."
+          - Read the rows that name the token properly, as its own argument and joined to a flag inside one argument.
+          - Read a row declaring both `model_args` and a `[cli.<name>.session]` driver.
+          - "Read a `[provider.zen]` beside a `model_args`-bearing `[cli.zen]`, and then beside a `model_args`-free one."
+          - "Read a legacy row whose `args` contain the literal text `{model}` and which declares no `model_args`."
+    observable_outcomes:
+      - "Every `model_args` with no `{model}` in it is refused at LOAD, and the refusal names the row so the line can be found."
+      - "A row declaring both halves loads, works, and stops being reported as a key this build has not grown into."
+      - "`{model}` is SUBSTRING substitution, so `[\"-m\", \"opencode/{model}\"]` is the point and `[\"--model={model}\"]` is an ordinary spelling of the same mechanism."
+      - "A row declaring `model_args` AND a `[cli.*.session]` block is refused at load: a reviewed driver runs the conversation and the row's own argv arrays are not what it runs, so the model would have nowhere to go."
+      - "`[provider.zen]` beside a model-aware `[cli.zen]` is refused at LOAD, naming BOTH rows — precedence cannot be right in either direction, so the collision is not resolved."
+      - "`[provider.zen]` beside a `model_args`-FREE `[cli.zen]` is NOT a collision: it loads and both keep working exactly as today."
+      - "A row with a literal `{model}` in `args` and no `model_args` is not model-aware; it loads, and the token reaches the worker as the text its author wrote."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.the_route_decides_whether_a_model_is_expected
+    title: Resolution answers with a typed ROUTE, and the two refusals judge the route rather than the string
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, model, dispatch, truthfulness, adversarial-round-1]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — exactCLI | provider | modelCLI, and everything downstream reads the route rather than re-reading the name"}
+          - {kind: spike, ref: "measured 2026-08-09 — a dispatch to a bare row name SPAWNED today and the worker was handed `-m opencode/{model}` verbatim; the single most important refusal this slice adds"}
+          - {kind: review, ref: "adversarial round 1 — [cli.\"zen/big-pickle\"] is a legal row name that wins on the exact-name path and carries NO dispatch-time model, so a rule reading \"contains a slash\" as \"a model was supplied\" injects big-pickle into a row the user named whole"}
+          - {kind: code, ref: "Dispatcher.swift:364 — a NUL in the dispatch name is refused before any branch decides what kind of backend it is, so the model inherits the refusal"}
+    actor: An agent naming a backend it read out of `capabilities`
+    intent: Never receive a worker running a model it did not ask for.
+    preconditions:
+      - A configuration holding a model-aware row, a plain CLI row, and an exact row whose own name contains a slash.
+    trigger: A dispatch names a backend.
+    scenarios:
+      - id: dispatch.model.the_route_decides_whether_a_model_is_expected.main
+        kind: steps
+        steps:
+          - Dispatch the BARE name of a row that declares `model_args`.
+          - Dispatch `row/model` against a row that declares no `model_args`.
+          - "Dispatch the exact name of a `[cli.\"a/b\"]` row, with and without a `[cli.a]` sibling."
+          - Dispatch `provider/model` where a `model_args`-free CLI row shares the provider's name.
+          - Dispatch a name carrying a NUL byte.
+    observable_outcomes:
+      - "A CLI route whose row declares `model_args` and was given NO model is REFUSED — today it spawns and hands the worker the token literal."
+      - "A CLI route whose row declares no `model_args` and WAS given a model is REFUSED — the model would otherwise be silently dropped and the wrong one would run."
+      - "Neither refusal is a warning: a dispatch that names a model and gets a different one is exactly what the verdict-strength rule exists to prevent."
+      - "An exact `[cli.\"a/b\"]` row resolves WHOLE and carries no model, even when a `[cli.a]` row that could have claimed the prefix exists."
+      - "Refusal 2 does not fire on a PROVIDER route sharing a prefix with a static CLI row: that is an ordinary endpoint dispatch and stays one."
+      - Every one of these refusals happens before any process is asked for, and a NUL anywhere in the name is refused ahead of all of them.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.a_model_is_opaque_text_substituted_in_one_pass
+    title: A model is opaque text rendered from an immutable template, on whichever road the task travels
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, model, invocation, security, adversarial-round-1, adversarial-round-2]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — each declared argument is split once into literal and token segments and rendered from that immutable template; a value inserted for one token is never re-scanned"}
+          - {kind: review, ref: "adversarial round 1 — substring substitution makes ORDER observable: args = [\"{model}\"] with a model spelt {task} hands the worker the TASK unless the template is immutable"}
+          - {kind: spike, ref: "measured 2026-08-09 — Invocation.building substitutes {task} INSIDE the delivery switch and the stdin_raw branch takes argv exactly as declared, so a {model} substituted in the argv branch is silently skipped for codex-shaped rows"}
+    actor: A caller naming a model whose id is not a tidy word
+    intent: Have the bytes they named reach the worker, and nothing else happen because of them.
+    preconditions:
+      - A model-aware row, declared once with `argv` delivery and once with `stdin_raw`.
+    trigger: A dispatch names a model.
+    scenarios:
+      - id: dispatch.model.a_model_is_opaque_text_substituted_in_one_pass.main
+        kind: steps
+        steps:
+          - "Dispatch models whose literal bytes are `{task}`, `{model}`, `{standing_file}`, `{workspace}` and `{resume}`."
+          - Dispatch models carrying a newline, a space, a backslash, `$1` and a leading hyphen.
+          - Dispatch against a row spelling the token twice in one argument and once in another.
+          - "Dispatch against a row carrying an unknown token, `{mdoel}`."
+          - Do all of it once for `argv` delivery and once for `stdin_raw`.
+    observable_outcomes:
+      - "A model whose bytes are `{task}` reaches the worker as `{task}` — inserted values are opaque and are never re-scanned or expanded."
+      - One declared argument always yields exactly one argv element, whatever the model contains.
+      - A token appearing twice in one argument is substituted twice — every occurrence, not the first.
+      - "An unknown token like `{mdoel}` is text and reaches the worker as text; cowork does not guess at a misspelling."
+      - "The model is substituted for BOTH deliveries: a `stdin_raw` row is exactly the shape the user most wants this for, and a build substituting inside the delivery switch skips it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.the_record_keeps_the_route_and_never_resplits_the_name
+    title: The record keeps which route was taken and which model ran, and an absent route is history at an old version and damage at the current one
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, model, durability, adversarial-round-2, adversarial-round-3, adversarial-round-4, adversarial-round-5]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — re-splitting a stored name is reconstruction, and reconstruction can disagree with what actually ran"}
+          - {kind: review, ref: "adversarial round 5 — named this the single behaviour most likely to be wrong while a plausible suite still passes"}
+          - {kind: code, ref: "Dispatcher.swift:407 an endpoint dispatch stores no continuation; :474 the CLI launch path is the ONLY writer of one; :844 follow_up cannot proceed without one — so a legacy record reaching follow_up is provably CLI"}
+          - {kind: code, ref: "Session.swift:256 versionThatDemandsACause — `version` gates the DEMAND and never the contradiction; the scar this rule is reused from"}
+    actor: Somebody following up work from yesterday after editing their config file
+    intent: Continue the conversation that actually happened, or be told plainly that it cannot be continued.
+    preconditions:
+      - A records root holding dispatches written by this build and by an older one.
+    trigger: "`follow_up` resolves a stored dispatch."
+    scenarios:
+      - id: dispatch.model.the_record_keeps_the_route_and_never_resplits_the_name.main
+        kind: steps
+        steps:
+          - Dispatch a model-CLI backend, restart, and follow it up.
+          - "Plant a LEGACY record for `zen/big-pickle`, delete its exact `[cli.\"zen/big-pickle\"]` row, add a `[provider.zen]`, and follow it up."
+          - Plant the same legacy record while its exact row still exists, and follow it up.
+          - Read back a record at the CURRENT version whose route field is missing, and one at an older version.
+    observable_outcomes:
+      - A model-CLI dispatch survives a restart and its follow-up launches the SAME model, re-derived from the record rather than from today's file.
+      - "A legacy record whose exact row was deleted and replaced by a same-named provider does NOT become an endpoint dispatch — only a CLI dispatch ever wrote the continuation evidence it is holding."
+      - "The refusal it does get is the unavailable-backend one, never `endpoint has no continuation`: that reason is about models and has nothing to do with why this record cannot be continued."
+      - "A legacy record whose exact `[cli.\"a/b\"]` row still exists resolves to that row and launches, whatever provider rows now share its prefix."
+      - "A record at the CURRENT version carrying no route is REFUSED as damaged; one at an older version is re-derived under the pre-slice grammar and still works."
+      - The version is bumped in the same change that adds the field, or nothing can tell an old record from a broken new one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.a_profile_must_name_a_model_before_a_project_may_run_it
+    title: A profile naming a row does not grant every model it can reach, and the refusal says which wall was hit
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, model, profiles, adr-012, adversarial-round-3, adversarial-round-4]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 2 — there is no wildcard and no pattern, because a member that matches by shape would let a backend added later join a profile nobody revisited"}
+          - {kind: review, ref: "adversarial round 3 — `.cli(\"zen\")` granting every model the row can reach IS that wildcard wearing a different name"}
+          - {kind: review, ref: "adversarial round 4 — a profile permitting the ENDPOINT zen/x would permit a CLI worker once the provider row is swapped for a model-aware CLI row; authorization that cannot tell an HTTP request from a spawned process is not authorization"}
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — a configured row the profile does not permit uses `maskedBackend`, never `no such backend`"}
+    actor: Somebody who wrote a profile once and has been editing their backends since
+    intent: Not have a permission quietly widen because a row changed transport.
+    preconditions:
+      - A global configuration with profiles, and a project selecting one of them.
+    trigger: A dispatch names `row/model` under a selected profile.
+    scenarios:
+      - id: dispatch.model.a_profile_must_name_a_model_before_a_project_may_run_it.main
+        kind: steps
+        steps:
+          - "Dispatch `zen/big-pickle` under a profile naming only `cli = [\"zen\"]`."
+          - "Swap `[provider.zen]` for a model-aware `[cli.zen]` and dispatch `zen/x` under the unchanged profile that permitted the endpoint `zen/x`."
+          - Read the refusal a masked model-CLI route produces.
+    observable_outcomes:
+      - "A profile naming only the ROW does not permit `row/model`: a grant that covered every future model the harness gains is the wildcard the enum exists to refuse."
+      - "A profile permitting the ENDPOINT `zen/x` does not permit a CLI `zen/x` after the transport changes underneath it."
+      - "The refusal is the MASKED one, naming the backend and what the profile does allow — never `no such backend`, which sends somebody hunting in the wrong file."
+      - A project that selects no profiles may name everything, and that is most of them.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it
+    title: The model is hostile text on every surface that shows it, and cannot add, move or forge a line
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, model, security, rendering, adr-006]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — the model comes from a CALLER and this slice requires list and status to display it; those surfaces already carry three known forgery defects of exactly this kind"}
+          - {kind: code, ref: "Status.swift:110 — `backend: \\(backend)` is interpolated RAW, safe only for as long as a backend name was a TOML table key that could never carry a newline"}
+    actor: A caller reading five live dispatches against one row
+    intent: See which model each is running, and trust that every line was cowork's.
+    preconditions:
+      - A dispatch whose backend name carries a caller-supplied model.
+    trigger: "`list` or `status` renders the dispatch."
+    scenarios:
+      - id: dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it.main
+        kind: steps
+        steps:
+          - Render a status for a dispatch whose model carries a newline followed by a well-formed status line.
+          - Render the same through `list`.
+          - Render one carrying a terminal control sequence, and one carrying a bidi override.
+    observable_outcomes:
+      - A model containing a newline cannot add a line to a status rendering, and cannot make a forged field read as cowork's.
+      - The model is rendered through the same escaping every other caller-supplied field already uses, on every surface that shows it.
+      - "`list` and `status` surface the model, because a caller looking at five live dispatches against one row needs to see which model each is."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.capabilities_says_whether_a_row_takes_a_dispatch_time_model
+    title: capabilities says of every CLI row whether it takes a dispatch-time model, so a caller can tell `zen` from `zen/<model>`
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, model, capabilities, adr-007]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — a caller can tell `zen` from `zen/<model>` without reading the user's TOML"}
+          - {kind: adr, ref: "ADR 007 clause 8 — a look can never promote a declared capability to a proven one"}
+          - {kind: code, ref: "Capabilities.swift — `interactive`, `resume` and `standing` are already declared facts about the snapshot, in the same key:value grammar"}
+    actor: An agent choosing a backend before it dispatches
+    intent: Learn how to name a row without reading somebody else's configuration file.
+    preconditions:
+      - A configuration snapshot holding a model-aware row, a plain CLI row, and a rejected row.
+    trigger: "`capabilities` is asked."
+    scenarios:
+      - id: dispatch.model.capabilities_says_whether_a_row_takes_a_dispatch_time_model.main
+        kind: steps
+        steps:
+          - Read the row for a `[cli.*]` backend declaring `model_args`.
+          - Read the row for a `[cli.*]` backend declaring none.
+          - Read the row for a backend the configuration reader refused.
+    observable_outcomes:
+      - "A model-aware row says a dispatch-time model is REQUIRED, because a bare dispatch to it is refused."
+      - "A row declaring no `model_args` says it declares none, so `row/model` against it is known to be refused before anything is tried."
+      - "A row the reader would not stand behind declares nothing this build will act on, whatever its `model_args` said."
+      - Every row answers the question, so absence in one row never has to be read as an answer.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.model.one_row_serves_every_model_its_harness_offers
+    title: One `[cli.*]` row, dispatched twice naming two different models, reaches a real worker twice
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, model, journey, end-to-end]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "2026-08-09 model-in-the-dispatch v6 — one [cli.zen] row serves all seven free zen models, proven by dispatching at least two of them through the real binary"}
+          - {kind: adr, ref: "AGENTS.md — a unit test cannot see a wire that is not there; every deliverable needs something that runs a real worker end to end"}
+    actor: The user who wrote "yuck im not a fan of these 'one entry per model'"
+    intent: Delete six rows and lose nothing.
+    preconditions:
+      - "One `[cli.*]` row declaring `args` and `model_args`, running a real `/bin/sh` worker."
+    trigger: Two dispatches naming two different models against that one row.
+    scenarios:
+      - id: dispatch.model.one_row_serves_every_model_its_harness_offers.main
+        kind: steps
+        steps:
+          - Dispatch `harness/model-one` and read back what the worker was actually handed.
+          - Dispatch `harness/model-two` against the same row and read back the same.
+          - Dispatch the bare row name and read the refusal.
+          - Do it again for a row whose task travels on stdin rather than in argv.
+    observable_outcomes:
+      - Both dispatches reach a real worker, and each worker reports the model that dispatch named and no other.
+      - The argv the worker counted has exactly the elements the row declared plus the model flag — no boundary moved.
+      - "The bare row name is refused and NO worker starts: the canary path is absent before and after."
+      - "A `stdin_raw` row gets its model too, which is the delivery an argv-branch substitution silently skips."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
