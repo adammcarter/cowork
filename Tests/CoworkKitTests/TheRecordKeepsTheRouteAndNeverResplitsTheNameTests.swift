@@ -541,7 +541,7 @@ struct TheRecordKeepsTheRouteAndNeverResplitsTheNameTests {
             the follow-up LAUNCHED. One spawn belongs to the original dispatch; a second one is \
             `[cli.zen]` running with `-m opencode/big-pickle`, which is a backend the caller never \
             named and a model nobody chose. Argv of everything started: \
-            \(control.spawns.map(\\.invocation.arguments))
+            \(control.spawns.map(\.invocation.arguments))
             """)
     }
 }

@@ -2,6 +2,40 @@
 import Foundation
 import Testing
 
+/// The three shapes the user's own file actually holds, each with the model
+/// taken out of its name and put in `model_args`.
+///
+/// The design's acceptance list asks for "the exact final argv of every collapsed
+/// row — zen, omlx, codex — proven by driving the real binary, not by reading the
+/// array", and a unit assertion about contiguity is not that. So each row is
+/// dispatched for real and the WORKER's own record of its argv is compared
+/// element by element.
+///
+/// Every one runs `/bin/sh`. Nothing here runs `opencode` or `codex`: a subagent
+/// that runs `opencode` raises a modal Xcode permission dialog that wedges every
+/// Xcode MCP call for the session, and what is under test is the array cowork
+/// built rather than what a harness makes of it.
+///
+/// At file scope so the `@Test(arguments:)` attribute can name it, and destructured
+/// into five SEPARATE parameters — a single tuple parameter never matches arity,
+/// and the test then silently reports "no result", which reads as a pass.
+private let collapsedRows: [(row: String, delivery: String, flag: String,
+                             prefix: String, positional: Bool)] = [
+    // zen — opencode's shape. The task is a positional, so the model flag lands
+    // AFTER it. That is the one thing about this design that could have been
+    // quietly wrong, so it was measured rather than assumed: real opencode
+    // answered `opencode run "What is 17*23?" -m opencode/ling-3.0-tiny-free`
+    // with 391 on 2026-08-09.
+    (row: "zen", delivery: "argv", flag: "-m", prefix: "opencode/", positional: true),
+    // omlx — the same shape with a bare model and no confining prefix. The design
+    // is explicit that the prefix is the row author's choice and never cowork's
+    // guarantee, so both spellings have to work.
+    (row: "omlx", delivery: "argv", flag: "-m", prefix: "", positional: true),
+    // codex — the task travels on stdin, so its argv has NO positional at all.
+    // This is the row a build substituting inside the delivery switch skips.
+    (row: "codex", delivery: "stdin_raw", flag: "-m", prefix: "", positional: false),
+]
+
 /// The journey for `dispatch.model.one_row_serves_every_model_its_harness_offers`.
 ///
 /// The whole slice, driven through the real binary: ONE `[cli.*]` row, dispatched
@@ -132,35 +166,6 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
     }
 
     // MARK: The exact final argv of the three rows that collapse
-
-    /// The three shapes the user's own file actually holds, each with the model
-    /// taken out of its name and put in `model_args`.
-    ///
-    /// The design's acceptance list asks for "the exact final argv of every
-    /// collapsed row — zen, omlx, codex — proven by driving the real binary, not
-    /// by reading the array", and a unit assertion about contiguity is not that.
-    /// So each row below is dispatched for real and the WORKER's own record of
-    /// its argv is compared element by element.
-    ///
-    /// Every one runs `/bin/sh`. Nothing here runs `opencode` or `codex`: a
-    /// subagent that runs `opencode` raises a modal Xcode permission dialog that
-    /// wedges every Xcode MCP call for the session, and what is under test is the
-    /// array cowork built rather than what a harness makes of it.
-    private static let collapsedRows: [(row: String, delivery: String, flag: String,
-                                        prefix: String, positional: Bool)] = [
-        // zen — opencode's shape. Task is a positional, so the model flag lands
-        // AFTER it, which is the one thing about this design that could have
-        // been quietly wrong and was measured instead: real opencode answered
-        // `opencode run "What is 17*23?" -m opencode/ling-3.0-tiny-free` → 391.
-        (row: "zen", delivery: "argv", flag: "-m", prefix: "opencode/", positional: true),
-        // omlx — the same shape with a bare model and no confining prefix. The
-        // design is explicit that the prefix is the row author's choice and never
-        // cowork's guarantee, so both spellings have to work.
-        (row: "omlx", delivery: "argv", flag: "-m", prefix: "", positional: true),
-        // codex — task on stdin, so its argv has NO positional at all. This is
-        // the row a build that substitutes inside the delivery switch skips.
-        (row: "codex", delivery: "stdin_raw", flag: "-m", prefix: "", positional: false),
-    ]
 
     @Test(arguments: collapsedRows)
     func `each collapsed row hands its worker exactly the argv the row declares`(

@@ -175,6 +175,27 @@ Everything falls out of that one decision:
 `{model}` is meaningful in `model_args` and nowhere else. It is not accepted in
 `args`, `workspace_args`, `resume_args`, `standing_args` or `standing_file`.
 
+### Where it lands among the other conditional arrays — decided, not left open
+
+Both the red author and the review flagged that v4 called ordering "part of the
+contract" and then never stated it. It is stated here, and the reason is the same
+one the existing order carries: **ordering is observable to a real agent, so
+leaving it to whoever writes the launch would make two builds two products.**
+
+```
+  args                 the row's own, task substituted if delivery is argv
+  ├─ model_args        FIRST of the conditionals — the model is a property of
+  │                    WHICH WORKER RUNS, not of where it runs or what it may read
+  ├─ workspace_args    only when there is a workspace
+  ├─ resume_args       only when there is a handle
+  └─ standing_args     only when there is a carrier
+```
+
+`model_args` goes first because a harness that cares about flag order at all
+cares about the model flag most — it selects the program's behaviour, where the
+other three qualify a run whose model is already chosen. The three that follow
+keep the order they already have, unchanged.
+
 ### Where it lands in the argv, measured
 
 `model_args` appends after `args`, which puts the model flag AFTER a positional
