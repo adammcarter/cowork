@@ -1,3 +1,9 @@
+//: @use-case:monitor.a_stalled_mirror_is_never_called_a_quiet_worker
+//: @use-case:end monitor.a_stalled_mirror_is_never_called_a_quiet_worker
+//: @use-case:monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
+//: @use-case:end monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
+//: @use-case:monitor.every_ending_is_said_out_loud
+//: @use-case:end monitor.every_ending_is_said_out_loud
 import Darwin
 import Foundation
 import Testing

@@ -1,0 +1,187 @@
+schema_version: 1
+# WATCHING A WORKER WHILE IT WORKS.
+#
+# Until this, a live dispatch answered `next: wait(id)` and that put the calling
+# agent inside a blocking call. Every one of them expired and had to be re-called,
+# and `output` said so outright: "there is no live view, and watching a running
+# worker is `wait`'s job" — except `wait` does not watch, it sleeps until the end.
+#
+# The mirror is per dispatch, written by the guardian that owns that worker,
+# which is already the only writer by construction. A machine-wide log would need
+# the resident station of ADR 029, which is not built.
+feature:
+  id: monitor
+  name: Watching a dispatch while it is still running
+  summary: >-
+    Cowork mints a command into a live dispatch's answer. The caller runs it, and
+    it streams that dispatch's transitions as they happen and ends when the work
+    settles. Underneath is a per-dispatch mirror the guardian drains from the
+    capture ring, so the bytes exist to be followed while the worker is still
+    writing them.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: monitor.a_worker_can_be_watched_while_it_still_works
+    title: A caller can follow a dispatch as it happens rather than waiting for it to end
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-020, monitor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-10 against the release binary: a worker printing a line a second grew the mirror 14 to 28 to 42 bytes while its state was still running"}
+          - {kind: measurement, ref: "2026-08-10: the minted command reported running at 0.0s and succeeded at 8.1s, then ended itself"}
+    actor: An agent that dispatched work and wants to know what it is doing
+    intent: See the work progress without being held inside a blocking call.
+    preconditions:
+      - A dispatch is running.
+    trigger: The caller runs the command cowork minted into the dispatch's answer.
+    scenarios:
+      - id: monitor.a_worker_can_be_watched_while_it_still_works.main
+        kind: steps
+        steps:
+          - Dispatch a worker that writes output slowly.
+          - Run the minted command while the worker is still going.
+          - Read what it emits, and watch when it ends.
+    observable_outcomes:
+      - The mirror file exists and grows while the dispatch's state is still running.
+      - The command emits a line when the state changes, rather than only at the end.
+      - It ends when the dispatch settles and not on a clock, because a command that exits early is a watch that stopped watching.
+      - Its first line tells the reader not to filter the stream.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.every_ending_is_said_out_loud
+    title: Every terminal state is emitted, because silence reads exactly like still-running
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "v1's own watch-workers.sh comment: a monitor that greps only for the happy path is silent through a crash, and silence looks exactly like still-running"}
+    actor: An agent watching work it cannot see
+    intent: Learn that the work ended, whatever way it ended.
+    preconditions:
+      - A dispatch is being monitored.
+    trigger: The dispatch reaches any terminal state.
+    scenarios:
+      - id: monitor.every_ending_is_said_out_loud.main
+        kind: steps
+        steps:
+          - Monitor dispatches that succeed, fail, are cancelled, and time out.
+          - Read what the monitor said in each case.
+    observable_outcomes:
+      - Each of the four endings produces a line, not only the successful one.
+      - The ending line carries the verdict word and its strength.
+      - A monitor blind to a quarter of endings would be indistinguishable from one watching work still in progress, which is why the four are asserted together.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.a_stalled_mirror_is_never_called_a_quiet_worker
+    title: Cowork says its own mirror stalled rather than that the worker went quiet
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, monitor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "the invariant this slice turns on — quiet is a claim about the WORKER and the only evidence for it is bytes-read; a monitor saying it because its own flusher stalled would state something cowork never established"}
+    actor: An agent reading a monitor that has gone silent
+    intent: Tell a worker that stopped talking from a cowork that stopped listening.
+    preconditions:
+      - A dispatch is being monitored and its mirror's flusher is stalled.
+    trigger: The mirror's account stops advancing while the worker keeps writing.
+    scenarios:
+      - id: monitor.a_stalled_mirror_is_never_called_a_quiet_worker.main
+        kind: steps
+        steps:
+          - Stall the mirror while the worker emits many times.
+          - Read what the monitor says about the silence.
+    observable_outcomes:
+      - The monitor says the mirror is stale, naming its own evidence.
+      - The word quiet appears nowhere, because the worker was not quiet.
+      - Staleness is read from the account's own flush sequence rather than inferred from an absence of output.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
+    title: The monitor's output is cowork's own facts and never a channel a worker can speak through
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: rare
+    tags: [traced, decided, monitor, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "an agent reads a monitor's stdout as instruction, so a worker able to write a line of it could compose a directive — the same reason Status renders its control region first and calls position its only defence"}
+    actor: An agent reading a monitor's output as instruction
+    intent: Trust that what the monitor says came from cowork.
+    preconditions:
+      - A worker writes hostile text — a stop reason carrying a forged directive line.
+    trigger: The caller reads the monitor's stdout.
+    scenarios:
+      - id: monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout.main
+        kind: steps
+        steps:
+          - Run a worker whose declared stop reason contains a forged next-call line.
+          - Read every byte the monitor emitted.
+    observable_outcomes:
+      - The forged line appears nowhere, in any form.
+      - Neither the task nor any standing prose appears.
+      - The ending line carries the verdict word and strength and never the worker's declared reason.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
