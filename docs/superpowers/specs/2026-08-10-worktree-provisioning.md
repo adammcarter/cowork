@@ -5,10 +5,19 @@ one it did not create, and where a rule was measured rather than reasoned, the
 measurement is beside it.
 
 ADR 027 is the accepted record and this builds it. Where the two disagree the ADR
-wins — and revision 1 disagreed with it in one place, which is finding 8 below.
+wins.
 
-**Revision 2**, after an adversarial round returned thirteen findings. What each
-one changed is the table at the end.
+**Revision 3.** Round 1 returned thirteen findings; round 2 returned NO-BUILD and
+seven more, and the first of those is the one that matters:
+
+> *the source race moved to `renameat`; it did not disappear.*
+
+Revision 2 renamed the tree away to escape the verify/unlink window and then
+treated arrival in `reclaiming/` as authority to delete. But `renameat` moves
+whatever the name means AT THAT INSTANT — which, if a substitution already
+happened, is a stranger's directory. The rename removed the race after itself and
+left it entirely intact before itself. What each round changed is the table at
+the end.
 
 ## The frame, decided by the user 2026-08-10
 
@@ -16,22 +25,20 @@ one changed is the table at the end.
 |---|---|
 | Where a provisioned directory lives | under cowork's own root. The caller does not choose |
 | What cowork may reclaim | only inside that root, and only what it created |
-| Git | **not cowork's.** A separate document describes the sugar layer |
+| Git | **not cowork's.** `2026-08-10-the-git-sugar-layer.md` describes what sits above |
 | While this is being built | every test and every trial runs in a throwaway directory |
 
 The location is not a caller argument. A caller-named path puts back the whole
-class of accidents — a path that resolves somewhere real, a symlink, a rename
-between the check and the removal — and the refusal can be made on the path
-alone, before identity is consulted, when cowork owns the root.
+class of accidents, and the refusal can be made on the path alone, before
+identity is consulted, when cowork owns the root.
 
 ## Three things measured before designing anything
 
-Run in a temp directory, discarded. The script is gone; the answers are these.
+Run in a temp directory, discarded.
 
 **1 · `git worktree add` wants its target MISSING or EMPTY.** A non-empty
-existing directory is refused. So cowork creating an empty directory composes
-with a caller turning it into a worktree — the split ADR 027 clause 11 draws, now
-a measured fact rather than an assumption.
+existing directory is refused, so cowork creating an empty directory composes
+with a caller turning it into a worktree — the split ADR 027 clause 11 draws.
 
 **2 · A PATH IS NOT AN IDENTITY.**
 
@@ -40,140 +47,160 @@ a measured fact rather than an assumption.
   after a swap     dev=16777230 ino=25527312
 ```
 
-A directory renamed away and replaced by one of the same name is a different
-inode wearing the same path. A descriptor held from creation still names the
-original — measured true.
+A directory renamed away and replaced is a different inode wearing the same path.
 
 **3 · `O_NOFOLLOW` refuses a symlinked final component** where a plain open
-follows it into real data. One flag, and it is the difference between removing a
-scratch directory and removing a repository.
+follows it into real data.
 
-## DETACH, THEN DELETE — and this is the whole design
+## The threat is a same-UID process, and that is not hypothetical
 
-Revision 1 said: check the identity, then remove. The adversary's first finding
-killed it, and it is the finding worth reading twice:
+ADR 014 clause 3: a workspace is a working-directory grant, not a sandbox. The
+workers cowork spawns run as the user and can write anywhere the user can —
+including cowork's own root. So "another process substitutes the directory" is
+not an attacker story, it is a worker doing something ordinary and wrong.
 
-> *the validated inode is not atomically the directory entry that gets removed.*
+Against a same-UID adversary there is no perfect guard: it can chmod the root
+back, and no mode bit holds. The design goal is therefore not "impossible" but
+**never delete the wrong thing** — degrade to refusing, loudly, and never to
+deleting.
 
-A descriptor keeps the inode ALIVE. It does not make a later unlink conditional
-on the name still meaning that inode. Verify at time T, unlink at T+1, and
-anything that replaced the name in between is what gets deleted. Holding a
-descriptor felt like ownership and proved only existence.
-
-So cowork never deletes in place. It **detaches first**:
+## THREE NAMES, AND THE ORDER IS THE DESIGN
 
 ```
-  1  renameat(rootfd, "<id>", rootfd, "reclaiming/<id>-<nonce>")
-     ONE atomic operation, relative to the root descriptor cowork holds.
-     After it returns, that tree is at a name cowork minted this instant
-     and nothing else has ever known.
-
-  2  delete the quarantined tree, descriptor-relative, at leisure.
-     There is no longer a race to lose: no other process has the name.
+  <root>/<id>                       LIVE        the worker's directory
+        │  renameat, one atomic step, relative to held root descriptor
+        ▼
+  <root>/quarantine/<id>-<nonce>    DETACHED    identity NOT yet established.
+                                                Whatever was at <id> is here now
+                                                — possibly a stranger's tree.
+        │  fstat the quarantined directory, compare against the dev/ino cowork
+        │  recorded when it CREATED the directory
+        ▼
+  <root>/reclaiming/<id>-<nonce>    CONDEMNED   proven cowork's own, and a
+                                                fsynced record says so
+        │
+        ▼  descriptor-relative delete: openat down, unlinkat back up
 ```
 
-The rename is the safety. Everything before it is a check that can go stale;
-after it, nothing can be substituted, because substitution needs a name to
-substitute at.
+The rename comes FIRST because it is the only thing that stops substitution: once
+the tree sits at a name minted this instant, nothing else has ever known it. The
+verification comes SECOND because that is the first moment a verification can
+still be true when the deletion happens. Revision 2 had these the wrong way round
+and that was the whole of the NO-BUILD.
 
-It also answers the restart problem for free. `reclaiming/` holds only trees
-cowork detached, so a startup sweep of that directory is safe **by construction**
-rather than by proof — no identity to re-establish, no descriptor to recover.
+**If the identity does not match**, cowork has just moved a directory that was not
+its own. It does not delete it. It renames it back if `<id>` is free, reports the
+mismatch as a fault against the dispatch, and never reclaims that name again in
+this process. Moving a stranger's directory and saying so is bad; deleting it is
+unrecoverable, and the whole design is the trade between those two.
+
+## The two subdirectories are capabilities, not paths
+
+`quarantine/` and `reclaiming/` are opened once at start-up —
+`O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, relative to the root
+descriptor — and every operation afterwards is relative to those descriptors.
+Neither is ever resolved by name again. Finding 2 of round 2: an intermediate
+component that gets re-resolved is an intermediate component that can be
+redirected, and `O_NOFOLLOW` on the final component says nothing about it.
+
+**Cross-device rename fails closed.** `EXDEV` is a refusal that keeps the
+directory. There is never a copy-and-delete fallback — a copy loses the identity
+the whole protocol is built on, and a delete after a copy is a delete by name.
+
+**The recursive delete does not cross a mount boundary.** Each directory
+descended into is compared against the quarantine root's `st_dev`; a different
+device is a refusal, not a descent.
+
+## Nothing is authority except a fsynced record
+
+Membership in `reclaiming/` is not proof of anything — a same-UID process can put
+a directory there too. So condemnation is a record, not a location:
+
+```
+  1  write and fsync the condemnation record naming <id>-<nonce>
+  2  rename quarantine/<id>-<nonce> -> reclaiming/<id>-<nonce>
+  3  delete
+```
+
+Record before action, always. A crash between 1 and 2 leaves a record naming an
+entry that is not there, which the sweep reads as already done. A crash between 2
+and 3 leaves an entry a record names, which the sweep finishes. **The startup
+sweep deletes an entry if and only if a record names it** — an unrecorded entry
+under `reclaiming/` is left alone and reported, because cowork cannot tell whose
+it is.
 
 ## The two operations are not the same operation
 
-Finding 8: revision 1's containment gate made ADR 027 clause 7 impossible.
-Clause 7 requires a dispatch refused BEFORE the worker starts to leave no
-directory behind; a containment gate would have retained it, because containment
-of a worker that never existed is `unchecked` for ever.
-
 ```
   ROLLBACK    provisioning failed, NO WORKER WAS EVER SPAWNED.
-              The proof is cowork's own: it never called spawn.
               Containment is irrelevant and is not consulted.
-              Detach and delete immediately.
 
   TEARDOWN    the worker ran and the dispatch reached a terminal state.
               Containment is the whole question, and every gate applies.
 ```
 
-Two names because they are two proofs. Conflating them is what made the spec
-contradict the record it was built from.
+ADR 027 clause 7 requires a pre-spawn refusal to leave nothing behind, and a
+containment gate would retain it for ever, because containment of a worker that
+never existed is `unchecked`. Two proofs, so two operations.
 
-## The gates on TEARDOWN, in order, and why the order
+**And rollback's proof has to be durable** (round 2, finding 5). "Cowork knows it
+never spawned" dies with the process. So the record is written and fsynced BEFORE
+the directory is created, and moves to `spawned` only after the spawn returns.
+After a restart, a record still at `provisioned` is durable proof that no worker
+was launched — and a record at `spawned` is proof that one was, which is exactly
+the case rollback must refuse.
+
+## The gates on TEARDOWN
 
 Each is a refusal, and a refusal always keeps the directory. Losing a scratch
-directory costs a rerun; removing the wrong one costs work nobody gets back, and
-that asymmetry decides every case.
+directory costs a rerun; removing the wrong one costs work nobody gets back.
 
-1. **Under cowork's root** — resolved and compared before anything is opened. A
-   path that is not is refused without a single syscall against it.
-2. **The root descriptor is cowork's own**, held from start-up, opened
-   `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`. Finding 3: `O_NOFOLLOW` on
-   the TARGET says nothing about the components above it, so the root is what
-   must be held, and every step below is relative to it.
-3. **Containment is neither `fault` nor `unchecked`.** Clause 5, and finding 9
-   sharpens it: this is not proof of idleness, it is the absence of a known
-   fault, and the wording must not claim more.
-4. **The ending is one teardown runs on** — `succeeded` by default, and the
-   caller's widened set recorded with the dispatch (clause 4, finding 10).
+1. **Under cowork's root** — resolved and compared before anything is opened.
+2. **Every step relative to a held descriptor**, never a re-resolved path.
+3. **Containment is neither `fault` nor `unchecked`** (clause 5). This is the
+   absence of a known fault, not proof of idleness, and it must not claim more.
+4. **The ending is one teardown runs on** — `succeeded` by default, plus the
+   caller's widened set recorded with the dispatch (clause 4).
 5. **No unresolved evidence is held there** — retained output, an unreadable
    ending, an unsettled containment result each hold it (clause 9).
-6. **The transition to reclaiming is exclusive.** Finding 5: the five checks
-   above are not safe as independent reads. One dispatch record moves to
-   `reclaiming` once, under the same lock every other record mutation takes, and
-   the detach happens on the winner.
+6. **The transition is exclusive**: one record moves to `reclaiming` once, under
+   the same lock every other record mutation takes.
 
-Only then, the rename. Only then, the delete.
-
-## Crash consistency
-
-Finding 11. A crash mid-delete leaves a partial tree under `reclaiming/`, and
-that is a state cowork can read without guessing: anything under `reclaiming/`
-is, by construction, already detached and already condemned. The startup sweep
-finishes the job. A crash between check and rename leaves the directory in place,
-which is the safe side of the only door that matters.
+Round 2's finding 4 — a worker holding a descriptor into the tree can keep
+writing after detachment, without ever knowing the new name — is not closed by
+any of this. It is closed by containment, which is gate 3, which is why teardown
+does not ship in this slice.
 
 ## The caller's teardown command
 
-Finding 7: revision 1 dropped it. ADR 027 clause 3 is explicit — teardown is a
-command the CALLER supplies, run by the supervisor as argv under ADR 007's rules,
-never through a shell, never authored or edited by cowork. Clause 8: a non-zero
-teardown is its own settlement fact with its diagnostics, and it never changes
-the worker's outcome.
-
-So the order is the caller's command first, and cowork's reclaim after it — and a
-failing command does not stop the reclaim, because the directory is cowork's
-either way. It is recorded, not obeyed.
+ADR 027 clause 3: teardown is a command the CALLER supplies, run as argv under
+ADR 007's rules, never through a shell, never authored by cowork. Clause 8: a
+non-zero teardown is its own settlement fact with its diagnostics, and it never
+changes the worker's outcome. The caller's command runs first, cowork's reclaim
+after it, and a failure does not stop the reclaim — it is recorded, not obeyed.
 
 ## What ships, and what does not
 
-Finding 12 is the one to be honest about. Containment is `unchecked` on every
-dispatch today, so gate 3 refuses every teardown. Shipping provisioning alone
-would grow directories with nothing to remove them.
-
 ```
-  SHIPS       provisioning · rollback on a pre-spawn refusal · the reclaiming
-              protocol · the startup sweep of reclaiming/
+  SHIPS       provisioning · the durable provisioned/spawned record ·
+              rollback on a pre-spawn refusal · quarantine → verify →
+              condemn → delete · the recorded startup sweep
   DOES NOT    teardown after a successful run — gated off until containment
               exists, and stated in the row rather than discovered
 ```
 
-That is coherent because rollback needs no containment, and the sweep reclaims
-anything a crash left behind. What it does not do is clean up after a worker that
-ran, and until containment lands, a directory per successful dispatch accumulates
-under the root. Said here so it is a known cost rather than a surprise.
+Coherent because rollback needs no containment and no worker holds a descriptor
+before spawn. What it does not do is clean up after a worker that ran: until
+containment lands, a directory per successful dispatch accumulates under the
+root. Said here so it is a known cost rather than a surprise.
 
 ## What it will not do
 
 - **No caller-named location.** The first thing to revisit if the root is too rigid.
-- **No git.** Cowork makes an empty directory; making it a worktree is somebody
-  else's command. The sugar layer is its own document.
+- **No git.** The sugar layer is its own document.
 - **No branch, remote or repository state** (clause 11).
-- **No claim of confinement.** ADR 014 clause 3 stands: a workspace is a
-  current-working-directory grant, and the worker can still write anywhere the
-  user can. Provisioning stops two cooperating agents colliding. It is not a
-  sandbox and nothing here says otherwise.
+- **No claim of confinement.** ADR 014 clause 3 stands. Provisioning stops two
+  cooperating agents colliding. It is not a sandbox and nothing here says so.
 
 ## The throwaway rule, while this is being built
 
@@ -181,20 +208,24 @@ Every test, trial and demo runs against a staged fixture in a temp directory.
 Nothing points at a real repository, and the canary `/tmp/cowork-must-not-exist`
 is asserted absent before and after any test that removes anything.
 
-## Round 1 · what changed
+## Rounds
+
+**Round 1 — thirteen findings, all taken.** 1 became detach-then-delete (since
+superseded). 3: the ROOT descriptor is held, not the target's. 4: descriptor-
+relative walk. 5: one exclusive transition under the record lock. 7: the caller's
+teardown command restored. 8: rollback and teardown split — a contradiction with
+clause 7 that revision 1's own gate created. 9: wording, "absence of fault" not
+"idle". 10: widened ending set recorded. 12: unbounded retention taken as a
+stated cost, not fixed. 13: provisioning records its own creation fact.
+
+**Round 2 — NO-BUILD, seven findings.**
 
 | Finding | Outcome |
 |---|---|
-| 1 · validated inode is not the entry that gets removed | **Taken, and it became the design.** Detach by atomic rename first, delete the quarantined tree after |
-| 2 · creation-to-open race in "the descriptor it created it with" | **Taken.** The rename removes the window; there is nothing to re-open |
-| 3 · `O_NOFOLLOW` on the target does not protect the components above it | **Taken.** The ROOT descriptor is held from start-up and everything is relative to it |
-| 4 · recursive deletion unspecified below the top level | **Taken.** Descriptor-relative walk, `openat` down and `unlinkat` back up, after detachment |
-| 5 · five gates are not safe as independent checks | **Taken.** One exclusive transition to `reclaiming` under the existing record lock |
-| 6 · the descriptor cannot survive a restart | **Taken.** Teardown authority is process-lifetime; after a restart only the `reclaiming/` sweep runs, which needs no descriptor |
-| 7 · the caller-declared teardown command was dropped | **Taken.** Restored, run as argv, its failure recorded and never obeyed |
-| 8 · the containment gate makes clause 7 rollback impossible | **Taken, and it was a contradiction with the ADR.** Rollback and teardown are separate operations with separate proofs |
-| 9 · "not fault or unchecked" is not proof of idle | **Taken**, in the wording |
-| 10 · the widened ending set was missing | **Taken.** Recorded with the dispatch |
-| 11 · crash consistency undefined | **Taken.** Anything under `reclaiming/` is already condemned; the sweep finishes it |
-| 12 · provisioning without teardown grows unboundedly | **Taken as a stated cost**, not fixed — teardown needs containment, which is a separate slice |
-| 13 · `ResolvedWorkspace` proves opened-by-cowork, not created-by-cowork | **Taken.** Provisioning records its own creation fact rather than reusing a resolution |
+| 1 · the race moved to `renameat` rather than disappearing | **Taken, and it re-ordered the design.** Rename into an UNVERIFIED quarantine, verify there, then condemn. Verification now happens where it can still be true at deletion |
+| 2 · `reclaiming/` is an unchecked intermediate path | **Taken.** Both subdirectories are descriptors held from start-up, never re-resolved |
+| 3 · the sweep has no durable proof an entry was condemned | **Taken.** A fsynced record is the only authority; an unrecorded entry is left alone and reported |
+| 4 · a retained handle can mutate the detached tree | **Taken as the reason teardown does not ship.** Only containment closes it, and containment is gate 3 |
+| 5 · rollback's "never spawned" proof is not durable | **Taken.** The record is fsynced before the directory exists and moves to `spawned` after the spawn returns |
+| 6 · the transition is not crash-atomic with the rename | **Taken.** Record first, then act, in that order, and both crash windows resolve safely |
+| 7 · no mount-boundary rule on the recursive delete | **Taken.** `st_dev` compared at every descent; a different device is a refusal |
