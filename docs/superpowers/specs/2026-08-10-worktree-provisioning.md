@@ -32,6 +32,20 @@ The location is not a caller argument. A caller-named path puts back the whole
 class of accidents, and the refusal can be made on the path alone, before
 identity is consulted, when cowork owns the root.
 
+**The tool surface (revised 2026-08-11, workspace union).** Provisioning is no
+longer a boolean beside the workspace — it IS a workspace value. `dispatch`'s
+`workspace` is a three-branch union: `null` (no directory action), the exact
+string `"provisioned"` (cowork makes the fresh directory under its own root —
+everything this spec describes), or an absolute path beginning `/` (a caller
+grant). The branches are disjoint by construction — `"provisioned"` does not
+start with `/` — so the old caller-named-plus-provision contradiction is
+unrepresentable rather than refused. Any other string is refused in its place:
+relative and `~` paths are not expanded. The `provision` key is deleted and a
+request still carrying it fails at the declared-keys gate by name. `list`'s
+workspace filter keeps its own three-shape contract (omitted, null, exact
+path) and refuses the reserved token `"provisioned"`, which selects dispatch
+behaviour and is never a stored path.
+
 ## Three things measured before designing anything
 
 Run in a temp directory, discarded.
