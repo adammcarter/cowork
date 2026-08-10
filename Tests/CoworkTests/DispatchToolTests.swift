@@ -50,7 +50,7 @@ struct DispatchToolTests {
             let stage = try JourneyStage()
             let sentinel = stage.path("worker-started")
             let worker = try stage.script(
-                "workspace-marker", "printf '%s\\n' \"$1\" >> '\(sentinel)'")
+                "workspace-marker", "printf '%s %s\\n' \"$1\" \"$PWD\" >> '\(sentinel)'")
 
             root = stage.root
             records = URL(fileURLWithPath: stage.path("dispatches"), isDirectory: true)
@@ -72,6 +72,10 @@ struct DispatchToolTests {
         refused: dispatch needs workspace as null, "provisioned", or an absolute path \
         beginning with "/"; relative and "~" paths are not expanded
         """
+
+    private func real(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
 
     private func expectNoDispatchSideEffects(in sandbox: SideEffectSandbox) {
         #expect(dispatchDirectories(under: sandbox.records).isEmpty,
@@ -392,7 +396,18 @@ struct DispatchToolTests {
         }
 
         let marks = try String(contentsOfFile: sandbox.sentinel, encoding: .utf8)
-        #expect(marks.split(separator: "\n").map(String.init) == ["grant-0", "grant-1"])
+            .split(separator: "\n")
+            .map { line in
+                let fields = line.split(separator: " ", maxSplits: 1)
+                let task = try #require(fields.first)
+                let pwd = try #require(fields.dropFirst().first)
+                return (task: String(task), pwd: String(pwd))
+            }
+        #expect(marks.map(\.task) == ["grant-0", "grant-1"])
+        for (mark, path) in zip(marks, paths) {
+            #expect(real(mark.pwd) == real(path),
+                    "the worker for \(mark.task) started in \(mark.pwd), not \(path)")
+        }
         #expect(dispatchDirectories(under: sandbox.records).count == 2)
         #expect(sandbox.workspaceDirectories() == ["quarantine", "reclaiming"],
                 "a caller grant never creates a cowork-provisioned directory")
