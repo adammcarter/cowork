@@ -56,6 +56,7 @@ struct WorkspaceGrantJourney {
     }
 
     @Test func `a worker starts in the directory it was granted`() throws {
+        #expect(canaryIsAbsent)
         let granted = try directory("plain")
         let (environment, _) = try sandbox()
 
@@ -72,9 +73,11 @@ struct WorkspaceGrantJourney {
         #expect(real(whereItLanded(["text": landed])) == real(granted.path))
         #expect(landed.contains("workspace: \(granted.path)"),
                 "and the grant is on the record, as the path it answered to when opened")
+        #expect(canaryIsAbsent)
     }
 
     @Test func `a directory replaced after resolution does not redirect the worker`() throws {
+        #expect(canaryIsAbsent)
         // The swap must land AFTER cowork resolves the grant and BEFORE the
         // child is spawned. Watching the record reach `launching` puts it in
         // that window: `launching` is written by `authorizeLaunch`, which runs
@@ -121,9 +124,11 @@ struct WorkspaceGrantJourney {
                 "the worker follows the directory it was given, not the name it had")
         #expect(real(landed) != real(granted.path),
                 "and the decoy now answering to that name gets nothing")
+        #expect(canaryIsAbsent)
     }
 
     @Test func `an absent grant is never called unconfined`() throws {
+        #expect(canaryIsAbsent)
         // "Unconfined" describes the worker's AUTHORITY — that it is loose on
         // the machine by grant. Cowork established nothing of the kind. What it
         // did is narrower and is all it may say.
@@ -142,6 +147,7 @@ struct WorkspaceGrantJourney {
         #expect(!rendered.contains("unconfined"))
         #expect(rendered.contains("workspace: none applied"),
                 "it says what cowork did, not what the worker may reach")
+        #expect(canaryIsAbsent)
     }
 }
 
