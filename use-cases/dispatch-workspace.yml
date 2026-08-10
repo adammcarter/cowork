@@ -1,0 +1,263 @@
+schema_version: 1
+# THE ONE FEATURE HERE THAT DELETES DIRECTORIES.
+#
+# Two agents pointed at one checkout collide, so cowork can make each dispatch a
+# directory of its own. The making is easy. The removing is the whole design,
+# because a path is not an identity — a directory renamed away and replaced
+# leaves a different inode wearing the same name, and a removal that trusted the
+# name would take the replacement.
+#
+# So cowork never deletes in place. It renames the tree into `reclaiming/`
+# relative to a root descriptor it has held since start-up, one atomic step, and
+# deletes it there where nothing else has ever known the name.
+#
+# Git is not here and is not cowork's: it makes an empty directory and runs the
+# caller's argv in it. Teardown after a SUCCESSFUL run does not ship in this
+# slice — it needs containment, which is not built — so those rows are `planned`
+# rather than quietly absent.
+feature:
+  id: dispatch-workspace
+  name: Provisioning a directory per dispatch, and reclaiming it again
+  summary: >-
+    Cowork creates an empty directory under a root it owns, hands it to one
+    worker, and reclaims it by detaching it before deleting it. Every refusal
+    keeps the directory: losing a scratch directory costs a rerun, removing the
+    wrong one costs work nobody gets back.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
+    title: A provisioned directory lives under cowork's own root, and a caller naming its own path is refused
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, adr-014, workspace, safety]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 1 — cowork provisions, the caller does not choose the location"}
+    actor: An orchestrating agent asking for a directory of its own
+    intent: Get an isolated working directory without being able to aim the removal at anything real.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch asks for provisioning, with and without naming its own location.
+    scenarios:
+      - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused.main
+        kind: steps
+        steps:
+          - Ask for provisioning without naming a location, and read the path cowork returns.
+          - Ask for provisioning at a caller-named path outside cowork's root, and read the refusal.
+    observable_outcomes:
+      - The provisioned directory is under cowork's own root, and the caller learns the path only after it exists.
+      - A caller-named location is refused on the path alone, before anything is opened, and nothing is created.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind
+    title: A dispatch refused after provisioning but before the worker starts rolls the directory back
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, workspace, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 7 — failed provisioning leaves nothing behind"}
+    actor: An orchestrating agent whose dispatch cannot start
+    intent: Not accumulate directories for work that never happened.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch is provisioned and then refused before any worker is spawned.
+    scenarios:
+      - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind.main
+        kind: steps
+        steps:
+          - Force a refusal that lands after provisioning and before the spawn.
+          - Inspect cowork's root for a leftover directory.
+    observable_outcomes:
+      - The provisioned directory is gone, and rollback never consults containment because no worker ever existed.
+      - The refusal names its own cause, not the rollback.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.reclaiming_detaches_before_it_deletes
+    title: A directory swapped for another between the check and the removal is never the one removed
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-027, workspace, safety]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 6 — cowork removes only what it created"}
+    actor: cowork reclaiming a directory it provisioned
+    intent: Remove the directory it made, and nothing that took its name in the meantime.
+    preconditions:
+      - A provisioned directory exists under cowork's root.
+    trigger: The directory's name is made to refer to a different inode before the removal runs.
+    scenarios:
+      - id: dispatch.workspace.reclaiming_detaches_before_it_deletes.main
+        kind: steps
+        steps:
+          - Stage a directory holding a canary file, and swap it in at the provisioned name.
+          - Let the reclaim run, then read the canary.
+    observable_outcomes:
+      - The staged directory and its canary survive untouched.
+      - The reclaim either removes the original tree or refuses, and never removes the substitute.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start
+    title: A tree left half-deleted by a crash is finished on the next start, and one left undetached is kept
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-027, workspace, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 6 — cowork removes only what it created"}
+    actor: cowork starting up after an unclean exit
+    intent: Neither strand a condemned tree nor guess about one it never detached.
+    preconditions:
+      - cowork's root holds a partially deleted tree under `reclaiming/`.
+    trigger: cowork starts.
+    scenarios:
+      - id: dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start.main
+        kind: steps
+        steps:
+          - Stage a partial tree under `reclaiming/` and a provisioned directory that was never detached.
+          - Start cowork and inspect both.
+    observable_outcomes:
+      - The tree under `reclaiming/` is gone — anything there is condemned by construction, needing no identity to re-establish.
+      - The undetached directory is kept, because a crash before the detach leaves the safe side of the door.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
+    title: Teardown after a worker has run is refused while containment is unchecked, and the refusal is stated not silent
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, workspace, containment, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 5 — a worktree is not removed while its worker may still be alive"}
+    actor: An orchestrating agent whose dispatch has settled
+    intent: Know why a directory is still there rather than discovering it filling the disk.
+    preconditions:
+      - A dispatch provisioned a directory and has reached a terminal state.
+    trigger: The dispatch settles and teardown is considered.
+    scenarios:
+      - id: dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so.main
+        kind: steps
+        steps:
+          - Let a provisioned dispatch run to completion, then read the dispatch's own account of the directory.
+    observable_outcomes:
+      - The directory is retained, and the reason given is that containment is unchecked rather than that teardown failed.
+      - Retention is reported by the dispatch, not left for the caller to notice on disk.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded
+    title: The caller's teardown command runs as argv, never through a shell, and a non-zero exit is recorded not obeyed
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, adr-007, workspace]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 3 — teardown is the caller's declared command"}
+          - {kind: adr, ref: "ADR 027 clause 8 — a failed teardown is its own settlement fact"}
+    actor: An orchestrating agent that owns the git layer above cowork
+    intent: Undo its own setup without cowork learning what git is.
+    preconditions:
+      - A dispatch declared a teardown command and has settled.
+    trigger: Reclaim runs on a dispatch that declared a teardown command.
+    scenarios:
+      - id: dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded.main
+        kind: steps
+        steps:
+          - Declare a teardown command containing shell metacharacters and observe how it is executed.
+          - Declare a teardown command that exits non-zero, and read the dispatch afterwards.
+    observable_outcomes:
+      - The command is executed as argv with no shell interpretation, so metacharacters reach it as literal arguments.
+      - A non-zero teardown is recorded with its diagnostics, does not change the worker's outcome, and does not stop the reclaim.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
