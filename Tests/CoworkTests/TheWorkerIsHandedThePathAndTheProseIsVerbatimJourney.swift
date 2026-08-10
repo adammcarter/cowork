@@ -1,3 +1,5 @@
+//: @use-case:dispatch.start.standing_instructions_reach_the_worker_verbatim
+//: @use-case:end dispatch.start.standing_instructions_reach_the_worker_verbatim
 //: @use-case:dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte
 import Foundation
 import Testing

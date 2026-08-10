@@ -1,3 +1,11 @@
+//: @use-case:dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves
+//: @use-case:end dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves
+//: @use-case:dispatch.profiles.a_project_asking_for_nothing_receives_nothing
+//: @use-case:end dispatch.profiles.a_project_asking_for_nothing_receives_nothing
+//: @use-case:dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not
+//: @use-case:end dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not
+//: @use-case:dispatch.profiles.selecting_several_is_union_and_never_an_order
+//: @use-case:end dispatch.profiles.selecting_several_is_union_and_never_an_order
 @testable import CoworkKit
 import Foundation
 import Testing

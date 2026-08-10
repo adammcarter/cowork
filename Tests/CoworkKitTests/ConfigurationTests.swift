@@ -1,3 +1,5 @@
+//: @use-case:dispatch.configuration.nothing_in_the_file_is_quietly_passed_over
+//: @use-case:end dispatch.configuration.nothing_in_the_file_is_quietly_passed_over
 @testable import CoworkKit
 import Foundation
 import Testing

@@ -1,3 +1,11 @@
+//: @use-case:dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one
+//: @use-case:end dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one
+//: @use-case:dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
+//: @use-case:end dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
+//: @use-case:dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for
+//: @use-case:end dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for
+//: @use-case:dispatch.providers.configuration_points_at_a_secret_and_never_holds_one
+//: @use-case:end dispatch.providers.configuration_points_at_a_secret_and_never_holds_one
 @testable import CoworkKit
 import Foundation
 import Testing
