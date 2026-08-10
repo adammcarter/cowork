@@ -603,8 +603,8 @@ use_cases:
       - id: dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch.main
         kind: steps
         steps:
-          - "Dispatch with `workspace: \"provisioned\"` and observe the directory exists before the worker starts."
-          - Dispatch again at a location an earlier dispatch used.
+          - "Dispatch twice with `workspace: \"provisioned\"` and have each worker report its working directory."
+          - Read both durable records and inspect both cowork-owned directories.
     observable_outcomes:
       - The directory is freshly created before the worker starts.
       - No two dispatches ever receive the same provisioned directory, and an abandoned one is never adopted.

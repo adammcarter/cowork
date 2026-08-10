@@ -69,7 +69,7 @@ use_cases:
       mode: none
 
   - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind
-    title: A dispatch refused after provisioning but before the worker starts rolls the directory back
+    title: A dispatch whose worker cannot be spawned rolls its provisioned directory back
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -85,18 +85,18 @@ use_cases:
     intent: Not accumulate directories for work that never happened.
     preconditions:
       - cowork is running with a configured backend.
-    trigger: "A dispatch passes `workspace: \"provisioned\"` and is then refused before any worker is spawned."
+    trigger: "A dispatch passes `workspace: \"provisioned\"`, but its configured executable cannot be spawned."
     scenarios:
       - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind.main
         kind: steps
         steps:
-          - "Pass `workspace: \"provisioned\"` and force a refusal that lands before the spawn."
-          - Inspect cowork's root for a leftover directory.
-          - Separately, kill cowork between provisioning and the spawn, restart it, and inspect again.
+          - "Pass `workspace: \"provisioned\"` to a configured CLI backend whose executable is absent, and read the spawn fault."
+          - Inspect cowork's live, quarantine, and reclaiming workspace namespaces for leftovers.
+          - Separately, stage the durable pre-spawn workspace state a crash would leave, start cowork, and inspect which trees startup removes or preserves.
     observable_outcomes:
-      - The provisioned directory is gone, and rollback never consults containment because no worker ever existed.
-      - The refusal names its own cause, not the rollback.
-      - After a crash between provisioning and the spawn the directory is still rolled back, because the record was fsynced before the directory existed and never reached `spawned`.
+      - The provisioned directory is gone from every workspace namespace, and rollback never consults containment because no worker ever existed.
+      - The response is a fault naming the failed spawn as its own cause, not the rollback.
+      - After a simulated crash between provisioning and the spawn, startup removes the directory whose durable provisioning record matches it; an unrecorded or identity-mismatched tree is preserved rather than guessed away.
     host_applicability:
       - host_surface: claude.cli
         supported: true

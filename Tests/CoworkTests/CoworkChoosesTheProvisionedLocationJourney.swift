@@ -106,47 +106,68 @@ struct CoworkChoosesTheProvisionedLocationJourney {
     }
 //: @use-case:end dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
 
-    @Test func `cowork creates the recorded location before the worker enters it`() throws {
+    @Test func `two provisioned dispatches receive distinct fresh directories`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
 
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report your own location", "backend": "location",
+                         ["task": "report the first location", "backend": "location",
                           "workspace": "provisioned"]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+            { _ in .call(id: 5, "dispatch",
+                         ["task": "report the second location", "backend": "location",
+                          "workspace": "provisioned"]) },
+            { replies in .call(id: 6, "wait",
+                               ["id": identifier(replies[5]), "timeout_seconds": 20]) },
+            { replies in .call(id: 7, "status", ["id": identifier(replies[5])]) },
         ], environment: try configured())
 
-        let accepted = try #require(replies[2])
-        #expect(!accepted.isError)
-        let id = identifier(accepted)
-        let expected = workspaces.appendingPathComponent(id, isDirectory: true)
-        #expect(id.hasPrefix("d_"))
-        #expect(!accepted.text.contains(workspaces.path),
-                "the acknowledgement returns the identifier, not a caller-chosen pathname")
+        let firstAccepted = try #require(replies[2])
+        let secondAccepted = try #require(replies[5])
+        try #require(!firstAccepted.isError, "the first provisioned dispatch was admitted")
+        try #require(!secondAccepted.isError, "the second provisioned dispatch was admitted")
+        let ids = [identifier(firstAccepted), identifier(secondAccepted)]
+        #expect(ids.allSatisfy { $0.hasPrefix("d_") })
+        #expect(Set(ids).count == 2, "two dispatches must mint distinct identifiers")
 
-        let ending = try #require(replies[3])
-        #expect(!ending.isError)
-        let record = ending.text
-        #expect(record.contains("state: succeeded"), "the pwd worker completed successfully")
-        #expect(record.contains("workspace: \(expected.path)"),
-                "the caller learns cowork's choice from the recorded dispatch")
-        let status = try #require(replies[4]).text
-        #expect(status.contains("workspace: \(expected.path)"),
-                "status reads the provisioned path back from the durable record")
-        let workerPath = spokenOnStdout(record)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(real(workerPath) == real(expected.path),
-                "the worker's own pwd is the provisioned directory recorded for this id")
-        var isDirectory: ObjCBool = false
-        #expect(FileManager.default.fileExists(atPath: expected.path, isDirectory: &isDirectory))
-        #expect(isDirectory.boolValue,
-                "the recorded path exists as a directory by the time the caller learns it")
-        #expect(try directories(in: workspaces) == [id, "quarantine", "reclaiming"].sorted(),
-                "cowork made exactly one provisioned directory, under its own root")
+        for (id, endingIndex, statusIndex) in [(ids[0], 3, 4), (ids[1], 6, 7)] {
+            let expected = workspaces.appendingPathComponent(id, isDirectory: true)
+            let accepted = try #require(replies[endingIndex - 1])
+            #expect(!accepted.text.contains(workspaces.path),
+                    "the acknowledgement returns the identifier, not a caller-chosen pathname")
+
+            let ending = try #require(replies[endingIndex])
+            #expect(!ending.isError)
+            let record = ending.text
+            #expect(record.contains("state: succeeded"), "the pwd worker completed successfully")
+            #expect(record.contains("workspace: \(expected.path)"),
+                    "the caller learns cowork's choice from the recorded dispatch")
+            let status = try #require(replies[statusIndex]).text
+            #expect(status.contains("workspace: \(expected.path)"),
+                    "status reads the provisioned path back from the durable record")
+            let workerPath = spokenOnStdout(record)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            #expect(real(workerPath) == real(expected.path),
+                    "the worker's own pwd is the provisioned directory recorded for this id")
+            var isDirectory: ObjCBool = false
+            #expect(FileManager.default.fileExists(atPath: expected.path,
+                                                   isDirectory: &isDirectory))
+            #expect(isDirectory.boolValue,
+                    "the recorded path exists as a directory by the time the caller learns it")
+            #expect(try entries(in: expected).isEmpty,
+                    "the pwd worker received a fresh empty directory")
+        }
+
+        #expect(try directories(in: workspaces)
+                == (ids + ["quarantine", "reclaiming"]).sorted(),
+                "cowork retained one distinct provisioned directory per dispatch")
+        #expect(dispatchDirectories(under: records).map(\.lastPathComponent).sorted()
+                == ids.sorted(),
+                "each provisioned directory belongs to one durable dispatch record")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 }
