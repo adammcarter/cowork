@@ -51,7 +51,10 @@ Full detail, and the failure each station prevents: **`docs/superpowers/LOOP.md`
 ```
 
 Standing, not per-task. Stations 5 and 6 are DISPATCHED, never typed by the
-agent running the loop. `qwen-sub/qwen3.6-flash` is an endpoint — one HTTP
+agent running the loop — **and that rule binds the orchestrator alone.** An
+agent that has been dispatched does the work itself: it holds no cowork tools,
+cannot dispatch, and a round where it refuses on this rule is a round nobody
+did. `qwen-sub/qwen3.6-flash` is an endpoint — one HTTP
 request, no process, no filesystem — so it can think about code and can never
 edit a repo.
 

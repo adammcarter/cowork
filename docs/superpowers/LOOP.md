@@ -23,6 +23,11 @@ Companion to `work-disciplines.md`, which is the general contract.
 ║  instead of dispatching it is the thing I have been pulled up on twice, and   ║
 ║  it does not read as diligence — it reads as ignoring an instruction.         ║
 ║                                                                               ║
+║  THIS RULE GOVERNS THE AGENT RUNNING THE LOOP, AND NOBODY ELSE. A dispatched  ║
+║  agent reading this file DOES THE WORK ITSELF — it holds no cowork tools and  ║
+║  cannot dispatch. One refused a whole round on this, correctly by the words   ║
+║  as they stood, and wrote nothing.                                           ║
+║                                                                               ║
 ║  `qwen-sub/qwen3.6-flash` is an ENDPOINT: one HTTP request, no process, no    ║
 ║  filesystem. Cowork refuses it a workspace by name. It cannot edit a repo,    ║
 ║  so it is never the code worker. Say so rather than quietly substituting.     ║
