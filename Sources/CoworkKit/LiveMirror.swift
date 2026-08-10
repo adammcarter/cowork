@@ -101,12 +101,125 @@ public enum MonitorDirective {
     }
 
     public static func run(arguments: [String]) -> Int32 {
-        guard arguments.count == 6, arguments[0] == "monitor", arguments[2] == "--records",
-              arguments[4] == "--for" else { return 64 }
-        let index = URL(fileURLWithPath: arguments[3]).appendingPathComponent(".monitors")
-            .appendingPathComponent(arguments[1])
-        guard let id = try? String(contentsOf: index, encoding: .utf8), !id.isEmpty else { return 66 }
-        FileHandle.standardOutput.write(Data("monitoring: \(id.trimmingCharacters(in: .whitespacesAndNewlines))\n".utf8))
-        return 0
+        guard arguments.count == 4 || arguments.count == 6,
+              arguments[0] == "monitor", arguments[2] == "--records",
+              arguments.count == 4 || arguments[4] == "--for" else { return 64 }
+
+        let root = URL(fileURLWithPath: arguments[3])
+        let index = root.appendingPathComponent(".monitors").appendingPathComponent(arguments[1])
+        guard let named = try? String(contentsOf: index, encoding: .utf8) else { return 66 }
+        let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identifier.isEmpty else { return 66 }
+
+        let bound = arguments.count == 6 ? duration(arguments[5]) : nil
+        guard arguments.count == 4 || bound != nil else { return 64 }
+        return Monitor(root: root, id: DispatchID(value: identifier), bound: bound).observe()
+    }
+
+    /// The command deliberately has one narrow duration spelling: it is a
+    /// bound supplied by cowork, never a human-facing duration parser.
+    private static func duration(_ text: String) -> TimeInterval? {
+        guard text.last == "s", let seconds = Double(text.dropLast()), seconds >= 0 else { return nil }
+        return seconds
+    }
+}
+
+/// An argv monitor only reads already-durable facts. In particular it never
+/// renders a record: records contain task, standing prose and declared reasons,
+/// each of which is worker or caller text rather than cowork's own voice.
+private struct Monitor {
+    private struct Account: Equatable {
+        let bytesRead: UInt64
+        let sequence: UInt64
+    }
+
+    let root: URL
+    let id: DispatchID
+    let bound: TimeInterval?
+
+    func observe() -> Int32 {
+        let store: FileSystemDispatchRecords
+        do {
+            store = try FileSystemDispatchRecords(openingExistingRoot: root)
+        } catch {
+            line("monitor: records root unavailable: \(root.path)")
+            return 66
+        }
+
+        let stream = root.appendingPathComponent(id.value).appendingPathComponent("live/stdout")
+        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(stream.path)")
+
+        let deadline = bound.map { Date().addingTimeInterval($0) }
+        var observedState: DispatchState?
+        var account: Account?
+        var nextProgress = Date()
+
+        while true {
+            guard let record = try? store.record(id) else {
+                line("monitor: record unavailable: \(id.value)")
+                return 66
+            }
+
+            if record.state != observedState, record.state != .queued, record.state != .launching {
+                line("state: \(record.state.rawValue)")
+                observedState = record.state
+            }
+            if record.state.isTerminal {
+                if let verdict = record.verdict {
+                    line("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
+                }
+                return 0
+            }
+
+            let now = Date()
+            let currentAccount = readAccount(at: stream.deletingLastPathComponent()
+                .appendingPathComponent("stdout.account"))
+            if now >= nextProgress {
+                if let currentAccount, currentAccount.bytesRead != account?.bytesRead {
+                    line("progress: bytes-read: \(currentAccount.bytesRead)")
+                } else if currentAccount == account {
+                    // A mirror account is the only evidence this monitor has
+                    // about mirror freshness. It says nothing about whether the
+                    // worker is quiet, so that word is intentionally absent.
+                    line("mirror-stale: stdout mirror account did not advance")
+                }
+                account = currentAccount
+                nextProgress = now.addingTimeInterval(60)
+            } else if let currentAccount {
+                account = currentAccount
+            }
+
+            if let deadline, now >= deadline { return 0 }
+            if ownerIsGone(for: record) {
+                line("unreconciled: the dispatch owner is gone; no worker outcome is established")
+                return 70
+            }
+            usleep(100_000)
+        }
+    }
+
+    private func readAccount(at file: URL) -> Account? {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        var bytesRead: UInt64?
+        var sequence: UInt64?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("bytes-read:") {
+                bytesRead = UInt64(line.dropFirst("bytes-read:".count).trimmingCharacters(in: .whitespaces))
+            } else if line.hasPrefix("flush-sequence:") {
+                sequence = UInt64(line.dropFirst("flush-sequence:".count).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        guard let bytesRead, let sequence else { return nil }
+        return Account(bytesRead: bytesRead, sequence: sequence)
+    }
+
+    private func ownerIsGone(for record: DispatchRecord) -> Bool {
+        guard let owner = record.owner else { return false }
+        let lease = EpochLease.file(root: root, epoch: owner)
+        return (try? RecordLock(leasing: lease).withExclusionIfFree { true }) ?? false
+    }
+
+    private func line(_ text: String) {
+        FileHandle.standardOutput.write(Data((text + "\n").utf8))
     }
 }

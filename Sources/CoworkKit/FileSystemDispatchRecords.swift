@@ -77,6 +77,22 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Open an existing root for a reader that must never create or repair its
+    /// inputs. The argv monitor is exactly that reader: making its absent root
+    /// or epoch directory would turn a failed observation into a filesystem
+    /// mutation by a process that owns no dispatch.
+    public init(openingExistingRoot root: URL) throws {
+        var isDirectory = ObjCBool(false)
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            throw DispatchRecordFault.cannotRead("store root \(root.path) does not exist")
+        }
+        self.root = root
+        directoryFlush = .succeeding
+        locking = .advisory
+        recordingLockOrder = false
+    }
+
     /// The directory first, the lock second — the one place in this store where
     /// the order is not "lock, then everything".
     ///
