@@ -7,7 +7,7 @@ measurement is beside it.
 ADR 027 is the accepted record and this builds it. Where the two disagree the ADR
 wins.
 
-**Revision 3.** Round 1 returned thirteen findings; round 2 returned NO-BUILD and
+**Revision 4.** Round 1 returned thirteen findings; round 2 returned NO-BUILD and
 seven more, and the first of those is the one that matters:
 
 > *the source race moved to `renameat`; it did not disappear.*
@@ -109,10 +109,55 @@ still be true when the deletion happens. Revision 2 had these the wrong way roun
 and that was the whole of the NO-BUILD.
 
 **If the identity does not match**, cowork has just moved a directory that was not
-its own. It does not delete it. It renames it back if `<id>` is free, reports the
-mismatch as a fault against the dispatch, and never reclaims that name again in
-this process. Moving a stranger's directory and saying so is bad; deleting it is
-unrecoverable, and the whole design is the trade between those two.
+its own. It does not delete it. It renames it back, reports the mismatch as a
+fault against the dispatch, and never reclaims that name again in this process.
+Moving a stranger's directory and saying so is bad; deleting it is unrecoverable,
+and the whole design is the trade between those two.
+
+## Measured, driving revision 3's protocol against a real filesystem
+
+Round 3 could not be run — Albus went unreachable mid-request. Its questions were
+empirical, so they were answered by measurement instead, in a temp directory.
+
+```
+  1 honest case      provision -> detach -> identity matches -> condemn -> gone
+  2 THE ATTACK       name swapped before the detach:
+                       identity in quarantine matches creation ...... NO
+                       therefore condemned .......................... NO
+                       the stranger's work survived ................. YES
+  3 rename-back      onto a name re-taken by a NON-EMPTY directory .. refused (ENOTEMPTY)
+  4 cross-device     renameat across volumes ....................... refused (EXDEV)
+                     a mount inside the tree changes st_dev ........ yes (…230 -> …245)
+  5 the root         same-device rename OUT of the root ............ SUCCEEDED
+```
+
+**Line 2 is the design working.** The substitute is detached, fails the identity
+check in quarantine, is never condemned, and goes back where it was.
+
+**Line 3 was nearly a hole.** A rename onto a NON-empty directory refuses, which
+is why the repair looked safe — but POSIX lets a directory rename replace an
+EMPTY one, and that measured true here:
+
+```
+  plain renameat onto an EMPTY dir ......... SUCCEEDED, clobbers it
+  renameatx_np + RENAME_EXCL on the same ... refused (EEXIST)
+  RENAME_EXCL onto a free name ............. SUCCEEDED, normal path unaffected
+```
+
+So **every rename in this protocol carries `RENAME_EXCL`** — the detach, the
+promote, and the repair. It removes the last check-then-act pair in the design:
+the destination is not tested for emptiness and then written, it is claimed or
+refused in one syscall. If the repair is refused, the tree stays in quarantine,
+is never deleted, and is reported.
+
+**Line 5 is a limitation, not a bug, and it is stated rather than hidden.** A
+same-device rename can move a provisioned tree clean out of cowork's root, and no
+descriptor stops it — the root is a convention cowork enforces on itself, not a
+boundary the kernel enforces on anyone else. A worker that does this leaves
+`<id>` naming nothing, so the reclaim finds ENOENT and does nothing, which is
+safe. What it is not is complete: **cowork cannot guarantee it reclaims
+everything it created.** ADR 014 clause 3 already says why — this is not a
+sandbox.
 
 ## The two subdirectories are capabilities, not paths
 
@@ -123,9 +168,10 @@ Neither is ever resolved by name again. Finding 2 of round 2: an intermediate
 component that gets re-resolved is an intermediate component that can be
 redirected, and `O_NOFOLLOW` on the final component says nothing about it.
 
-**Cross-device rename fails closed.** `EXDEV` is a refusal that keeps the
-directory. There is never a copy-and-delete fallback — a copy loses the identity
-the whole protocol is built on, and a delete after a copy is a delete by name.
+**Cross-device rename fails closed** — and measured, the kernel already does it:
+`EXDEV`, refused. Cowork adds nothing but the rule that there is never a
+copy-and-delete fallback, because a copy loses the identity the whole protocol is
+built on, and a delete after a copy is a delete by name.
 
 **The recursive delete does not cross a mount boundary.** Each directory
 descended into is compared against the quarantine root's `st_dev`; a different
@@ -237,6 +283,13 @@ teardown command restored. 8: rollback and teardown split — a contradiction wi
 clause 7 that revision 1's own gate created. 9: wording, "absence of fault" not
 "idle". 10: widened ending set recorded. 12: unbounded retention taken as a
 stated cost, not fixed. 13: provisioning records its own creation fact.
+
+**Round 3 — not run.** Albus went unreachable mid-request and stayed that way.
+Its five questions were empirical, so they were measured instead (above): the
+attack path was driven end to end, the repair path was found to clobber an empty
+directory and closed with `RENAME_EXCL`, and the root was confirmed not to be a
+kernel boundary. Worth re-running when Albus is back, against revision 4 rather
+than revision 3.
 
 **Round 2 — NO-BUILD, seven findings.**
 
