@@ -6,6 +6,7 @@
 # directories negated, rather than the directory itself.
 .claude/*
 !.claude/commands/
+!.claude/agents/
 .cowork-receipts/
 *.xcodeproj
 
