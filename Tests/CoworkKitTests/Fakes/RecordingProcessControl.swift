@@ -41,6 +41,11 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
         let invocation: Invocation
         let workspace: ResolvedWorkspace?
         let environment: [String: String]
+        /// Runtime facts sampled before the fake returns from `spawn`. These
+        /// distinguish a directory that existed when the worker was started
+        /// from one created later to satisfy an assertion.
+        let workspaceWasDirectoryBeforeSpawn: Bool?
+        let workspaceWasEmptyBeforeSpawn: Bool?
         /// The identifier this spawn produced, so a test can go on to script
         /// how that particular worker ended.
         let identifier: pid_t
@@ -160,8 +165,19 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
             nextIdentifier += 1
             spawned = identifier
             live.insert(identifier)
+            var isDirectory: ObjCBool = false
+            let wasDirectory = workspace.map {
+                FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory)
+                    && isDirectory.boolValue
+            }
+            let wasEmpty = workspace.map {
+                (try? FileManager.default.contentsOfDirectory(atPath: $0.path).isEmpty) == true
+            }
             started.append(Spawn(invocation: invocation, workspace: workspace,
-                                 environment: environment, identifier: identifier))
+                                 environment: environment,
+                                 workspaceWasDirectoryBeforeSpawn: wasDirectory,
+                                 workspaceWasEmptyBeforeSpawn: wasEmpty,
+                                 identifier: identifier))
             events.append(Event(call: .spawn, identifier: identifier))
             return identifier
         }

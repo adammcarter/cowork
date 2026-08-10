@@ -1,4 +1,4 @@
-import CoworkKit
+@testable import CoworkKit
 import Foundation
 import Testing
 
@@ -11,6 +11,39 @@ import Testing
 /// GuardianRunTests' subject, not this suite's.
 @Suite
 struct DispatcherTests {
+    private static let deletionCanary = URL(fileURLWithPath: "/tmp/cowork-must-not-exist")
+
+    private struct ProvisioningFixture {
+        let stage: URL
+        let rootURL: URL
+        let root: WorkspaceRoot
+
+        init() throws {
+            #expect(!FileManager.default.fileExists(atPath: DispatcherTests.deletionCanary.path))
+            stage = FileManager.default.temporaryDirectory
+                .appendingPathComponent("dispatcher-provisioning-\(UUID().uuidString)")
+            rootURL = stage.appendingPathComponent("root", isDirectory: true)
+            try FileManager.default.createDirectory(at: stage,
+                                                    withIntermediateDirectories: false)
+            root = try WorkspaceRoot(at: rootURL)
+        }
+
+        func rootEntries() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: rootURL.path).sorted()
+        }
+
+        func remove() {
+            #expect(!FileManager.default.fileExists(atPath: DispatcherTests.deletionCanary.path))
+            do {
+                try FileManager.default.removeItem(at: stage)
+            } catch {
+                Issue.record("fixture cleanup failed: \(error)")
+            }
+            #expect(!FileManager.default.fileExists(atPath: stage.path))
+            #expect(!FileManager.default.fileExists(atPath: DispatcherTests.deletionCanary.path))
+        }
+    }
+
     /// One CLI backend that takes its task on stdin — the smallest real row.
     static let helper = Descriptor(executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw)
     static let configuration = Configuration(backends: ["helper": helper])
@@ -34,6 +67,16 @@ struct DispatcherTests {
         dispatcher = Dispatcher(configuration: Self.configuration, registry: registry,
                                 control: control, events: { [events] in events },
                                 workspaces: WorkspacesStub())
+    }
+
+    private func provisioningDispatcher(
+        rootedAt root: WorkspaceRoot,
+        makeDispatchID: @escaping @Sendable () -> DispatchID = { DispatchID() }
+    ) -> Dispatcher {
+        Dispatcher(configuration: Self.configuration, registry: registry,
+                   control: control, events: { [events] in events },
+                   workspaces: FileSystemWorkspaces(), workspaceRoot: root,
+                   makeDispatchID: makeDispatchID)
     }
 
     /// A dispatcher whose workspace resolution refuses everything it is given.
@@ -267,7 +310,61 @@ struct DispatcherTests {
     // so a test naming it would not COMPILE, and a whole test target that does
     // not build takes the deliberate-failure baseline dark with it.
 
-    @Test func `refuses an occupied worktree location`() { unimplemented() }
+    @Test func `refuses an occupied worktree location`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let occupiedID = DispatchID(value: "d_OCCUPIED")
+        let occupied = try fixture.root.provision(for: occupiedID)
+        let occupant = occupied.path.appendingPathComponent("caller-owned")
+        try "do not adopt or reset".write(to: occupant, atomically: true, encoding: .utf8)
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root) { occupiedID }
+
+        do {
+            _ = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                              workspace: .unconfined, provision: true)
+            Issue.record("an occupied provisioned name was adopted")
+            return
+        } catch let failure as Dispatcher.Failure {
+            #expect(failure.kind == "refused")
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+
+        #expect(records.records.isEmpty, "an occupied name never becomes a dispatch")
+        #expect(control.calls.isEmpty, "an occupied name never reaches spawn")
+        #expect(try String(contentsOf: occupant, encoding: .utf8) == "do not adopt or reset",
+                "the existing directory is not adopted, emptied, or rolled back")
+    }
+
+//: @use-case:dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
+    @Test func `a caller-named workspace plus provision is refused before any side effect`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let callerNamed = fixture.stage.appendingPathComponent("caller-named", isDirectory: true)
+        try FileManager.default.createDirectory(at: callerNamed,
+                                                withIntermediateDirectories: false)
+        let callerOwned = callerNamed.appendingPathComponent("caller-owned")
+        try "keep".write(to: callerOwned, atomically: true, encoding: .utf8)
+        let rootBefore = try fixture.rootEntries()
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
+
+        do {
+            _ = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                              workspace: .granted(path: callerNamed.path),
+                                              provision: true)
+            Issue.record("a caller-chosen provisioning location was accepted")
+            return
+        } catch let failure as Dispatcher.Failure {
+            #expect(failure.kind == "refused")
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+
+        #expect(records.records.isEmpty)
+        #expect(control.calls.isEmpty)
+        #expect(try fixture.rootEntries() == rootBefore, "cowork's root is unchanged")
+        #expect(try String(contentsOf: callerOwned, encoding: .utf8) == "keep")
+    }
 
     @Test(arguments: ["work\u{0}injected", "\u{0}", "trailing\u{0}"])
     func `refuses a NUL byte in the task`(task: String) async {
@@ -383,9 +480,78 @@ struct DispatcherTests {
     // a dispatcher-level test could reach anyway, and both of which round 4
     // says are the claims that matter.
 
-    @Test func `provisions a fresh worktree before the worker starts`() { unimplemented() }
+    @Test func `provisions a fresh worktree before the worker starts`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
 
-    @Test func `never gives one provisioned worktree to two dispatches`() { unimplemented() }
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined, provision: true)
+
+        let spawn = try #require(control.spawns.first)
+        let workspace = try #require(spawn.workspace)
+        let written = try #require(records.writes.first)
+        #expect(workspace.path == fixture.rootURL.appendingPathComponent(id.value).path)
+        #expect(spawn.workspaceWasDirectoryBeforeSpawn == true,
+                "the provisioned directory exists before spawn is attempted")
+        #expect(spawn.workspaceWasEmptyBeforeSpawn == true,
+                "the worker starts in a fresh empty directory")
+        #expect(written.workspace == workspace,
+                "the record carries the directory handed to the worker")
+        #expect(FileManager.default.fileExists(atPath: workspace.path))
+
+        await endEveryWorker([id])
+    }
+
+    @Test func `never gives one provisioned worktree to two dispatches`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
+
+        async let first = dispatcher.dispatch(task: "one", backend: "helper",
+                                              workspace: .unconfined, provision: true)
+        async let second = dispatcher.dispatch(task: "two", backend: "helper",
+                                               workspace: .unconfined, provision: true)
+        let ids = try await [first, second]
+
+        let spawns = control.spawns
+        let paths = spawns.compactMap(\.workspace?.path)
+        #expect(spawns.count == 2)
+        try #require(paths.count == 2, "both workers receive a provisioned directory")
+        #expect(Set(paths).count == 2, "each dispatch owns a distinct directory")
+        #expect(paths.allSatisfy {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL
+                == fixture.rootURL.standardizedFileURL
+        })
+        #expect(spawns.allSatisfy { $0.workspaceWasDirectoryBeforeSpawn == true })
+        #expect(spawns.allSatisfy { $0.workspaceWasEmptyBeforeSpawn == true })
+        #expect(Set(records.writes.compactMap(\.workspace?.path)) == Set(paths),
+                "each record names its own worker's directory")
+
+        await endEveryWorker(ids)
+    }
+
+//: @use-case:dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind
+    @Test func `a spawn refusal rolls a provisioned worktree back without hiding its cause`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
+        control.willRefuseToSpawn()
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+
+        await #expect(throws: Dispatcher.Failure.fault(
+            .spawn("\(RecordingProcessControl.Fault.cannotSpawn)"))) {
+            try await dispatcher.dispatch(task: "work", backend: "helper",
+                                          workspace: .unconfined, provision: true)
+        }
+
+        let provisioned = try #require(records.writes.first?.workspace)
+        #expect(provisioned.path.hasPrefix(fixture.rootURL.standardizedFileURL.path + "/"))
+        #expect(!FileManager.default.fileExists(atPath: provisioned.path),
+                "rollback removes the directory created for a worker that never existed")
+        #expect(control.spawns.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
 
     // MARK: Transports, snapshot, station, lineage
 

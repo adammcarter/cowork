@@ -345,6 +345,13 @@ public struct Dispatcher: Sendable {
     /// rest.
     private let events: @Sendable () -> any ProcessEventSource
     private let workspaces: Workspaces
+    /// Cowork's own root for explicitly provisioned dispatch directories.
+    /// Optional while provisioning is default-off, so existing dispatchers do
+    /// not acquire filesystem authority merely by being constructed.
+    private let workspaceRoot: WorkspaceRoot?
+    /// The minting seam used only to stage a deterministic occupied leaf in a
+    /// dispatch test. Production callers always receive the default UUID mint.
+    private let makeDispatchID: @Sendable () -> DispatchID
     /// Where a provider's credential is looked up when the moment comes.
     ///
     /// A seam, because resolution is I/O — and because "a missing credential
@@ -365,7 +372,23 @@ public struct Dispatcher: Sendable {
         control: any ProcessControl = RealProcessControl(),
         events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
         workspaces: Workspaces = FileSystemWorkspaces(),
-        credentials: any Credentials = EnvironmentCredentials()
+        credentials: any Credentials = EnvironmentCredentials(),
+        workspaceRoot: WorkspaceRoot? = nil
+    ) {
+        self.init(configuration: configuration, registry: registry, control: control,
+                  events: events, workspaces: workspaces, credentials: credentials,
+                  workspaceRoot: workspaceRoot, makeDispatchID: { DispatchID() })
+    }
+
+    init(
+        configuration: Configuration,
+        registry: Registry,
+        control: any ProcessControl = RealProcessControl(),
+        events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
+        workspaces: Workspaces = FileSystemWorkspaces(),
+        credentials: any Credentials = EnvironmentCredentials(),
+        workspaceRoot: WorkspaceRoot?,
+        makeDispatchID: @escaping @Sendable () -> DispatchID
     ) {
         self.configuration = configuration
         self.registry = registry
@@ -373,6 +396,8 @@ public struct Dispatcher: Sendable {
         self.events = events
         self.workspaces = workspaces
         self.credentials = credentials
+        self.workspaceRoot = workspaceRoot
+        self.makeDispatchID = makeDispatchID
         liveMemory = LiveCaptureMemory(total: configuration.retention.liveBytesTotal)
     }
 
@@ -387,6 +412,7 @@ public struct Dispatcher: Sendable {
         task: String,
         backend name: String,
         workspace: Workspace,
+        provision: Bool = false,
         interactive: Bool = false,
         standing: String? = nil
     ) async throws(Failure) -> DispatchID {
@@ -623,7 +649,7 @@ public struct Dispatcher: Sendable {
             // snapshot, one layer down. A second cowork asked about this
             // dispatch reads it off the record rather than out of its own file.
             id = try await registry.admit(
-                DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: granted,
+                DispatchRecord(id: makeDispatchID(), backend: name, task: task, workspace: granted,
                                session: driver.map { LiveSession(driver: $0) },
                                capture: capturing ? .active
                                    : .disabled(reason: "resource_limit"),
