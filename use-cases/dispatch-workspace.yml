@@ -26,12 +26,12 @@ feature:
     wrong one costs work nobody gets back.
 metadata:
   owner: cowork
-  lifecycle: planned
+  lifecycle: active
 
 use_cases:
   - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
     title: A provisioned directory lives under cowork's own root, and a caller naming its own path is refused
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: occasional
@@ -70,7 +70,7 @@ use_cases:
 
   - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind
     title: A dispatch refused after provisioning but before the worker starts rolls the directory back
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: occasional
@@ -111,7 +111,7 @@ use_cases:
 
   - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
     title: An endpoint dispatch refuses provisioning because it starts no local worker and has no working directory
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
