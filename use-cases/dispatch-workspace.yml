@@ -132,9 +132,11 @@ use_cases:
         steps:
           - Stage a directory holding a canary file, and swap it in at the provisioned name.
           - Let the reclaim run, then read the canary.
+          - Repeat, but let an EMPTY directory take the name again before the repair runs.
     observable_outcomes:
       - The staged directory and its canary survive untouched — the substitute is detached, fails the identity check in quarantine, and is never deleted.
-      - The mismatch is reported as a fault against the dispatch, and the detached tree is renamed back where its original name is free.
+      - The mismatch is reported as a fault against the dispatch, and the detached tree is renamed back.
+      - The repair claims the name or refuses in one operation, so an empty directory that took the name is never replaced; a refused repair leaves the tree in quarantine, undeleted, and reported.
     host_applicability:
       - host_surface: claude.cli
         supported: true
