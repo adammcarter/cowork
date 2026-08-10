@@ -21,10 +21,23 @@ struct WorkspaceProvisioningTests {
         }
 
         func remove() {
-            do {
-                try FileManager.default.removeItem(at: stage)
-            } catch {
-                Issue.record("fixture cleanup failed: \(error)")
+            // A boundary refusal deliberately leaves any mounted image in place,
+            // so a tree may still hold a live mount here. `removeItem` cannot
+            // delete across it (EPERM), so force-detach every volume mounted
+            // under the stage before cleaning up. This is teardown only — the
+            // behaviour under test has already been asserted by now.
+            WorkspaceProvisioningTests.detachVolumes(under: stage)
+            for attempt in 0..<10 {
+                do {
+                    try FileManager.default.removeItem(at: stage)
+                    break
+                } catch {
+                    if attempt == 9 {
+                        Issue.record("fixture cleanup failed: \(error)")
+                    } else {
+                        usleep(100_000)
+                    }
+                }
             }
             #expect(!FileManager.default.fileExists(atPath: stage.path))
             #expect(!FileManager.default.fileExists(atPath: WorkspaceProvisioningTests.canary.path))
@@ -62,12 +75,17 @@ struct WorkspaceProvisioningTests {
         @discardableResult
         func detach() -> Bool {
             guard isAttached else { return true }
-            guard let result = try? WorkspaceProvisioningTests.hdiutil(["detach", "-force", device]),
-                  result.status == 0 else {
-                return false
+            // MEASURED: once the mount point's parent has been renamed — which
+            // is exactly what a detaching reclaim does — `hdiutil detach -force
+            // <device>` and `diskutil eject force` both report "Resource busy"
+            // indefinitely. `umount -f` on the volume's CURRENT path succeeds,
+            // and the device can be released afterwards.
+            if let path = WorkspaceProvisioningTests.mountPoint(ofDevice: device) {
+                _ = WorkspaceProvisioningTests.run("/sbin/umount", ["-f", path])
             }
+            _ = try? WorkspaceProvisioningTests.hdiutil(["detach", device])
             isAttached = false
-            return true
+            return WorkspaceProvisioningTests.mountPoint(ofDevice: device) == nil
         }
     }
 
@@ -119,6 +137,55 @@ struct WorkspaceProvisioningTests {
                 process.waitUntilExit()
             }
         }
+    }
+
+    /// Force-detach every volume mounted anywhere under `stage`. A boundary
+    /// refusal leaves the staged image mounted inside `reclaiming/`, where the
+    /// test body's own handle no longer knows its path — `mount` is the source
+    /// of truth for what is still attached, and `umount -f` on the current path
+    /// is the only removal measured to work after the parent was renamed.
+    private static func detachVolumes(under stage: URL) {
+        // The stage lives under /var, which mount reports as /private/var.
+        let prefix = URL(fileURLWithPath: stage.standardizedFileURL.path)
+            .resolvingSymlinksInPath().path
+        for (device, path) in mountedVolumes() where
+            path.hasPrefix(prefix + "/") || path == prefix {
+            _ = run("/sbin/umount", ["-f", path])
+            _ = try? hdiutil(["detach", device])
+        }
+    }
+
+    /// Every `(device, mountPoint)` pair the kernel currently reports, parsed
+    /// from `/sbin/mount`'s `/dev/diskNsM on /path (fstype, ...)` lines.
+    private static func mountedVolumes() -> [(device: String, path: String)] {
+        guard let listing = run("/sbin/mount", []) else { return [] }
+        return listing.split(separator: "\n").compactMap { line in
+            guard line.hasPrefix("/dev/"),
+                  let onRange = line.range(of: " on "),
+                  let parenRange = line.range(of: " (", options: .backwards),
+                  onRange.upperBound <= parenRange.lowerBound else { return nil }
+            return (device: String(line[line.startIndex..<onRange.lowerBound]),
+                    path: String(line[onRange.upperBound..<parenRange.lowerBound]))
+        }
+    }
+
+    private static func mountPoint(ofDevice device: String) -> String? {
+        mountedVolumes().first { $0.device == device }?.path
+    }
+
+    @discardableResult
+    private static func run(_ executable: String, _ arguments: [String]) -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        process.waitUntilExit()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(),
+                          as: UTF8.self)
+        return process.terminationStatus == 0 ? text : nil
     }
 
     private static func identity(of url: URL) throws -> FileIdentity {
