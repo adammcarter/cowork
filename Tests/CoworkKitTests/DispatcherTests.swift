@@ -71,9 +71,10 @@ struct DispatcherTests {
 
     private func provisioningDispatcher(
         rootedAt root: WorkspaceRoot,
+        configuration: Configuration = Self.configuration,
         makeDispatchID: @escaping @Sendable () -> DispatchID = { DispatchID() }
     ) -> Dispatcher {
-        Dispatcher(configuration: Self.configuration, registry: registry,
+        Dispatcher(configuration: configuration, registry: registry,
                    control: control, events: { [events] in events },
                    workspaces: FileSystemWorkspaces(), workspaceRoot: root,
                    makeDispatchID: makeDispatchID)
@@ -426,6 +427,25 @@ struct DispatcherTests {
                 "unconfined stays unconfined — no directory is silently substituted")
     }
 
+    @Test func `provision false leaves a null workspace unchanged`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
+        let rootBefore = try fixture.rootEntries()
+
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined, provision: false)
+
+        #expect(control.spawns.first?.workspace == nil,
+                "false applies no directory-changing action to the worker")
+        #expect(records.writes.first?.workspace == nil,
+                "the record remains explicit that cowork applied no workspace")
+        #expect(try fixture.rootEntries() == rootBefore,
+                "false does not create a provisioned directory behind the caller's back")
+
+        await endEveryWorker([id])
+    }
+
     @Test func `reports the canonical workspace path, or null`() async throws {
         _ = try await dispatcher.dispatch(task: "confined", backend: "helper",
                                           workspace: .granted(path: "~/granted"))
@@ -503,6 +523,22 @@ struct DispatcherTests {
         await endEveryWorker([id])
     }
 
+    @Test func `status reads the provisioned path from the dispatch record`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
+
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined, provision: true)
+
+        let handedToWorker = try #require(control.spawns.first?.workspace)
+        let reported = try Status(records: records).of(id)
+        #expect(reported.workspace == handedToWorker,
+                "status projects the provisioned path recorded at dispatch")
+
+        await endEveryWorker([id])
+    }
+
     @Test func `never gives one provisioned worktree to two dispatches`() async throws {
         let fixture = try ProvisioningFixture()
         defer { fixture.remove() }
@@ -551,6 +587,30 @@ struct DispatcherTests {
                 "rollback removes the directory created for a worker that never existed")
         #expect(control.spawns.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `an endpoint refuses provisioning before creating anything`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let endpoint = Configuration(
+            backends: ["helper": Self.helper],
+            providers: ["omlx": Provider(baseURL: "http://127.0.0.1:1")]
+        )
+        let dispatcher = provisioningDispatcher(rootedAt: fixture.root,
+                                                 configuration: endpoint)
+        let rootBefore = try fixture.rootEntries()
+
+        await #expect(throws: Dispatcher.Failure.refused(
+            .workspaceMeansNothingToAModel(named: "omlx/qwen")
+        )) {
+            try await dispatcher.dispatch(task: "work", backend: "omlx/qwen",
+                                          workspace: .unconfined, provision: true)
+        }
+
+        #expect(records.records.isEmpty, "a refused endpoint dispatch has no identifier or record")
+        #expect(control.calls.isEmpty, "an endpoint refusal never reaches the process seam")
+        #expect(try fixture.rootEntries() == rootBefore,
+                "the endpoint refusal creates no provisioned directory")
     }
 
     // MARK: Transports, snapshot, station, lineage

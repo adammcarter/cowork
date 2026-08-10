@@ -30,6 +30,9 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         task_delivery = "stdin_raw"
         verdict = "exit_code"
 
+        [provider.omlx]
+        base_url = "http://127.0.0.1:1"
+
         """)
     }
 
@@ -75,6 +78,33 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 
+//: @use-case:dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
+    @Test func `an endpoint refuses a directory because it starts no local worker`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "work", "backend": "omlx/qwen",
+                          "workspace": NSNull(), "provision": true]) },
+        ], environment: try configured())
+
+        let refusal = try #require(replies[2])
+        #expect(refusal.isError)
+        #expect(refusal.text.hasPrefix("refused: "))
+        #expect(refusal.text.contains("starts none"),
+                "the refusal says an endpoint starts no local worker")
+        #expect(refusal.text.contains("null workspace"),
+                "the refusal names the supported no-directory request")
+        #expect(dispatchDirectories(under: records).isEmpty,
+                "the endpoint refusal happens before an identifier or record is minted")
+        #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
+                "the endpoint refusal creates no provisioned directory")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+//: @use-case:end dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
+
     @Test func `cowork creates the recorded location before the worker enters it`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
 
@@ -86,6 +116,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
                           "workspace": NSNull(), "provision": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
         ], environment: try configured())
 
         let accepted = try #require(replies[2])
@@ -102,6 +133,9 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         #expect(record.contains("state: succeeded"), "the pwd worker completed successfully")
         #expect(record.contains("workspace: \(expected.path)"),
                 "the caller learns cowork's choice from the recorded dispatch")
+        let status = try #require(replies[4]).text
+        #expect(status.contains("workspace: \(expected.path)"),
+                "status reads the provisioned path back from the durable record")
         let workerPath = spokenOnStdout(record)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(real(workerPath) == real(expected.path),

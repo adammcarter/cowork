@@ -1,3 +1,4 @@
+import CoworkKit
 import Foundation
 import Testing
 
@@ -77,4 +78,64 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
                 "rollback completes deletion rather than leaving a reclaim in flight")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
+
+//: @use-case:dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start
+    @Test func `startup sweeps only workspace trees its durable records justify`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let environment = try configured()
+        let root = try WorkspaceRoot(at: workspaces)
+        let quarantine = workspaces.appendingPathComponent("quarantine", isDirectory: true)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+
+        let matching = try root.provision(for: DispatchID(value: "d_STARTUP_MATCH"))
+        let matchingStranded = quarantine
+            .appendingPathComponent("\(matching.id.value)-crash", isDirectory: true)
+        try "remove only this recorded tree".write(
+            to: matching.path.appendingPathComponent("canary"),
+            atomically: true, encoding: .utf8)
+        try FileManager.default.moveItem(at: matching.path, to: matchingStranded)
+
+        let mismatching = try root.provision(for: DispatchID(value: "d_STARTUP_MISMATCH"))
+        let createdTree = URL(fileURLWithPath: stage.path("recorded-created-tree"),
+                              isDirectory: true)
+        try FileManager.default.moveItem(at: mismatching.path, to: createdTree)
+        try FileManager.default.createDirectory(at: mismatching.path,
+                                                withIntermediateDirectories: false)
+        let strangerCanary = mismatching.path.appendingPathComponent("canary")
+        try "keep the stranger".write(to: strangerCanary, atomically: true, encoding: .utf8)
+        let mismatchingStranded = quarantine
+            .appendingPathComponent("\(mismatching.id.value)-crash", isDirectory: true)
+        try FileManager.default.moveItem(at: mismatching.path, to: mismatchingStranded)
+
+        let unrecorded = reclaiming.appendingPathComponent("unrecorded", isDirectory: true)
+        try FileManager.default.createDirectory(at: unrecorded,
+                                                withIntermediateDirectories: false)
+        let unrecordedCanary = unrecorded.appendingPathComponent("canary")
+        try "keep the unrecorded tree".write(to: unrecordedCanary,
+                                             atomically: true, encoding: .utf8)
+
+        let undetached = try root.provision(for: DispatchID(value: "d_STARTUP_UNDETACHED"))
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0, "cowork serves, sweeps, and exits cleanly")
+        #expect(!FileManager.default.fileExists(atPath: matchingStranded.path),
+                "the matching quarantine identity is condemned and removed at startup")
+        #expect(!FileManager.default.fileExists(atPath: mismatchingStranded.path))
+        #expect(try String(contentsOf: strangerCanary, encoding: .utf8) == "keep the stranger",
+                "the mismatching quarantine identity is repaired, never deleted")
+        #expect(FileManager.default.fileExists(atPath: createdTree.path),
+                "the recorded creation identity survives beside the repaired stranger")
+        #expect(try String(contentsOf: unrecordedCanary, encoding: .utf8)
+                == "keep the unrecorded tree",
+                "membership in reclaiming is not authority to delete")
+        #expect(FileManager.default.fileExists(atPath: undetached.path.path),
+                "a live name that was never detached stays on the safe side of the sweep")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+//: @use-case:end dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start
 }

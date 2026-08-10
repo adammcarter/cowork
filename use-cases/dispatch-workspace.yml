@@ -7,9 +7,10 @@ schema_version: 1
 # leaves a different inode wearing the same name, and a removal that trusted the
 # name would take the replacement.
 #
-# So cowork never deletes in place. It renames the tree into `reclaiming/`
-# relative to a root descriptor it has held since start-up, one atomic step, and
-# deletes it there where nothing else has ever known the name.
+# So cowork never deletes in place. It renames the tree into `quarantine/`
+# relative to a root descriptor it has held since start-up, verifies the
+# creation identity there, records the condemnation, then moves it into
+# `reclaiming/` and deletes it where nothing else has ever known the name.
 #
 # Git is not here and is not cowork's: it makes an empty directory and runs the
 # caller's argv in it. Teardown after a SUCCESSFUL run does not ship in this
@@ -96,6 +97,85 @@ use_cases:
       - The provisioned directory is gone, and rollback never consults containment because no worker ever existed.
       - The refusal names its own cause, not the rollback.
       - After a crash between provisioning and the spawn the directory is still rolled back, because the record was fsynced before the directory existed and never reached `spawned`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
+    title: An endpoint dispatch refuses provisioning because it starts no local worker and has no working directory
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, workspace, endpoint, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 1 — provisioning is an explicit request to create a worker's directory"}
+          - {kind: design, ref: "2026-08-10 worktree provisioning — an endpoint dispatch starts no local worker and has no directory to provision"}
+    actor: An orchestrating agent asking an endpoint-backed model for a provisioned directory
+    intent: Learn that the request cannot be honoured before cowork creates anything.
+    preconditions:
+      - cowork is running with a configured endpoint provider.
+    trigger: "A dispatch to `provider/model` passes `workspace: null` and `provision: true`."
+    scenarios:
+      - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created.main
+        kind: steps
+        steps:
+          - Ask an endpoint-backed model for provisioning and read the refusal.
+          - Inspect cowork's records and workspace root.
+    observable_outcomes:
+      - The dispatch is refused by name because a model endpoint has no local working directory to provision.
+      - No identifier or record is created, and cowork's workspace root is unchanged.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.a_post_spawn_bookkeeping_failure_keeps_the_identifier_and_directory
+    title: A bookkeeping failure after spawn keeps the worker's identifier and provisioned directory
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-027, workspace, durability, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 6 — a failure after spawn is not a failure to spawn"}
+    actor: An orchestrating agent whose worker exists when cowork's bookkeeping fails
+    intent: Keep control of work that really started and preserve its directory for inspection.
+    preconditions:
+      - cowork provisioned a directory and the worker spawn returned successfully.
+    trigger: Recording the successful spawn fails after the process exists.
+    scenarios:
+      - id: dispatch.workspace.a_post_spawn_bookkeeping_failure_keeps_the_identifier_and_directory.main
+        kind: steps
+        steps:
+          - Force the post-spawn record transition to fail after a real spawn succeeds.
+          - Read the dispatch acknowledgement and inspect the provisioned directory.
+    observable_outcomes:
+      - The caller receives the dispatch identifier rather than a launch-failure refusal, because the worker exists.
+      - The provisioned directory survives, and no rollback or teardown runs against the live worker.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -256,6 +336,84 @@ use_cases:
     observable_outcomes:
       - The directory is retained, and the reason given is that containment is unchecked rather than that teardown failed.
       - Retention is reported by the dispatch, not left for the caller to notice on disk.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
+    title: Teardown defaults to succeeded and uses the widened terminal-state set recorded with the dispatch
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, workspace, teardown, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 4 — teardown has a recorded answer for every terminal state"}
+    actor: An orchestrating agent choosing which endings may release a directory
+    intent: Keep every directory the caller may need to inspect unless it explicitly chose otherwise.
+    preconditions:
+      - A provisioned dispatch has reached a terminal state and passed the containment and evidence gates.
+    trigger: Teardown considers the dispatch's terminal state.
+    scenarios:
+      - id: dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy.main
+        kind: steps
+        steps:
+          - Settle provisioned dispatches as succeeded, failed, cancelled, needs input, blocked, and timed out under the default policy.
+          - Widen the policy for a separate dispatch, settle it in the added state, and restart cowork before teardown reads the policy.
+    observable_outcomes:
+      - The default permits teardown only for `succeeded`; failed, cancelled, needs input, blocked, and timed-out dispatches keep their directories.
+      - A widened set is recorded with the dispatch and read back after restart rather than inferred from the current configuration.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.unresolved_evidence_holds_the_directory
+    title: Retained output, an unreadable ending, or unsettled containment each hold the directory
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: occasional
+    tags: [traced, decided, adr-027, workspace, teardown, evidence, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 9 — teardown never erases unresolved evidence"}
+    actor: An orchestrating agent relying on the directory while evidence remains unresolved
+    intent: Never lose the place needed to inspect or reconcile an ending cowork cannot yet account for.
+    preconditions:
+      - A provisioned dispatch has retained output, an unreadable ending, or unsettled containment.
+    trigger: Teardown considers a dispatch whose evidence is not fully settled.
+    scenarios:
+      - id: dispatch.workspace.unresolved_evidence_holds_the_directory.main
+        kind: steps
+        steps:
+          - Stage each unresolved-evidence condition separately and let teardown consider the dispatch.
+          - Inspect the directory and the dispatch's recorded teardown account.
+    observable_outcomes:
+      - Each unresolved-evidence condition keeps the provisioned directory, regardless of the worker's terminal state.
+      - Neither the caller's teardown command nor cowork's reclaim runs while the hold exists, and the dispatch names the hold rather than a teardown failure.
     host_applicability:
       - host_surface: claude.cli
         supported: true
