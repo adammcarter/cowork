@@ -13,7 +13,8 @@ import Foundation
 // lives, and two spellings would be two journeys able to disagree about what
 // they read.
 
-/// Every dispatch directory the store has made.
+/// Every dispatch directory the store has made, excluding other trusted
+/// namespaces (such as provisioned workspaces) that share the records root.
 ///
 /// Hidden names are skipped, exactly as the store's own listing does, so
 /// `.epochs` and `.committed` are never mistaken for dispatches.
@@ -25,6 +26,8 @@ func dispatchDirectories(under records: URL) -> [URL] {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: entry.path, isDirectory: &isDirectory)
             && isDirectory.boolValue
+            && FileManager.default.fileExists(atPath: entry
+                .appendingPathComponent("record.json", isDirectory: false).path)
     }
 }
 

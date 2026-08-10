@@ -426,6 +426,15 @@ public struct Dispatcher: Sendable {
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
         }
+        // A provisioned location belongs to cowork: accepting a caller-chosen
+        // one would reintroduce exactly the ownership ambiguity provisioning
+        // removes.  Refuse before resolving, recording or creating anything.
+        if provision {
+            guard case .unconfined = workspace else {
+                throw .refused(.unusableWorkspace(
+                    because: "provision chooses cowork's workspace; do not also name one"))
+            }
+        }
         // BEFORE the branch that decides whether this is a worker or a model,
         // because neither refusal is about a file, a flag or a carrier. They
         // are facts about the prose itself, and a build that checked them on
@@ -481,7 +490,7 @@ public struct Dispatcher: Sendable {
         case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
-                                     standing: prose, besides: offered)
+                                     provision: provision, standing: prose, besides: offered)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -572,15 +581,43 @@ public struct Dispatcher: Sendable {
         // nobody named. The grant is handed OVER — `launch` closes it on every
         // way out, including the ones that never reach a spawn.
         let granted: ResolvedWorkspace?
-        do {
-            granted = try workspaces.resolve(workspace)
-        } catch {
-            throw .refused(.unusableWorkspace(because: "\(error)"))
+        let provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)?
+        if provision {
+            guard let workspaceRoot else {
+                throw .refused(.unusableWorkspace(
+                    because: "workspace provisioning is unavailable"))
+            }
+
+            let fresh: ProvisionedWorkspace
+            do {
+                fresh = try workspaceRoot.provision(for: makeDispatchID())
+            } catch {
+                // The primitive makes an occupied leaf an error.  It remains
+                // a dispatch refusal: the caller can retry without cowork
+                // adopting or changing the existing directory.
+                throw .refused(.unusableWorkspace(because: "\(error)"))
+            }
+            do {
+                granted = try workspaces.resolve(.granted(path: fresh.path.path))
+            } catch {
+                _ = workspaceRoot.rollback(fresh)
+                throw .refused(.unusableWorkspace(because: "\(error)"))
+            }
+            provisioned = (workspaceRoot, fresh)
+        } else {
+            do {
+                granted = try workspaces.resolve(workspace)
+            } catch {
+                throw .refused(.unusableWorkspace(because: "\(error)"))
+            }
+            provisioned = nil
         }
 
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
-                                resuming: nil, route: route)
+                                resuming: nil, route: route,
+                                id: provisioned?.workspace.id,
+                                rollbackProvisioned: provisioned)
     }
 
     /// Everything a dispatch does once its refusals are behind it: the grant,
@@ -599,7 +636,9 @@ public struct Dispatcher: Sendable {
         standing prose: String?,
         continuation: ContinuationEvidence?,
         resuming handle: String?,
-        route: DispatchRoute
+        route: DispatchRoute,
+        id dispatchID: DispatchID? = nil,
+        rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -615,6 +654,17 @@ public struct Dispatcher: Sendable {
         // one directory go per dispatch runs out of descriptors and then
         // refuses every dispatch, for a reason nothing in the record explains.
         defer { granted?.directory?.close() }
+
+        // Until spawn returns, the durable provisioning record proves there
+        // cannot be a worker in this directory.  Roll back every pre-spawn
+        // exit, regardless of whether the original cause was a refusal or a
+        // cowork fault; rollback's own outcome must never replace that cause.
+        var workerStarted = false
+        defer {
+            if !workerStarted, let provisioned {
+                _ = provisioned.root.rollback(provisioned.workspace)
+            }
+        }
 
         // The rings, committed against the machine-wide bound BEFORE the record
         // is written and long before anything is spawned. A per-source bound
@@ -649,7 +699,8 @@ public struct Dispatcher: Sendable {
             // snapshot, one layer down. A second cowork asked about this
             // dispatch reads it off the record rather than out of its own file.
             id = try await registry.admit(
-                DispatchRecord(id: makeDispatchID(), backend: name, task: task, workspace: granted,
+                DispatchRecord(id: dispatchID ?? makeDispatchID(), backend: name, task: task,
+                               workspace: granted,
                                session: driver.map { LiveSession(driver: $0) },
                                capture: capturing ? .active
                                    : .disabled(reason: "resource_limit"),
@@ -791,6 +842,7 @@ public struct Dispatcher: Sendable {
             }
             throw .fault(.spawn("\(error)"))
         }
+        workerStarted = true
 
         // Handed over the instant a worker exists, and BEFORE the registration.
         // Between authorising the launch and this line the registry could not
@@ -1157,7 +1209,7 @@ public struct Dispatcher: Sendable {
     /// different questions wearing one answer.
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
-        workspace: Workspace, interactive: Bool, standing prose: String?,
+        workspace: Workspace, interactive: Bool, provision: Bool, standing prose: String?,
         besides offered: [String]
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
@@ -1173,6 +1225,9 @@ public struct Dispatcher: Sendable {
             throw .refused(.interactiveNotRelayed(named: name))
         }
         guard case .unconfined = workspace else {
+            throw .refused(.workspaceMeansNothingToAModel(named: name))
+        }
+        guard !provision else {
             throw .refused(.workspaceMeansNothingToAModel(named: name))
         }
         guard provider.dialect == .openAICompatible else {
