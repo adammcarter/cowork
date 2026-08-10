@@ -50,10 +50,19 @@ Companion to `work-disciplines.md`, which is the general contract.
 ```
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║  THE INVARIANT — re-checked at every gate                                     ║
-║  14 deliberate `unimplemented()` failures. THE 14 NEVER MOVE.                 ║
-║  The TOTAL grows as journeys are added; that is expected. A change in the     ║
-║  FAILURE count is a decision that moved by accident — stop and find it.       ║
-║  Never adjust a test to restore the number.                                   ║
+║  12 deliberate `unimplemented()` failures. THE 12 NEVER MOVE.                 ║
+║  COUNTED 2026-08-10 on main AND on the branch, because this box said 14 and   ║
+║  had said 14 for long enough that a run would have chased two phantoms:       ║
+║  DispatcherTests 9, GuardianRunTests 2, VerdictTests 1.                       ║
+║                                                                               ║
+║  A RED SET RAISES IT ON PURPOSE and that is not drift — station 5 adds its    ║
+║  failures, station 6 removes them, and the number returns to 12. Say the      ║
+║  expected figure out loud when the set lands, so the next gate can tell a     ║
+║  red set apart from an accident.                                              ║
+║                                                                               ║
+║  The TOTAL grows as journeys are added; that is expected. Any OTHER change    ║
+║  in the FAILURE count is a decision that moved by accident — stop and find    ║
+║  it. Never adjust a test to restore the number.                               ║
 ╚═══════════════════════════════════════════════════════════════════════════════╝
 
   0 ┃ WORKTREE
@@ -260,7 +269,7 @@ that made it safe, all learned by breaking them:
 
 | | Rule | The failure it prevents |
 |---|---|---|
-| 1 | **The 14 failures never move** | A decision changing by accident under a green suite |
+| 1 | **The 12 failures never move** | A decision changing by accident under a green suite |
 | 2 | **The row is written at RED, never after** | Acceptance becoming a description of what you built |
 | 3 | **Red and green are different agents** | A test written by the reasoning that wrote the bug |
 | 4 | **Coverage gets an independent reviewer** | Missing a clause nobody thought to look for |
