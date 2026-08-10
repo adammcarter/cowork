@@ -204,9 +204,37 @@ a directory there too. So condemnation is a record, not a location:
 Record before action, always. A crash between 1 and 2 leaves a record naming an
 entry that is not there, which the sweep reads as already done. A crash between 2
 and 3 leaves an entry a record names, which the sweep finishes. **The startup
-sweep deletes an entry if and only if a record names it** — an unrecorded entry
-under `reclaiming/` is left alone and reported, because cowork cannot tell whose
-it is.
+sweep deletes an entry under `reclaiming/` if and only if a record names it** —
+an unrecorded entry there is left alone and reported, because cowork cannot tell
+whose it is.
+
+### And a tree stranded in `quarantine/` by a crash
+
+Found by re-reading this spec whole after four revisions, not by a review round.
+The rule above covers `reclaiming/` and says nothing about the window before it:
+a crash between the detaching rename and the condemnation record leaves a tree
+sitting in quarantine that nothing describes. It cannot be deleted — it was never
+proved cowork's — and it cannot simply be put back, because its original name may
+be occupied by now.
+
+It does not need a new rule, because the evidence already exists. **The
+provisioning record carries the creation identity durably**, written before the
+directory existed. So the sweep does in quarantine exactly what the live path
+does:
+
+```
+  fstat the quarantined tree, compare to the provisioning record's identity
+
+    MATCH      it is cowork's. Condemn it and delete it, same as ever.
+    MISMATCH   cowork detached a stranger's tree and died before repairing.
+               Put it back if RENAME_EXCL can claim the original name;
+               otherwise leave it exactly where it is. Never delete it.
+               Report either way — this is a fault, not housekeeping.
+```
+
+Which means the durable creation identity is doing two jobs: it makes rollback
+survive a restart, and it makes a stranded quarantine entry classifiable instead
+of a permanent mystery.
 
 ## The two operations are not the same operation
 

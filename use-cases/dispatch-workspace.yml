@@ -172,11 +172,12 @@ use_cases:
         kind: steps
         steps:
           - Stage a recorded partial tree under `reclaiming/`, an UNRECORDED tree beside it, and a provisioned directory that was never detached.
-          - Start cowork and inspect all three.
+          - Separately, stage two trees stranded in `quarantine/` — one whose identity matches its provisioning record, one whose does not — and start cowork.
     observable_outcomes:
       - The recorded tree is gone — a fsynced condemnation record is the only authority the sweep acts on.
       - The unrecorded tree is left untouched and reported, because cowork cannot tell whose it is; membership in `reclaiming/` proves nothing.
       - The undetached directory is kept, because a crash before the detach leaves the safe side of the door.
+      - A stranded quarantine tree whose identity matches its provisioning record is condemned and removed; one whose identity does not match is put back where its name is free, never deleted, and reported as a fault rather than tidied away silently.
     host_applicability:
       - host_surface: claude.cli
         supported: true
