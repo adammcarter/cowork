@@ -106,6 +106,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
     }
 //: @use-case:end dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
 
+//: @use-case:dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch
     @Test func `two provisioned dispatches receive distinct fresh directories`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
 
@@ -170,4 +171,5 @@ struct CoworkChoosesTheProvisionedLocationJourney {
                 "each provisioned directory belongs to one durable dispatch record")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
+//: @use-case:end dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch
 }

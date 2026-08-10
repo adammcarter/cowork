@@ -351,11 +351,7 @@ struct DispatchToolTests {
 
         let refused = try #require(replies[2])
         #expect(refused.isError)
-        #expect(refused.text.contains("null"))
-        #expect(refused.text.contains("provisioned"))
-        #expect(refused.text.contains("absolute"))
-        #expect(refused.text.contains("relative"))
-        #expect(refused.text.contains("not expanded"))
+        #expect(refused.text == workspaceUnionRefusal)
         expectNoDispatchSideEffects(in: sandbox)
     }
 

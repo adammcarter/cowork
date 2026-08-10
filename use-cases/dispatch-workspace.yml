@@ -93,8 +93,11 @@ use_cases:
           - "Pass `workspace: \"provisioned\"` to a configured CLI backend whose executable is absent, and read the spawn fault."
           - Inspect cowork's live, quarantine, and reclaiming workspace namespaces for leftovers.
           - Separately, stage the durable pre-spawn workspace state a crash would leave, start cowork, and inspect which trees startup removes or preserves.
+    # No worker exists on either pre-spawn failure path, so rollback has no
+    # containment state to consult; that is the rationale for immediate deletion,
+    # not an independently observable claim made by this journey.
     observable_outcomes:
-      - The provisioned directory is gone from every workspace namespace, and rollback never consults containment because no worker ever existed.
+      - The provisioned directory is gone from every workspace namespace.
       - The response is a fault naming the failed spawn as its own cause, not the rollback.
       - After a simulated crash between provisioning and the spawn, startup removes the directory whose durable provisioning record matches it; an unrecorded or identity-mismatched tree is preserved rather than guessed away.
     host_applicability:
