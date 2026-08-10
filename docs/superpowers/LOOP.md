@@ -13,20 +13,31 @@ Companion to `work-disciplines.md`, which is the general contract.
 
 ```
 ╔═══════════════════════════════════════════════════════════════════════════════╗
-║  WHO DOES THE WORK — not a preference, a standing instruction                 ║
+║  IF YOU WERE DISPATCHED HERE, STOP READING THIS BOX. It does not apply to     ║
+║  you. You were sent to DO the work, so do it and write the files. You hold    ║
+║  no cowork tools and cannot dispatch anything, so a refusal on these grounds  ║
+║  produces nothing at all. TWO dispatched agents have now refused a whole      ║
+║  round on this box, and the second refused with the disclaimer already        ║
+║  below it — which is why it is now above it.                                  ║
+║                                                                               ║
+║  WHO DOES THE WORK — for THE AGENT RUNNING THE LOOP, and nobody else          ║
 ║                                                                               ║
 ║     CODE      →  dispatch to the LOCAL QWEN 35B                               ║
-║                  cowork backend `omlx-qwen-35b-a3b`, workspace = the worktree ║
+║                  backend `mlx/Qwen3.6 35B A3B 8bit Coder` — opencode's        ║
+║                  SPACED name, not the raw id `catalogue omlx` returns;        ║
+║                  the raw id dies as "Unexpected server error"                 ║
 ║     REVIEW    →  dispatch to `codex-sol`                                      ║
 ║                                                                               ║
-║  Stations 5 and 6 are DISPATCHED, never typed here. Writing the code myself   ║
-║  instead of dispatching it is the thing I have been pulled up on twice, and   ║
-║  it does not read as diligence — it reads as ignoring an instruction.         ║
+║  Stations 5 and 6 are DISPATCHED, never typed by the orchestrator. Writing    ║
+║  the code myself instead of dispatching it is the thing I have been pulled    ║
+║  up on twice, and it does not read as diligence — it reads as ignoring an     ║
+║  instruction.                                                                 ║
 ║                                                                               ║
-║  THIS RULE GOVERNS THE AGENT RUNNING THE LOOP, AND NOBODY ELSE. A dispatched  ║
-║  agent reading this file DOES THE WORK ITSELF — it holds no cowork tools and  ║
-║  cannot dispatch. One refused a whole round on this, correctly by the words   ║
-║  as they stood, and wrote nothing.                                           ║
+║  MEASURED 2026-08-10: the local Qwen 35B read a full brief, read every file   ║
+║  in it, reasoned for six minutes and wrote NOTHING — third occurrence, and    ║
+║  cowork reported it `succeeded` because the CLI exited 0. When it cannot      ║
+║  author, say so and route the writing to `codex-sol`. That still honours the  ║
+║  rule; typing it myself does not.                                            ║
 ║                                                                               ║
 ║  `qwen-sub/qwen3.6-flash` is an ENDPOINT: one HTTP request, no process, no    ║
 ║  filesystem. Cowork refuses it a workspace by name. It cannot edit a repo,    ║
