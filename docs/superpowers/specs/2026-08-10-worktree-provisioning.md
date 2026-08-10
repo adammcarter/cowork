@@ -64,6 +64,26 @@ back, and no mode bit holds. The design goal is therefore not "impossible" but
 **never delete the wrong thing** — degrade to refusing, loudly, and never to
 deleting.
 
+## The repo already knew this, and wrote down why it does not scale
+
+`Standing.swift:361` removes a single file cowork created, through a held
+descriptor, and says plainly what that does not buy:
+
+> *macOS has no `funlinkat`, so there is no way to name an INODE in a removal —
+> the identity is compared and then one component is unlinked, and those are two
+> syscalls. A worker that replaced the name in the instant between them would
+> have its replacement removed.*
+
+That is the same window round 2 found, accepted deliberately, because the blast
+radius is one temporary file. Point the same primitive at a recursive directory
+removal and the identical window costs a whole tree. So the precedent is real,
+the reasoning behind it is sound, and it is exactly why this feature cannot
+simply reuse it — which is what quarantine-first exists to fix.
+
+Worth knowing before building: **`renameat` and `unlinkat` on directories are new
+to this codebase.** `Standing.swift` is the only descriptor-relative removal that
+exists, and it removes files. Nothing here is a reuse.
+
 ## THREE NAMES, AND THE ORDER IS THE DESIGN
 
 ```
