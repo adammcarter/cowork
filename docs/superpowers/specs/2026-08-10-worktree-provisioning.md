@@ -173,9 +173,22 @@ redirected, and `O_NOFOLLOW` on the final component says nothing about it.
 copy-and-delete fallback, because a copy loses the identity the whole protocol is
 built on, and a delete after a copy is a delete by name.
 
-**The recursive delete does not cross a mount boundary.** Each directory
-descended into is compared against the quarantine root's `st_dev`; a different
-device is a refusal, not a descent.
+**The recursive delete does not cross a mount boundary** — and this is a
+different case from the one above, which is easy to conflate. A rename moves a
+directory ENTRY, not its contents, so a tree with a volume mounted somewhere
+inside it detaches perfectly happily; the boundary is only reached when the
+delete descends into it. So each directory descended into is compared against
+the quarantine root's `st_dev`, and a different device is a refusal rather than
+a descent.
+
+```
+  provisioned dir ON another volume ....... the DETACH fails (EXDEV)
+  a volume mounted INSIDE the tree ........ the detach SUCCEEDS;
+                                            the DESCENT must refuse
+```
+
+Both end at `.refusedBoundary`, by two different routes, and a test that only
+covers the first proves nothing about the second.
 
 ## Nothing is authority except a fsynced record
 

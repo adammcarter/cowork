@@ -211,12 +211,12 @@ use_cases:
       - id: dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back.main
         kind: steps
         steps:
-          - Stage a provisioned directory whose detach would cross a device boundary and run the reclaim.
-          - Stage one containing a mounted subdirectory and run the reclaim.
+          - Stage a provisioned directory ON another volume, so the detaching rename itself cannot succeed, and run the reclaim.
+          - Separately, stage one with a volume mounted INSIDE it — where the detach does succeed, because a rename moves the entry and not the contents — and run the reclaim.
     observable_outcomes:
-      - The reclaim refuses, the directory is kept, and the refusal names the boundary as its cause.
+      - Both refuse, both keep what they were pointed at, and both name the boundary as the cause rather than reporting a generic failure.
       - Nothing is copied and nothing is deleted — a copy would lose the identity the protocol rests on, and a delete after a copy is a delete by name.
-      - The recursive delete never descends across a device boundary.
+      - The recursive delete never descends across a device boundary, which is where the second case is actually caught.
     host_applicability:
       - host_surface: claude.cli
         supported: true
