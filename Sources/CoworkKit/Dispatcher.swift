@@ -346,8 +346,8 @@ public struct Dispatcher: Sendable {
     private let events: @Sendable () -> any ProcessEventSource
     private let workspaces: Workspaces
     /// Cowork's own root for explicitly provisioned dispatch directories.
-    /// Optional while provisioning is default-off, so existing dispatchers do
-    /// not acquire filesystem authority merely by being constructed.
+    /// Optional so a dispatcher that never receives the explicit selection
+    /// does not acquire filesystem authority merely by being constructed.
     private let workspaceRoot: WorkspaceRoot?
     /// The minting seam used only to stage a deterministic occupied leaf in a
     /// dispatch test. Production callers always receive the default UUID mint.
@@ -412,7 +412,6 @@ public struct Dispatcher: Sendable {
         task: String,
         backend name: String,
         workspace: Workspace,
-        provision: Bool = false,
         interactive: Bool = false,
         standing: String? = nil
     ) async throws(Failure) -> DispatchID {
@@ -425,15 +424,6 @@ public struct Dispatcher: Sendable {
         }
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
-        }
-        // A provisioned location belongs to cowork: accepting a caller-chosen
-        // one would reintroduce exactly the ownership ambiguity provisioning
-        // removes.  Refuse before resolving, recording or creating anything.
-        if provision {
-            guard case .unconfined = workspace else {
-                throw .refused(.unusableWorkspace(
-                    because: "provision chooses cowork's workspace; do not also name one"))
-            }
         }
         // BEFORE the branch that decides whether this is a worker or a model,
         // because neither refusal is about a file, a flag or a carrier. They
@@ -490,7 +480,7 @@ public struct Dispatcher: Sendable {
         case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
-                                     provision: provision, standing: prose, besides: offered)
+                                     standing: prose, besides: offered)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -582,7 +572,7 @@ public struct Dispatcher: Sendable {
         // way out, including the ones that never reach a spawn.
         let granted: ResolvedWorkspace?
         let provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)?
-        if provision {
+        if case .provisioned = workspace {
             guard let workspaceRoot else {
                 throw .refused(.unusableWorkspace(
                     because: "workspace provisioning is unavailable"))
@@ -1209,7 +1199,7 @@ public struct Dispatcher: Sendable {
     /// different questions wearing one answer.
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
-        workspace: Workspace, interactive: Bool, provision: Bool, standing prose: String?,
+        workspace: Workspace, interactive: Bool, standing prose: String?,
         besides offered: [String]
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
@@ -1225,9 +1215,6 @@ public struct Dispatcher: Sendable {
             throw .refused(.interactiveNotRelayed(named: name))
         }
         guard case .unconfined = workspace else {
-            throw .refused(.workspaceMeansNothingToAModel(named: name))
-        }
-        guard !provision else {
             throw .refused(.workspaceMeansNothingToAModel(named: name))
         }
         guard provider.dialect == .openAICompatible else {

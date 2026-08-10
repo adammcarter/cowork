@@ -14,20 +14,35 @@ public protocol Workspaces: Sendable {
     func resolve(_ workspace: Workspace) throws -> ResolvedWorkspace?
 }
 
-/// The real one: expand, canonicalise, open the directory, and read what it is
+/// The real one: canonicalise, open the directory, and read what it is
 /// from the descriptor that is now held.
 public struct FileSystemWorkspaces: Workspaces {
     public enum Unusable: Error, Equatable {
+        case notAbsolute(path: String)
         case notADirectory(path: String)
         case unreachable(path: String)
+        case provisionedReachedResolution
     }
 
     public init() {}
 
     public func resolve(_ workspace: Workspace) throws -> ResolvedWorkspace? {
-        guard case let .granted(path) = workspace else { return nil }
+        let path: String
+        switch workspace {
+        case .unconfined:
+            return nil
+        case .provisioned:
+            // Provisioning is dispatcher work. Treat a leak as a distinct
+            // defect rather than silently widening it into no directory action.
+            throw Unusable.provisionedReachedResolution
+        case let .granted(granted):
+            guard granted.hasPrefix("/") else {
+                throw Unusable.notAbsolute(path: granted)
+            }
+            path = granted
+        }
 
-        let canonical = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let canonical = URL(fileURLWithPath: path)
             .standardizedFileURL.resolvingSymlinksInPath()
 
         // The name is used exactly once, here, and never again. Everything

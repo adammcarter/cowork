@@ -82,7 +82,10 @@ struct RefusedBeforeAnySideEffectJourney {
             #expect(try #require(replies[id]).text.contains("NUL byte"),
                     "a NUL ends a C string, so a truncated path is a different programme")
         }
-        #expect(try #require(replies[6]).text.contains("dispatch needs a workspace"))
+        #expect(try #require(replies[6]).text == """
+            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            beginning with "/"; relative and "~" paths are not expanded
+            """)
 
         #expect(recordedDispatches().isEmpty, "no identifier was minted and nothing was written")
         #expect(!FileManager.default.fileExists(atPath: canary),

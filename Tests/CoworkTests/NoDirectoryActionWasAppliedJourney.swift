@@ -64,9 +64,12 @@ struct NoDirectoryActionWasAppliedJourney {
         let answer = try #require(replies[2])
         #expect(answer.isError)
         #expect(answer.text.hasPrefix("refused: "), "the caller's to correct, not cowork's fault")
-        #expect(answer.text.contains("dispatch needs a workspace"))
-        #expect(answer.text.contains("null to apply no directory action"),
-                "the refusal names what null does, in the same words the schema uses")
+        #expect(answer.text == """
+            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            beginning with "/"; relative and "~" paths are not expanded
+            """, "the refusal pins the complete workspace union contract")
+        #expect(answer.text.contains("relative and \"~\" paths are not expanded"),
+                "the refusal says cowork will not reinterpret a refused path")
     }
 
     @Test func `the word unconfined reaches no caller-facing surface`() throws {
@@ -85,10 +88,10 @@ struct NoDirectoryActionWasAppliedJourney {
 
         let served = try #require(replies[2])
         let schema = "\(try #require(served.tool("dispatch")))"
-        #expect(schema.contains("null to start it wherever cowork is"),
+        #expect(schema.contains("Null applies no directory action"),
                 "the schema describes what cowork does, not what the worker may reach")
-        #expect(schema.contains("Neither bounds what the worker may reach"))
-        #expect(schema.contains("neither says where it goes next"))
+        #expect(schema.contains("None is a sandbox"))
+        #expect(schema.contains("or a claim about later locations"))
 
         for surface in [schema, try #require(replies[3]).text, try #require(replies[5]).text] {
             #expect(!surface.lowercased().contains("unconfined"),

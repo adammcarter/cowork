@@ -152,8 +152,8 @@ ownership.sweepStandingCarriers(records)
 let expiryRoot = URL(fileURLWithPath: recordsPath)
 
 /// Cowork-owned per-dispatch directories share the records root's trust
-/// domain. A provision request chooses one of these locations; it does not
-/// add a sandbox around the worker that starts there.
+/// domain. A provisioned workspace selection chooses one of these locations;
+/// it does not add a sandbox around the worker that starts there.
 let workspaceRoot: WorkspaceRoot
 do {
     workspaceRoot = try WorkspaceRoot(
@@ -225,19 +225,21 @@ await server.withMethodHandler(ListTools.self) { _ in
                          "description": .string("A configured backend, by name."),
                      ]),
                     "workspace": .object([
-                         "type": .array([.string("string"), .string("null")]),
+                         "oneOf": .array([
+                             .object(["type": .string("null")]),
+                             .object([
+                                 "type": .string("string"),
+                                 "enum": .array([.string("provisioned")]),
+                             ]),
+                             .object([
+                                 "type": .string("string"),
+                                 "pattern": .string("^/"),
+                             ]),
+                         ]),
                          "description": .string(
-                             "A directory to start the worker in, or null to start it "
-                             + "wherever cowork is. Neither bounds what the worker may "
-                             + "reach, and neither says where it goes next."),
-                    ]),
-                    "provision": .object([
-                        "type": .string("boolean"),
-                        "default": .bool(false),
-                        "description": .string(
-                            "Have cowork make a fresh directory under its own records root "
-                            + "and start a CLI worker there. This is a working-directory grant, "
-                            + "not a sandbox; omit it or pass false to apply no directory action."),
+                             "Null applies no directory action; \"provisioned\" asks cowork for "
+                             + "a fresh directory under its own root; an absolute path starts the "
+                             + "worker there. None is a sandbox or a claim about later locations."),
                     ]),
                      // DECLARED, so asking for a conversation is something a
                      // caller can do rather than a key that is silently
@@ -735,10 +737,10 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     // a caller asking for a CONVERSATION against a build that serves none would
     // be given an ordinary one-shot dispatch and an identifier, and would never
     // learn the difference.
-    let declared: Set<String> = ["task", "backend", "workspace", "provision", "interactive", "standing"]
+    let declared: Set<String> = ["task", "backend", "workspace", "interactive", "standing"]
     if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "dispatch reads `task`, `backend`, `workspace`, `provision`, `interactive` and "
+                      "dispatch reads `task`, `backend`, `workspace`, `interactive` and "
                       + "`standing`; `\(stray)` is not an argument it declares")
     }
     guard case let .string(task)? = arguments["task"] else {
@@ -747,28 +749,19 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(backend)? = arguments["backend"] else {
         return failed("refused", "dispatch needs a backend, as a string")
     }
-    // Required and nullable (ADR 016 clause 2). Null must be ASKED for:
-    // anything else — absent, a number, an object — is refused rather than
-    // read as one, because the fallback here is the widest grant there is and
-    // nobody should reach it by accident.
+    // Required and nullable (ADR 016 clause 2). The union stays explicit:
+    // `provisioned` is cowork's selection, and a caller path must already be
+    // absolute — neither relative nor tilde spelling gets environment-dependent
+    // meaning here.
     let workspace: Workspace
     switch arguments["workspace"] {
-    case let .string(path)?: workspace = .granted(path: path)
     case .null?: workspace = .unconfined
+    case .string("provisioned")?: workspace = .provisioned
+    case let .string(path)? where path.hasPrefix("/"): workspace = .granted(path: path)
     default:
         return failed("refused",
-                      "dispatch needs a workspace: a path, or null to apply no "
-                      + "directory action")
-    }
-
-    // Present as a boolean, or absent. Provisioning is deliberately opt-in:
-    // an omitted key preserves the existing null-workspace behaviour.
-    let provision: Bool
-    switch arguments["provision"] {
-    case let .bool(value)?: provision = value
-    case .none: provision = false
-    default:
-        return failed("refused", "dispatch needs provision as a boolean, or not at all")
+                      "dispatch needs workspace as null, \"provisioned\", or an absolute path "
+                      + "beginning with \"/\"; relative and \"~\" paths are not expanded")
     }
 
     // Present as a boolean, or absent. A string is refused rather than read as
@@ -799,7 +792,6 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     do {
         return succeeded(minted(try await dispatcher.dispatch(task: task, backend: backend,
                                                               workspace: workspace,
-                                                              provision: provision,
                                                               interactive: interactive,
                                                               standing: standing)))
     } catch {
@@ -1057,6 +1049,10 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     // else is refused rather than collapsed into either.
     let workspace: ListFilter.Workspace
     switch arguments["workspace"] {
+    case .string("provisioned")?:
+        return failed("refused",
+                      "list filters recorded absolute workspace paths; provisioned is a dispatch "
+                      + "selection, not a stored path")
     case let .string(path)?: workspace = .exact(path)
     case .null?: workspace = .none
     case .none: workspace = .any

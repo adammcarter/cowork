@@ -9,6 +9,10 @@ public enum Workspace: Equatable, Sendable {
     /// the worker may reach — cowork never established that, and reading this
     /// as a grant of authority would credit it with a boundary it never drew.
     case unconfined
+    /// Cowork provisions a fresh directory under its own root; the case is
+    /// consumed by the Dispatcher before resolution and must never reach a
+    /// resolver or a record.
+    case provisioned
     case granted(path: String)
 }
 
