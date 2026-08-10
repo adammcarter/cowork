@@ -52,31 +52,32 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
-    @Test func `a caller cannot name the location cowork will provision`() throws {
+//: @use-case:dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
+    @Test func `a non-absolute string cannot name a workspace`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
-        let callerNamed = URL(fileURLWithPath: stage.path("caller-named"), isDirectory: true)
+        let relative = "caller-named-\(UUID().uuidString)"
 
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "work", "backend": "location",
-                          "workspace": callerNamed.path, "provision": true]) },
+                          "workspace": relative]) },
         ], environment: try configured())
 
         let refusal = try #require(replies[2])
         #expect(refusal.isError)
-        #expect(refusal.text.hasPrefix("refused: "))
-        #expect(refusal.text.contains("provision chooses cowork's workspace"),
-                "the caller is told why its location cannot be combined with provisioning")
+        #expect(refusal.text == """
+            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            beginning with "/"; relative and "~" paths are not expanded
+            """)
         #expect(dispatchDirectories(under: records).isEmpty,
                 "the refusal happens before an identifier or record is minted")
-        #expect(!FileManager.default.fileExists(atPath: callerNamed.path),
-                "the caller-named path is not opened or created")
         #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
                 "only the workspace protocol's own empty bookkeeping directories exist")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
+//: @use-case:end dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
 
 //: @use-case:dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
     @Test func `an endpoint refuses a directory because it starts no local worker`() throws {
@@ -87,7 +88,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "work", "backend": "omlx/qwen",
-                          "workspace": NSNull(), "provision": true]) },
+                          "workspace": "provisioned"]) },
         ], environment: try configured())
 
         let refusal = try #require(replies[2])
@@ -113,7 +114,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "report your own location", "backend": "location",
-                          "workspace": NSNull(), "provision": true]) },
+                          "workspace": "provisioned"]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },

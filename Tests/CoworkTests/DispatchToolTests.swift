@@ -9,6 +9,80 @@ import Testing
 @Suite
 struct DispatchToolTests {
 
+    enum InvalidWorkspaceShape: String, CaseIterable, Sendable {
+        case booleanFalse
+        case zero
+        case object
+        case array
+        case omitted
+
+        func inserting(into arguments: inout [String: Any]) {
+            switch self {
+            case .booleanFalse: arguments["workspace"] = false
+            case .zero: arguments["workspace"] = 0
+            case .object: arguments["workspace"] = ["path": "/tmp"]
+            case .array: arguments["workspace"] = ["/tmp"]
+            case .omitted: break
+            }
+        }
+    }
+
+    enum LegacyProvisionShape: String, CaseIterable, Sendable {
+        case nullWorkspace
+        case absoluteWorkspace
+
+        var workspace: Any {
+            switch self {
+            case .nullWorkspace: NSNull()
+            case .absoluteWorkspace: "/abs"
+            }
+        }
+    }
+
+    private struct SideEffectSandbox {
+        let root: URL
+        let records: URL
+        let workspaces: URL
+        let sentinel: String
+        let environment: [String: String]
+
+        init() throws {
+            let stage = try JourneyStage()
+            let sentinel = stage.path("worker-started")
+            let worker = try stage.script(
+                "workspace-marker", "printf '%s\\n' \"$1\" >> '\(sentinel)'")
+
+            root = stage.root
+            records = URL(fileURLWithPath: stage.path("dispatches"), isDirectory: true)
+            workspaces = records.appendingPathComponent("workspaces", isDirectory: true)
+            self.sentinel = sentinel
+            environment = try stage.configured(stage.backend("marker", running: worker))
+        }
+
+        func workspaceDirectories() -> [String] {
+            let entries = (try? FileManager.default.contentsOfDirectory(
+                at: workspaces, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            return entries.filter {
+                (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            }.map(\.lastPathComponent).sorted()
+        }
+    }
+
+    private let workspaceUnionRefusal = """
+        refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+        beginning with "/"; relative and "~" paths are not expanded
+        """
+
+    private func expectNoDispatchSideEffects(in sandbox: SideEffectSandbox) {
+        #expect(dispatchDirectories(under: sandbox.records).isEmpty,
+                "a refused request must not mint or persist a dispatch")
+        #expect(!FileManager.default.fileExists(atPath: sandbox.sentinel),
+                "the marker backend ran before the refusal")
+        #expect(sandbox.workspaceDirectories() == ["quarantine", "reclaiming"],
+                "the workspace root contains a dispatch directory")
+        #expect(canaryIsAbsent)
+    }
+
     /// A configuration and a records directory of this test's own, so nothing
     /// here can read — or write to — the user's real ones.
     private func sandbox(_ backends: String) throws -> [String: String] {
@@ -73,20 +147,27 @@ struct DispatchToolTests {
 
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(properties.keys.sorted()
-                    == ["backend", "interactive", "provision", "standing", "task", "workspace"], """
-        `interactive`, `provision` and `standing` are DECLARED, so asking for a \
-        conversation, a cowork-chosen fresh directory, or rules the worker re-reads \
-        every turn is something a caller can do rather than a key that is silently \
-        dropped. `additionalProperties` is false, so an argument missing from this \
-        list is one no conformant client may send at all.
+                    == ["backend", "interactive", "standing", "task", "workspace"], """
+        `interactive` and `standing` are DECLARED. Provisioning is the exact workspace \
+        token `provisioned`, never a second key that can contradict the workspace choice. \
+        `additionalProperties` is false, so an argument missing from this list is one no \
+        conformant client may send at all.
         """)
         #expect((properties["interactive"] as? [String: Any])?["type"] as? String == "boolean")
-        #expect((properties["provision"] as? [String: Any])?["type"] as? String == "boolean")
-        #expect((properties["provision"] as? [String: Any])?["default"] as? Bool == false)
         #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")
         #expect((properties["backend"] as? [String: Any])?["type"] as? String == "string")
-        #expect((properties["workspace"] as? [String: Any])?["type"] as? [String]
-            == ["string", "null"], "a path, or null — and nothing else")
+        let workspace = try #require(properties["workspace"] as? [String: Any])
+        #expect(workspace.keys.sorted() == ["description", "oneOf"])
+        let branches = try #require(workspace["oneOf"] as? [[String: Any]])
+        #expect(branches.count == 3)
+        #expect(branches[0].keys.sorted() == ["type"])
+        #expect(branches[0]["type"] as? String == "null")
+        #expect(branches[1].keys.sorted() == ["enum", "type"])
+        #expect(branches[1]["type"] as? String == "string")
+        #expect(branches[1]["enum"] as? [String] == ["provisioned"])
+        #expect(branches[2].keys.sorted() == ["pattern", "type"])
+        #expect(branches[2]["type"] as? String == "string")
+        #expect(branches[2]["pattern"] as? String == "^/")
         #expect(dispatch["description"] != nil, "a tool nobody can read is a tool nobody calls")
 
         let status = try #require(tools.tool("status"))
@@ -214,29 +295,179 @@ struct DispatchToolTests {
                 "a caller can branch on this without reading English: \(refused.text)")
     }
 
-    @Test(arguments: ["number", "object", "array", "boolean", "absent"])
-    func `a workspace that is neither a path nor null is refused, never read as unconfined`(
-        shape: String
+//: @use-case:dispatch.start.workspace_is_a_three_branch_union
+    @Test func `null workspace decodes as no directory action`() throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "null", "backend": "marker", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 10]) },
+        ], environment: sandbox.environment)
+
+        #expect(try #require(replies[2]).isError == false)
+        #expect(try #require(replies[3]).text.contains("workspace: none applied"))
+        #expect(dispatchDirectories(under: sandbox.records).count == 1)
+        #expect(sandbox.workspaceDirectories() == ["quarantine", "reclaiming"],
+                "null must not create a cowork-provisioned directory")
+        #expect(FileManager.default.fileExists(atPath: sandbox.sentinel))
+        #expect(canaryIsAbsent)
+    }
+
+    @Test(arguments: InvalidWorkspaceShape.allCases)
+    func `a non-string non-null or omitted workspace is refused before side effects`(
+        shape: InvalidWorkspaceShape
     ) throws {
-        var arguments: [String: Any] = ["task": "work", "backend": "yes"]
-        switch shape {
-        case "number": arguments["workspace"] = 42
-        case "object": arguments["workspace"] = ["path": "/tmp"]
-        case "array": arguments["workspace"] = ["/tmp"]
-        case "boolean": arguments["workspace"] = true
-        default: break   // absent: the key is simply not there
-        }
-        // The widest grant there is must not be what you get by accident. A
-        // value cowork cannot read is a request it cannot honour, and guessing
-        // `unconfined` would hand a worker the whole machine.
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        var arguments: [String: Any] = ["task": "work", "backend": "marker"]
+        shape.inserting(into: &arguments)
+
         let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch", arguments)],
-                              environment: try sandbox(twoBackends))
+                              environment: sandbox.environment)
 
         let refused = try #require(replies[2])
         #expect(refused.isError)
         #expect(refused.text.hasPrefix("refused: "))
-        #expect(refused.text.contains("workspace"))
+        #expect(refused.text.contains("null"))
+        #expect(refused.text.contains("provisioned"))
+        #expect(refused.text.contains("absolute"))
+        expectNoDispatchSideEffects(in: sandbox)
     }
+
+    @Test(arguments: ["Provisioned", "provisioned ", "", "~/x", "~", " /tmp",
+                      "\n/tmp", "／tmp"])
+    func `an invalid workspace string is refused before side effects`(workspace: String) throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let replies = try ask([
+            .initialize, .initialized,
+            .call(id: 2, "dispatch", ["task": "work", "backend": "marker",
+                                       "workspace": workspace]),
+        ], environment: sandbox.environment)
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("null"))
+        #expect(refused.text.contains("provisioned"))
+        #expect(refused.text.contains("absolute"))
+        #expect(refused.text.contains("relative"))
+        #expect(refused.text.contains("not expanded"))
+        expectNoDispatchSideEffects(in: sandbox)
+    }
+
+    @Test func `the relative workspace refusal names the union exactly`() throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let replies = try ask([
+            .initialize, .initialized,
+            .call(id: 2, "dispatch", ["task": "work", "backend": "marker",
+                                       "workspace": "foo/bar"]),
+        ], environment: sandbox.environment)
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text == workspaceUnionRefusal)
+        expectNoDispatchSideEffects(in: sandbox)
+    }
+
+    @Test func `absolute workspace boundary values decode as grants`() throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let paths = ["/", sandbox.root.path]
+
+        for (index, path) in paths.enumerated() {
+            let replies = try converse([
+                { _ in .initialize },
+                { _ in .initialized },
+                { _ in .call(id: 2, "dispatch",
+                             ["task": "grant-\(index)", "backend": "marker",
+                              "workspace": path]) },
+                { replies in .call(id: 3, "wait",
+                                   ["id": identifier(replies[2]), "timeout_seconds": 10]) },
+            ], environment: sandbox.environment)
+
+            #expect(try #require(replies[2]).isError == false,
+                    "the absolute workspace \(path) was not decoded as a grant")
+            #expect(try #require(replies[3]).text.contains("state: succeeded"))
+        }
+
+        let marks = try String(contentsOfFile: sandbox.sentinel, encoding: .utf8)
+        #expect(marks.split(separator: "\n").map(String.init) == ["grant-0", "grant-1"])
+        #expect(dispatchDirectories(under: sandbox.records).count == 2)
+        #expect(sandbox.workspaceDirectories() == ["quarantine", "reclaiming"],
+                "a caller grant never creates a cowork-provisioned directory")
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `an absolute path ending in provisioned is decoded as a grant`() throws {
+        #expect(canaryIsAbsent)
+        #expect(!FileManager.default.fileExists(atPath: "/abs/provisioned"),
+                "the characterization requires its absolute grant to be absent")
+        let sandbox = try SideEffectSandbox()
+        let replies = try ask([
+            .initialize, .initialized,
+            .call(id: 2, "dispatch", ["task": "work", "backend": "marker",
+                                       "workspace": "/abs/provisioned"]),
+        ], environment: sandbox.environment)
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("unusable workspace"),
+                "the value must reach grant resolution, where the absent directory is refused")
+        #expect(refused.text != workspaceUnionRefusal,
+                "the suffix `provisioned` must not take over an absolute path")
+        expectNoDispatchSideEffects(in: sandbox)
+    }
+
+    @Test(arguments: LegacyProvisionShape.allCases)
+    func `the deleted provision key is refused as stray before side effects`(
+        shape: LegacyProvisionShape
+    ) throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let replies = try ask([
+            .initialize, .initialized,
+            .call(id: 2, "dispatch", ["task": "work", "backend": "marker",
+                                       "workspace": shape.workspace, "provision": true]),
+        ], environment: sandbox.environment)
+
+        let refused = try #require(replies[2])
+        #expect(refused.isError)
+        #expect(refused.text.contains("`provision` is not an argument it declares"),
+                "the deleted key must stop at the declared-keys gate: \(refused.text)")
+        expectNoDispatchSideEffects(in: sandbox)
+    }
+
+    @Test func `provisioned requests provisioning and is never treated as a relative path`() throws {
+        #expect(canaryIsAbsent)
+        let sandbox = try SideEffectSandbox()
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "token", "backend": "marker",
+                          "workspace": "provisioned"]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 10]) },
+        ], environment: sandbox.environment)
+
+        let accepted = try #require(replies[2])
+        #expect(!accepted.isError)
+        let id = identifier(accepted)
+        let expected = sandbox.workspaces.appendingPathComponent(id, isDirectory: true)
+        #expect(try #require(replies[3]).text.contains("workspace: \(expected.path)"),
+                "the token must choose cowork's root, never resolve relative to its cwd")
+        #expect(sandbox.workspaceDirectories() == [id, "quarantine", "reclaiming"].sorted())
+        #expect(dispatchDirectories(under: sandbox.records).map(\.lastPathComponent) == [id])
+        #expect(FileManager.default.fileExists(atPath: sandbox.sentinel),
+                "the worker actually ran in the selected workspace")
+        #expect(canaryIsAbsent)
+    }
+//: @use-case:end dispatch.start.workspace_is_a_three_branch_union
 
     @Test func `a refusal and a fault are told apart by more than their prose`() throws {
         // MCP has one word for "this did not work", so the distinction the ADRs

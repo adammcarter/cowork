@@ -35,6 +35,25 @@ struct FileSystemWorkspacesTests {
         #expect(try FileSystemWorkspaces().resolve(.unconfined) == nil)
     }
 
+    @Test func `refuses provisioned as typed unusable rather than resolving it to nil`() {
+        do {
+            let resolved = try FileSystemWorkspaces().resolve(.provisioned)
+            Issue.record("provisioned leaked into the resolver and became \(String(describing: resolved))")
+        } catch is FileSystemWorkspaces.Unusable {
+            // The typed refusal is the contract. Provisioning belongs to the
+            // dispatcher and must never collapse here into an unconfined nil.
+        } catch {
+            Issue.record("the resolver threw an untyped error: \(error)")
+        }
+    }
+
+    @Test(arguments: ["foo/bar", ".", "~/x", "~"])
+    func `refuses every non-absolute granted path before expansion`(path: String) {
+        #expect(throws: FileSystemWorkspaces.Unusable.notAbsolute(path: path)) {
+            try FileSystemWorkspaces().resolve(.granted(path: path))
+        }
+    }
+
     @Test func `refuses a path that is not there`() {
         #expect(throws: FileSystemWorkspaces.Unusable.unreachable(path: directory.path + "/absent")) {
             try FileSystemWorkspaces().resolve(.granted(path: directory.path + "/absent"))

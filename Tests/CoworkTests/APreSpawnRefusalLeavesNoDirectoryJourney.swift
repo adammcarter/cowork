@@ -54,7 +54,7 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "never delivered", "backend": "absent",
-                          "workspace": NSNull(), "provision": true]) },
+                          "workspace": "provisioned"]) },
         ], environment: try configured())
 
         let failure = try #require(replies[2])

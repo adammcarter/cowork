@@ -30,7 +30,7 @@ metadata:
 
 use_cases:
   - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
-    title: A provisioned directory lives under cowork's own root, and a caller naming its own path is refused
+    title: A provisioned directory lives under cowork's own root, and a non-absolute workspace string is refused
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -43,19 +43,19 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 027 clause 1 — cowork provisions, the caller does not choose the location"}
     actor: An orchestrating agent asking for a directory of its own
-    intent: Get an isolated working directory without being able to aim the removal at anything real.
+    intent: Get an isolated working directory without a caller-controlled string being mistaken for a location cowork owns.
     preconditions:
       - cowork is running with a configured backend.
-    trigger: A dispatch asks for provisioning, with and without naming its own location.
+    trigger: "A dispatch passes `workspace: \"provisioned\"`, then passes a non-absolute workspace string."
     scenarios:
       - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused.main
         kind: steps
         steps:
-          - Ask for provisioning without naming a location, and read the path cowork returns.
-          - Ask for provisioning at a caller-named path outside cowork's root, and read the refusal.
+          - "Dispatch with `workspace: \"provisioned\"`, and read the path cowork returns."
+          - Pass a non-absolute string as workspace, and read the union refusal.
     observable_outcomes:
       - The provisioned directory is under cowork's own root, and the caller learns the path only after it exists.
-      - A caller-named location is refused on the path alone, before anything is opened, and nothing is created.
+      - A non-absolute string is refused before anything is opened, recorded, created, or spawned; relative and `~` paths are never expanded.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -85,12 +85,12 @@ use_cases:
     intent: Not accumulate directories for work that never happened.
     preconditions:
       - cowork is running with a configured backend.
-    trigger: A dispatch is provisioned and then refused before any worker is spawned.
+    trigger: "A dispatch passes `workspace: \"provisioned\"` and is then refused before any worker is spawned."
     scenarios:
       - id: dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind.main
         kind: steps
         steps:
-          - Force a refusal that lands after provisioning and before the spawn.
+          - "Pass `workspace: \"provisioned\"` and force a refusal that lands before the spawn."
           - Inspect cowork's root for a leftover directory.
           - Separately, kill cowork between provisioning and the spawn, restart it, and inspect again.
     observable_outcomes:
@@ -127,16 +127,55 @@ use_cases:
     intent: Learn that the request cannot be honoured before cowork creates anything.
     preconditions:
       - cowork is running with a configured endpoint provider.
-    trigger: "A dispatch to `provider/model` passes `workspace: null` and `provision: true`."
+    trigger: "A dispatch to `provider/model` passes `workspace: \"provisioned\"`."
     scenarios:
       - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created.main
         kind: steps
         steps:
-          - Ask an endpoint-backed model for provisioning and read the refusal.
+          - "Ask an endpoint-backed model for `workspace: \"provisioned\"` and read the refusal."
           - Inspect cowork's records and workspace root.
     observable_outcomes:
       - The dispatch is refused by name because a model endpoint has no local working directory to provision.
       - No identifier or record is created, and cowork's workspace root is unchanged.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.list_refuses_provisioned_as_a_stored_path_filter
+    title: List refuses provisioned because it selects dispatch behavior rather than naming a stored workspace path
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, workspace, enumeration, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "workspace union plan v2 — list filters records while `provisioned` selects dispatch behavior"}
+    actor: An orchestrating agent carrying a workspace value from dispatch into list
+    intent: Learn that the reserved dispatch token is not a recorded path rather than receiving a plausible empty page.
+    preconditions:
+      - cowork is serving the list workspace filter.
+    trigger: "A list call passes `workspace: \"provisioned\"`."
+    scenarios:
+      - id: dispatch.workspace.list_refuses_provisioned_as_a_stored_path_filter.main
+        kind: steps
+        steps:
+          - "Filter list with `workspace: \"provisioned\"` and read the response."
+          - Repeat the existing omitted, null, and absolute-path filters.
+    observable_outcomes:
+      - "The reserved token is refused by name: list filters recorded absolute workspace paths; provisioned is a dispatch selection, not a stored path."
+      - The existing three list-filter shapes remain unchanged — omission restricts nothing, null matches an established absent workspace, and a string path compares exactly.
     host_applicability:
       - host_surface: claude.cli
         supported: true

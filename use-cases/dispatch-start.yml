@@ -259,6 +259,51 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.start.workspace_is_a_three_branch_union
+    title: Dispatch workspace is exactly null, provisioned, or an absolute path, with no separate provision key
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-014, adr-016, adr-027, start, workspace, safety]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 014 clause 1 — every dispatch makes its workspace choice explicitly"}
+          - {kind: adr, ref: "ADR 027 clause 1 — cowork chooses the location it provisions"}
+          - {kind: design, ref: "workspace union plan v2 — null, `provisioned`, or an absolute path"}
+    actor: An orchestrating agent choosing what directory action cowork applies
+    intent: Make one unambiguous workspace selection and receive a refusal before side effects for every other shape.
+    preconditions:
+      - cowork is running with a configured backend.
+    trigger: A dispatch supplies each branch of the workspace union, an invalid relative string, and the deleted `provision` key.
+    scenarios:
+      - id: dispatch.start.workspace_is_a_three_branch_union.main
+        kind: steps
+        steps:
+          - Pass workspace as null, as the exact string `provisioned`, and as an absolute path.
+          - Pass a relative or `~` path and read the refusal.
+          - Pass the old `provision` key beside null and beside an absolute path.
+          - Read the dispatch schema.
+    observable_outcomes:
+      - Null applies no directory action, `provisioned` creates a fresh cowork-owned directory, and a string beginning `/` is a caller-granted path.
+      - Every other string is refused by one message naming all three branches and stating that relative and `~` paths are not expanded.
+      - A non-string, an omitted workspace, and the deleted `provision` key are refused before any record, directory, or worker exists.
+      - "The schema is exactly `oneOf` null, the string enum `[\"provisioned\"]`, and a string matching `^/`; `provision` is not declared."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.start.cowork_does_not_establish_where_a_worker_is_after_exec
     title: Cowork establishes where the child was when `exec` began, and deliberately nothing after that — a directory is not a boundary
     lifecycle: planned
@@ -553,12 +598,12 @@ use_cases:
     intent: Get a clean directory that exists before the worker does and belongs to nobody else.
     preconditions:
       - cowork is running with a configured backend.
-    trigger: A dispatch requests a provisioned worktree.
+    trigger: "A dispatch passes `workspace: \"provisioned\"`."
     scenarios:
       - id: dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch.main
         kind: steps
         steps:
-          - Dispatch with provisioning and observe the directory exists before the worker starts.
+          - "Dispatch with `workspace: \"provisioned\"` and observe the directory exists before the worker starts."
           - Dispatch again at a location an earlier dispatch used.
     observable_outcomes:
       - The directory is freshly created before the worker starts.
@@ -729,4 +774,3 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
-

@@ -322,7 +322,7 @@ struct DispatcherTests {
 
         do {
             _ = try await dispatcher.dispatch(task: "work", backend: "helper",
-                                              workspace: .unconfined, provision: true)
+                                              workspace: .provisioned)
             Issue.record("an occupied provisioned name was adopted")
             return
         } catch let failure as Dispatcher.Failure {
@@ -335,36 +335,6 @@ struct DispatcherTests {
         #expect(control.calls.isEmpty, "an occupied name never reaches spawn")
         #expect(try String(contentsOf: occupant, encoding: .utf8) == "do not adopt or reset",
                 "the existing directory is not adopted, emptied, or rolled back")
-    }
-
-//: @use-case:dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
-    @Test func `a caller-named workspace plus provision is refused before any side effect`() async throws {
-        let fixture = try ProvisioningFixture()
-        defer { fixture.remove() }
-        let callerNamed = fixture.stage.appendingPathComponent("caller-named", isDirectory: true)
-        try FileManager.default.createDirectory(at: callerNamed,
-                                                withIntermediateDirectories: false)
-        let callerOwned = callerNamed.appendingPathComponent("caller-owned")
-        try "keep".write(to: callerOwned, atomically: true, encoding: .utf8)
-        let rootBefore = try fixture.rootEntries()
-        let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
-
-        do {
-            _ = try await dispatcher.dispatch(task: "work", backend: "helper",
-                                              workspace: .granted(path: callerNamed.path),
-                                              provision: true)
-            Issue.record("a caller-chosen provisioning location was accepted")
-            return
-        } catch let failure as Dispatcher.Failure {
-            #expect(failure.kind == "refused")
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-
-        #expect(records.records.isEmpty)
-        #expect(control.calls.isEmpty)
-        #expect(try fixture.rootEntries() == rootBefore, "cowork's root is unchanged")
-        #expect(try String(contentsOf: callerOwned, encoding: .utf8) == "keep")
     }
 
     @Test(arguments: ["work\u{0}injected", "\u{0}", "trailing\u{0}"])
@@ -427,21 +397,21 @@ struct DispatcherTests {
                 "unconfined stays unconfined — no directory is silently substituted")
     }
 
-    @Test func `provision false leaves a null workspace unchanged`() async throws {
+    @Test func `an unconfined workspace does not provision a directory`() async throws {
         let fixture = try ProvisioningFixture()
         defer { fixture.remove() }
         let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
         let rootBefore = try fixture.rootEntries()
 
         let id = try await dispatcher.dispatch(task: "work", backend: "helper",
-                                               workspace: .unconfined, provision: false)
+                                               workspace: .unconfined)
 
         #expect(control.spawns.first?.workspace == nil,
-                "false applies no directory-changing action to the worker")
+                "unconfined applies no directory-changing action to the worker")
         #expect(records.writes.first?.workspace == nil,
                 "the record remains explicit that cowork applied no workspace")
         #expect(try fixture.rootEntries() == rootBefore,
-                "false does not create a provisioned directory behind the caller's back")
+                "unconfined does not create a provisioned directory behind the caller's back")
 
         await endEveryWorker([id])
     }
@@ -506,7 +476,7 @@ struct DispatcherTests {
         let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
 
         let id = try await dispatcher.dispatch(task: "work", backend: "helper",
-                                               workspace: .unconfined, provision: true)
+                                               workspace: .provisioned)
 
         let spawn = try #require(control.spawns.first)
         let workspace = try #require(spawn.workspace)
@@ -529,7 +499,7 @@ struct DispatcherTests {
         let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
 
         let id = try await dispatcher.dispatch(task: "work", backend: "helper",
-                                               workspace: .unconfined, provision: true)
+                                               workspace: .provisioned)
 
         let handedToWorker = try #require(control.spawns.first?.workspace)
         let reported = try Status(records: records).of(id)
@@ -545,9 +515,9 @@ struct DispatcherTests {
         let dispatcher = provisioningDispatcher(rootedAt: fixture.root)
 
         async let first = dispatcher.dispatch(task: "one", backend: "helper",
-                                              workspace: .unconfined, provision: true)
+                                              workspace: .provisioned)
         async let second = dispatcher.dispatch(task: "two", backend: "helper",
-                                               workspace: .unconfined, provision: true)
+                                               workspace: .provisioned)
         let ids = try await [first, second]
 
         let spawns = control.spawns
@@ -567,6 +537,49 @@ struct DispatcherTests {
         await endEveryWorker(ids)
     }
 
+    @Test func `a follow up inherits a provisioned parent's resolved workspace`() async throws {
+        let fixture = try ProvisioningFixture()
+        defer { fixture.remove() }
+        let continuing = Descriptor(
+            executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw,
+            continuationField: "session_id", resumeArguments: ["--resume", "{resume}"])
+        let dispatcher = provisioningDispatcher(
+            rootedAt: fixture.root,
+            configuration: Configuration(backends: ["helper": continuing]))
+
+        let parent = try await dispatcher.dispatch(task: "first", backend: "helper",
+                                                   workspace: .provisioned)
+        let parentWorkspace = try #require(records.writes.first?.workspace)
+        let standardOutput = try #require(events.armedDescriptors.first)
+        events.offer(Data(#"{"session_id":"H-PROVISIONED"}"#.utf8), on: standardOutput)
+        control.markExited(control.lastSpawned, status: 0)
+        events.release()
+        _ = await registry.wait(parent, for: .seconds(5))
+        let rootBeforeFollowUp = try fixture.rootEntries()
+
+        let child = try await dispatcher.followUp(parent.value, task: "continue")
+        let childWorkspace = try #require(control.spawns.last?.workspace)
+        let childRecord = try #require(records.writes.last)
+
+        #expect(child != parent, "a follow up is a fresh dispatch, never an amendment")
+        #expect(childWorkspace == parentWorkspace,
+                "the child inherits the resolved absolute grant recorded by its parent")
+        #expect(childRecord.workspace == parentWorkspace,
+                "the child records the same resolved path and identity")
+        #expect(try fixture.rootEntries() == rootBeforeFollowUp,
+                "following up creates no second provisioned directory")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        #expect(fixture.root.sweep().isEmpty,
+                "a live provisioned parent and its granted child leave no sweep work")
+        #expect(try fixture.rootEntries() == rootBeforeFollowUp,
+                "the sweep leaves the inherited workspace untouched")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+
+        control.markExited(control.lastSpawned, status: 0)
+        events.release()
+        _ = await registry.wait(child, for: .seconds(5))
+    }
+
 //: @use-case:dispatch.workspace.a_refusal_before_the_worker_starts_leaves_nothing_behind
     @Test func `a spawn refusal rolls a provisioned worktree back without hiding its cause`() async throws {
         let fixture = try ProvisioningFixture()
@@ -578,7 +591,7 @@ struct DispatcherTests {
         await #expect(throws: Dispatcher.Failure.fault(
             .spawn("\(RecordingProcessControl.Fault.cannotSpawn)"))) {
             try await dispatcher.dispatch(task: "work", backend: "helper",
-                                          workspace: .unconfined, provision: true)
+                                          workspace: .provisioned)
         }
 
         let provisioned = try #require(records.writes.first?.workspace)
@@ -604,7 +617,7 @@ struct DispatcherTests {
             .workspaceMeansNothingToAModel(named: "omlx/qwen")
         )) {
             try await dispatcher.dispatch(task: "work", backend: "omlx/qwen",
-                                          workspace: .unconfined, provision: true)
+                                          workspace: .provisioned)
         }
 
         #expect(records.records.isEmpty, "a refused endpoint dispatch has no identifier or record")

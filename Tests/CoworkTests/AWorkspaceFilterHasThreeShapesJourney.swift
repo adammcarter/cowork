@@ -160,5 +160,19 @@ struct AWorkspaceFilterHasThreeShapesJourney {
                     damaged candidate alone remains, as unknown: \(contradiction.raw)
                     """)
     }
-}
 //: @use-case:end dispatch.enumeration.a_workspace_filter_distinguishes_absent_null_and_path
+
+//: @use-case:dispatch.workspace.list_refuses_provisioned_as_a_stored_path_filter
+    @Test func `refuses provisioned because list filters stored paths`() throws {
+        let page = try filteredListedPage(from: try stagedEnvironment(),
+                                          filter: ["workspace": "provisioned"])
+
+        #expect(page.isError)
+        #expect(page.raw == """
+            refused: list filters recorded absolute workspace paths; provisioned is a dispatch \
+            selection, not a stored path
+            """)
+        #expect(page.rows.isEmpty, "a refusal never returns a plausible empty match set")
+    }
+//: @use-case:end dispatch.workspace.list_refuses_provisioned_as_a_stored_path_filter
+}
