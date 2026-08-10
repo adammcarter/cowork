@@ -36,8 +36,8 @@ struct CaptureRingReadTests {
         }
 
         func read(since cursor: UInt64) -> Read {
-            unimplemented("CaptureRing.read(since:) has not been built")
-            return Read(bytes: Data(), gap: 0, cursor: cursor)
+            let result = ring.read(since: cursor)
+            return Read(bytes: result.bytes, gap: result.gap, cursor: result.cursor)
         }
 
         func freezeAndSnapshot() -> CapturedSource {

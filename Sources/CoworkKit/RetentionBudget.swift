@@ -9,6 +9,9 @@
 ///                        between them — a per-source bound times an unbounded
 ///                        dispatch count is not a process bound (obligation 7)
 ///   sealedBytesTotal     what the sealed generations may occupy on the disk
+///   liveMirrorBytesPerSource
+///                        what one live mirror channel may retain on disk
+///   liveMirrorBytesTotal what every live mirror may retain on disk
 ///   ttlSeconds           how long a sealed generation may stay on it
 /// ```
 ///
@@ -28,6 +31,11 @@ public struct RetentionBudget: Equatable, Sendable {
     public let liveBytesTotal: Int
     /// The most the sealed generations may occupy on the disk.
     public let sealedBytesTotal: Int
+    /// The most one live mirror channel may retain on disk. Zero deliberately
+    /// disables the mirror rather than turning its bound into no bound.
+    public let liveMirrorBytesPerSource: Int
+    /// The total commitment available to all live mirror channels on disk.
+    public let liveMirrorBytesTotal: Int
     /// How long a sealed transcript may stay on the disk, in seconds. Ninety
     /// days when the file names none.
     ///
@@ -53,10 +61,13 @@ public struct RetentionBudget: Equatable, Sendable {
     public let ttlSeconds: Int
 
     public init(liveBytesPerSource: Int, liveBytesTotal: Int, sealedBytesTotal: Int,
+                liveMirrorBytesPerSource: Int? = nil, liveMirrorBytesTotal: Int = 256 << 20,
                 ttlSeconds: Int = RetentionBudget.standingAgeSeconds) {
         self.liveBytesPerSource = liveBytesPerSource
         self.liveBytesTotal = liveBytesTotal
         self.sealedBytesTotal = sealedBytesTotal
+        self.liveMirrorBytesPerSource = liveMirrorBytesPerSource ?? liveBytesPerSource
+        self.liveMirrorBytesTotal = liveMirrorBytesTotal
         self.ttlSeconds = ttlSeconds
     }
 
@@ -79,6 +90,7 @@ public struct RetentionBudget: Equatable, Sendable {
     /// The keys naming a number of BYTES, read and refused as one rule.
     static let byteKeys: Set<String> = [
         "live_bytes_per_source", "live_bytes_total", "sealed_bytes_total",
+        "live_mirror_bytes_per_source", "live_mirror_bytes_total",
     ]
 
     /// The key naming a number of SECONDS. Its own name here rather than a

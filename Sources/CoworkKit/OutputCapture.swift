@@ -226,6 +226,39 @@ final class CaptureRing: @unchecked Sendable {
         lock.withLock { ending == .eof }
     }
 
+    /// A stable slice of the still-retained tail after an absolute cursor.
+    ///
+    /// A live mirror never consumes bytes: it has its own cursor and the
+    /// terminal seal remains entitled to the whole tail. The copy is made
+    /// while the ring is locked, so an append is seen whole or not yet seen;
+    /// returning a view into the backing store would let a later append change
+    /// an answer that has already been handed to the mirror.
+    func read(since cursor: UInt64) -> (bytes: Data, gap: UInt64, cursor: UInt64) {
+        lock.withLock {
+            // A frozen ring has become the sealer's immutable generation. It
+            // cannot honestly advance a live reader after that boundary.
+            guard !frozen else { return (Data(), 0, cursor) }
+
+            let oldest = accepted - UInt64(held)
+            let first = max(cursor, oldest)
+            let gap = first - cursor
+            let offset = Int(first - oldest)
+            let count = held - offset
+            var bytes = Data(capacity: count)
+
+            if count > 0 {
+                let readStart = (start + offset) % capacity
+                let toEnd = min(count, capacity - readStart)
+                bytes.append(contentsOf: storage[readStart..<(readStart + toEnd)])
+                if toEnd < count {
+                    bytes.append(contentsOf: storage[0..<(count - toEnd)])
+                }
+            }
+
+            return (bytes, gap, accepted)
+        }
+    }
+
     /// Nothing more belongs to this channel, and this is everything it held.
     ///
     /// Freezing and snapshotting in one turn, under one lock, because they are

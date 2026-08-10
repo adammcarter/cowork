@@ -245,6 +245,29 @@ public actor Registry {
         self.sealedAge = sealedAge
     }
 
+    /// The writer's directory and its opaque lookup token are born before the
+    /// command is rendered. The token file, not a caller-supplied id, is what
+    /// the argv monitor resolves.
+    func prepareLiveMirror(for id: DispatchID) -> URL? {
+        guard let outputRoot else { return nil }
+        let monitors = outputRoot.appendingPathComponent(".monitors")
+        let token = MonitorDirective.token(for: id)
+        do {
+            try FileManager.default.createDirectory(at: monitors, withIntermediateDirectories: true)
+            try id.value.write(to: monitors.appendingPathComponent(token), atomically: true,
+                               encoding: .utf8)
+        } catch { return nil }
+        return outputRoot.appendingPathComponent(id.value).appendingPathComponent("live")
+    }
+
+    private func removeLiveArtifacts(for id: DispatchID) {
+        guard let outputRoot else { return }
+        try? FileManager.default.removeItem(at: outputRoot.appendingPathComponent(id.value)
+            .appendingPathComponent("live"))
+        try? FileManager.default.removeItem(at: outputRoot.appendingPathComponent(".monitors")
+            .appendingPathComponent(MonitorDirective.token(for: id)))
+    }
+
     /// How a configured value enters a fingerprint: committed to, never copied.
     ///
     /// Asked of the registry rather than minted where it is used, so one root
@@ -998,6 +1021,7 @@ public actor Registry {
                                containment: Containment, sawEOF: SawEOF,
                                captured: CapturedOutput? = nil) {
         defer {
+            removeLiveArtifacts(for: id)
             relinquishIfSettled(id)
             release(id)
         }

@@ -634,6 +634,7 @@ public struct Dispatcher: Sendable {
         } catch {
             throw .fault(.persistence("\(error)"))
         }
+        let liveDirectory = await registry.prepareLiveMirror(for: id)
 
         // The carrier, claimed before anything is authorised and long before
         // anything is spawned. A worker launched without the rules its caller
@@ -733,7 +734,9 @@ public struct Dispatcher: Sendable {
                                 // the record already says out loud. A ring of
                                 // no bytes accepts every byte and keeps none,
                                 // so the count it reports is still true.
-                                ringBytes: capturing ? ringBytes : 0)
+                                ringBytes: capturing ? ringBytes : 0,
+                                liveDirectory: liveDirectory,
+                                mirrorBytes: configuration.retention.liveMirrorBytesPerSource)
         do {
             try await guardian.start()
         } catch {

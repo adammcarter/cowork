@@ -255,6 +255,9 @@ public actor Guardian {
     /// be replaced on the way in and the original gone irreversibly — the
     /// right shape for a text summary and the wrong one for a store.
     private var streams: (output: CaptureRing, errors: CaptureRing)?
+    private var mirror: LiveMirror?
+    private let liveDirectory: URL?
+    private let mirrorBytes: Int
     /// Both channels, frozen, once the run is over. Taken in the same turn the
     /// rings are given up, so the sealer reads a value rather than reaching
     /// into live state.
@@ -296,7 +299,8 @@ public actor Guardian {
                 mark: DispatchID?, channel: DeclarationChannel?,
                 control: any ProcessControl, events: any ProcessEventSource,
                 conversation: Conversation? = nil,
-                ringBytes: Int = RetentionBudget.default.liveBytesPerSource) {
+                ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
+                liveDirectory: URL? = nil, mirrorBytes: Int = 0) {
         self.ringBytes = ringBytes
         self.invocation = invocation
         self.workspace = workspace
@@ -306,6 +310,8 @@ public actor Guardian {
         self.control = control
         self.events = events
         self.conversation = conversation
+        self.liveDirectory = liveDirectory
+        self.mirrorBytes = mirrorBytes
     }
 
     /// The worker this guardian holds, or `nil` when it holds none.
@@ -442,6 +448,11 @@ public actor Guardian {
         let collected = (output: CaptureRing(capacity: ringBytes),
                          errors: CaptureRing(capacity: ringBytes))
         streams = collected
+        if let liveDirectory {
+            mirror = LiveMirror(directory: liveDirectory, bound: mirrorBytes,
+                                output: collected.output, errors: collected.errors)
+            mirror?.start()
+        }
         // Bytes arrive on the source's own thread, outside this actor. They go
         // straight into the ring rather than back through a `Task` or a queue,
         // and both halves of that matter. A hop per read would reorder two
@@ -858,6 +869,7 @@ public actor Guardian {
         // and its number handed to somebody else — so a source nobody stopped
         // is a handler running on a stranger's bytes.
         events.stop()
+        mirror?.stop()
         try? stdio?.output.fileHandleForReading.close()
         try? stdio?.errors.fileHandleForReading.close()
         stdio = nil

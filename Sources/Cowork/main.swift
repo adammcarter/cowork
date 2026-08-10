@@ -2,6 +2,11 @@ import CoworkKit
 import Foundation
 import MCP
 
+let commandArguments = Array(CommandLine.arguments.dropFirst())
+if commandArguments.first == "monitor" {
+    exit(MonitorDirective.run(arguments: commandArguments))
+}
+
 // The thin layer. Everything here is translation: MCP request in, CoworkKit
 // call, MCP result out. Meaning lives in CoworkKit — nothing in this file
 // decides anything, and a rule that appeared here rather than there would be a
@@ -675,7 +680,8 @@ func directing(_ id: DispatchID) -> [String] {
     // guess, which is the same class of defect as calling an unreadable key a
     // missing one.
     let next = (try? status.of(id))?.nextCall
-    return (next.map { ["next: \($0)"] } ?? []) + ["next-for: \(id.value)"]
+    return (next.map { ["next: \($0)"] } ?? [])
+        + [MonitorDirective.rendered(for: id), "next-for: \(id.value)"]
 }
 
 /// What `dispatch` and `follow_up` answer with: the directive, the identifier,

@@ -11,13 +11,11 @@ struct LiveMirrorRetentionTests {
         let configuration: Configuration
 
         var bytesPerSource: Int {
-            unimplemented("RetentionBudget.liveMirrorBytesPerSource has not been built")
-            return -1
+            configuration.retention.liveMirrorBytesPerSource
         }
 
         var bytesTotal: Int {
-            unimplemented("RetentionBudget.liveMirrorBytesTotal has not been built")
-            return -1
+            configuration.retention.liveMirrorBytesTotal
         }
     }
 

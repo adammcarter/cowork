@@ -459,7 +459,12 @@ public struct Configuration: Equatable, Sendable {
             guard let bytes = value.integer else {
                 throw .wrongType(table: "retention", key: key, wanted: "a whole number of bytes")
             }
-            guard bytes > 0 else { throw .unusableBudget(table: "retention", key: key) }
+            // A zero mirror source is an explicit opt-out. Unlike every other
+            // byte budget, it still bounds something: it prevents the mirror
+            // from being started at all.
+            guard bytes > 0 || key == "live_mirror_bytes_per_source" else {
+                throw .unusableBudget(table: "retention", key: key)
+            }
             read[key] = bytes
         }
 
@@ -493,6 +498,10 @@ public struct Configuration: Equatable, Sendable {
             liveBytesTotal: read["live_bytes_total"] ?? RetentionBudget.default.liveBytesTotal,
             sealedBytesTotal: read["sealed_bytes_total"]
                 ?? RetentionBudget.default.sealedBytesTotal,
+            liveMirrorBytesPerSource: read["live_mirror_bytes_per_source"]
+                ?? RetentionBudget.default.liveMirrorBytesPerSource,
+            liveMirrorBytesTotal: read["live_mirror_bytes_total"]
+                ?? RetentionBudget.default.liveMirrorBytesTotal,
             ttlSeconds: age)
         // One source may never promise more than every source together may
         // hold: with that inequality broken the aggregate bound is a number

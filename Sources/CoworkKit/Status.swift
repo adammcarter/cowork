@@ -132,13 +132,14 @@ public extension DispatchStatus {
         // anybody, and every reader in this repository is written that way.
         var lines: [String] = []
         if let nextCall { lines.append("next: \(nextCall)") }
-        lines.append("id: \(id.value)")
+        if !state.isTerminal { lines.append(MonitorDirective.rendered(for: id)) }
+        lines.append("id: \(HostileScalars.escaping(id.value))")
         // The dispatch a directive is about, named beside it. It is NOT an
         // omission control and must never be sold as one: `next-for` without
         // `next` is *defined* as "no call advances this one", so the omission it
         // would be meant to catch is once again the intended encoding. It is
         // here because naming the dispatch is worth having on its own.
-        lines.append("next-for: \(id.value)")
+        lines.append("next-for: \(HostileScalars.escaping(id.value))")
         lines.append("state: \(state.rawValue)")
         // ESCAPED, and it did not have to be until this slice. This line was
         // `backend: \(backend)` interpolated with no renderer anywhere near it
