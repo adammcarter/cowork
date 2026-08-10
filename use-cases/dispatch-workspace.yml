@@ -91,9 +91,11 @@ use_cases:
         steps:
           - Force a refusal that lands after provisioning and before the spawn.
           - Inspect cowork's root for a leftover directory.
+          - Separately, kill cowork between provisioning and the spawn, restart it, and inspect again.
     observable_outcomes:
       - The provisioned directory is gone, and rollback never consults containment because no worker ever existed.
       - The refusal names its own cause, not the rollback.
+      - After a crash between provisioning and the spawn the directory is still rolled back, because the record was fsynced before the directory existed and never reached `spawned`.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -131,8 +133,8 @@ use_cases:
           - Stage a directory holding a canary file, and swap it in at the provisioned name.
           - Let the reclaim run, then read the canary.
     observable_outcomes:
-      - The staged directory and its canary survive untouched.
-      - The reclaim either removes the original tree or refuses, and never removes the substitute.
+      - The staged directory and its canary survive untouched — the substitute is detached, fails the identity check in quarantine, and is never deleted.
+      - The mismatch is reported as a fault against the dispatch, and the detached tree is renamed back where its original name is free.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -159,19 +161,60 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 027 clause 6 — cowork removes only what it created"}
     actor: cowork starting up after an unclean exit
-    intent: Neither strand a condemned tree nor guess about one it never detached.
+    intent: Neither strand a condemned tree nor guess about one it never condemned.
     preconditions:
-      - cowork's root holds a partially deleted tree under `reclaiming/`.
+      - cowork's root holds a partially deleted tree under `reclaiming/` that a fsynced record names.
     trigger: cowork starts.
     scenarios:
       - id: dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start.main
         kind: steps
         steps:
-          - Stage a partial tree under `reclaiming/` and a provisioned directory that was never detached.
-          - Start cowork and inspect both.
+          - Stage a recorded partial tree under `reclaiming/`, an UNRECORDED tree beside it, and a provisioned directory that was never detached.
+          - Start cowork and inspect all three.
     observable_outcomes:
-      - The tree under `reclaiming/` is gone — anything there is condemned by construction, needing no identity to re-establish.
+      - The recorded tree is gone — a fsynced condemnation record is the only authority the sweep acts on.
+      - The unrecorded tree is left untouched and reported, because cowork cannot tell whose it is; membership in `reclaiming/` proves nothing.
       - The undetached directory is kept, because a crash before the detach leaves the safe side of the door.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back
+    title: A reclaim blocked by a device boundary refuses and keeps the directory, and never copies to work around it
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-027, workspace, safety]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 027 clause 6 — cowork removes only what it created"}
+    actor: cowork reclaiming a directory that spans or sits on another filesystem
+    intent: Never trade the identity the protocol rests on for the convenience of finishing.
+    preconditions:
+      - A provisioned directory sits on, or contains, a different filesystem from cowork's root.
+    trigger: Reclaim runs and the detaching rename cannot cross the boundary.
+    scenarios:
+      - id: dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back.main
+        kind: steps
+        steps:
+          - Stage a provisioned directory whose detach would cross a device boundary and run the reclaim.
+          - Stage one containing a mounted subdirectory and run the reclaim.
+    observable_outcomes:
+      - The reclaim refuses, the directory is kept, and the refusal names the boundary as its cause.
+      - Nothing is copied and nothing is deleted — a copy would lose the identity the protocol rests on, and a delete after a copy is a delete by name.
+      - The recursive delete never descends across a device boundary.
     host_applicability:
       - host_surface: claude.cli
         supported: true
