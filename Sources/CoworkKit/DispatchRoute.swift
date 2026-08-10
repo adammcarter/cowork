@@ -137,6 +137,8 @@ enum BackendResolution: Sendable {
     case exactCLI(name: String, descriptor: Descriptor)
     /// The name matched a row whole and this build cannot run that row.
     case notRunnable(name: String, because: String)
+    /// The name matched a `[provider.*]` row, but no model was supplied.
+    case endpointWithoutModel(name: String)
     /// `provider/model`, as it has always been.
     case endpoint(name: String, model: ModelBackend, provider: Provider)
     /// `row/model` against a `[cli.*]` row.
@@ -166,6 +168,9 @@ enum BackendResolution: Sendable {
         }
         if let because = configuration.unrunnableBackends[name] {
             return .notRunnable(name: name, because: because)
+        }
+        if configuration.providers[name] != nil {
+            return .endpointWithoutModel(name: name)
         }
         guard let split = ModelBackend(name) else { return .absent(name: name) }
         if let provider = configuration.providers[split.provider] {

@@ -106,8 +106,9 @@ public struct Dispatcher: Sendable {
             /// clause 4 makes the absence a capability fact a caller can find
             /// out about before dispatching.
             case standingNotWired(named: String)
-            /// A CLI route was selected, the row declares `model_args`, and no
-            /// model was named.
+            /// A route that takes its model at dispatch time was selected, and
+            /// no model was named. Providers always have this shape; CLI rows
+            /// opt into it by declaring `model_args`.
             ///
             /// A MEASURED bug rather than a hypothetical: spiked 2026-08-09
             /// against the real binary, a `[cli.zen]` carrying `{model}`,
@@ -298,10 +299,10 @@ public struct Dispatcher: Sendable {
                 """
             case let .refused(.modelRequired(named)):
                 """
-                dispatch.model_required: \(named) takes its model at dispatch time — the row \
-                declares `model_args`, so there is a flag with nowhere to point until a caller \
-                names one. Dispatch \(named)/<model> instead. Nothing was started: a worker \
-                launched here would have been handed the `{model}` token verbatim.
+                dispatch.model_required: \(named) takes its model at dispatch time, so there is \
+                no concrete backend until a caller names one. Dispatch \(named)/<model> instead. \
+                Nothing was started: cowork will neither leave a model slot unset nor guess a \
+                model nobody chose.
                 """
             case let .refused(.modelNotDeclared(named, row)):
                 """
@@ -417,14 +418,20 @@ public struct Dispatcher: Sendable {
         // before anything else looks at it, and never appears among the
         // alternatives offered for a typo (ADR 011 clause 10).
         let visible: Set<String>?
+        let visibleModels: Set<String>?
         do {
             visible = try configuration.visibleCLIBackends()
+            visibleModels = try configuration.visibleModels()
         } catch {
             throw .refused(.unusableConfiguration("\(error)"))
         }
-        let offered = configuration.backends.keys
+        let offeredProviders = Set(configuration.providers.keys.filter { provider in
+            guard let visibleModels else { return true }
+            return visibleModels.contains { ModelBackend($0)?.provider == provider }
+        })
+        let offered = Set(configuration.backends.keys
             .filter { visible?.contains($0) ?? true }
-            .sorted()
+        ).union(offeredProviders).sorted()
 
         // RESOLUTION FIRST, and it answers with a typed ROUTE. Everything below
         // reads the route rather than re-reading the name, which is round 1's
@@ -440,6 +447,11 @@ public struct Dispatcher: Sendable {
         let backend: Descriptor
         let route: DispatchRoute
         switch BackendResolution.of(name, in: configuration) {
+        case let .endpointWithoutModel(provider):
+            guard offeredProviders.contains(provider) else {
+                throw .refused(.maskedBackend(named: provider, visible: offered))
+            }
+            throw .refused(.modelRequired(named: provider))
         case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
