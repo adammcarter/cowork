@@ -154,7 +154,7 @@ use_cases:
 
   - id: dispatch.workspace.list_refuses_provisioned_as_a_stored_path_filter
     title: List refuses provisioned because it selects dispatch behavior rather than naming a stored workspace path
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: rare

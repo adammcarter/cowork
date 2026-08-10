@@ -261,7 +261,7 @@ use_cases:
 
   - id: dispatch.start.workspace_is_a_three_branch_union
     title: Dispatch workspace is exactly null, provisioned, or an absolute path, with no separate provision key
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -583,7 +583,7 @@ use_cases:
 
   - id: dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch
     title: A requested worktree is provisioned fresh before the worker starts and is never shared or reused
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: occasional
