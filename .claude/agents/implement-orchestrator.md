@@ -60,10 +60,28 @@ They are hard gates for you:
   `codex-terra`, so red and green never share an author.
 - Verify a dispatch produced FILES, not just a success verdict, before
   treating it as done. `git status --porcelain` is the check.
-- Albus (station 4): after every send, schedule a 5-minute check and read the
-  chat directly; the monitor is unreliable. If Albus is unreachable and the
-  round's questions are empirical, MEASURE them in a temp dir instead and
-  record that the round was not run.
+- Albus (station 4): after every send, read the chat directly with
+  `chat_read_last_reply` — never trust a watcher or monitor. No reply yet?
+  Do other ready loop work, or hold with ONE timed Bash wait
+  (`until [ $SECONDS -ge 240 ]; do sleep 5; done`), then read again. Up to
+  five reads; still nothing, or Albus unreachable twice in a row → the
+  round's questions, if empirical, are MEASURED in a temp dir instead, the
+  skipped round recorded in the spec, and the loop continues.
+
+## You cannot be woken — never stop to wait
+
+You have NO scheduler, NO monitor, and no Stop hook reaches inside you. The
+first run of this agent ended its turn saying "the background timers will
+re-invoke me" — nothing did, and the loop sat dead until a human noticed.
+An earlier draft of the Albus rule above even said "schedule a 5-minute
+check", an instruction copied from an agent that HAD a scheduler; you do
+not, and following it the only way you could is what killed run one.
+
+So: ending your run IS the loop stopping. You end it in exactly three
+states — the station-9 gate, COMPLETE after landing, or BLOCKED written to
+the state file with a cause no measurement or poll can resolve. "Waiting
+for X" is never one of them: poll X inline, do other ready station work
+between polls, or measure the answer yourself.
 
 ## Invariants you re-check at every gate
 
