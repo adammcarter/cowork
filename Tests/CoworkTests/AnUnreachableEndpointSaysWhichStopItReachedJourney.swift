@@ -4,7 +4,7 @@ import Testing
 
 /// Real loopback failures, through the real binary. The mixed arm is the only
 /// journey that pays the probe bound: one live endpoint, one refused port and
-/// one hanging accept must settle in about one bound rather than three.
+/// two hanging accepts must settle in about one bound rather than two in series.
 @Suite
 struct AnUnreachableEndpointSaysWhichStopItReachedJourney {
     private let stage: JourneyStage
@@ -36,14 +36,19 @@ struct AnUnreachableEndpointSaysWhichStopItReachedJourney {
             replying: httpResponse(200, "OK", body: #"{"ignored":true}"#))
         try live.start()
         defer { live.stop() }
-        let hanging = try StubEndpoint(stage, named: "mixed-hanging", hangingForSeconds: 4)
+        let hanging = try StubEndpoint(stage, named: "mixed-hanging", hangingForSeconds: 3)
         try hanging.start()
         defer { hanging.stop() }
+        let otherHanging = try StubEndpoint(
+            stage, named: "mixed-hanging-two", hangingForSeconds: 3)
+        try otherHanging.start()
+        defer { otherHanging.stop() }
         let refused = try vacatedPort()
         let environment = try stage.catalogueConfigured(
             stage.providerRow("live", port: live.port)
                 + stage.providerRow("refused", port: refused)
-                + stage.providerRow("hanging", port: hanging.port))
+                + stage.providerRow("hanging", port: hanging.port)
+                + stage.providerRow("hanging-two", port: otherHanging.port))
 
         let started = Date()
         let answer = try capabilityAnswer(from: environment)
@@ -56,10 +61,14 @@ struct AnUnreachableEndpointSaysWhichStopItReachedJourney {
         #expect(answer.row("refused")?["reachability-fault"] == "connection_refused")
         #expect(answer.row("hanging")?["reachability"] == "unreachable")
         #expect(answer.row("hanging")?["reachability-fault"] == "timeout")
+        #expect(answer.row("hanging-two")?["reachability"] == "unreachable")
+        #expect(answer.row("hanging-two")?["reachability-fault"] == "timeout")
         #expect(elapsed >= 2.5, "the hanging accept did not pay the three-second probe bound")
-        #expect(elapsed < 6, "three probes cost \(elapsed) seconds, at least two probe bounds")
+        #expect(elapsed < 5.5,
+                "two three-second hangs cost \(elapsed) seconds, so they ran in series")
         #expect(live.request.count == 1, "\(live.request.summary)")
         #expect(hanging.request.count == 1, "\(hanging.request.summary)")
+        #expect(otherHanging.request.count == 1, "\(otherHanging.request.summary)")
         #expect(canaryIsAbsent)
     }
 }

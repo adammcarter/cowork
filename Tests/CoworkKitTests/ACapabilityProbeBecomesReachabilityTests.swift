@@ -61,6 +61,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
         (NSURLErrorNetworkConnectionLost, "connection_lost"),
         (NSURLErrorCannotFindHost, "host_not_found"),
         (NSURLErrorDNSLookupFailed, "host_not_found"),
+        (NSURLErrorTimedOut, "timeout"),
         (NSURLErrorSecureConnectionFailed, "transport_fault"),
     ])
     func `maps a transport stop into the closed vocabulary`(code: Int, word: String) async throws {
@@ -84,6 +85,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
         try #require(row["reachability"] == "not_probed", "\(row.fields)")
         #expect(row["reachability-fault"] == "probe_abandoned")
         #expect(row["reachability-http"] == nil)
+        #expect(row["reachability-basis"] == nil)
         #expect(row["reachability-observed-at"] == nil)
     }
 
@@ -99,6 +101,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
         #expect(row["reachability-fault"] == "credential_missing")
         #expect(row["reachability-fault-value"] == "env:CAPABILITY_MISSING_KEY")
         #expect(row["reachability-http"] == nil)
+        #expect(row["reachability-basis"] == nil)
         #expect(row["reachability-observed-at"] == nil)
         #expect(credentials.references == ["CAPABILITY_MISSING_KEY"])
         #expect(probe.count == 0)
@@ -115,6 +118,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
         try #require(row["reachability"] == "not_probed", "\(row.fields)")
         #expect(row["reachability-fault"] == "credential_unusable")
         #expect(row["reachability-fault-value"] == "env:CAPABILITY_UNUSABLE_KEY")
+        #expect(row["reachability-basis"] == nil)
         #expect(probe.count == 0)
     }
 
@@ -130,6 +134,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
 
         try #require(row["reachability"] == "not_probed", "\(row.fields)")
         #expect(row["reachability-fault"] == "no_models_path")
+        #expect(row["reachability-basis"] == nil)
         #expect(credentials.references.isEmpty)
         #expect(probe.count == 0)
     }

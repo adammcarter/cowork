@@ -66,6 +66,9 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
                 added or lost by accident is a failing test rather than a surprise: \
                 \(listed.toolNames.sorted())
                 """)
+        #expect((listed.tool("capabilities")?["description"] as? String)?
+            .contains("no endpoint is contacted") == false,
+            "the served capabilities description still denies its live probes")
     }
 
     @Test func `declares id and task as required and the acknowledgement as optional`() throws {

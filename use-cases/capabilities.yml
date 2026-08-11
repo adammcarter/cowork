@@ -170,6 +170,7 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 016 clause 2 — capabilities(backend?) may be narrowed to one identifier"}
           - {kind: existing-row, ref: "the list slice settled the analogous question the other way, because history is an open vocabulary and configuration is a closed one"}
+          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — CLI and unknown narrowing perform no endpoint work"}
     actor: A caller narrowing to one backend, or mistyping one
     intent: Ask about one backend and find out immediately when the name is not one.
     preconditions:
@@ -186,7 +187,7 @@ use_cases:
       - A backend the configuration rejected still gets its row, because the row is where the caller finds out why they cannot use it.
       - A name outside accepted-union-rejected is refused as unknownBackend rather than answered with an empty result, so a typo cannot read as an absence.
       - The refusal names itself, so a caller can branch on it without parsing English.
-      - Narrowing to an endpoint resolves only that row's credential and probes only that endpoint; narrowing to a CLI or unknown name performs no endpoint work.
+      - Narrowing to an endpoint resolves only that row's credential and probes only that endpoint.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -258,6 +259,7 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 011 clauses 3 and 9 — endpoint availability is a live observation with a timestamp, performed for each call"}
           - {kind: measurement, ref: "2026-08-11 spike — a loopback 401 returned a status in 1 ms and proved the auth stop is observable"}
+          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — an HTTP status outranks a later receive cancellation"}
     actor: A caller choosing between configured endpoint backends
     intent: Tell a host that answered now from one that did not, without reading that as a dispatch verdict.
     preconditions:
@@ -275,7 +277,6 @@ use_cases:
         A row reached on the wire carries `reachability-basis: live_probe` and a
         parseable UTC `reachability-observed-at`.
       - The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential.
-      - A status already received outranks cowork's later cancellation of its own receive.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -344,10 +345,11 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never an absent credential"}
           - {kind: defect, ref: "calling a credential gate or path gate unreachable would state a wire fact nobody established"}
+          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — credential_unusable remains distinct and pre-transport gates never consult the probe seam"}
     actor: A caller whose endpoint was never asked
     intent: Know which local gate prevented the probe without blaming the host.
     preconditions:
-      - One endpoint's credential resolves to nothing, another credential source faults, and another dialect declares no models path.
+      - One endpoint's credential resolves to nothing, and two anthropic rows declare no models path; one of those URLs carries userinfo, a path and a fragment.
     trigger: A caller asks for capabilities.
     scenarios:
       - id: capabilities.a_row_that_was_not_probed_says_so.main
@@ -356,10 +358,11 @@ use_cases:
           - Ask against each pre-transport stop while reachable listeners wait behind them.
           - Inspect the rows and the listeners' request logs.
     observable_outcomes:
-      - Each row reads `not_probed` with credential_missing, credential_unusable or no_models_path as its closed fault word.
-      - A credential fault names its `env:NAME` reference and never its value.
-      - No listener is contacted and the probe seam is not consulted for a row stopped before transport.
-      - A not-probed row carries no HTTP status and no observation timestamp.
+      - Each row reads `not_probed` with credential_missing or no_models_path as its closed fault word.
+      - The missing credential names its `env:NAME` reference.
+      - Neither reachable listener is contacted by a row stopped before transport.
+      - A not-probed row carries no live-probe basis, HTTP status or observation timestamp.
+      - The hostile endpoint is displayed as scheme and host only; userinfo and fragment values never enter the answer.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -386,6 +389,7 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 005 — configuration facts come from the immutable server snapshot"}
           - {kind: adr, ref: "ADR 011 clause 9 — V1 performs the endpoint probe for each call"}
+          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — CLI rows remain not_applicable and never consult the endpoint probe seam"}
     actor: A caller comparing two capability observations from one resident server
     intent: Distinguish a changing network observation from an unchanged configuration contract.
     preconditions:
@@ -401,7 +405,6 @@ use_cases:
       - The first row is reachable and the second unreachable, proving a fresh per-call probe rather than a cache.
       - Configuration admission and configuration-snapshot-revision are byte-identical across both observations.
       - Probe results never enter snapshot identity and never overturn the reader's admission verdict.
-      - CLI rows remain not_applicable and are never sent through the endpoint probe seam.
     host_applicability:
       - host_surface: claude.cli
         supported: true

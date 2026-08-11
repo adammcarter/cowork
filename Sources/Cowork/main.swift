@@ -394,7 +394,9 @@ await server.withMethodHandler(ListTools.self) { _ in
              Which backends this cowork's configuration snapshot holds, and what \
              is actually known about each — asked BEFORE any work is dispatched. \
              It LOOKS and it does not RUN: no process is started, no dispatch is \
-             recorded, and no endpoint is contacted. Each row carries two \
+             recorded. For each probeable endpoint, each call makes one bounded \
+             GET to its models path. That result is an observation, never a verdict: \
+             `reachable`, `unreachable`, or `not_probed`. Each row carries \
              separate pieces of evidence and no aggregate: `configuration` is \
              the reader's own verdict on the row, reported word for word, and \
              `launch-preflight` is what a filesystem look at the frozen \
