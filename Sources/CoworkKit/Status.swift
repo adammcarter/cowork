@@ -43,16 +43,28 @@ public struct DispatchStatus: Equatable, Sendable {
     /// is precisely the row where a reconstructed one would look plausible and
     /// be a model nobody chose.
     public let model: String?
+    /// Whether COWORK created this dispatch's directory, the teardown the
+    /// caller declared, and what happened about it — the three facts the
+    /// teardown lines are derived from. Every line they produce is
+    /// conditional on `teardown` being declared, which is what keeps an
+    /// ordinary record rendering byte-identical to today.
+    public let provisioned: Bool
+    public let teardown: TeardownDeclaration?
+    public let teardownFact: TeardownFact?
 
-    /// Written out rather than left to the memberwise one, so `model` can be
-    /// DEFAULTED: a dispatch that named none is the ordinary case, and every
-    /// caller that predates the model saying nothing about it is exactly right.
+    /// Written out rather than left to the memberwise one, so `model` and the
+    /// teardown facts can be DEFAULTED: a dispatch that named none is the
+    /// ordinary case, and every caller that predates them saying nothing is
+    /// exactly right.
     public init(id: DispatchID, backend: String, task: String,
                 workspace: ResolvedWorkspace?, state: DispatchState, verdict: Verdict?,
                 containment: Containment, outputSettlement: OutputSettlement,
                 output: RetainedOutput?, session: LiveSession?,
                 standing: StandingEvidence?, continuation: ContinuationEvidence?,
-                model: String? = nil) {
+                model: String? = nil,
+                provisioned: Bool = false,
+                teardown: TeardownDeclaration? = nil,
+                teardownFact: TeardownFact? = nil) {
         self.id = id
         self.backend = backend
         self.task = task
@@ -66,6 +78,9 @@ public struct DispatchStatus: Equatable, Sendable {
         self.standing = standing
         self.continuation = continuation
         self.model = model
+        self.provisioned = provisioned
+        self.teardown = teardown
+        self.teardownFact = teardownFact
     }
 
     /// Whether cowork established that the dispatch left nothing running.
@@ -296,6 +311,7 @@ public extension DispatchStatus {
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
+        lines += teardownLines
         lines += continuationLines
 
         // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
@@ -330,6 +346,50 @@ public extension DispatchStatus {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// What a caller is told about teardown: the stored FACT when something
+    /// happened, or the HOLD derived at read time when nothing did. The two
+    /// are mutually exclusive by construction — held is derived from the
+    /// absence of a fact — and every line is conditional on the dispatch
+    /// having DECLARED a teardown, so an ordinary record renders
+    /// byte-identical to a build that never heard of one.
+    private var teardownLines: [String] {
+        guard let teardown else { return [] }
+        if let fact = teardownFact {
+            // The two stages as their own lines, never folded: how the hook
+            // exited explains nothing about the reclaim, and neither explains
+            // the worker's outcome (ADR 027 clause 8).
+            var lines: [String] = []
+            if let hook = fact.hook {
+                if let exit = hook.exit { lines.append("teardown-hook-exit: \(exit)") }
+                if hook.deadlineExpired { lines.append("teardown-hook: deadline-expired") }
+            }
+            if let reclaim = fact.reclaim {
+                lines.append("teardown-reclaim: \(reclaim.rawValue)")
+            }
+            return lines
+        }
+        // No fact. Only a provisioned, declared, TERMINAL record has a
+        // decision to account for; a live one is simply not there yet.
+        guard provisioned, state.isTerminal else { return [] }
+        if !teardown.endings.contains(state) {
+            // The recorded set is on the record, so the hold is derivable.
+            return ["teardown-held-by: ending_not_in_set"]
+        }
+        switch containment {
+        case .fault: return ["teardown-held-by: containment_fault"]
+        case .unchecked: return ["teardown-held-by: containment_unchecked"]
+        case .pending, .clean:
+            // The gates released and nothing ran: the crash window, made
+            // visible. There is NO resume — a follow-up may legitimately
+            // occupy the directory after a restart, and a caller argv is not
+            // idempotent — so the decision is said rather than the gap
+            // hidden: decided, not run, and it will not be run.
+            // (`evidence_pending` is folded out here on the plan's ruling —
+            // near-unobservable, and not worth a vocabulary word.)
+            return ["teardown: decided-not-run"]
+        }
     }
 
     /// Everything this dispatch has to say about continuing, in the order a
@@ -612,7 +672,10 @@ public struct Status: Sendable {
             // name it sits inside — which is the whole reason the route is
             // stored, and the one thing that tells a model somebody named apart
             // from a row somebody named whole.
-            model: record.route.model)
+            model: record.route.model,
+            provisioned: record.provisioned,
+            teardown: record.teardown,
+            teardownFact: record.teardownFact)
     }
 }
 

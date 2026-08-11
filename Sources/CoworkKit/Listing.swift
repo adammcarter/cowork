@@ -314,6 +314,13 @@ public struct DispatchRow: Equatable, Sendable {
         /// line would read as a workspace nobody recorded and applying no
         /// directory action is a choice somebody made.
         public let workspace: RenderedField?
+        /// One renderer-owned word about teardown, or `nil` for the
+        /// undeclared record — whose row grammar is exactly the v5 grammar,
+        /// byte for byte. `reclaimed` is a fact whose reclaim removed the
+        /// directory or found it already gone; `held` is a declared, terminal
+        /// record with no fact — kept on purpose, and the WHY belongs to
+        /// `status`.
+        public let teardown: String?
     }
 
     /// The lines a caller reads, in the grammar `status` already renders —
@@ -373,6 +380,12 @@ public struct DispatchRow: Equatable, Sendable {
                       "task-truncated: \(facts.task.truncated)",
                       "workspace-display: \(facts.workspace?.wire ?? "none applied")",
                       "workspace-truncated: \(facts.workspace?.truncated ?? false)"]
+            // LAST, and only for a declared record: the exact-grammar pin on
+            // the v5 row covers every undeclared record, and appending after
+            // the pinned keys is what lets the word exist without moving it.
+            if let teardown = facts.teardown {
+                lines.append("teardown: \(teardown)")
+            }
             return lines.joined(separator: "\n")
         }
     }
@@ -829,7 +842,26 @@ public struct Listing: Sendable {
             taskBytes: record.task.utf8.count,
             workspace: record.workspace.map {
                 RenderedField($0.path, within: Bound.workspacePathBytes)
-            })
+            },
+            teardown: teardownWord(of: record))
+    }
+
+    /// The bounded teardown word, or `nil` for the undeclared record — a
+    /// caller scanning a fleet reads which directories are gone without
+    /// opening a record, and the WHY stays behind `status`.
+    private func teardownWord(of record: DispatchRecord) -> String? {
+        guard record.teardown != nil else { return nil }
+        if let fact = record.teardownFact {
+            switch fact.reclaim {
+            case .removed, .alreadyAbsent: return "reclaimed"
+            // A fact whose reclaim was refused, or that never reached one, is
+            // neither of the two renderer-owned words; the detail is
+            // `status`'s to carry.
+            default: return nil
+            }
+        }
+        guard record.state.isTerminal else { return nil }
+        return "held"
     }
 
     // MARK: The cursor
