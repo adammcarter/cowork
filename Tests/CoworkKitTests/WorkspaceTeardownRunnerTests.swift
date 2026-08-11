@@ -1,0 +1,187 @@
+@testable import CoworkKit
+import Foundation
+import Testing
+
+/// The runner itself (ADR 027 clauses 3 and 8): the caller's command as argv —
+/// never a shell — from cowork's own directory, under a constructed
+/// environment, inside a fixed deadline, with bounded capture; then the
+/// reclaim, whatever the hook did. A hook is cleanup, and nothing cleanup does
+/// may change what the run meant or stop the directory going.
+///
+/// Everything here runs real processes against a throwaway root in a temp
+/// directory, with the canary asserted around every removal.
+@Suite
+struct WorkspaceTeardownRunnerTests {
+    private static let deletionCanary = URL(fileURLWithPath: "/tmp/cowork-must-not-exist")
+
+    private let stage: URL
+    private let root: WorkspaceRoot
+
+    init() throws {
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        stage = FileManager.default.temporaryDirectory
+            .appendingPathComponent("teardown-runner-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false)
+        root = try WorkspaceRoot(at: stage.appendingPathComponent("root", isDirectory: true))
+    }
+
+    private func runner(deadline: Duration = TeardownRunner.hookDeadline) -> TeardownRunner {
+        TeardownRunner(control: RealProcessControl(), root: root, deadline: deadline)
+    }
+
+    /// A settled, clean, complete record over a real provisioned directory —
+    /// the only shape that ever reaches the runner, because the gates run
+    /// first.
+    private func settledDeclared(argv: [String]) throws -> (record: DispatchRecord,
+                                                            directory: URL) {
+        let id = DispatchID()
+        let workspace = try root.provision(for: id)
+        let record = DispatchRecord(
+            id: id, backend: "helper", task: "work",
+            workspace: ResolvedWorkspace(path: workspace.path.path,
+                                         identity: workspace.identity),
+            provisioned: true,
+            teardown: TeardownDeclaration(argv: argv))
+            .started()
+            .settled(as: Verdict(state: .succeeded, strength: .exitCodeOnly),
+                     with: RetainedOutput(standardOutput: Transcript(text: "done")))
+            .settling(RetainedOutput(standardOutput: Transcript(text: "done")),
+                      containment: .clean, sawEOF: .yes)
+        return (record, workspace.path)
+    }
+
+    private func hook(_ name: String, body: String) throws -> String {
+        let file = stage.appendingPathComponent("\(name).sh")
+        try "#!/bin/bash\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                              ofItemAtPath: file.path)
+        return file.path
+    }
+
+    // MARK: Stage one — the hook, recorded and never obeyed
+
+    @Test func `a non-zero hook is recorded and the reclaim still proceeds`() async throws {
+        let noisy = try hook("noisy", body: """
+            echo "leftover lock" >&2
+            exit 7
+            """)
+        let (record, directory) = try settledDeclared(argv: [noisy, "{workspace}"])
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.exit == 7, "the exit status is a measurement, kept")
+        #expect(fact.hook?.deadlineExpired == false)
+        #expect(fact.hook?.diagnostics.contains("leftover lock") == true,
+                "what the hook said travels as bounded diagnostics")
+        #expect(fact.reclaim == .removed,
+                "a failed hook is recorded, never obeyed — the reclaim is cowork's own")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a hook that already removed the directory settles stage two neutrally`()
+        async throws {
+        // `git worktree remove` is the whole reason the hook exists, and it
+        // takes the directory with it. The reclaim finding nothing left is
+        // that story ending well — never a failure story.
+        let remover = try hook("remover", body: #"rm -rf "$1""#)
+        let (record, directory) = try settledDeclared(argv: [remover, "{workspace}"])
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.exit == 0)
+        #expect(fact.reclaim == .alreadyAbsent,
+                "neutral wording: the directory was already gone, and that is the whole fact")
+        #expect(fact.reclaim != .refusedNotCondemned,
+                "the reclaim protocol's refusal vocabulary is not borrowed for a non-event")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a hook that overruns the deadline is killed, recorded, and the reclaim proceeds`()
+        async throws {
+        let stuck = try hook("stuck", body: "sleep 60")
+        let (record, directory) = try settledDeclared(argv: [stuck, "{workspace}"])
+
+        let began = ContinuousClock.now
+        let fact = await runner(deadline: .milliseconds(300)).tearDown(record)
+        let elapsed = began.duration(to: .now)
+
+        #expect(elapsed < .seconds(10),
+                "the deadline is real: a wedged hook cannot hold teardown open for its sleep")
+        #expect(fact.hook?.deadlineExpired == true, "the kill is recorded as the deadline's")
+        #expect(fact.reclaim == .removed, "an overrunning hook does not stop the reclaim")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `hook output is captured bounded`() async throws {
+        let flood = try hook("flood", body: """
+            head -c 200000 /dev/zero | tr '\\0' 'x'
+            exit 5
+            """)
+        let (record, directory) = try settledDeclared(argv: [flood, "{workspace}"])
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.exit == 5)
+        let kept = fact.hook?.diagnostics.utf8.count ?? 0
+        #expect(kept > 0, "some of what the hook said is kept")
+        #expect(kept <= TeardownRunner.hookOutputBytes,
+                "and no more than the named bound — a hook is not a transcript source")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    // MARK: Where and as whom the hook runs
+
+    @Test func `the hook runs from cowork's directory with a constructed environment`()
+        async throws {
+        // The hook must NOT start inside the directory that is about to go —
+        // a process whose cwd is the doomed tree holds it open and makes the
+        // reclaim's rename racy — and its environment is the ChildEnvironment
+        // base: allow-listed values plus nothing, no credential keys, and
+        // cowork's own reviewed PATH.
+        setenv("TEARDOWN_TEST_LEAKED_SECRET", "must-not-travel", 1)
+        defer { unsetenv("TEARDOWN_TEST_LEAKED_SECRET") }
+
+        let marker = stage.appendingPathComponent("who-marker").path
+        let witness = try hook("witness", body: """
+            pwd > \(marker)
+            env >> \(marker)
+            """)
+        let (record, directory) = try settledDeclared(argv: [witness, "{workspace}"])
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.exit == 0)
+        let spoken = (try? String(contentsOfFile: marker, encoding: .utf8)) ?? ""
+        let cwd = spoken.split(separator: "\n").first.map(String.init) ?? ""
+        #expect(URL(fileURLWithPath: cwd).resolvingSymlinksInPath().path
+                    != directory.resolvingSymlinksInPath().path,
+                "the hook does not start inside the directory it exists to remove")
+        #expect(!spoken.contains("TEARDOWN_TEST_LEAKED_SECRET"),
+                "an undeclared host variable never reaches the hook (ADR 006 clause 5)")
+        #expect(spoken.contains("PATH=/usr/bin:/bin:/usr/sbin:/sbin"),
+                "the PATH is cowork's reviewed one, not the shell's")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `the workspace token substitutes whole-element into the hook argv`()
+        async throws {
+        let marker = stage.appendingPathComponent("token-marker").path
+        let echoer = try hook("echoer", body: """
+            printf '%s' "$1" > \(marker)
+            """)
+        let (record, directory) = try settledDeclared(argv: [echoer, "{workspace}"])
+
+        _ = await runner().tearDown(record)
+
+        let received = try? String(contentsOfFile: marker, encoding: .utf8)
+        #expect(received == directory.path, """
+            an element that IS the token becomes the recorded workspace path, whole — \
+            the invocation grammar's own rule, and the only substitution teardown makes
+            """)
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+}

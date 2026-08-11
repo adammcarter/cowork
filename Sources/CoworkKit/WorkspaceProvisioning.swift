@@ -64,6 +64,11 @@ public final class WorkspaceRoot: @unchecked Sendable {
         close(rootDescriptor)
     }
 
+    /// Where this root lives, as the name it was opened under. A fact for the
+    /// dispatch-time refusal that keeps caller grants OUT of this root (risk
+    /// R2) — reclamation itself never resolves this name again.
+    public var location: URL { root }
+
     public func provision(for id: DispatchID) throws -> ProvisionedWorkspace {
         operationLock.lock()
         defer { operationLock.unlock() }

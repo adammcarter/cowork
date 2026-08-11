@@ -125,6 +125,55 @@ public struct Dispatcher: Sendable {
             /// baked with and answer as though the caller's model had been
             /// honoured.
             case modelNotDeclared(named: String, row: String)
+            /// A teardown was declared for a workspace cowork will not own.
+            /// Only a provisioned directory is cowork's to remove (ADR 027
+            /// clause 1); a declaration against a caller grant or no directory
+            /// at all is refused by name rather than recorded and never run.
+            case teardownNeedsProvisionedWorkspace
+            /// A teardown command with no elements. There is nothing to run,
+            /// and recording an empty argv would be a declaration that looks
+            /// honoured and never happens.
+            case teardownCommandEmpty
+            /// The command's first element is not an absolute path. The hook
+            /// runs from cowork's own directory long after the dispatch, so a
+            /// relative image would resolve against a directory the caller
+            /// never chose — the same wall the spawn's absolute-image rule
+            /// holds, held here at declaration where it can still refuse.
+            case teardownExecutableNotAbsolute(argument: String)
+            /// The declared ending set omits `succeeded`. The set is
+            /// widen-only (ADR 027 clause 4): the default is the floor, and a
+            /// set that drops it is a policy this build does not serve.
+            case teardownEndingsMustIncludeSucceeded
+            /// The declared ending set names a state that is not terminal —
+            /// `awaiting_input` included, which is a live worker between turns
+            /// and never an ending (ADR 018 clause 1).
+            case teardownEndingNotTerminal(named: String)
+            /// The declared ending set names a word the lifecycle does not
+            /// hold. Refused rather than skipped: a silently dropped name is a
+            /// policy the caller believes is in force and is not.
+            case teardownEndingUnknown(named: String)
+            /// The declared ending set names a state twice. Refused rather
+            /// than de-duplicated, so a declaration that was machine-edited
+            /// and half-meant is learned about instead of guessed at.
+            case teardownEndingDuplicated(named: String)
+            /// A teardown argv element CONTAINS `{workspace}` without being
+            /// exactly it. The token substitutes whole-element only, on the
+            /// invocation grammar's own rule; an entangled element would reach
+            /// the hook verbatim, pointing it at a path that does not exist.
+            case teardownArgumentEntanglesWorkspace(argument: String)
+            /// R1: the predecessor declared a teardown, ended in its recorded
+            /// set, and its directory is gone or going. A follow-up inherits
+            /// the predecessor's workspace (ADR 014 clause 9), and there is
+            /// nothing left to inherit — refused on birth- and terminal-frozen
+            /// facts rather than on whatever the filesystem happens to say
+            /// mid-reclaim.
+            case predecessorTornDown(String)
+            /// R2: a caller grant that resolves UNDER cowork's own workspace
+            /// root. A grant inside the root cowork reclaims from is either a
+            /// name collision waiting to become a wrong delete or a caller
+            /// adopting a directory cowork owns; the class stays closed only
+            /// if it is refused at dispatch, by name.
+            case grantUnderCoworkRoot(path: String)
         }
 
         /// Cowork could not do its part. The caller did nothing wrong.
@@ -311,6 +360,77 @@ public struct Dispatcher: Sendable {
                 whatever the row was baked with — dispatch \(row) on its own, or give the row a \
                 `model_args` naming `{model}`.
                 """
+            case .refused(.teardownNeedsProvisionedWorkspace):
+                """
+                dispatch.teardown_needs_provisioned_workspace: a teardown can only be declared \
+                beside workspace "provisioned". Only a directory cowork created is cowork's to \
+                remove — a caller-supplied workspace is never provisioned and never torn down \
+                (ADR 027 clause 1). Nothing was started.
+                """
+            case .refused(.teardownCommandEmpty):
+                """
+                dispatch.teardown_command_empty: the teardown command has no elements, so there \
+                is nothing to run. Declare the command as a non-empty argv array whose first \
+                element is an absolute path, or omit `teardown` entirely — an undeclared \
+                dispatch keeps its directory, which is a choice, not an error. Nothing was \
+                started.
+                """
+            case let .refused(.teardownExecutableNotAbsolute(argument)):
+                """
+                dispatch.teardown_executable_not_absolute: the teardown command's first element \
+                is `\(argument)`, which is not an absolute path. The command runs from cowork's \
+                own directory long after the dispatch, so a relative image would resolve against \
+                a directory nobody chose. Nothing was started.
+                """
+            case .refused(.teardownEndingsMustIncludeSucceeded):
+                """
+                dispatch.teardown_endings_must_include_succeeded: the `on` set is widen-only. \
+                `succeeded` is the default and the floor (ADR 027 clause 4) — a set without it \
+                is a policy this build does not serve. Nothing was started.
+                """
+            case let .refused(.teardownEndingNotTerminal(named)):
+                """
+                dispatch.teardown_ending_not_terminal: `\(named)` is not a terminal state, so \
+                teardown can never run on it — a live dispatch's directory is a directory its \
+                worker may still be using. The six endings are succeeded, failed, cancelled, \
+                needs_input, blocked and timed_out. Nothing was started.
+                """
+            case let .refused(.teardownEndingUnknown(named)):
+                """
+                dispatch.teardown_ending_unknown: `\(named)` names no ending this lifecycle \
+                holds. The six endings are succeeded, failed, cancelled, needs_input, blocked \
+                and timed_out — refused rather than skipped, because a silently dropped name is \
+                a policy you believe is in force and is not. Nothing was started.
+                """
+            case let .refused(.teardownEndingDuplicated(named)):
+                """
+                dispatch.teardown_ending_duplicated: `\(named)` appears more than once in the \
+                `on` set. Refused rather than de-duplicated, so a declaration that was edited \
+                by machine and half-meant is learned about rather than guessed at. Nothing was \
+                started.
+                """
+            case let .refused(.teardownArgumentEntanglesWorkspace(argument)):
+                """
+                dispatch.teardown_argument_entangles_workspace: `\(argument)` contains \
+                {workspace} without being exactly it. The token substitutes whole-element only, \
+                so this element would reach your command verbatim, pointing it at a path that \
+                does not exist. Make the token its own argv element. Nothing was started.
+                """
+            case let .refused(.predecessorTornDown(id)):
+                """
+                follow_up.predecessor_torn_down: \(id) declared a teardown and ended in its \
+                recorded set, so its provisioned directory is gone or going. A follow-up \
+                inherits the predecessor's workspace, and there is nothing left to inherit — \
+                dispatch fresh with workspace "provisioned" instead.
+                """
+            case let .refused(.grantUnderCoworkRoot(path)):
+                """
+                dispatch.workspace_under_cowork_root: \(path) resolves inside cowork's own \
+                workspace root, which cowork provisions and reclaims. A caller grant in there \
+                is either a collision with a name cowork owns or a directory a reclaim may \
+                remove; grant a directory outside cowork's root, or dispatch with workspace \
+                "provisioned" and let cowork make one. Nothing was started.
+                """
             case let .fault(.persistence(detail)):
                 "the dispatch could not be recorded: \(detail)"
             case let .fault(.spawn(detail)):
@@ -427,8 +547,14 @@ public struct Dispatcher: Sendable {
         backend name: String,
         workspace: Workspace,
         interactive: Bool = false,
-        standing: String? = nil
+        standing: String? = nil,
+        teardown: TeardownRequest? = nil
     ) async throws(Failure) -> DispatchID {
+        // SKELETON: the declaration gate is not built. The request is accepted
+        // here so the red set compiles, and every refusal it owes — the
+        // provisioned-only rule, the argv grammar, the ending-set rules — is a
+        // red test until the builder judges it before any side effect.
+        _ = teardown
         // Refusals first: every one of them happens before any side effect.
 
         // A NUL ends a C string, so an argument carrying one reaches the child

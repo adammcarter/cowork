@@ -116,6 +116,17 @@ public protocol DispatchRecords: Sendable {
     @discardableResult
     func amending(_ id: DispatchID, owner: Epoch?,
                   _ decide: (DispatchRecord) throws -> DispatchRecord?) throws -> Durability
+    /// Write down what HAPPENED about this dispatch's teardown, without
+    /// touching anything else the record says (ADR 027 clause 8).
+    ///
+    /// On the `settleCapture` pattern and for its reason: a TERMINAL record is
+    /// exactly what this is for — teardown only ever runs after the ending and
+    /// its evidence have committed — and the install goes through a transition
+    /// that structurally cannot reach the verdict, containment or settlement
+    /// fields.
+    @discardableResult
+    func noteTeardown(_ id: DispatchID, _ fact: TeardownFact,
+                      owner: Epoch?) throws -> Durability
     func record(_ id: DispatchID) throws -> DispatchRecord?
 }
 
@@ -237,6 +248,20 @@ public extension DispatchRecords {
     func amending(_ id: DispatchID, owner: Epoch?,
                   _ decide: (DispatchRecord) throws -> DispatchRecord?) throws -> Durability {
         .notCommitted("\(id.value) is held by a store that keeps no conversation; "
+            + "nothing was installed")
+    }
+
+    /// A store that keeps no teardown facts installs nothing here and says so.
+    ///
+    /// `notCommitted` rather than a throw, exactly as the capture and standing
+    /// forms answer: nothing on disk is wrong, and the caller asked for
+    /// something this store does not hold. The builder overrides this on the
+    /// stores that do keep records — a fact nobody wrote down is a reclaim no
+    /// later reader can account for.
+    @discardableResult
+    func noteTeardown(_ id: DispatchID, _ fact: TeardownFact,
+                      owner: Epoch?) throws -> Durability {
+        .notCommitted("\(id.value) is held by a store that keeps no teardown facts; "
             + "nothing was installed")
     }
 }

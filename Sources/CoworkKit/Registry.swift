@@ -216,6 +216,16 @@ public actor Registry {
     /// nothing in the drain accounts for.
     private var stopping = false
 
+    /// What runs a settled dispatch's declared teardown, when this registry
+    /// was given one. `nil` is teardown off.
+    ///
+    /// SKELETON — held and never consulted. The builder spawns a TRACKED task
+    /// through it only after the store's `settleEvidence` install COMMITS
+    /// (never behind the settlement-pending guard, which passes on live
+    /// interactive records), and shutdown awaits the tracked set AFTER the
+    /// drain group completes, so main exits only once every fact is written.
+    private let teardown: TeardownRunner?
+
     /// One waiter's claim on its own continuation. A counter and not a UUID:
     /// it is read only inside this actor, and uniqueness within one process is
     /// the whole of what it has to promise.
@@ -235,14 +245,22 @@ public actor Registry {
     /// `sealedAge` is `retention.ttl_seconds`: how long a sealed generation
     /// under that root may stay there. It defaults to the standing ninety days
     /// on the same rule.
+    ///
+    /// `teardown` is what runs a settled dispatch's declared teardown behind
+    /// the gates (ADR 027). `nil` is teardown OFF — a registry constructed
+    /// without one acquires no filesystem authority merely by existing, the
+    /// same rule the dispatcher's `workspaceRoot` keeps. The composition root
+    /// wires the real one.
     public init(records: any DispatchRecords, owner: Epoch, outputRoot: URL? = nil,
                 sealedCeiling: Int = RetentionBudget.default.sealedBytesTotal,
-                sealedAge: Int = RetentionBudget.default.ttlSeconds) {
+                sealedAge: Int = RetentionBudget.default.ttlSeconds,
+                teardown: TeardownRunner? = nil) {
         self.records = records
         self.owner = owner
         self.outputRoot = outputRoot
         self.sealedCeiling = sealedCeiling
         self.sealedAge = sealedAge
+        self.teardown = teardown
     }
 
     /// The writer's directory and its opaque lookup token are born before the

@@ -88,6 +88,24 @@ public struct DispatchRecord: Equatable, Sendable {
     /// a plain row is and what a record built without one means: a name that
     /// matched a row whole, and no model.
     public private(set) var route: DispatchRoute
+    /// Whether COWORK created this dispatch's directory (ADR 027 clause 1).
+    /// Birth-frozen beside the workspace it qualifies: a caller grant and a
+    /// provisioned directory carry the same resolved workspace shape, and only
+    /// this says which one may ever be reclaimed.
+    public let provisioned: Bool
+    /// The teardown the caller declared, argv and endings both, birth-frozen
+    /// (ADR 027 clauses 3 and 4). `nil` is the opt-out: no teardown, ever, and
+    /// the directory accumulating is the caller's stated choice.
+    public let teardown: TeardownDeclaration?
+    /// Whether a spawn was ever registered for this dispatch. Written in the
+    /// same install `spawned()` already performs, so it costs no extra write —
+    /// and it is what entitles the startup pass to roll a stranded directory
+    /// back: a record that never says so is a directory nobody may guess about.
+    public private(set) var everSpawned: Bool
+    /// What HAPPENED about teardown, once something did (ADR 027 clause 8).
+    /// `nil` until then — a gate that held the directory writes nothing,
+    /// because nothing happened.
+    public private(set) var teardownFact: TeardownFact?
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -104,8 +122,16 @@ public struct DispatchRecord: Equatable, Sendable {
                 workspace: ResolvedWorkspace?, session: LiveSession? = nil,
                 capture: CaptureState? = .active, standing: StandingEvidence? = nil,
                 continuation: ContinuationEvidence? = nil,
-                route: DispatchRoute = .exactCLI) {
+                route: DispatchRoute = .exactCLI,
+                provisioned: Bool = false,
+                teardown: TeardownDeclaration? = nil) {
         self.route = route
+        self.provisioned = provisioned
+        self.teardown = teardown
+        // Nothing has been spawned and nothing has happened about teardown;
+        // both are observations, and a record is born having made none.
+        self.everSpawned = false
+        self.teardownFact = nil
         self.capture = capture
         self.standing = standing
         self.continuation = continuation
@@ -412,6 +438,29 @@ public struct DispatchRecord: Equatable, Sendable {
         var owned = self
         owned.owner = epoch
         return owned
+    }
+
+    /// This record, with what HAPPENED about its teardown (ADR 027 clause 8).
+    ///
+    /// Its own transition on the `capturing`/`standingCleanedUp` pattern, and
+    /// for their reason: the fact is only ever known after the ending has
+    /// committed, and it may never delay, erase or rewrite the verdict,
+    /// containment or settlement that already stand — structurally, it touches
+    /// this field and no other.
+    func notingTeardown(_ fact: TeardownFact) -> DispatchRecord {
+        var noting = self
+        noting.teardownFact = fact
+        return noting
+    }
+
+    /// This record with the spawn fact a store rebuilt from disk put back, or
+    /// installed alongside `spawned()`. Asserts nothing on the decode path —
+    /// a decoder putting back what was written.
+    func carrying(everSpawned: Bool, teardownFact: TeardownFact?) -> DispatchRecord {
+        var carrying = self
+        carrying.everSpawned = everSpawned
+        carrying.teardownFact = teardownFact
+        return carrying
     }
 
     /// This record with the facts a store rebuilds from disk put back.
