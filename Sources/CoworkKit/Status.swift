@@ -354,6 +354,7 @@ public extension DispatchStatus {
     /// absence of a fact — and every line is conditional on the dispatch
     /// having DECLARED a teardown, so an ordinary record renders
     /// byte-identical to a build that never heard of one.
+//: @use-case:dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
     private var teardownLines: [String] {
         guard let teardown else { return [] }
         if let fact = teardownFact {
@@ -391,6 +392,7 @@ public extension DispatchStatus {
             return ["teardown: decided-not-run"]
         }
     }
+//: @use-case:end dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
 
     /// Everything this dispatch has to say about continuing, in the order a
     /// reader meets it: what it was built from, what was approved to build it,

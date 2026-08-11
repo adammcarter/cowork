@@ -1115,6 +1115,7 @@ public actor Registry {
     /// A gate that holds spawns nothing and writes nothing — nothing
     /// happened, and a fact would say otherwise. The record handed on is the
     /// pre-install read: everything the runner touches is birth-frozen.
+//: @use-case:dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
     private func triggerTeardown(for record: DispatchRecord, containment: Containment) {
         guard let teardown,
               record.provisioned,

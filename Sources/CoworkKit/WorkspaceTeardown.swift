@@ -138,6 +138,7 @@ public final class TeardownRunner: @unchecked Sendable {
     /// clean signals — from cowork's own directory, never the doomed one, under
     /// a `ChildEnvironment` base carrying no credential keys. A non-zero or
     /// overrunning hook is recorded and NEVER stops the reclaim.
+//: @use-case:dispatch.workspace.reclaiming_detaches_before_it_deletes
     public func tearDown(_ record: DispatchRecord) async -> TeardownFact {
         // The gates decided; this only performs. A record without a workspace
         // or a declaration has nothing to run and nothing to reclaim, and
