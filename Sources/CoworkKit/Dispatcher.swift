@@ -1050,6 +1050,11 @@ public struct Dispatcher: Sendable {
                                 channel: channel, control: control, events: events(),
                                 discovery: discovery,
                                 conversation: conversation,
+                                // The rule and the answer shape travel with the
+                                // guardian so settlement judges THIS launch,
+                                // not whatever configuration says later.
+                                verdictRule: backend.verdict,
+                                outputKind: backend.output,
                                 // Zero is capture OFF, and it is the SAME zero
                                 // the record already says out loud. A ring of
                                 // no bytes accepts every byte and keeps none,

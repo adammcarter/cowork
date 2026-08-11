@@ -11,6 +11,9 @@ public struct Descriptor: Equatable, Sendable {
         case argv
         /// The task is written to the child's stdin as raw bytes.
         case stdinRaw = "stdin_raw"
+        /// The task is carried in a newline-delimited JSON user-message envelope
+        /// on stdin; argv stays exactly as declared.
+        case stdinJSONStreamUser = "stdin_json_stream_user"
     }
 
     /// How the answer is read out of what the worker printed. A closed set:

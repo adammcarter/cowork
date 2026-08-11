@@ -816,7 +816,13 @@ public actor Registry {
         // `blocked` are named in the vocabulary and reachable by nothing
         // (ADR 026 clause 2).
         let final = await guardian?.completion
+        // The row's verdict rule is frozen on the guardian at launch. Consulting
+        // it here — not inside Verdict — is what keeps an `exit_code` row
+        // byte-identical to today: the stream parser is never opened for one.
+        let rule = guardian?.verdictRule ?? .exitCode
+        let stream = Self.streamResult(of: run, under: rule)
         let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none,
+                                   streamResult: stream, under: rule,
                                    delivered: final?.delivery)
         guard case .won = claim(id, verdict) else {
             // Somebody else's ending stands, and whoever claimed it settles its
@@ -825,9 +831,13 @@ public actor Registry {
             // released have already gone.
             return
         }
+        // The answer surface and the continuation handle are derived from the
+        // same verified object the verdict used, never by inventing a reply.
+        let field = (try? records.record(id))?.continuation?.field
         settleEvidence(id,
-                       output: RetainedOutput(standardOutput: run.standardOutput,
-                                              standardError: run.standardError),
+                       output: Self.retainedOutput(of: run, streamResult: stream,
+                                                   output: guardian?.outputKind ?? .raw,
+                                                   continuationField: field),
                        containment: final?.containment ?? .unchecked,
                        sawEOF: final?.sawEOF ?? .unknown,
                        captured: await guardian?.captured)
@@ -1771,9 +1781,15 @@ public actor Registry {
         // not arrived is incomplete while looking final, and `wait` is entitled
         // to hold until both are in (ADR 018 clause 17).
         let run = await guardian.settled()
+        // Same answer surface as a natural exit: a stream-json row that was
+        // cancelled after printing a result still surfaces that result, and an
+        // exit-code row stays byte-identical to the raw transcript.
+        let stream = Self.streamResult(of: run, under: guardian.verdictRule)
+        let field = (try? records.record(id))?.continuation?.field
         settleEvidence(id,
-                       output: RetainedOutput(standardOutput: run.standardOutput,
-                                              standardError: run.standardError),
+                       output: Self.retainedOutput(of: run, streamResult: stream,
+                                                   output: guardian.outputKind,
+                                                   continuationField: field),
                        containment: containment,
                        sawEOF: await guardian.completion?.sawEOF ?? .unknown,
                        captured: await guardian.captured)
@@ -1819,8 +1835,11 @@ public actor Registry {
     /// (ADR 026 clause 8).
     private static func verdict(of run: CompletedRun,
                                 declaring declared: DeclarationChannel.Read,
+                                streamResult: VerifiedStreamJSONResult? = nil,
+                                under rule: Descriptor.VerdictRule = .exitCode,
                                 delivered: FinalStatus.Delivery?) -> Verdict {
-        let judged = Self.verdict(of: run, declaring: declared)
+        let judged = Self.verdict(of: run, declaring: declared,
+                                  streamResult: streamResult, under: rule)
         // A worker that exited zero without ever holding its brief was judged
         // a success on evidence that says otherwise — the exit code was the
         // only witness called (ADR 001 clause 7). Only a would-be success is
@@ -1839,7 +1858,9 @@ public actor Registry {
     }
 
     private static func verdict(of run: CompletedRun,
-                                declaring declared: DeclarationChannel.Read) -> Verdict {
+                                declaring declared: DeclarationChannel.Read,
+                                streamResult: VerifiedStreamJSONResult? = nil,
+                                under rule: Descriptor.VerdictRule = .exitCode) -> Verdict {
         // `run.ending` and never `run`. The projection is written out at every
         // one of these call sites rather than hidden inside an overload,
         // because the point of obligation 1 is that reaching a verdict from
@@ -1847,14 +1868,27 @@ public actor Registry {
         // A convenience overload that quietly discarded the bytes would read
         // like the verdict had seen them and chosen not to care, which is the
         // impression the firewall exists to prevent.
+        //
+        // The stream-result parse is ASSEMBLED HERE, beside the declaration
+        // channel, and never inside Verdict: Verdict takes the verified type
+        // and nothing looser. The rule decides whether that door opens at all
+        // — an `exit_code` row must not even look.
         let ending = run.ending
         switch declared {
         case .none:
+            if rule == .declaredResult {
+                return Verdict.of(ending, streamResult: streamResult)
+            }
             return Verdict.of(ending)
         case let .declared(statement):
             return Verdict.of(ending, declaring: statement)
         case let .refused(why):
-            let judged = Verdict.of(ending, declaring: nil)
+            let judged: Verdict
+            if rule == .declaredResult {
+                judged = Verdict.of(ending, streamResult: streamResult)
+            } else {
+                judged = Verdict.of(ending, declaring: nil)
+            }
             return Verdict(state: judged.state,
                            diagnostics: judged.diagnostics + [why],
                            strength: judged.strength,
@@ -1868,6 +1902,60 @@ public actor Registry {
                            // ending's cause.
                            cause: judged.cause)
         }
+    }
+
+    /// Open the stream-result parser only for a row that declared that rule.
+    ///
+    /// An `exit_code` row must behave byte-identically to today: never parse,
+    /// never invent absence, never change a diagnostic.
+    private static func streamResult(of run: CompletedRun,
+                                     under rule: Descriptor.VerdictRule)
+        -> VerifiedStreamJSONResult? {
+        guard rule == .declaredResult else { return nil }
+        return StreamJSONResult.parsing(Data(run.standardOutput.text.utf8))
+    }
+
+    /// What a caller is shown as the worker's answer, for the configured output
+    /// kind.
+    ///
+    /// For `stream_json_result` the answer is the verified `result` field when
+    /// present, otherwise the joined `errors`. The continuation handle rides
+    /// beside it as a one-line JSON object carrying the configured field, so
+    /// `ContinuationHandle.read` still finds `session_id` (or whatever the row
+    /// named) without the full progress stream drowning the answer surface.
+    /// Every other kind keeps the raw transcript, byte for byte.
+    private static func retainedOutput(of run: CompletedRun,
+                                       streamResult: VerifiedStreamJSONResult?,
+                                       output: Descriptor.Output,
+                                       continuationField: String?) -> RetainedOutput {
+        guard output == .streamJSONResult, let streamResult else {
+            return RetainedOutput(standardOutput: run.standardOutput,
+                                  standardError: run.standardError)
+        }
+        let answer: String
+        if let result = streamResult.result {
+            answer = result
+        } else if !streamResult.errors.isEmpty {
+            answer = streamResult.errors.joined(separator: "\n")
+        } else {
+            answer = ""
+        }
+        var text = answer
+        if let field = continuationField, let sessionID = streamResult.sessionID,
+           !field.isEmpty, !sessionID.isEmpty,
+           let line = try? JSONSerialization.data(
+               withJSONObject: [field: sessionID], options: [.sortedKeys]),
+           let encoded = String(data: line, encoding: .utf8) {
+            text = answer.isEmpty ? encoded : answer + "\n" + encoded
+        }
+        // The retained answer is whole text by construction; droppedBytes from
+        // the raw ring still travel so a truncated CAPTURE is not reported as
+        // complete merely because the extracted field fit.
+        return RetainedOutput(
+            standardOutput: Transcript(text: text,
+                                       droppedBytes: run.standardOutput.droppedBytes,
+                                       isValidText: true),
+            standardError: run.standardError)
     }
 
     /// The ending a cancellation commits. `cancelled.requested` says who asked,

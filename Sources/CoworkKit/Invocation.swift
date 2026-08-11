@@ -92,6 +92,15 @@ public struct Invocation: Equatable, Sendable {
             // been delivered, and substituting it here too would send it twice.
             arguments = descriptor.arguments
             stdin = Data(task.utf8)
+        case .stdinJSONStreamUser:
+            // The arguments are left exactly as declared: the task rides in a
+            // JSON user-message envelope on stdin, and substituting it into
+            // argv as well would deliver it twice — and, worse, would let a
+            // hostile task add an argv element. The envelope is encoded as
+            // real JSON so quotes, newlines, backslashes and a forged
+            // `{"type":"result",...}` substring stay one text field.
+            arguments = descriptor.arguments
+            stdin = Self.streamJSONUserEnvelope(carrying: task)
         }
 
         // OUTSIDE the delivery switch, and that is the whole of what makes this
@@ -157,6 +166,29 @@ public struct Invocation: Equatable, Sendable {
                 guard let workspace else { return declared }
                 return declared.replacingOccurrences(of: workspaceToken, with: workspace.path)
             })
+    }
+
+    /// One newline-terminated stream-json user frame carrying `task` as the
+    /// sole text content of a user message.
+    ///
+    /// Built with a real encoder so the task cannot break out of its field:
+    /// every special character is escaped inside one JSON string, and a
+    /// substring that looks like a result object stays a substring.
+    private static func streamJSONUserEnvelope(carrying task: String) -> Data {
+        struct Envelope: Encodable {
+            struct Message: Encodable {
+                let role = "user"
+                let content: String
+            }
+            let type = "user"
+            let message: Message
+        }
+        // A task is opaque text, never structure. Encoding cannot fail for a
+        // plain String payload; a trap here would mean Foundation itself is
+        // broken rather than a caller-supplied value being unrepresentable.
+        var body = try! JSONEncoder().encode(Envelope(message: .init(content: task)))
+        body.append(0x0A)
+        return body
     }
 
     /// This invocation laid over a base environment, the backend's own entries

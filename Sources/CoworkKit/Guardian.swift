@@ -293,6 +293,21 @@ public actor Guardian {
     /// question suspend would serialise it behind whatever the worker is doing.
     public nonisolated let conversation: Conversation?
 
+    /// Which reviewed verdict rule decides this worker's ending.
+    ///
+    /// Frozen on the guardian rather than re-read from configuration at
+    /// settlement: the rule that admitted the launch is the rule that judges
+    /// it, and a configuration reload mid-run cannot change what a live
+    /// worker is owed. `nonisolated` for the same reason `conversation` is —
+    /// the registry decides a verdict from the guardian's SHAPE, not its phase.
+    public nonisolated let verdictRule: Descriptor.VerdictRule
+    /// How this worker's answer is read out of what it printed.
+    ///
+    /// Beside `verdictRule` and for the same reason: settlement must surface
+    /// the configured answer (a stream-json `result` field, raw bytes, …)
+    /// without consulting a configuration that may have moved.
+    public nonisolated let outputKind: Descriptor.Output
+
     private var phase: Phase = .notSpawned
 
     /// The writer holding this session's stdin open. `nil` for a one-shot,
@@ -384,6 +399,8 @@ public actor Guardian {
                 control: any ProcessControl, events: any ProcessEventSource,
                 discovery: (any ProcessDiscovery)? = nil,
                 conversation: Conversation? = nil,
+                verdictRule: Descriptor.VerdictRule = .exitCode,
+                outputKind: Descriptor.Output = .raw,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
                 handOverBound: Duration = Guardian.handOverBound) {
@@ -397,6 +414,8 @@ public actor Guardian {
         self.control = control
         self.events = events
         self.discovery = discovery
+        self.verdictRule = verdictRule
+        self.outputKind = outputKind
         self.conversation = conversation
         self.liveDirectory = liveDirectory
         self.mirrorBytes = mirrorBytes

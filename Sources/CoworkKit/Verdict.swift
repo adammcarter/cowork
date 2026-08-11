@@ -88,7 +88,59 @@ public struct Verdict: Equatable, Sendable {
     /// which is why the verdict carries `exitCodeOnly` — nothing here observed
     /// whether this worker's failures actually do surface as a non-zero exit.
     public static func of(_ ending: ProcessEndingEvidence) -> Verdict {
-        of(ending, declaring: nil)
+        of(ending, declaring: Optional<VerifiedWorkerDeclaration>.none)
+    }
+
+    /// The ending a stream-json worker's verified final object amounts to,
+    /// weighed against how the process stopped.
+    ///
+    /// **It takes a `VerifiedStreamJSONResult` and nothing looser.** The type's
+    /// initialiser is unreachable outside the stream-result parser, so raw
+    /// stdout-shaped JSON — or anything assembled out of retained bytes —
+    /// cannot arrive here wearing a result's clothes. The firewall is the
+    /// shape rather than the body.
+    public static func of(_ ending: ProcessEndingEvidence,
+                          streamResult result: VerifiedStreamJSONResult?) -> Verdict {
+        // Before every stream rule, for the same reason the declaration door
+        // does it: a worker that printed a tidy result and then hung past its
+        // ceiling was still stopped by cowork, and reporting that as a declared
+        // success would hide the hang (ADR 026 clause 8 / ADR 019 clause 11).
+        if ending.reachedDeadline {
+            return Verdict(state: .timedOut,
+                           diagnostics: ending.terminatedBySignal
+                               ? ["deadline", "signal=\(ending.exitStatus)"] : ["deadline"],
+                           strength: .exitCodeOnly,
+                           cause: .timedOut(limit: .total, phase: nil))
+        }
+        // No verified object is not a success and not a declared failure. The
+        // exit code decides the state, the strength stays `exitCodeOnly`, and
+        // the absence is NAMED so a caller cannot mistake silence for a clean
+        // declaration (ADR 001 clause 7).
+        guard let result else {
+            let judged = of(ending, declaring: Optional<VerifiedWorkerDeclaration>.none)
+            return Verdict(state: judged.state,
+                           diagnostics: judged.diagnostics + ["stream.result.absent"],
+                           strength: .exitCodeOnly,
+                           cause: judged.cause)
+        }
+        if result.isError {
+            // A declared error is a failure even when the process exited zero:
+            // the worker said so in a protocol cowork reads, and inventing
+            // success over that would be a lie the record then cannot walk back.
+            return Verdict(state: .failed, strength: .declared)
+        }
+        if ending.exitStatus == 0 {
+            return Verdict(state: .succeeded, strength: .declared)
+        }
+        // Declared success cannot hide a nonzero exit. The strength stays
+        // `declared` because the object was real; the state is failed because
+        // the two witnesses disagree, and the diagnostic names the
+        // contradiction rather than picking a winner quietly.
+        return Verdict(state: .failed,
+                       diagnostics: ["stream.result.contradiction",
+                                     "declared.is_error=false",
+                                     "exit=\(ending.exitStatus)"],
+                       strength: .declared)
     }
 
     /// The same rule, weighed against whatever the worker declared.

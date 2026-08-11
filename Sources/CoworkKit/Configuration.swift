@@ -285,9 +285,11 @@ public struct Configuration: Equatable, Sendable {
     ]
 
     /// Deliveries the format has and `Invocation` cannot yet carry.
-    private static let deliveriesNotYetBuilt: Set<String> = [
-        "stdin_json_stream_user",
-    ]
+    ///
+    /// Empty while every named delivery this build admits has a matching
+    /// invocation path. A misspelled name is still refused as
+    /// `unknownTaskDelivery` — that is a different door, and it stays shut.
+    private static let deliveriesNotYetBuilt: Set<String> = []
 
     /// What a `[cli.<name>.session]` sub-table may hold, and the line the
     /// live-session design draws (v3).
@@ -619,16 +621,17 @@ public struct Configuration: Equatable, Sendable {
         guard let deliveryName = declared.string else {
             throw .wrongType(table: source, key: "task_delivery", wanted: "a string")
         }
-        guard let delivery = Descriptor.TaskDelivery(rawValue: deliveryName) else {
-            // A delivery the FORMAT has and this build cannot carry is a row
-            // this build cannot run — reported, and left out of the backends
-            // rather than failing the whole file. A delivery that is in neither
-            // is a misspelling, and clause 3 refuses that outright.
-            guard deliveriesNotYetBuilt.contains(deliveryName) else {
-                throw .unknownTaskDelivery(table: source, named: deliveryName)
-            }
+        // A delivery the FORMAT has and this build cannot yet carry is a row
+        // this build cannot run — reported, and left out of the backends rather
+        // than failing the whole file. A delivery that is in neither the built
+        // set nor the not-yet-built set is a misspelling, and clause 3 refuses
+        // that outright.
+        if deliveriesNotYetBuilt.contains(deliveryName) {
             return (nil, path, unimplemented + [.backend(
                 named: name, because: "task_delivery = \(deliveryName)")])
+        }
+        guard let delivery = Descriptor.TaskDelivery(rawValue: deliveryName) else {
+            throw .unknownTaskDelivery(table: source, named: deliveryName)
         }
         // A row delivering its task in argv and naming no place to put it would
         // launch the worker with no task at all and report whatever it printed.
