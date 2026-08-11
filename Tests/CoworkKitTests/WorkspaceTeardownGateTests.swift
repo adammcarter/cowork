@@ -194,7 +194,6 @@ struct WorkspaceTeardownGateTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
-//: @use-case:dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
     @Test(arguments: [(Containment.fault, "containment_fault"),
                       (Containment.unchecked, "containment_unchecked")])
     func `a suppressed teardown keeps its directory AND says which gate held it`(
@@ -222,8 +221,6 @@ struct WorkspaceTeardownGateTests {
                 "nothing ran, so nothing about a hook is reported")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
-//: @use-case:end dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
-
     @Test func `an undeclared dispatch is never torn down`() async throws {
         // GUARD — green from the skeleton onward, and the opt-in ruling
         // itself: neither key declared means NO teardown, and the directory

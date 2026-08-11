@@ -116,7 +116,6 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
     }
 //: @use-case:end dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded
 
-//: @use-case:dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
     @Test func `a widened cancelled tears down during the drain and cowork waits for it`()
         throws {
         // The recorded policy, read where it is hardest to honour: the client
@@ -171,8 +170,6 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             """)
         #expect(canaryIsAbsent)
     }
-//: @use-case:end dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
-
 //: @use-case:dispatch.workspace.unresolved_evidence_holds_the_directory
     @Test func `a completed turn keeps the directory and only the committed settle releases it`()
         throws {
