@@ -642,7 +642,8 @@ public actor Registry {
                        // nothing was established and the record says nothing
                        // was established.
                        containment: .unchecked, sawEOF: outcome.sawEOF,
-                       captured: outcome.captured)
+                       captured: outcome.captured,
+                       usage: outcome.usage)
     }
 
     /// An ending already stands for this dispatch, and the guardian that can
@@ -841,7 +842,11 @@ public actor Registry {
                                                    continuationField: field),
                        containment: final?.containment ?? .unchecked,
                        sawEOF: final?.sawEOF ?? .unknown,
-                       captured: await guardian?.captured)
+                       captured: await guardian?.captured,
+                       // CLI has no usage channel cowork may read. Scavenging
+                       // a `usage` object out of whatever the worker printed
+                       // would be inventing a fact from agent-shaped text.
+                       usage: UsageEvidence(source: .cliUsageNotSupported))
     }
 
     /// A guardian reports that the launch itself failed, so no worker outcome
@@ -1069,7 +1074,8 @@ public actor Registry {
 //: @use-case:dispatch.lifecycle.the_evidence_for_an_ending_is_settled_once_and_never_silently
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
                                containment: Containment, sawEOF: SawEOF,
-                               captured: CapturedOutput? = nil) {
+                               captured: CapturedOutput? = nil,
+                               usage: UsageEvidence? = nil) {
         defer {
             removeLiveArtifacts(for: id)
             relinquishIfSettled(id)
@@ -1093,7 +1099,8 @@ public actor Registry {
             let expecting = (try? records.record(id))?.generation ?? current.generation
             let durability = try records.settleEvidence(
                 id, expecting: expecting, output: output,
-                containment: containment, sawEOF: sawEOF, owner: owner)
+                containment: containment, sawEOF: sawEOF, owner: owner,
+                usage: usage)
             switch durability {
             case .committed:
                 // The teardown trigger, and ONLY here: the gate reads the
@@ -1793,7 +1800,8 @@ public actor Registry {
                                                    continuationField: field),
                        containment: containment,
                        sawEOF: await guardian.completion?.sawEOF ?? .unknown,
-                       captured: await guardian.captured)
+                       captured: await guardian.captured,
+                       usage: UsageEvidence(source: .cliUsageNotSupported))
     }
 
     /// Carry out an ending that has already been committed against a RELAY, and
@@ -1807,7 +1815,8 @@ public actor Registry {
         relay.stopWaiting()
         let outcome = await relay.settled()
         settleEvidence(id, output: outcome.output, containment: .unchecked,
-                       sawEOF: outcome.sawEOF, captured: outcome.captured)
+                       sawEOF: outcome.sawEOF, captured: outcome.captured,
+                       usage: outcome.usage)
     }
 
     /// Settle an ending that had no worker behind it.
@@ -1818,8 +1827,12 @@ public actor Registry {
     /// is going to send. `unchecked` and `unknown` are the honest pair — the
     /// same two ADR 018 clause 16 gives owner loss, and for the same reason:
     /// they say what was never checked instead of implying it was.
+    ///
+    /// Usage is `nil`, not `not_reported`: there was no transport observation
+    /// at all, and claiming one would invent a fact nobody made.
     private func settleWithoutAWorker(_ id: DispatchID) {
-        settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown)
+        settleEvidence(id, output: nil, containment: .unchecked, sawEOF: .unknown,
+                       usage: nil)
     }
 
     /// What a worker's ending amounted to, weighed against its own account of it.

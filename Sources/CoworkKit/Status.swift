@@ -324,6 +324,12 @@ public extension DispatchStatus {
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
+        // Usage immediately after output, and only when an observation was
+        // recorded. `nil` renders no usage lines at all so a pre-feature record
+        // stays byte-identical; an observed `not_reported` still speaks.
+        if let usage {
+            lines += usage.renderedLines
+        }
         lines += teardownLines
         lines += continuationLines
 
@@ -723,9 +729,7 @@ public struct Status: Sendable {
             session: record.session,
             standing: record.standing,
             continuation: record.continuation,
-            // Red-set scaffold: reporting the record's usage is the builder's
-            // work, so this intentionally reports no evidence yet.
-            usage: nil,
+            usage: record.usage,
             // Off the ROUTE the record kept, never re-split out of the backend
             // name it sits inside — which is the whole reason the route is
             // stored, and the one thing that tells a model somebody named apart

@@ -72,6 +72,17 @@ public protocol DispatchRecords: Sendable {
     func settleEvidence(_ id: DispatchID, expecting generation: Generation,
                         output: RetainedOutput?, containment: Containment,
                         sawEOF: SawEOF, owner: Epoch?) throws -> Durability
+    /// The same settlement, carrying usage evidence the transport observed.
+    ///
+    /// Its own requirement rather than a field folded only into one store, so a
+    /// caller holding this protocol cannot drop the observation on the way to a
+    /// store that keeps it. `nil` means no observation was recorded — which is
+    /// distinct from an observed `not_reported` result.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?) throws -> Durability
     /// Write down that the evidence for an ending that already stands could not
     /// be kept.
     ///
@@ -200,6 +211,20 @@ public extension DispatchRecords {
                         output: RetainedOutput?, containment: Containment,
                         sawEOF: SawEOF, owner: Epoch?) throws -> Durability {
         .notCommitted("\(id.value) is held by a store that keeps no settlement; nothing was installed")
+    }
+
+    /// A store that keeps no usage observation settles the rest and drops the
+    /// counts. Reported as the same `notCommitted` the short form answers with
+    /// when settlement itself is unsupported; when the short form succeeds on a
+    /// store that simply has not learned about usage, this default ignores the
+    /// observation rather than inventing a second write.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?) throws -> Durability {
+        try settleEvidence(id, expecting: generation, output: output,
+                           containment: containment, sawEOF: sawEOF, owner: owner)
     }
 
     /// See `settleEvidence(_:expecting:output:containment:sawEOF:owner:)`.

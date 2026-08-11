@@ -43,9 +43,10 @@ final class EndpointRelay: Sendable {
         let captured: CapturedOutput
         /// Whether the response body was seen to end.
         let sawEOF: SawEOF
-        /// Usage evidence, if the relay has observed any. Extraction is not
-        /// implemented by this red-set scaffold.
-        let usage: UsageEvidence? = nil
+        /// Usage evidence the transport observed for this response. Always set
+        /// for a finished receive: either counts read from a validated
+        /// completion, or an explicit `not_reported` saying why none were.
+        let usage: UsageEvidence
     }
 
     /// The most a response may DELIVER, counted as bytes arrive, including an
@@ -508,7 +509,7 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
         case let .violation(wrong):
             return refused("endpoint.dialect=\(wrong)", body)
         case let .completion(completion):
-            return accepted(body, Self.verdict(of: completion))
+            return accepted(body, Self.verdict(of: completion), usage: completion.usage)
         }
     }
 
@@ -520,14 +521,18 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     }
 
     /// The one shape that may reach a verdict: one plain assistant text message
-    /// and one finish reason the provider actually emitted.
+    /// and one finish reason the provider actually emitted, plus whatever
+    /// usage the same validated body carried.
     ///
     /// Private for the reason `VerifiedWorkerDeclaration` is unreachable
     /// outside its own validator — raw JSON must not arrive at a verdict
-    /// wearing a completion's clothes.
+    /// wearing a completion's clothes. Usage rides here so it is read once,
+    /// from a body that already passed the dialect gate, and never scavenged
+    /// from a refused one.
     private struct ValidatedCompletion {
         let text: String
         let finish: String
+        let usage: UsageEvidence
     }
 
     /// Steps 4 to 6, or the word for what was wrong with the body.
@@ -587,7 +592,11 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
         guard !finish.isEmpty else {
             return .violation("finish_reason_is_empty")
         }
-        return .completion(ValidatedCompletion(text: text, finish: finish))
+        // Usage attaches to every validated completion, including
+        // `finish_reason: "length"`. Verdict and usage are independent facts.
+        return .completion(ValidatedCompletion(
+            text: text, finish: finish,
+            usage: UsageEvidence.fromValidatedCompletion(object)))
     }
 
     /// Whether a JSON member is there at all. `NSNull` is the document saying
@@ -615,16 +624,22 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     // MARK: Which channel the bytes land on
 
     /// A response cowork accepted as this dialect's completion: the body,
-    /// whole, is the transcript.
-    private func accepted(_ body: Data, _ verdict: Verdict) -> EndpointRelay.Outcome {
-        kept(standardOutput: body, standardError: Data(), cut: false, verdict)
+    /// whole, is the transcript, and usage is whatever the validated body
+    /// carried.
+    private func accepted(_ body: Data, _ verdict: Verdict,
+                          usage: UsageEvidence) -> EndpointRelay.Outcome {
+        kept(standardOutput: body, standardError: Data(), cut: false, verdict,
+             usage: usage)
     }
 
     /// A response cowork never got to judge — one cut short by a fault or by
     /// the ingress bound. What arrived is the transcript, marked as cut short:
-    /// cowork refused nothing here, it simply never saw the end.
+    /// cowork refused nothing here, it simply never saw the end. Usage is
+    /// `response_not_judged`: nothing was accepted as a completion, so nothing
+    /// may be read as counts.
     private func unjudged(_ body: Data, _ verdict: Verdict) -> EndpointRelay.Outcome {
-        kept(standardOutput: body, standardError: Data(), cut: true, verdict)
+        kept(standardOutput: body, standardError: Data(), cut: true, verdict,
+             usage: UsageEvidence(source: .endpointResponseNotJudged))
     }
 
     /// A response cowork EXAMINED AND REFUSED.
@@ -637,12 +652,16 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// summarised away: it is the provider's own account of why this failed,
     /// and the only thing that tells a caller an unloaded model from a bad
     /// request from a quota.
+    ///
+    /// Usage is never scavenged from a refused body — even when a `usage`
+    /// object is sitting in the same JSON. The source word says so.
     private func refused(_ diagnostic: String, _ body: Data) -> EndpointRelay.Outcome {
         var note = Data("cowork refused this response: \(diagnostic)\n".utf8)
         note.append(body)
         return kept(standardOutput: Data(), standardError: note, cut: false,
                     Verdict(state: .failed, diagnostics: [diagnostic],
-                            strength: .finishReasonOnly))
+                            strength: .finishReasonOnly),
+                    usage: UsageEvidence(source: .endpointResponseNotJudged))
     }
 
     /// Both channels, frozen through the same rings a CLI worker's are, so what
@@ -655,7 +674,7 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// `forcedCutoff`, because the bytes are good and what nobody observed is
     /// what came after them.
     private func kept(standardOutput: Data, standardError: Data, cut: Bool,
-                      _ verdict: Verdict) -> EndpointRelay.Outcome {
+                      _ verdict: Verdict, usage: UsageEvidence) -> EndpointRelay.Outcome {
         let ending: CaptureEnding = cut ? .forcedCutoff : .eof
         let output = CaptureRing(capacity: ringBytes)
         output.append(standardOutput)
@@ -670,6 +689,7 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
             output: RetainedOutput(standardOutput: captured.standardOutput.summarised,
                                    standardError: captured.standardError.summarised),
             captured: captured,
-            sawEOF: cut ? .no : .yes)
+            sawEOF: cut ? .no : .yes,
+            usage: usage)
     }
 }

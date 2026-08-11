@@ -228,11 +228,17 @@ public struct DispatchRecord: Equatable, Sendable {
         return carrying
     }
 
-    /// This record with usage evidence a decoder rebuilt from disk put back.
+    /// This record with usage evidence put back — by a decoder that rebuilt it
+    /// from disk, or by the settlement that observed it.
     ///
-    /// Red-set scaffold only: persistence has not yet been implemented.
+    /// `nil` is a fact of its own: no observation was recorded. That is
+    /// distinct from an observed `not_reported` result, and a decoder that
+    /// collapsed the two would invent an assertion nobody made for every
+    /// record written before usage evidence existed.
     func carrying(usage: UsageEvidence?) -> DispatchRecord {
-        self
+        var carrying = self
+        carrying.usage = usage
+        return carrying
     }
 
     /// This record, now that its capture has reached the state it will keep.

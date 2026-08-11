@@ -276,6 +276,18 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
                                output: RetainedOutput?, containment: Containment,
                                sawEOF: SawEOF, owner: Epoch? = nil) throws -> Durability {
+        try settleEvidence(id, expecting: generation, output: output,
+                           containment: containment, sawEOF: sawEOF,
+                           owner: owner, usage: nil)
+    }
+
+    /// Settlement carrying usage the transport observed. `nil` usage means no
+    /// observation was recorded — not an observed `not_reported` — and is the
+    /// only honest answer for a path that never had a transport at all.
+    public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                               output: RetainedOutput?, containment: Containment,
+                               sawEOF: SawEOF, owner: Epoch? = nil,
+                               usage: UsageEvidence?) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -287,7 +299,9 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                     """)
             }
             return try install(existing.settling(output, containment: containment,
-                                                 sawEOF: sawEOF).owned(by: owner))
+                                                 sawEOF: sawEOF)
+                                         .carrying(usage: usage)
+                                         .owned(by: owner))
         }
     }
 
@@ -946,6 +960,19 @@ private struct Stored: Codable {
     /// for a channel nobody watched.
     let captureState: String?
     let captureDetail: String?
+    /// Usage evidence the transport reported, as four flat fields: the source
+    /// word, and each count that was actually read. Flat rather than nested,
+    /// for the reason capture is: a person reading `record.json` sees which
+    /// observation was made and which numbers arrived without parsing anything.
+    ///
+    /// ABSENT is meaningful and is the reason every field is optional: a record
+    /// written before usage evidence existed has none of them, and reading that
+    /// as `not_reported` would invent an assertion nobody made. An observed
+    /// `not_reported` writes the source and leaves the counts absent.
+    let usageSource: String?
+    let usagePromptTokens: Int?
+    let usageCompletionTokens: Int?
+    let usageTotalTokens: Int?
     /// The standing prose this dispatch carried, and every stage of carrying it
     /// that cowork OBSERVED. Flat rather than nested, for the reason the
     /// capture and cause fields are: a person reading `record.json` sees what
@@ -1080,6 +1107,10 @@ private struct Stored: Codable {
         sessionInputTransfer = record.session?.inputTransfer?.rawValue
         captureState = record.capture?.stored.state
         captureDetail = record.capture?.stored.detail
+        usageSource = record.usage?.source.rawValue
+        usagePromptTokens = record.usage?.promptTokens
+        usageCompletionTokens = record.usage?.completionTokens
+        usageTotalTokens = record.usage?.totalTokens
         standingProse = record.standing?.prose
         standingBytes = record.standing?.requestedBytes
         standingCarrierPath = record.standing?.claim?.path
@@ -1157,6 +1188,14 @@ private struct Stored: Codable {
         sessionInputTransfer = try stored.decodeIfPresent(String.self, forKey: .sessionInputTransfer)
         captureState = try stored.decodeIfPresent(String.self, forKey: .captureState)
         captureDetail = try stored.decodeIfPresent(String.self, forKey: .captureDetail)
+        // `decodeIfPresent` and nothing else. An absent key is `nil`, never
+        // zero and never a defaulted `not_reported` — collapsing those would
+        // turn every pre-feature record into an assertion nobody made.
+        usageSource = try stored.decodeIfPresent(String.self, forKey: .usageSource)
+        usagePromptTokens = try stored.decodeIfPresent(Int.self, forKey: .usagePromptTokens)
+        usageCompletionTokens = try stored.decodeIfPresent(Int.self,
+                                                           forKey: .usageCompletionTokens)
+        usageTotalTokens = try stored.decodeIfPresent(Int.self, forKey: .usageTotalTokens)
         standingProse = try stored.decodeIfPresent(String.self, forKey: .standingProse)
         standingBytes = try stored.decodeIfPresent(Int.self, forKey: .standingBytes)
         standingCarrierPath = try stored.decodeIfPresent(String.self, forKey: .standingCarrierPath)
@@ -1348,8 +1387,28 @@ private struct Stored: Codable {
             // hand every pre-capture record on a user's disk a running capture
             // for a dispatch that ended long ago.
             .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
+            // Put back what was written, and NOTHING for a record that carries
+            // no usage keys at all. A rebuild that supplied `not_reported` here
+            // would hand every pre-feature record an observation nobody made.
+            .carrying(usage: usageEvidence)
             .carrying(standing: standingEvidence)
             .carrying(continuation: continuation)
+    }
+
+    /// Usage these bytes declare, or `nil` when no observation was recorded.
+    ///
+    /// The source word is the gate: without it there is no observation, and a
+    /// count sitting alone would be damage rather than evidence. Counts that
+    /// failed to decode as integers stay absent — they were not read.
+    private var usageEvidence: UsageEvidence? {
+        guard let usageSource,
+              let source = UsageEvidence.Source(rawValue: usageSource) else {
+            return nil
+        }
+        return UsageEvidence(source: source,
+                             promptTokens: usagePromptTokens,
+                             completionTokens: usageCompletionTokens,
+                             totalTokens: usageTotalTokens)
     }
 
     /// The teardown these bytes declare, or `nil` for the dispatch that
