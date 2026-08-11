@@ -373,7 +373,15 @@ struct GuardianRunTests {
                                       taskDelivery: .stdinRaw),
             ]),
             registry: registry, control: RealProcessControl(),
-            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces())
+            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces(),
+            // Generous, so the RULE is what this test measures. The writer's
+            // EPIPE lands microseconds after the reap on an idle machine and
+            // can land past the production bound under parallel load, which
+            // settles `undetermined` and turns a test about the verdict into a
+            // race with a timer. Nothing about the assertion changes: the
+            // ending is still `failed` and the diagnostic still names the
+            // fault.
+            handOverBound: .seconds(10))
 
         let id = try await dispatcher.dispatch(task: String(repeating: "x", count: 1 << 20),
                                                backend: "ignorer", workspace: .unconfined)
@@ -404,7 +412,12 @@ struct GuardianRunTests {
                                       taskDelivery: .stdinRaw),
             ]),
             registry: registry, control: RealProcessControl(),
-            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces())
+            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces(),
+            // The same clock, for the same reason: this test is about WHICH
+            // dispatch pays, and a sibling settling `undetermined` under load
+            // would fail it for a fact about scheduling rather than blast
+            // radius.
+            handOverBound: .seconds(10))
         let task = String(repeating: "x", count: 1 << 20)
 
         let reading = try await dispatcher.dispatch(task: task, backend: "reader",

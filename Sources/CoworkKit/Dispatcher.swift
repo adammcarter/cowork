@@ -495,6 +495,15 @@ public struct Dispatcher: Sendable {
     /// and a shared global would mean one test's dispatches spending another's
     /// commitment.
     private let liveMemory: LiveCaptureMemory
+    /// How long each guardian this dispatcher starts waits for the task
+    /// hand-over to settle before answering `undetermined`.
+    ///
+    /// Carried through for the reason the guardian's own bound is injectable:
+    /// a test about "a task the worker never took is not a success" is about
+    /// the VERDICT, and under parallel load the writer's EPIPE can land after
+    /// the default bound — which turns the rule's test into a race with a
+    /// timer. Production callers take the default and nothing about it moves.
+    private let handOverBound: Duration
 
     public init(
         configuration: Configuration,
@@ -504,11 +513,13 @@ public struct Dispatcher: Sendable {
         workspaces: Workspaces = FileSystemWorkspaces(),
         credentials: any Credentials = EnvironmentCredentials(),
         workspaceRoot: WorkspaceRoot? = nil,
-        discovery: (any ProcessDiscovery)? = nil
+        discovery: (any ProcessDiscovery)? = nil,
+        handOverBound: Duration = Guardian.handOverBound
     ) {
         self.init(configuration: configuration, registry: registry, control: control,
                   events: events, workspaces: workspaces, credentials: credentials,
                   workspaceRoot: workspaceRoot, discovery: discovery,
+                  handOverBound: handOverBound,
                   makeDispatchID: { DispatchID() })
     }
 
@@ -521,6 +532,7 @@ public struct Dispatcher: Sendable {
         credentials: any Credentials = EnvironmentCredentials(),
         workspaceRoot: WorkspaceRoot?,
         discovery: (any ProcessDiscovery)? = nil,
+        handOverBound: Duration = Guardian.handOverBound,
         makeDispatchID: @escaping @Sendable () -> DispatchID
     ) {
         self.configuration = configuration
@@ -531,6 +543,7 @@ public struct Dispatcher: Sendable {
         self.workspaces = workspaces
         self.credentials = credentials
         self.workspaceRoot = workspaceRoot
+        self.handOverBound = handOverBound
         self.makeDispatchID = makeDispatchID
         liveMemory = LiveCaptureMemory(total: configuration.retention.liveBytesTotal)
     }
@@ -1043,7 +1056,8 @@ public struct Dispatcher: Sendable {
                                 // so the count it reports is still true.
                                 ringBytes: capturing ? ringBytes : 0,
                                 liveDirectory: liveDirectory,
-                                mirrorBytes: configuration.retention.liveMirrorBytesPerSource)
+                                mirrorBytes: configuration.retention.liveMirrorBytesPerSource,
+                                handOverBound: handOverBound)
         do {
             try await guardian.start()
         } catch {
