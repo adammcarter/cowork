@@ -122,17 +122,75 @@ public struct ContainmentVerifier: Sendable {
         self.ledger = ledger
     }
 
+    /// How long the whole survey may keep looking before a survivor that will
+    /// not go becomes a `fault`. Generous against kill-to-ESRCH latency, which
+    /// is unmeasured, and small against everything else conclude does.
+    private static let bound = Duration.milliseconds(150)
+
     /// Run the survey and say what can be claimed.
     ///
-    /// BUILDER: skeleton only — the behaviour is deliberately absent. It
-    /// answers `unchecked`, which is the one verdict that never lies about a
-    /// search nobody performed. The red tests in `ContainmentVerifierTests`
-    /// state the contract: union of mark, ledger and group; identity-check
-    /// before any signal; a FULL fresh rescan, never the first list re-read;
-    /// a bounded rescan retry (~100ms total) for kill-to-ESRCH latency; a
-    /// zombie is not a survivor; a throwing discovery is `fault`.
+    /// Scan, identity-check, signal, rescan FRESH, verdict. Every pass calls
+    /// `livePIDs()` again rather than re-reading an earlier answer — a process
+    /// born between two scans must be seen by the second one, or the stale
+    /// list clears a survivor nobody looked at (the R2 lie). The retry is
+    /// bounded: a survivor that outlives the bound is `fault`, not a vigil.
     public func survey() async -> Containment {
-        .unchecked
+        let deadline = ContinuousClock.now + Self.bound
+        // Signalled once each. Re-signalling a survivor buys nothing — the
+        // signal was SIGKILL — and the rescan is what decides whether it took.
+        var signalled: Set<pid_t> = []
+        do {
+            while true {
+                let survivors = try await verifiedSurvivors()
+                if survivors.isEmpty { return .clean }
+                for pid in survivors where !signalled.contains(pid) {
+                    _ = discovery.signalIdentified(pid, SIGKILL)
+                    signalled.insert(pid)
+                }
+                // An identified process that remains alive past the bound is
+                // exactly clause 10's fault. The conclusion arrives either
+                // way: nothing here waits on a survivor's goodwill.
+                guard ContinuousClock.now < deadline else { return .fault }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        } catch {
+            // A required containment action failed — the search could not
+            // look, so it must not report that looking found nothing.
+            return .fault
+        }
+    }
+
+    /// One fresh full scan, reduced to the live processes the union identifies
+    /// as this dispatch's. Identity is read before anything else per pid, so
+    /// no recorded number is ever signalled ahead of its identity check
+    /// (ADR 022 clause 8) — and a pid with no identity is gone, zombies
+    /// included, whatever list it still appears on.
+    private func verifiedSurvivors() async throws -> [pid_t] {
+        var survivors: [pid_t] = []
+        for pid in try await discovery.livePIDs() {
+            guard let identity = discovery.identity(of: pid) else { continue }
+            guard isThisDispatchs(pid, identity) else { continue }
+            survivors.append(pid)
+        }
+        return survivors
+    }
+
+    /// The union of ADR 022 clause 7, and the refusals of clauses 8 and 11.
+    ///
+    /// A pid is this dispatch's when its mark equals the EXACT dispatch id,
+    /// when a ledger entry matches on pid AND start time, or when its group is
+    /// the dispatch's group. Nothing else — an unreadable stranger outside all
+    /// three is a process the search may simply not see, and suspicion is not
+    /// identification, so it is never signalled either.
+    private func isThisDispatchs(_ pid: pid_t, _ identity: ProcessIdentity) -> Bool {
+        if case let .marked(id) = discovery.mark(of: pid), id == dispatch { return true }
+        // Both halves of the pair. The pid alone is worthless by now: a
+        // changed start time means the number was freed and reissued, and its
+        // new owner is not killed on the strength of the number.
+        if ledger.contains(where: { $0.pid == pid && $0.started == identity.started }) {
+            return true
+        }
+        return identity.group == group
     }
 }
 
