@@ -151,15 +151,36 @@ struct DispatchToolTests {
 
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(properties.keys.sorted()
-                    == ["backend", "interactive", "standing", "task", "workspace"], """
-        `interactive` and `standing` are DECLARED. Provisioning is the exact workspace \
-        token `provisioned`, never a second key that can contradict the workspace choice. \
-        `additionalProperties` is false, so an argument missing from this list is one no \
-        conformant client may send at all.
+                    == ["backend", "interactive", "standing", "task", "teardown",
+                        "workspace"], """
+        `interactive`, `standing` and `teardown` are DECLARED. Provisioning is the exact \
+        workspace token `provisioned`, never a second key that can contradict the workspace \
+        choice. `additionalProperties` is false, so an argument missing from this list is \
+        one no conformant client may send at all.
         """)
         #expect((properties["interactive"] as? [String: Any])?["type"] as? String == "boolean")
         #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")
         #expect((properties["backend"] as? [String: Any])?["type"] as? String == "string")
+        // The teardown object's shape, pinned the way `workspace`'s branches
+        // are: ONE object whose `command` is required — an `on` list without
+        // a command is unrepresentable at the schema, not refused later — and
+        // whose `on` names only the six terminal states.
+        let teardown = try #require(properties["teardown"] as? [String: Any])
+        #expect(teardown["type"] as? String == "object")
+        #expect(teardown["required"] as? [String] == ["command"])
+        #expect(teardown["additionalProperties"] as? Bool == false)
+        let teardownProperties = try #require(teardown["properties"] as? [String: Any])
+        #expect(teardownProperties.keys.sorted() == ["command", "on"])
+        let teardownCommand = try #require(teardownProperties["command"] as? [String: Any])
+        #expect(teardownCommand["type"] as? String == "array")
+        #expect((teardownCommand["items"] as? [String: Any])?["type"] as? String == "string")
+        let teardownOn = try #require(teardownProperties["on"] as? [String: Any])
+        #expect(teardownOn["type"] as? String == "array")
+        let teardownEndings = try #require(teardownOn["items"] as? [String: Any])
+        #expect(teardownEndings["type"] as? String == "string")
+        #expect(teardownEndings["enum"] as? [String]
+                    == ["succeeded", "failed", "cancelled", "needs_input", "blocked",
+                        "timed_out"])
         let workspace = try #require(properties["workspace"] as? [String: Any])
         #expect(workspace.keys.sorted() == ["description", "oneOf"])
         let branches = try #require(workspace["oneOf"] as? [[String: Any]])

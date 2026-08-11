@@ -282,6 +282,43 @@ await server.withMethodHandler(ListTools.self) { _ in
                              + "(`standing.too-large`) — refused rather than trimmed, because "
                              + "a rule cut in half is worse than an absent one."),
                      ]),
+                     // DECLARED, and optional — omitting it means NO teardown,
+                     // ever, and the directory accumulating is your stated
+                     // choice. ONE object: an `on` list lives beside the
+                     // command it governs, so a policy with nothing to run is
+                     // unrepresentable rather than refused.
+                     "teardown": .object([
+                         "type": .string("object"),
+                         "description": .string(
+                             "Declare how the provisioned directory is released once this "
+                             + "dispatch settles. `command` is your cleanup hook as an argv "
+                             + "array — run as data, never through a shell, from cowork's own "
+                             + "directory, with `{workspace}` substituted whole-element; "
+                             + "cowork's reclaim runs after it either way. `on` widens the "
+                             + "endings teardown runs on beyond the default `succeeded`; it "
+                             + "must include `succeeded` and may name each terminal state "
+                             + "once. Requires workspace \"provisioned\" — only a directory "
+                             + "cowork created is cowork's to remove."),
+                         "properties": .object([
+                             "command": .object([
+                                 "type": .string("array"),
+                                 "items": .object(["type": .string("string")]),
+                             ]),
+                             "on": .object([
+                                 "type": .string("array"),
+                                 "items": .object([
+                                     "type": .string("string"),
+                                     "enum": .array([.string("succeeded"), .string("failed"),
+                                                     .string("cancelled"),
+                                                     .string("needs_input"),
+                                                     .string("blocked"),
+                                                     .string("timed_out")]),
+                                 ]),
+                             ]),
+                         ]),
+                         "required": .array([.string("command")]),
+                         "additionalProperties": .bool(false),
+                     ]),
                  ]),
                  // ADR 016 clause 2: `workspace` is REQUIRED and may be null.
                  // Null has to be asked for. Letting it be omitted would make
@@ -749,11 +786,12 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     // a caller asking for a CONVERSATION against a build that serves none would
     // be given an ordinary one-shot dispatch and an identifier, and would never
     // learn the difference.
-    let declared: Set<String> = ["task", "backend", "workspace", "interactive", "standing"]
+    let declared: Set<String> = ["task", "backend", "workspace", "interactive", "standing",
+                                 "teardown"]
     if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "dispatch reads `task`, `backend`, `workspace`, `interactive` and "
-                      + "`standing`; `\(stray)` is not an argument it declares")
+                      "dispatch reads `task`, `backend`, `workspace`, `interactive`, "
+                      + "`standing` and `teardown`; `\(stray)` is not an argument it declares")
     }
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "dispatch needs a task, as a string")
@@ -801,11 +839,64 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "dispatch needs standing as a string, or not at all")
     }
 
+    // Present as an object carrying a `command` array of strings, or absent.
+    // Only the SHAPE is judged here, the way `workspace` and
+    // `acknowledge_changed_backend` are judged: everything semantic — the
+    // provisioned-only rule, the argv grammar, the ending vocabulary — stays
+    // in the dispatcher's gate, where CoworkKit's tests reach it. The one
+    // representable half-declaration, an object missing its `command`, is
+    // refused naming that field.
+    let teardown: TeardownRequest?
+    switch arguments["teardown"] {
+    case .none:
+        teardown = nil
+    case let .object(named)?:
+        guard case let .array(argv)? = named["command"] else {
+            return failed("refused",
+                          "teardown needs a `command`, as an array of strings — the argv to "
+                          + "run; an `on` list alone has nothing to govern")
+        }
+        var command: [String] = []
+        for element in argv {
+            guard case let .string(word) = element else {
+                return failed("refused",
+                              "teardown's `command` is an array of strings, and one of its "
+                              + "elements is not a string")
+            }
+            command.append(word)
+        }
+        var on: [String]?
+        switch named["on"] {
+        case .none:
+            on = nil
+        case let .array(endings)?:
+            var words: [String] = []
+            for element in endings {
+                guard case let .string(word) = element else {
+                    return failed("refused",
+                                  "teardown's `on` is an array of ending names, and one of "
+                                  + "its elements is not a string")
+                }
+                words.append(word)
+            }
+            on = words
+        default:
+            return failed("refused",
+                          "teardown needs `on` as an array of ending names, or not at all")
+        }
+        teardown = TeardownRequest(command: command, on: on)
+    default:
+        return failed("refused",
+                      "teardown is an object: a `command` array of strings, and optionally "
+                      + "`on`, the terminal states it runs on")
+    }
+
     do {
         return succeeded(minted(try await dispatcher.dispatch(task: task, backend: backend,
                                                               workspace: workspace,
                                                               interactive: interactive,
-                                                              standing: standing)))
+                                                              standing: standing,
+                                                              teardown: teardown)))
     } catch {
         return failed(error.kind, error.message)
     }
