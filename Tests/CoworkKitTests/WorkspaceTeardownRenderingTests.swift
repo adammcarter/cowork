@@ -112,6 +112,111 @@ struct WorkspaceTeardownRenderingTests {
                 "a hook cowork killed at the bound is reported as the bound's, not as an exit")
     }
 
+    // MARK: Status — a hook stage that produced no outcome
+
+    @Test func `a hook that never started is not reported as a clean teardown`() throws {
+        // The defect this pins: the fact carried a hook with no exit, no
+        // deadline and a reason nothing rendered, so status said NOTHING about
+        // stage one and the list row said `reclaimed`. The caller's cleanup
+        // provably did not run, and every surface reported success.
+        let fact = TeardownFact(
+            hook: TeardownFact.Hook(exit: nil, deadlineExpired: false,
+                                    diagnostics: "the hook could not be started: no such file",
+                                    fault: .notStarted),
+            reclaim: .removed)
+        let rendered = try statusLines(of: settledDeclared(fact: fact))
+
+        #expect(rendered.contains("teardown-hook: not-started"),
+                "the fault is named, because a stage that reports nothing reads as one that ran")
+        #expect(!rendered.contains("teardown-hook-exit"),
+                "and no exit status is invented for a command that never produced one")
+
+        let row = try listedRow(of: settledDeclared(fact: fact))
+        #expect(!row.rendered.contains("teardown: reclaimed\n"), """
+            the row's bounded word may not read as an unqualified success while the hook \
+            stage faulted — the directory is gone, and the cleanup did not run
+            """)
+        #expect(row.rendered.contains("teardown: reclaimed (hook_fault)"),
+                "so the word carries its qualifier, on the verdict row's own grammar")
+    }
+
+    @Test func `a hook killed by a signal is reported as signalled`() throws {
+        let rendered = try statusLines(of: settledDeclared(fact: TeardownFact(
+            hook: TeardownFact.Hook(exit: nil, deadlineExpired: false, diagnostics: "",
+                                    fault: .signalled),
+            reclaim: .removed)))
+
+        #expect(rendered.contains("teardown-hook: signalled"),
+                "a hook something else stopped answered nothing, and the line says which")
+        #expect(!rendered.contains("teardown-hook: deadline-expired"),
+                "and it is not attributed to cowork's own kill")
+    }
+
+    @Test func `a refused declaration holds the directory and the row says so`() throws {
+        // The stored-declaration refusal: a fault with NO reclaim. The
+        // directory is still there, so the row's word is the held one — never
+        // absent, which would read as a dispatch that declared nothing.
+        let fact = TeardownFact(
+            hook: TeardownFact.Hook(exit: nil, diagnostics: "the stored teardown command "
+                                        + "has no elements, so there is nothing to run",
+                                    fault: .notStarted),
+            reclaim: nil)
+
+        #expect(try statusLines(of: settledDeclared(fact: fact))
+            .contains("teardown-hook: not-started"))
+        #expect(try listedRow(of: settledDeclared(fact: fact)).rendered
+            .contains("teardown: held (hook_fault)"),
+                "the directory is held, and the word says why it is not an ordinary hold")
+    }
+
+    @Test(arguments: [
+        (why: "a fault", fact: TeardownFact(
+            hook: TeardownFact.Hook(exit: nil, deadlineExpired: false,
+                                    diagnostics: "the hook could not be started: ENOENT",
+                                    fault: .notStarted),
+            reclaim: .removed),
+         expecting: "the hook could not be started: ENOENT"),
+        (why: "a non-zero exit", fact: TeardownFact(
+            hook: TeardownFact.Hook(exit: 7, deadlineExpired: false,
+                                    diagnostics: "leftover lock in /x"),
+            reclaim: .removed),
+         expecting: "leftover lock in /x"),
+    ])
+    func `what the hook said is rendered wherever the hook stage did not end cleanly`(
+        why: String, fact: TeardownFact, expecting: String
+    ) throws {
+        // The bounded diagnostics were captured, encoded and made durable, and
+        // rendered NOWHERE — so a caller was handed a number and told to guess.
+        let rendered = try statusLines(of: settledDeclared(fact: fact))
+
+        #expect(rendered.contains("teardown-hook-diagnostics: \(expecting)"),
+                "\(why): the number alone is not a report")
+    }
+
+    @Test func `hook diagnostics cannot forge a status line`() throws {
+        // Somebody else's bytes on a `key: value` line, folded exactly as a
+        // worker's declared reason is: a hook that writes a newline and a
+        // plausible key must not be able to add a field to cowork's account.
+        let rendered = try statusLines(of: settledDeclared(fact: TeardownFact(
+            hook: TeardownFact.Hook(exit: 3,
+                                    diagnostics: "boom\nteardown-reclaim: removed"),
+            reclaim: nil)))
+
+        #expect(!rendered.contains("\nteardown-reclaim: removed"),
+                "the hook's own text can never become a line of cowork's")
+        #expect(rendered.contains(#"teardown-hook-diagnostics: boom\nteardown-reclaim: removed"#),
+                "it arrives folded and whole, injectively, on the `oneLine` grammar")
+    }
+
+    @Test func `a clean hook's chatter is not rendered as a diagnostic`() throws {
+        let rendered = try statusLines(of: settledDeclared(fact: TeardownFact(
+            hook: TeardownFact.Hook(exit: 0, diagnostics: "removed the worktree"),
+            reclaim: .removed)))
+
+        #expect(!rendered.contains("teardown-hook-diagnostics"),
+                "a hook that did its job and said so is not reporting a problem")
+    }
+
     // MARK: Status — the derived hold, by name
 
     @Test(arguments: [

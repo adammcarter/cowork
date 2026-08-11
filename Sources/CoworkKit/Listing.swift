@@ -319,7 +319,11 @@ public struct DispatchRow: Equatable, Sendable {
         /// byte for byte. `reclaimed` is a fact whose reclaim removed the
         /// directory or found it already gone; `held` is a declared, terminal
         /// record with no fact — kept on purpose, and the WHY belongs to
-        /// `status`.
+        /// `status`. Either word may carry the `verdict` field's kind of
+        /// qualifier — `reclaimed (hook_fault)` — when the caller's own
+        /// cleanup did not run: the directory's fate stays the headline, and
+        /// an unqualified word beside a faulted hook stage would report a
+        /// cleanup that never happened as one that did.
         public let teardown: String?
     }
 
@@ -852,8 +856,20 @@ public struct Listing: Sendable {
     private func teardownWord(of record: DispatchRecord) -> String? {
         guard record.teardown != nil else { return nil }
         if let fact = record.teardownFact {
+            // The hook stage's fault QUALIFIES the word, on the `verdict`
+            // field's own grammar in this file — a headline word and the
+            // parenthesised qualifier that says what it is worth. The
+            // directory's fate is unchanged and still the headline; what
+            // changes is that a caller's cleanup which never ran can no longer
+            // read as an unqualified success (ADR 027 clause 8).
+            let qualifier = fact.hook?.fault != nil ? " (hook_fault)" : ""
             switch fact.reclaim {
-            case .removed, .alreadyAbsent: return "reclaimed"
+            case .removed, .alreadyAbsent: return "reclaimed" + qualifier
+            // A stage-one fault that held the reclaim — a stored declaration
+            // cowork could not run — keeps its directory, so it keeps the held
+            // word, qualified. Absent it would read as a dispatch that
+            // declared no teardown at all.
+            case .none where fact.hook?.fault != nil: return "held" + qualifier
             // A fact whose reclaim was refused, or that never reached one, is
             // neither of the two renderer-owned words; the detail is
             // `status`'s to carry.

@@ -78,8 +78,8 @@ public struct TeardownFact: Equatable, Sendable, Codable {
             case signalled
         }
 
-        /// The exit status, or `nil` when the deadline killed the command
-        /// before it produced one.
+        /// The exit status, or `nil` when the command produced none — the
+        /// deadline killed it, something else did, or it never started.
         public let exit: Int32?
         /// Whether the fixed deadline expired and the command was stopped.
         public let deadlineExpired: Bool
@@ -247,8 +247,16 @@ public final class TeardownRunner: @unchecked Sendable {
         } catch {
             // Stage one's own failure story, said rather than swallowed
             // (ADR 027 clause 8) — and it does not stop the reclaim.
+            //
+            // NAMED as a fault, because the shape alone cannot carry it: no
+            // exit and no deadline is the same shape a hook that ran and could
+            // not be read leaves, and a stage that says nothing about itself
+            // is read as one that worked. The image is checked absolute at
+            // DECLARATION and never stat'd, so an ordinary uninstalled command
+            // reaches here.
             return TeardownFact.Hook(exit: nil, deadlineExpired: false,
-                                     diagnostics: "the hook could not be started: \(error)")
+                                     diagnostics: "the hook could not be started: \(error)",
+                                     fault: .notStarted)
         }
         // The child owns its three ends from the spawn; a parent still holding
         // them is a pipe that never reaches EOF. The hook is handed nothing on
@@ -295,6 +303,7 @@ public final class TeardownRunner: @unchecked Sendable {
         diagnostics.append(heard.prefix(max(0, boundedBy - diagnostics.count)))
 
         let exit: Int32?
+        var fault: TeardownFact.Hook.Fault?
         if case let .exited(code) = status, !deadlineExpired {
             exit = code
         } else {
@@ -302,9 +311,18 @@ public final class TeardownRunner: @unchecked Sendable {
             // No exit status exists, and inventing one from the signal number
             // would report a stopped hook as one that answered.
             exit = nil
+            // Whose kill it was, and the DEADLINE WINS: cowork's own stop is a
+            // SIGKILL too, so reading the signal first would relabel every
+            // deadline as somebody else's doing. Outside the deadline, a hook
+            // something else killed is a fault of its own — a stage with no
+            // exit, no deadline and no name is one nothing renders, which is
+            // how a cleanup that never completed came to read as a clean
+            // teardown (ADR 027 clause 8).
+            fault = deadlineExpired ? nil : (status?.wasSignalled == true ? .signalled : nil)
         }
         return TeardownFact.Hook(exit: exit, deadlineExpired: deadlineExpired,
-                                 diagnostics: String(decoding: diagnostics, as: UTF8.self))
+                                 diagnostics: String(decoding: diagnostics, as: UTF8.self),
+                                 fault: fault)
     }
 
     /// Read this channel to EOF, keeping no more than `bound` bytes. The

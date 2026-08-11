@@ -363,8 +363,30 @@ public extension DispatchStatus {
             // the worker's outcome (ADR 027 clause 8).
             var lines: [String] = []
             if let hook = fact.hook {
+                // The fault FIRST, and it is the whole of what stage one has to
+                // say: a hook that never started or that something else killed
+                // produced no exit and is not the deadline's, and a stage that
+                // renders nothing is read as one that ran (ADR 027 clause 8).
+                switch hook.fault {
+                case .notStarted: lines.append("teardown-hook: not-started")
+                case .signalled: lines.append("teardown-hook: signalled")
+                case .none: break
+                }
                 if let exit = hook.exit { lines.append("teardown-hook-exit: \(exit)") }
                 if hook.deadlineExpired { lines.append("teardown-hook: deadline-expired") }
+                // What the hook SAID, wherever the stage did not end cleanly.
+                // The bytes were captured, bounded and made durable and nothing
+                // rendered them, which handed a caller a number and left them
+                // to guess at the reason. A hook that did its job and said so
+                // is not reporting a problem, so its chatter stays out.
+                //
+                // FOLDED, on the declared-reason grammar: it is somebody else's
+                // multi-line text, and unfolded on a `key: value` line it would
+                // be a value that can forge a field of cowork's.
+                if !hook.diagnostics.isEmpty, hook.fault != nil || hook.deadlineExpired
+                    || hook.exit != 0 {
+                    lines.append("teardown-hook-diagnostics: \(Self.oneLine(hook.diagnostics))")
+                }
             }
             if let reclaim = fact.reclaim {
                 lines.append("teardown-reclaim: \(reclaim.rawValue)")

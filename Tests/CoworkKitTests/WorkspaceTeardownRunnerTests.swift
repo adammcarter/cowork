@@ -133,6 +133,70 @@ struct WorkspaceTeardownRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
+    // MARK: A hook stage that produced no outcome says so
+
+    @Test func `a hook that never started is not reported as a clean teardown`() async throws {
+        // The image is checked absolute at DECLARATION and never stat'd, so a
+        // command whose file is gone by the time the dispatch settles — moved,
+        // uninstalled, on an unmounted volume — reaches the spawn and fails
+        // there. The caller's cleanup provably did not run, and a fact that
+        // said only "reclaimed" would report that as a teardown that worked.
+        let vanishing = try hook("vanishing", body: "exit 0")
+        let (record, directory) = try settledDeclared(argv: [vanishing, "{workspace}"])
+        try FileManager.default.removeItem(atPath: vanishing)
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.fault == .notStarted,
+                "a hook that never started is a teardown HOOK FAULT, named as one")
+        #expect(fact.hook?.exit == nil, "there is no exit status, and none is invented")
+        #expect(fact.hook?.deadlineExpired == false, "and this is not the deadline's doing")
+        #expect(fact.hook?.diagnostics.contains("could not be started") == true,
+                "the reason travels with the fault (ADR 027 clause 8)")
+        #expect(fact.reclaim == .removed, """
+            and the reclaim still proceeds — a teardown failure never changes what \
+            happens to the directory, only what is REPORTED about it
+            """)
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a hook killed by something other than the deadline is not reported as an exit`()
+        async throws {
+        // Self-signalled, so nothing has to race: the hook dies by SIGKILL
+        // well inside the deadline. It produced no exit status, and cowork did
+        // not stop it — reporting either would be an invention.
+        let suicidal = try hook("suicidal", body: "kill -KILL $$")
+        let (record, directory) = try settledDeclared(argv: [suicidal, "{workspace}"])
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.fault == .signalled,
+                "a hook something else killed is a fault of its own, not a silent nothing")
+        #expect(fact.hook?.exit == nil)
+        #expect(fact.hook?.deadlineExpired == false,
+                "the deadline is cowork's own kill, and this one was not cowork's")
+        #expect(fact.reclaim == .removed, "the reclaim proceeds, exactly as for any hook")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a hook the deadline killed keeps the deadline's word, not the signal's`()
+        async throws {
+        // Precedence, pinned: cowork's own stop is a SIGKILL too, and reading
+        // the signal first would relabel every deadline as somebody else's
+        // kill.
+        let stuck = try hook("stuck-precedence", body: "sleep 60")
+        let (record, _) = try settledDeclared(argv: [stuck, "{workspace}"])
+
+        let fact = await runner(deadline: .milliseconds(300)).tearDown(record)
+
+        #expect(fact.hook?.deadlineExpired == true)
+        #expect(fact.hook?.fault == nil,
+                "the deadline accounts for this hook entirely; a second word would double-report")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
     // MARK: A stored declaration is untrusted input
 
     @Test(arguments: [
