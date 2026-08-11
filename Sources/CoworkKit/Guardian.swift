@@ -238,6 +238,15 @@ public actor Guardian {
         /// signal, so a second caller arriving mid-grace defers instead of
         /// signalling the same group again.
         case terminating(Identity, Cause)
+        /// The group has been killed and the survey is running, between the
+        /// kill and the reap — the un-reaped leader still reserves the group
+        /// id, so this is the one window a fresh scan can trust. Entered
+        /// SYNCHRONOUSLY with the group kill, because the survey is a
+        /// suspension inside `conclude` and the actor is re-entrant there: a
+        /// caller arriving mid-survey must find a phase that says "an ending
+        /// is being carried out", not walk toward a second reap or a
+        /// provisional `unchecked`.
+        case verifying(Identity)
         case reaped(FinalStatus)
     }
 
@@ -257,11 +266,17 @@ public actor Guardian {
     /// guardian with no discovery, whose endings stay `unchecked` — the
     /// truthful answer for a search that cannot run.
     ///
-    /// BUILDER: held but not yet consulted. `start()` records the spawn ledger
-    /// through it, and `conclude` runs a `ContainmentVerifier` between the
-    /// group kill and the reap, from an explicit `verifying` phase entered
-    /// synchronously before any await.
+    /// `start()` records the spawn ledger through it, and `conclude` runs a
+    /// `ContainmentVerifier` between the group kill and the reap, from the
+    /// explicit `verifying` phase entered synchronously before any await.
     private let discovery: (any ProcessDiscovery)?
+
+    /// Every (pid, start_time) recorded at spawn — the ledger of ADR 022
+    /// clause 7. No periodic descendant observer in v1: the spike proved a
+    /// helper can `setsid` within microseconds of birth, faster than any poll,
+    /// so the exec-time mark scan is the backstop and this holds what the
+    /// spawn itself could witness.
+    private var ledger: [SpawnLedgerEntry] = []
     /// The conversation this worker is holding, or `nil` for a one-shot.
     ///
     /// It decides the one thing the spike found cannot be generalised: stdin
@@ -376,6 +391,9 @@ public actor Guardian {
         case let .live(identity): identity
         case let .exitObserved(identity, _): identity
         case let .terminating(identity, _): identity
+        // Still truthfully held: the survey runs before the reap, so the
+        // number is reserved by the un-reaped leader for this whole phase.
+        case let .verifying(identity): identity
         case .notSpawned, .preventedBefore, .reaped: nil
         }
     }
@@ -400,7 +418,7 @@ public actor Guardian {
     public var untilCeiling: Duration? {
         switch phase {
         case .notSpawned, .preventedBefore, .reaped: nil
-        case .live, .exitObserved, .terminating: remainingTime()
+        case .live, .exitObserved, .terminating, .verifying: remainingTime()
         }
     }
 
@@ -436,7 +454,7 @@ public actor Guardian {
             return exit
         case let .reaped(final):
             return final.exit
-        case .terminating:
+        case .terminating, .verifying:
             // Somebody is already carrying an ending out. Answering here would
             // invite a second claimant into a race that has been decided.
             return nil
@@ -470,7 +488,7 @@ public actor Guardian {
             throw Refusal.launchPrevented(cause)
         case .notSpawned:
             break
-        case .live, .exitObserved, .terminating, .reaped:
+        case .live, .exitObserved, .terminating, .verifying, .reaped:
             throw Refusal.alreadyStarted
         }
 
@@ -492,6 +510,16 @@ public actor Guardian {
         let identity = Identity(pid: pid, group: pid)
         phase = .live(identity)
         deadline = .now + bound.total
+
+        // The ledger entry, written the moment the pid exists (ADR 022 clause
+        // 7). The start time travels with it because the pid alone is
+        // worthless by the time anybody reads it back. A worker already gone
+        // by this read simply leaves no entry — the mark and the group still
+        // cover it, and a pair invented here would be the pid-reuse kill
+        // waiting to happen.
+        if let discovery, let observed = discovery.identity(of: pid) {
+            ledger.append(SpawnLedgerEntry(pid: pid, started: observed.started))
+        }
 
         // The readers are armed BEFORE the task is handed over. A worker that
         // fills its output pipe before it reads its own stdin would otherwise
@@ -571,13 +599,15 @@ public actor Guardian {
             // Already ended. It is offered no courtesy signal — there is nobody
             // left to be courteous to — but the GROUP still goes, because a
             // helper the worker started can outlive it.
-            let final = conclude(identity, reachedDeadline: false)
+            let final = await conclude(identity, reachedDeadline: false)
             await releaseStreams()
             return final.containment
-        case .terminating:
+        case .terminating, .verifying:
             // Somebody is already carrying out an ending. A second SIGTERM
             // would buy nothing and a second reap would be the defect this
-            // whole type exists to prevent, so this waits for theirs.
+            // whole type exists to prevent, so this waits for theirs — and a
+            // survey mid-flight is waited out too, so the answer is the
+            // verdict the ending settled, never a provisional `unchecked`.
             return await awaitingSomebodyElsesEnding()
         case let .live(identity):
             // The cause is what says whether this run overran, because the
@@ -608,14 +638,15 @@ public actor Guardian {
             case let .reaped(final):
                 return report(final)
             case let .exitObserved(identity, _):
-                // Concluded here, in this turn. There is no `await` between
-                // reading this phase and the transition into `reaped` inside
-                // `conclude`, which is what stops a second caller reading the
-                // same phase and reaping as well.
-                let final = conclude(identity, reachedDeadline: false)
+                // Concluded here. There is no suspension between reading this
+                // phase and the transition into `verifying` at the top of
+                // `conclude` — a same-actor call suspends only where the body
+                // does — which is what stops a second caller reading the same
+                // phase and reaping as well.
+                let final = await conclude(identity, reachedDeadline: false)
                 await releaseStreams()
                 return report(final)
-            case .terminating:
+            case .terminating, .verifying:
                 await waitForChange(orAfter: nil)
                 // RE-CHECKED, never assumed. The wait above is a suspension
                 // point, and the phase this loop reads next is whatever the
@@ -732,7 +763,7 @@ public actor Guardian {
         // timed out. That is cowork stating something untrue about work that was
         // fine.
         if ending(of: identity) != nil {
-            return conclude(identity, reachedDeadline: false)
+            return await conclude(identity, reachedDeadline: false)
         }
 
         // Asked, then made. SIGKILL cannot be handled by anything, so going
@@ -750,7 +781,7 @@ public actor Guardian {
         if case let .reaped(final) = phase { return final }
 
         // The grace is over either way. A worker still here is made to go.
-        return conclude(identity, reachedDeadline: becauseDeadlinePassed)
+        return await conclude(identity, reachedDeadline: becauseDeadlinePassed)
     }
 
     /// One typed event, put where it belongs.
@@ -815,33 +846,47 @@ public actor Guardian {
         writer.start()
     }
 
-    /// Kill the group, take the ending, and free the identifier. **The only path
-    /// that reaps.**
+    /// Kill the group, survey, take the ending, and free the identifier. **The
+    /// only path that reaps.**
     ///
-    /// Deliberately synchronous from end to end. There is no suspension between
-    /// the group kill and the reap, so nothing can run in that gap — which is
-    /// what makes "the group is signalled while its leader is still un-reaped"
-    /// an invariant rather than a hope. The transition into `reaped` happens in
-    /// the same turn, so every other path finds the run already over.
-    private func conclude(_ identity: Identity, reachedDeadline: Bool) -> FinalStatus {
+    /// The group kill and the transition into `verifying` happen in ONE turn
+    /// with no suspension between them, so no caller can slip into the gap the
+    /// old synchronous conclude never had — everything arriving from here
+    /// reads `verifying` and defers. The survey then runs between the kill and
+    /// the reap, which is the only safe window: before the SIGKILL the
+    /// survivors are still being made, and after the reap the group id is free
+    /// for a stranger to wear. The transition into `reaped` is again one turn,
+    /// so every other path finds the run already over.
+    private func conclude(_ identity: Identity, reachedDeadline: Bool) async -> FinalStatus {
         // Everything the worker started goes now, while the un-reaped leader
         // still reserves the number being signalled. A grandchild outliving its
         // parent shell is the ordinary shape of an agent CLI, which is why the
         // GROUP is what goes rather than the child.
         _ = control.signalGroup(identity.group, SIGKILL)
+        phase = .verifying(identity)
+
+        // The survey, or the honest absence of one. `unchecked` survives only
+        // where no discovery was given — a search that cannot run — and is
+        // never the answer for a search that ran and failed, which is `fault`.
+        var containment = Containment.unchecked
+        if let discovery {
+            let verifier = ContainmentVerifier(
+                discovery: discovery,
+                // A guardian with no mark still surveys by ledger and group; a
+                // minted id matches no process, so the mark mechanism is
+                // simply inert rather than wrongly permissive.
+                dispatch: mark ?? DispatchID(),
+                group: identity.group, ledger: ledger)
+            containment = await verifier.survey()
+        }
 
         var exit = ExitStatus.unreported
-        // `unchecked`, never anything better. The group was signalled, not
-        // surveyed: a helper that escaped into another group survives the kill,
-        // and this build has no discovery that could prove it did not
-        // (ADR 001 clause 7).
-        var containment = Containment.unchecked
         do {
             exit = ExitStatus(waitStatus: try control.reap(identity.pid))
         } catch {
             // A reap that failed means cowork cannot say the leader is gone.
-            // Reporting anything else would vouch for containment nobody
-            // established.
+            // Whatever the survey earned, reporting it would vouch for
+            // containment nobody established — the fault outranks it.
             containment = .fault
         }
 
@@ -990,14 +1035,21 @@ public actor Guardian {
         while true {
             // RE-CHECKED on every pass. This loop exists precisely because the
             // phase it is waiting on changes underneath it.
-            if case let .reaped(final) = phase { return final.containment }
-            guard case .terminating = phase else {
+            switch phase {
+            case let .reaped(final):
+                return final.containment
+            case .terminating, .verifying:
+                // An ending is being carried out — including the survey, whose
+                // verdict is still being earned. Waiting here is what stops a
+                // latecomer reading a provisional `unchecked` off a run whose
+                // real answer arrives a moment later.
+                await waitForChange(orAfter: nil)
+            case .notSpawned, .preventedBefore, .live, .exitObserved:
                 // The termination gave the worker up without reaping it, which
                 // nothing does today. Claiming containment cowork did not
                 // establish would be worse than saying nothing.
                 return .unchecked
             }
-            await waitForChange(orAfter: nil)
         }
     }
 
