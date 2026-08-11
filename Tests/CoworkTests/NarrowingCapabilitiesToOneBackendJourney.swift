@@ -50,7 +50,8 @@ struct NarrowingCapabilitiesToOneBackendJourney {
         task_delivery = "stdin_json_stream_user"
 
         [provider.omlx]
-        base_url = "https://127.0.0.1:8062"
+        base_url = "http://127.0.0.1:1"
+        kind = "anthropic"
         """)
     }
 
@@ -77,6 +78,38 @@ struct NarrowingCapabilitiesToOneBackendJourney {
         let answer = try capabilityAnswer(from: try configured(), backend: "omlx")
 
         #expect(answer.backends == ["omlx"], "\(answer.raw)")
+    }
+
+    @Test func `contacts only the endpoint named by the narrowing`() throws {
+        let contactStage = try JourneyStage()
+        let a = try StubEndpoint(
+            contactStage, named: "narrow-a",
+            replying: httpResponse(200, "OK", body: #"{"ignored":"a"}"#))
+        try a.start()
+        defer { a.stop() }
+        let b = try StubEndpoint(
+            contactStage, named: "narrow-b",
+            replying: httpResponse(200, "OK", body: #"{"ignored":"b"}"#))
+        try b.start()
+        defer { b.stop() }
+
+        var environment = try contactStage.catalogueConfigured(
+            contactStage.providerRow("a", port: a.port, credential: "env:CAPABILITY_KEY_A")
+                + contactStage.providerRow("b", port: b.port, credential: "env:CAPABILITY_KEY_B"))
+        environment["CAPABILITY_KEY_A"] = "CAPABILITY-SECRET-A"
+        environment["CAPABILITY_KEY_B"] = "CAPABILITY-SECRET-B"
+
+        let answer = try capabilityAnswer(from: environment, backend: "a")
+        let row = try #require(answer.row("a"), "\(answer.raw.prefix(600))")
+
+        try #require(row["reachability"] == "reachable", "\(row.fields)")
+        #expect(answer.backends == ["a"])
+        #expect(a.request.count == 1, "\(a.request.summary)")
+        #expect(a.request["Authorization"] == "Bearer CAPABILITY-SECRET-A",
+                "\(a.request.summary)")
+        #expect(b.request.count == 0, "\(b.request.summary)")
+        #expect(b.isUp, "the narrowed-away endpoint's connection was consumed")
+        #expect(!b.request.raw.contains("CAPABILITY-SECRET-A"), "\(b.request.summary)")
     }
 
     @Test(arguments: ["Present", "present ", "presen", "nothing-like-it", ""])

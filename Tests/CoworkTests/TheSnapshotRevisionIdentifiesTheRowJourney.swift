@@ -37,15 +37,16 @@ import Testing
 @Suite
 struct TheSnapshotRevisionIdentifiesTheRowJourney {
     private let stage: JourneyStage
+    private let host: String
 
     init() throws {
         stage = try JourneyStage()
+        host = "http://127.0.0.1:\(try vacatedPort())"
     }
 
-    /// A host nothing on this machine holds. `capabilities` contacts no
-    /// endpoint, so nothing here needs a listener — and a journey that started
-    /// one would be staging a contact it is asserting never happens.
-    private static let host = "https://127.0.0.1:8062"
+    /// A kernel-chosen local port released before this suite instance uses it.
+    /// Rows with a models path may probe it and receive an immediate refusal;
+    /// no fixed port and no external host becomes part of snapshot tests.
 
     /// The revision one configuration produces, from one whole cowork process.
     private func revision(of providerRows: String,
@@ -58,7 +59,7 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
     private func row(_ body: String) -> String {
         """
         [provider.served]
-        base_url = "\(Self.host)"
+        base_url = "\(host)"
         \(body)
 
         """

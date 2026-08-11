@@ -38,9 +38,12 @@ import Foundation
 //     backend-display: ⟨FSI⟩omlx⟨PDI⟩
 //     transport: endpoint
 //     configuration-admission: accepted
-//     endpoint-display: ⟨FSI⟩https://127.0.0.1:8062⟨PDI⟩
+//     endpoint-display: ⟨FSI⟩https://127.0.0.1:54321⟨PDI⟩
 //     launch-preflight: not_applicable
-//     reachability: not_checked
+//     reachability: reachable
+//     reachability-http: 200
+//     reachability-basis: live_probe
+//     reachability-observed-at: 2026-08-11T01:23:45Z
 //     interactive: not_declared
 //     resume: not_declared
 //
@@ -140,7 +143,9 @@ private let capabilityKeys: Set<String> = [
     "configuration-snapshot-revision", "backend-id", "backend-display", "transport",
     "configuration-admission", "configuration-rejection-display",
     "configured-executable-display", "launch-path-display", "launch-path-truncated",
-    "launch-preflight", "launch-preflight-basis", "reachability", "endpoint-display",
+    "launch-preflight", "launch-preflight-basis", "reachability",
+    "reachability-fault", "reachability-fault-value", "reachability-http",
+    "reachability-basis", "reachability-observed-at", "endpoint-display",
     // The two conversation facts, and the driver a row selects. They are here
     // because the GRAMMAR grew, not because an assertion needed help: this set
     // is what the reader recognises at all, so a key missing from it is a line
@@ -153,6 +158,17 @@ private let capabilityKeys: Set<String> = [
     // by a blank line, so an unrendered one could forge a field or a whole row.
     "interactive", "resume", "session-driver-display",
 ]
+
+/// Shape-only validation for a live observation's provenance. No journey
+/// compares the value to its own clock; it proves only that the wire carries a
+/// parseable UTC instant.
+func isUTCReachabilityInstant(_ value: String?) -> Bool {
+    guard let value, value.hasSuffix("Z") else { return false }
+    let formatter = ISO8601DateFormatter()
+    if formatter.date(from: value) != nil { return true }
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.date(from: value) != nil
+}
 
 // MARK: Asking
 

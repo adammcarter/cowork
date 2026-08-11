@@ -62,7 +62,8 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         task_delivery = "stdin_json_stream_user"
 
         [provider.omlx]
-        base_url = "https://127.0.0.1:8062"
+        base_url = "http://127.0.0.1:1"
+        kind = "anthropic"
         """)
     }
 
@@ -138,7 +139,8 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
                 #expect(reachability == "not_applicable", "\(shape)")
             case ("endpoint", "accepted"):
                 #expect(preflight == "not_applicable", "\(shape)")
-                #expect(reachability == "not_checked", "\(shape)")
+                #expect(["reachable", "unreachable", "not_probed"].contains(reachability),
+                        "an accepted endpoint used a word outside the closed vocabulary: \(shape)")
             case ("endpoint", "rejected"):
                 #expect(preflight == "not_applicable", "\(shape)")
                 #expect(reachability == "not_performed(configuration_rejected)", "\(shape)")

@@ -63,7 +63,8 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         task_delivery = "stdin_json_stream_user"
 
         [provider.omlx]
-        base_url = "https://127.0.0.1:8062"
+        base_url = "http://127.0.0.1:1"
+        kind = "anthropic"
         """)
     }
 
@@ -161,7 +162,8 @@ struct ACapabilityRowIsEvidenceNotAVerdictJourney {
         task_delivery = "stdin_json_stream_user"
 
         [provider.omlx]
-        base_url = "https://127.0.0.1:8062"
+        base_url = "http://127.0.0.1:1"
+        kind = "anthropic"
         """)
     }
 

@@ -3,9 +3,9 @@ schema_version: 1
 #
 # The sixth of ADR 016's ten tools, and the first that answers a question asked
 # BEFORE a dispatch. It LOOKS and it does not RUN: read the configuration
-# snapshot, ask the filesystem about the frozen launch pathname, and report both
-# answers separately. Every row is `planned` until a journey against the built
-# executable proves it.
+# snapshot, ask the filesystem about frozen CLI pathnames, and make one bounded
+# GET to each endpoint's models path. Every observation is reported separately;
+# no row is upgraded into a verdict.
 feature:
   id: capabilities
   name: Seeing what can be dispatched to, before dispatching
@@ -13,8 +13,9 @@ feature:
     A caller holding no identifier and no configuration file still has to choose
     a backend. `capabilities` enumerates the ones the running server's snapshot
     holds, with the provenance of every claim attached — what the configuration
-    reader decided, and what a filesystem look at that instant could and could
-    not establish. It never states a verdict, because there is only evidence.
+    reader decided, what a filesystem look could establish for a CLI row, and
+    what one live HTTP probe observed for an endpoint. It never states a verdict,
+    because there is only evidence.
 metadata:
   owner: cowork
   lifecycle: active
@@ -46,13 +47,13 @@ use_cases:
         steps:
           - Ask for capabilities against a snapshot holding a present executable, an absent one, a row the reader refused, and an endpoint.
           - Read each row's configuration verdict and its launch preflight separately.
-          - Look for anything that started, was recorded, or was contacted.
+          - Look for anything that started or was recorded, and inspect the endpoint probe request.
     observable_outcomes:
       - One row comes back for every backend in the snapshot, accepted and rejected alike.
       - An accepted CLI row whose pathname names an executable file reads candidate_by_metadata, which is the ceiling a look can buy.
       - An accepted CLI row whose pathname names nothing reads unavailable with the reason named — the case people actually hit.
-      - No process is started, no dispatch record is written, and no endpoint is contacted.
-      - Two calls answer the same way, because each one performs the promised point-in-time look rather than serving a memory.
+      - No process is started and no dispatch record is written; each probeable endpoint receives one bounded GET to its models path.
+      - Every call performs fresh filesystem and endpoint observations rather than serving a cache, so reachability may change while configuration facts do not.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -66,7 +67,7 @@ use_cases:
       mode: none
 
   - id: capabilities.a_row_states_evidence_and_never_a_verdict
-    title: A row states two separate pieces of evidence and never recombines them into a verdict
+    title: A row states each evidence layer separately and never recombines them into a verdict
     lifecycle: active
     value_tier: critical
     journey_role: edge
@@ -91,10 +92,10 @@ use_cases:
         steps:
           - Read every row of a mixed snapshot end to end.
           - Look for an aggregate word, a summary field, or an ordering that ranks the backends.
-          - Read the interactive and session claims for a backend that declares them and whose file looks perfect.
+          - Read configuration, launch and reachability evidence separately, then inspect the interactive and session claims.
     observable_outcomes:
       - The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire.
-      - No row carries a status, verdict or other aggregate that recombines the two evidence layers.
+      - No row carries a verdict or other aggregate that recombines its independent evidence layers.
       - Interactive and session support read configured_unverified however good the filesystem evidence is, because a look is not a handshake.
       - Each row states its evidence basis, and the answer names the configuration snapshot both the admission facts and the frozen pathnames came from.
       - Nothing in the answer claims the exact file, the same binary, or that a dispatch will run — a pathname is evidence about a name and never about bytes.
@@ -185,6 +186,7 @@ use_cases:
       - A backend the configuration rejected still gets its row, because the row is where the caller finds out why they cannot use it.
       - A name outside accepted-union-rejected is refused as unknownBackend rather than answered with an empty result, so a typo cannot read as an absence.
       - The refusal names itself, so a caller can branch on it without parsing English.
+      - Narrowing to an endpoint resolves only that row's credential and probes only that endpoint; narrowing to a CLI or unknown name performs no endpoint work.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -197,9 +199,9 @@ use_cases:
     approval_policy:
       mode: none
 
-  - id: capabilities.an_endpoint_row_is_a_name_and_never_a_contact
-    title: An endpoint row states that nothing was contacted, and discloses scheme, host and port only
-    lifecycle: active
+  - id: capabilities.an_endpoint_row_discloses_only_observed_facts
+    title: An endpoint row carries cowork's observation and nothing the endpoint wrote
+    lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -212,23 +214,194 @@ use_cases:
           - {kind: adr, ref: "ADR 006 clause 4 — diagnostics are a sink a secret may not enter"}
           - {kind: adr, ref: "ADR 005 clause 4 — a provider being unreachable is a fact about right now, not a mistake in a file"}
           - {kind: defect, ref: "base_url is a free string, so a row could carry https://user:token@host/ or an API key in a query"}
-    actor: A user whose provider row carries credentials in its URL, as a real one can
-    intent: See which endpoints are configured without leaking how to authenticate to them.
+          - {kind: defect, ref: "a redirect or reflected credential could turn a live probe into a secret-disclosure path"}
+    actor: A user probing an endpoint outside cowork's trust boundary
+    intent: See the live observation without receiving remote-controlled text or secrets.
     preconditions:
-      - A provider row names a URL carrying userinfo, a path, a query and a fragment, and a credential reference.
+      - A provider row names a credential and a URL with a path and query; its endpoint reflects the credential and redirects to another live listener.
     trigger: A caller asks for capabilities.
     scenarios:
-      - id: capabilities.an_endpoint_row_is_a_name_and_never_a_contact.main
+      - id: capabilities.an_endpoint_row_discloses_only_observed_facts.main
         kind: steps
         steps:
-          - Read the endpoint row for a provider whose URL carries a secret in every part that can hold one.
-          - Read the same fields on a CLI row.
+          - Probe the configured endpoint and let it answer with a redirect, reflected credential, hostile headers and body.
+          - Inspect the row and both listeners.
     observable_outcomes:
-      - The endpoint row says its launch preflight is not applicable — there is no process image — and that reachability was not checked, stated rather than implied.
+      - The endpoint row says its launch preflight is not applicable — there is no process image — and reports the HTTP status as a live observation.
       - The endpoint is reported as scheme, host and port only, so userinfo, path, query and fragment never reach the caller.
-      - "The credential reference does not travel either: it names where a secret lives."
-      - A URL that named no port does not acquire a default one, because that would be cowork stating something the configuration did not.
-      - A CLI row never wears the endpoint vocabulary, and an endpoint row never wears the filesystem one.
+      - Nothing the endpoint wrote — body, header, reason phrase or redirect target — appears in any row, fault or diagnostic.
+      - A redirect status is carried verbatim and its Location host is not contacted.
+      - The resolved credential and its reference appear nowhere in the answer.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.an_endpoint_row_carries_a_live_reachability_observation
+    title: An endpoint row carries one fresh HTTP reachability observation with its provenance
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-011, capabilities, reachability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 011 clauses 3 and 9 — endpoint availability is a live observation with a timestamp, performed for each call"}
+          - {kind: measurement, ref: "2026-08-11 spike — a loopback 401 returned a status in 1 ms and proved the auth stop is observable"}
+    actor: A caller choosing between configured endpoint backends
+    intent: Tell a host that answered now from one that did not, without reading that as a dispatch verdict.
+    preconditions:
+      - A configuration holds an endpoint with a models path and any declared credential resolves.
+    trigger: A caller asks for capabilities.
+    scenarios:
+      - id: capabilities.an_endpoint_row_carries_a_live_reachability_observation.main
+        kind: steps
+        steps:
+          - Ask against local responders returning 200 and 401.
+          - Inspect the request bytes and each rendered row.
+    observable_outcomes:
+      - Any HTTP response means `reachable`; 200, 401 and 3xx are carried verbatim under `reachability-http` and never judged.
+      - >-
+        A row reached on the wire carries `reachability-basis: live_probe` and a
+        parseable UTC `reachability-observed-at`.
+      - The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential.
+      - A status already received outranks cowork's later cancellation of its own receive.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.an_unreachable_endpoint_says_which_stop_it_reached
+    title: An endpoint that did not answer names the transport stop and remains bounded
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, capabilities, reachability, bounded]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-11 spike — refused, timeout and connection-lost are distinct loopback observations; concurrent hangs cost max rather than sum"}
+          - {kind: existing-row, ref: "Catalogue.Fault transport vocabulary"}
+    actor: A caller diagnosing why an endpoint did not answer
+    intent: Apply the fix for the stop cowork actually observed and keep one slow host from serialising all rows.
+    preconditions:
+      - One local endpoint answers, one port has been vacated, and one listener accepts without answering.
+    trigger: A caller asks for capabilities over the mixed snapshot.
+    scenarios:
+      - id: capabilities.an_unreachable_endpoint_says_which_stop_it_reached.main
+        kind: steps
+        steps:
+          - Probe the live, refused and hanging endpoints in one call.
+          - Measure the whole call and inspect every row.
+    observable_outcomes:
+      - No HTTP response means `unreachable` with exactly one of connection_refused, timeout, host_not_found, connection_lost or transport_fault.
+      - Refused and hanging endpoints remain distinct, and both carry live-probe basis and an observation time.
+      - The hanging row settles at the three-second probe bound and does not prevent the other rows from answering honestly.
+      - Three probes run concurrently, so the whole call costs less than two probe bounds rather than their sum.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.a_row_that_was_not_probed_says_so
+    title: A row that produced no defensible wire observation says why it was not probed
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-032, capabilities, reachability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never an absent credential"}
+          - {kind: defect, ref: "calling a credential gate or path gate unreachable would state a wire fact nobody established"}
+    actor: A caller whose endpoint was never asked
+    intent: Know which local gate prevented the probe without blaming the host.
+    preconditions:
+      - One endpoint's credential resolves to nothing, another credential source faults, and another dialect declares no models path.
+    trigger: A caller asks for capabilities.
+    scenarios:
+      - id: capabilities.a_row_that_was_not_probed_says_so.main
+        kind: steps
+        steps:
+          - Ask against each pre-transport stop while reachable listeners wait behind them.
+          - Inspect the rows and the listeners' request logs.
+    observable_outcomes:
+      - Each row reads `not_probed` with credential_missing, credential_unusable or no_models_path as its closed fault word.
+      - A credential fault names its `env:NAME` reference and never its value.
+      - No listener is contacted and the probe seam is not consulted for a row stopped before transport.
+      - A not-probed row carries no HTTP status and no observation timestamp.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: capabilities.a_probe_is_an_observation_and_never_re_decides_configuration
+    title: A fresh probe may change while configuration admission and snapshot identity do not
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-005, adr-011, capabilities, reachability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 — configuration facts come from the immutable server snapshot"}
+          - {kind: adr, ref: "ADR 011 clause 9 — V1 performs the endpoint probe for each call"}
+    actor: A caller comparing two capability observations from one resident server
+    intent: Distinguish a changing network observation from an unchanged configuration contract.
+    preconditions:
+      - One server holds one snapshot and its endpoint answers once before being torn down.
+    trigger: A caller asks twice, before and after the endpoint stops.
+    scenarios:
+      - id: capabilities.a_probe_is_an_observation_and_never_re_decides_configuration.main
+        kind: steps
+        steps:
+          - Ask while the endpoint is live, stop it, and ask again in the same server.
+          - Compare reachability, admission and snapshot revision across both answers.
+    observable_outcomes:
+      - The first row is reachable and the second unreachable, proving a fresh per-call probe rather than a cache.
+      - Configuration admission and configuration-snapshot-revision are byte-identical across both observations.
+      - Probe results never enter snapshot identity and never overturn the reader's admission verdict.
+      - CLI rows remain not_applicable and are never sent through the endpoint probe seam.
     host_applicability:
       - host_surface: claude.cli
         supported: true

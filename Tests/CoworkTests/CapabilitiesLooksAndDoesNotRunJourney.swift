@@ -9,10 +9,9 @@ import Testing
 /// asked BEFORE any work is dispatched: which backends can I send work to, and
 /// what is actually known about each.
 ///
-/// **It looks; it does not run.** The alternative — probe each backend with a
-/// harmless run — turns a read into a tool that executes things, costs seconds
-/// per call, and buys proof of one moment that is stale by the next. So the
-/// evidence a row carries is exactly what looking buys and never more:
+/// **It looks; it does not run.** A CLI row is inspected without launching its
+/// image. An endpoint row gets one bounded GET to its read-only models path — a
+/// live observation and never a dispatch or a harmless run.
 ///
 /// ```
 ///   configuration-admission:     accepted | rejected(reason)      the READER's verdict,
@@ -56,7 +55,11 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         return file.path
     }
 
-    private func configured() throws -> [String: String] {
+    private func configured(provider: String = """
+        [provider.omlx]
+        base_url = "http://127.0.0.1:1"
+        kind = "anthropic"
+        """) throws -> [String: String] {
         try stage.configured("""
         [cli.present]
         executable = "\(try loudExecutable("present-agent"))"
@@ -78,8 +81,7 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         args = ["-c", "true"]
         task_delivery = "stdin_json_stream_user"
 
-        [provider.omlx]
-        base_url = "https://127.0.0.1:8062"
+        \(provider)
         """)
     }
 
@@ -174,21 +176,37 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
 
     @Test func `starts nothing, records nothing, and leaves nothing behind`() throws {
         #expect(canaryIsAbsent)
+        let endpoint = try StubEndpoint(
+            stage, named: "capability-look-once",
+            replying: httpResponse(200, "OK", body: #"{"ignored":true}"#))
+        try endpoint.start()
+        defer { endpoint.stop() }
 
-        let answer = try capabilityAnswer(from: try configured())
+        let answer = try capabilityAnswer(
+            from: try configured(provider: stage.providerRow("omlx", port: endpoint.port)))
 
         #expect(!answer.isError)
+        let endpointRow = try #require(answer.row("omlx"), "\(answer.raw.prefix(600))")
+        try #require(endpointRow["reachability"] == "reachable", "\(endpointRow.fields)")
+        #expect(endpoint.request.count == 1, "\(endpoint.request.summary)")
         #expect(!FileManager.default.fileExists(atPath: sentinel.path),
-                "a look started a worker — which is the design this build refused")
+                "a capability look started a worker rather than making an HTTP observation")
         #expect(dispatchDirectories(under: records).isEmpty,
                 "a look wrote a dispatch record, so it was not a look")
         #expect(canaryIsAbsent)
     }
 
-    @Test func `answers the same way twice, because it promises a look and not a memory`()
+    @Test func `performs the promised observations on every call rather than serving a cache`()
         throws
     {
-        let environment = try configured()
+        let endpoint = try StubEndpoint(
+            stage, named: "capability-look-fresh",
+            replying: httpResponse(200, "OK", body: #"{"ignored":true}"#),
+            servingUpTo: 2)
+        try endpoint.start()
+        defer { endpoint.stop() }
+        let environment = try configured(
+            provider: stage.providerRow("omlx", port: endpoint.port))
         let first = try capabilityAnswer(from: environment)
         let second = try capabilityAnswer(from: environment)
 
@@ -196,6 +214,12 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         #expect(first.row("present")?["launch-preflight"]
             == second.row("present")?["launch-preflight"],
                 "each call performs the promised point-in-time look")
+        let firstEndpoint = try #require(first.row("omlx"), "\(first.raw.prefix(600))")
+        try #require(firstEndpoint["reachability"] == "reachable", "\(firstEndpoint.fields)")
+        #expect(second.row("omlx")?["reachability"] == "reachable")
+        #expect(endpoint.request.count == 2, "\(endpoint.request.summary)")
+        #expect(isUTCReachabilityInstant(firstEndpoint["reachability-observed-at"]))
+        #expect(isUTCReachabilityInstant(second.row("omlx")?["reachability-observed-at"]))
     }
 }
 //: @use-case:end capabilities.a_caller_can_see_every_configured_backend_before_dispatching

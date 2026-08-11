@@ -149,6 +149,27 @@ final class StubEndpoint {
         """)
     }
 
+    /// Accept one request and leave it unanswered for at most four seconds.
+    ///
+    /// The producer waits for the request before starting the bound, and polls
+    /// the halt file throughout. A fixed sleep would outlive a test that failed
+    /// before the client reached its own timeout and recreate the orphan this
+    /// fixture's teardown exists to prevent.
+    convenience init(_ stage: JourneyStage, named name: String, hangingForSeconds seconds: Int = 4)
+        throws
+    {
+        let requestLog = stage.path("\(name)-request.log")
+        let haltFile = stage.path("\(name)-halt")
+        let ticks = max(1, min(seconds, 4) * 10)
+        try self.init(stage, named: name, producing: """
+        { trap 'exit 0' TERM INT
+          n=0
+          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 50 ]; do sleep 0.1; n=$((n+1)); done
+          n=0
+          while [ ! -f "\(haltFile)" ] && [ $n -lt \(ticks) ]; do sleep 0.1; n=$((n+1)); done; }
+        """)
+    }
+
     /// Bring the listener up and do not return until the kernel says it is
     /// bound.
     ///
@@ -265,6 +286,11 @@ private func reservedPort() throws -> Int {
     guard named == 0 else { throw StubFault.noPort }
     return Int(UInt16(bigEndian: given.sin_port))
 }
+
+/// A kernel-chosen port whose reservation has been closed before it is handed
+/// back. Used only where a journey needs a real connection refusal without
+/// leaning on a fixed port another process may own.
+func vacatedPort() throws -> Int { try reservedPort() }
 
 enum StubFault: Error, CustomStringConvertible {
     case noPort
