@@ -104,7 +104,7 @@ public final class WorkspaceRoot: @unchecked Sendable {
         operationLock.lock()
         defer { operationLock.unlock() }
         guard let name = try? Self.checkedLeaf(workspace.id.value),
-              workspace.path.standardizedFileURL == workspaceURL(named: name),
+              Self.canonicalPath(workspace.path) == Self.canonicalPath(workspaceURL(named: name)),
               let provision = readProvisionRecord(named: name),
               let recordedIdentity = provision.identity?.fileIdentity,
               recordedIdentity == workspace.identity else {
@@ -320,6 +320,25 @@ public final class WorkspaceRoot: @unchecked Sendable {
 
     private func workspaceURL(named name: String) -> URL {
         root.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// One directory, named the one way gate 1 compares by. A records root can
+    /// arrive spelled more than one legitimate way — `/private/var/folders/…`
+    /// is what `/var/folders/…` resolves to, and any records root reached
+    /// through a symlink has the same shape — so BOTH operands are put through
+    /// this before they meet. MEASURED: comparing a standardized caller path
+    /// against an unstandardized `root + name` refused every reclaim under a
+    /// canonically-spelled root and leaked the directory, because
+    /// `standardizedFileURL` drops a leading `/private` only once the path
+    /// exists, which is true at reclaim and false at the `init` that recorded
+    /// the root's spelling.
+    ///
+    /// Resolution reaches the leaf too, and does not weaken what follows: the
+    /// detach and the delete go by `name` relative to descriptors held
+    /// `O_NOFOLLOW`, and a symlink planted at the leaf meets the identity gate
+    /// on the next lines as `.mismatch`, never as a removal.
+    private static func canonicalPath(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     private static func makeDirectory(_ name: String, in parent: Int32) throws {

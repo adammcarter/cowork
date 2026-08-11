@@ -627,4 +627,118 @@ struct WorkspaceProvisioningTests {
         #expect(try String(contentsOf: targetCanary, encoding: .utf8)
                 == "outside condemned tree")
     }
+
+    /// One directory, spelled two legitimate ways. `/var/folders/…` is the
+    /// symlink macOS hands out; `/private/var/folders/…` is what it resolves
+    /// to, and it is what a caller that canonicalises its own paths hands
+    /// cowork. Reclamation must behave identically through either name.
+    private enum RootSpelling: String, CaseIterable, CustomStringConvertible {
+        case symlinked
+        case canonical
+
+        var description: String { rawValue }
+
+        func spell(_ url: URL) throws -> URL {
+            switch self {
+            case .symlinked:
+                return url
+            case .canonical:
+                guard url.path.hasPrefix("/var/") || url.path.hasPrefix("/tmp/") else {
+                    throw HarnessError.operation(
+                        "the temporary root is not a /private-backed path: \(url.path)")
+                }
+                return URL(fileURLWithPath: "/private" + url.path)
+            }
+        }
+    }
+
+    /// Rollback is reclaim's pre-spawn caller and shares its every gate, so
+    /// each boundary case is asked of both entry points rather than of the one
+    /// that happened to be written first.
+    private enum Reclaimer: String, CaseIterable, CustomStringConvertible {
+        case reclaim
+        case rollback
+
+        var description: String { rawValue }
+
+        func callAsFunction(_ root: WorkspaceRoot, _ workspace: ProvisionedWorkspace) -> Reclamation {
+            switch self {
+            case .reclaim: return root.reclaim(workspace)
+            case .rollback: return root.rollback(workspace)
+            }
+        }
+    }
+
+    @Test(arguments: Reclaimer.allCases, RootSpelling.allCases)
+    private func reclaimThroughEitherRootSpelling(_ reclaimer: Reclaimer,
+                                          _ spelling: RootSpelling) throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let root = try WorkspaceRoot(at: spelling.spell(fixture.root))
+        let workspace = try root.provision(for: DispatchID(value: "d_ROOT_SPELLING"))
+        #expect(FileManager.default.fileExists(atPath: workspace.path.path))
+
+        let outcome = reclaimer(root, workspace)
+
+        #expect(outcome == .removed,
+                "the same directory named two legitimate ways is the same directory")
+        #expect(!FileManager.default.fileExists(atPath: workspace.path.path))
+        #expect(!FileManager.default.fileExists(
+            atPath: fixture.root.appendingPathComponent("d_ROOT_SPELLING").path),
+                "a refusal that reads as a removal would leak the directory silently")
+    }
+
+    /// A records root reached through ANY symlink, not just `/private`: the
+    /// root is opened under one name and the workspace is named under the
+    /// other. Both name one directory, and gate 1 resolves before it compares.
+    @Test(arguments: Reclaimer.allCases)
+    private func reclaimThroughSymlinkedRoot(_ reclaimer: Reclaimer) throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let records = fixture.stage.appendingPathComponent("records")
+        try FileManager.default.createDirectory(at: records,
+                                                withIntermediateDirectories: false)
+        let link = fixture.stage.appendingPathComponent("records-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: records)
+
+        let root = try WorkspaceRoot(at: link.appendingPathComponent("workspaces"))
+        let provisioned = try root.provision(for: DispatchID(value: "d_SYMLINKED_ROOT"))
+        let underRealName = records.appendingPathComponent("workspaces/d_SYMLINKED_ROOT")
+        #expect(FileManager.default.fileExists(atPath: underRealName.path))
+        let workspace = ProvisionedWorkspace(id: provisioned.id, path: underRealName,
+                                             identity: provisioned.identity)
+
+        let outcome = reclaimer(root, workspace)
+
+        #expect(outcome == .removed)
+        #expect(!FileManager.default.fileExists(atPath: underRealName.path))
+    }
+
+    /// The refusal gate 1 exists to fire still fires. Everything else about
+    /// this workspace is genuine — the id, the record, the identity — so the
+    /// path is the only thing that can refuse it.
+    @Test(arguments: Reclaimer.allCases)
+    private func refusePathOutsideRoot(_ reclaimer: Reclaimer) throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let root = try WorkspaceRoot(at: fixture.root)
+        let provisioned = try root.provision(for: DispatchID(value: "d_OUTSIDE_ROOT"))
+        let outsider = fixture.stage.appendingPathComponent("outside-the-root")
+        try FileManager.default.createDirectory(at: outsider,
+                                                withIntermediateDirectories: false)
+        let outsiderCanary = outsider.appendingPathComponent("canary")
+        try "outside cowork's root".write(to: outsiderCanary, atomically: true, encoding: .utf8)
+        let workspace = ProvisionedWorkspace(id: provisioned.id, path: outsider,
+                                             identity: provisioned.identity)
+
+        let outcome = reclaimer(root, workspace)
+
+        #expect(outcome == .refusedNotCondemned)
+        #expect(try String(contentsOf: outsiderCanary, encoding: .utf8)
+                == "outside cowork's root")
+        #expect(FileManager.default.fileExists(atPath: provisioned.path.path),
+                "a refusal always keeps the directory")
+        #expect(try Self.entries(in: fixture.root.appendingPathComponent("quarantine")).isEmpty)
+        #expect(try Self.entries(in: fixture.root.appendingPathComponent("reclaiming")).isEmpty)
+    }
 }
