@@ -36,6 +36,42 @@ struct NeverSpawnedSweepTests {
         TeardownRunner(control: RealProcessControl(), root: root)
     }
 
+    /// What a runner said about a fault with no record to land on, collected
+    /// rather than left to stderr — the reporting is the behaviour under test,
+    /// so it has to be readable.
+    private final class Said: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        var spoken: [String] { lock.withLock { lines } }
+        func note(_ line: String) { lock.withLock { lines.append(line) } }
+    }
+
+    @Test func `a records root the pass cannot read is reported, not passed over silently`()
+        throws {
+        // One store error skipped the ENTIRE pass — every stranded directory
+        // left where it is, and not a word said. The directories staying is
+        // the right direction; the silence is not (ADR 001 clause 7: nobody
+        // looked is not nothing).
+        let (_, directory) = try strandNeverSpawned()
+        let said = Said()
+        let runner = TeardownRunner(control: RealProcessControl(), root: root,
+                                    report: { said.note($0) })
+        // The root itself taken away underneath the store: enumeration is what
+        // fails, before any record has been judged.
+        try FileManager.default.removeItem(at: stage.appendingPathComponent("records"))
+
+        let outcomes = runner.sweepNeverSpawned(records: store)
+
+        #expect(outcomes.isEmpty, "nothing was judged, so nothing is reported as judged")
+        #expect(said.spoken.count == 1)
+        #expect(said.spoken.first?.contains("never-spawned") == true, """
+            and a person is told the pass did not run — spoken: \(said.spoken)
+            """)
+        #expect(FileManager.default.fileExists(atPath: directory.path),
+                "the safe direction is unchanged: a directory nobody could judge stays")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
     /// The crash shape: provisioned, record written, launch authorised — and
     /// no spawn ever registered.
     private func strandNeverSpawned() throws -> (id: DispatchID, directory: URL) {

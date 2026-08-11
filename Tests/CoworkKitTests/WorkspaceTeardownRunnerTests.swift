@@ -50,6 +50,39 @@ struct WorkspaceTeardownRunnerTests {
         return (record, workspace.path)
     }
 
+    /// What the runner said about a fault with no record to land on, collected
+    /// rather than left to stderr — the saying is the behaviour under test.
+    private final class Said: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        var spoken: [String] { lock.withLock { lines } }
+        func note(_ line: String) { lock.withLock { lines.append(line) } }
+    }
+
+    /// The real seam in every respect but one: it can never say whether a
+    /// process has ended. Real spawns, real kills, real reaps — so what the
+    /// runner does with an unanswerable poll is the only thing being staged.
+    private struct UnaskableControl: ProcessControl {
+        private let real = RealProcessControl()
+
+        func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+                   environment: [String: String],
+                   stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
+            try real.spawn(invocation, in: workspace, environment: environment, stdio: stdio)
+        }
+
+        func statusWithoutReaping(_ pid: pid_t, blocking: Bool) throws -> siginfo_t? {
+            throw DispatchRecordFault.cannotRead("staged: the seam cannot answer")
+        }
+
+        func signalGroup(_ group: pid_t, _ signal: Int32) -> Int32 {
+            real.signalGroup(group, signal)
+        }
+
+        func groupIsGone(_ group: pid_t) -> Bool { real.groupIsGone(group) }
+        func reap(_ pid: pid_t) throws -> Int32 { try real.reap(pid) }
+    }
+
     private func hook(_ name: String, body: String) throws -> String {
         let file = stage.appendingPathComponent("\(name).sh")
         try "#!/bin/bash\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
@@ -260,6 +293,37 @@ struct WorkspaceTeardownRunnerTests {
             """)
         #expect(FileManager.default.fileExists(atPath: directory.path),
                 "so the directory is still there for a person to look at")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a seam that cannot say whether the hook ended is reported, not read as running`()
+        async throws {
+        // `try?` on the status poll made an unanswerable seam indistinguishable
+        // from a hook that is still working, for the whole deadline. The safe
+        // reading is the right one — nothing is reported as an ending nobody
+        // observed — but the silence is not: a person cannot tell a slow hook
+        // from a seam cowork cannot ask.
+        let quick = try hook("quick-unaskable", body: "exit 0")
+        let (record, directory) = try settledDeclared(argv: [quick, "{workspace}"])
+        let said = Said()
+        let runner = TeardownRunner(control: UnaskableControl(), root: root,
+                                    deadline: .milliseconds(300),
+                                    report: { said.note($0) })
+
+        let fact = await runner.tearDown(record)
+
+        #expect(said.spoken.count == 1, """
+            said once for the run, not once per poll: a report a person has to scroll past \
+            is a report they stop reading — spoken: \(said.spoken.count)
+            """)
+        #expect(said.spoken.first?.contains("could not be asked") == true)
+        #expect(fact.hook?.exit == nil, """
+            and the safe reading stands: no ending is claimed from a seam that never \
+            answered, so the hook is held to its deadline
+            """)
+        #expect(fact.hook?.deadlineExpired == true)
+        #expect(fact.reclaim == .removed, "the reclaim is unaffected, as it is by every fault")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 

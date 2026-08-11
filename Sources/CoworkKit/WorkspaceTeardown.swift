@@ -155,14 +155,25 @@ public final class TeardownRunner: @unchecked Sendable {
     private let control: any ProcessControl
     private let root: WorkspaceRoot
     private let deadline: Duration
+    /// Where a fault with no record to land on is SAID. Defaulted to stderr —
+    /// the same place the registry says a teardown fact it could not write —
+    /// and injectable so the saying itself can be pinned rather than assumed.
+    /// These are the faults that used to be swallowed by a `try?`.
+    private let report: @Sendable (String) -> Void
 
     /// `deadline` is injectable for tests and defaulted to the named constant
     /// for every production caller — the composition root passes nothing.
     public init(control: any ProcessControl, root: WorkspaceRoot,
-                deadline: Duration = TeardownRunner.hookDeadline) {
+                deadline: Duration = TeardownRunner.hookDeadline,
+                report: @escaping @Sendable (String) -> Void = TeardownRunner.toStandardError) {
         self.control = control
         self.root = root
         self.deadline = deadline
+        self.report = report
+    }
+
+    public static let toStandardError: @Sendable (String) -> Void = { said in
+        FileHandle.standardError.write(Data("cowork: \(said)\n".utf8))
     }
 
     /// Run this settled record's declared teardown: hook, then reclaim.
@@ -304,10 +315,22 @@ public final class TeardownRunner: @unchecked Sendable {
         let clock = ContinuousClock()
         let expiry = clock.now.advanced(by: deadline)
         var deadlineExpired = false
+        var unaskable = false
         while true {
-            if let reported = try? control.statusWithoutReaping(pid, blocking: false),
-               reported != nil {
-                break
+            do {
+                if try control.statusWithoutReaping(pid, blocking: false) != nil { break }
+            } catch {
+                // A seam that cannot answer is NOT an answer. The safe reading
+                // stands — the hook is treated as still running, so nothing is
+                // reported as an ending nobody observed — and it is said out
+                // loud ONCE rather than swallowed, because the difference
+                // between a hook that is working and one cowork cannot ask
+                // about is the whole of what a person needs here.
+                if !unaskable {
+                    unaskable = true
+                    report("the teardown hook \(pid) could not be asked whether it had "
+                        + "ended, so it is being held to its deadline: \(error)")
+                }
             }
             if clock.now >= expiry {
                 deadlineExpired = true
@@ -416,7 +439,19 @@ public final class TeardownRunner: @unchecked Sendable {
     /// and never spawned, and a directory with no record is nobody's to guess
     /// about.
     public func sweepNeverSpawned(records: FileSystemDispatchRecords) -> [Reclamation] {
-        guard let identifiers = try? records.identifiers() else { return [] }
+        let identifiers: [DispatchID]
+        do {
+            identifiers = try records.identifiers()
+        } catch {
+            // The WHOLE pass, skipped on one store error — every stranded
+            // directory left where it is, and until now not a word about it.
+            // The directories stay, which is the safe direction, and the
+            // reason they stay is said (ADR 001 clause 7: nobody looked is
+            // not nothing).
+            report("the never-spawned startup pass could not read the records root, so no "
+                + "stranded directory was rolled back: \(error)")
+            return []
+        }
         var outcomes: [Reclamation] = []
         for id in identifiers {
             // One damaged record is passed over, not a reason to abandon the
