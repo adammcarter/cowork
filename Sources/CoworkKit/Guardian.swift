@@ -340,6 +340,16 @@ public actor Guardian {
     /// BEFORE this guardian was built. Zero means capture was not admitted,
     /// and the dispatch was told so rather than silently given less.
     private let ringBytes: Int
+    /// How long the reap waits for the task hand-over to settle before it
+    /// answers `undetermined`.
+    ///
+    /// Named and injectable for the reason `TeardownRunner.deadline` is: the
+    /// three-valued delivery exists so a reap racing the writer can say "the
+    /// run is over and nobody can say" instead of guessing, and a bound only
+    /// reachable by winning a real race is a branch nothing can pin. Every
+    /// production caller takes the default.
+    public static let handOverBound: Duration = .milliseconds(500)
+    private let handOverBound: Duration
 
     /// Whether the total ceiling is still this guardian's to enforce.
     ///
@@ -375,7 +385,9 @@ public actor Guardian {
                 discovery: (any ProcessDiscovery)? = nil,
                 conversation: Conversation? = nil,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
-                liveDirectory: URL? = nil, mirrorBytes: Int = 0) {
+                liveDirectory: URL? = nil, mirrorBytes: Int = 0,
+                handOverBound: Duration = Guardian.handOverBound) {
+        self.handOverBound = handOverBound
         self.ringBytes = ringBytes
         self.invocation = invocation
         self.workspace = workspace
@@ -980,7 +992,7 @@ public actor Guardian {
     /// or settles within microseconds of the reap freeing its blocked write.
     private func settledHandOver() async -> FinalStatus.Delivery {
         guard let slot = taskHandOver else { return .complete }
-        let deadline = ContinuousClock.now + .milliseconds(500)
+        let deadline = ContinuousClock.now + handOverBound
         while ContinuousClock.now < deadline {
             if let outcome = slot.outcome { return outcome }
             try? await Task.sleep(for: .milliseconds(2))

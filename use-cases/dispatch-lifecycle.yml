@@ -315,6 +315,8 @@ use_cases:
       - The dispatch whose task went unread ends `failed` with the diagnostic `task.delivery=fault`, never `succeeded` off its exit code.
       - The sibling that read its task in full keeps its own outcome untouched — the fault is attributed to exactly the dispatch that earned it.
       - A run with no task bytes to deliver settles the hand-over `complete`, because the whole of nothing was delivered.
+      - "KNOWN LIMIT, stated rather than left to be discovered: `complete` is a fact about the HAND-OVER and never about a worker having held the brief. A task small enough to fit the pipe buffer (64KiB on Darwin) settles `complete` even when the worker never reads a byte of it, because the bytes left cowork's hands and nothing here can see the other end of a buffer. The demotion therefore protects briefs larger than the buffer, which is every real one."
+      - "An `undetermined` hand-over — the run is over and nobody can say — demotes a would-be success to `failed` exactly as a `fault` does, and its diagnostic reads `task.delivery=undetermined` rather than naming a fault nobody observed."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -264,6 +264,15 @@ struct GuardianRunTests {
          expected: FinalStatus.Delivery.complete),
         (script: "exit 0", taskBytes: 1 << 20, expected: FinalStatus.Delivery.fault),
         (script: "exit 0", taskBytes: 0, expected: FinalStatus.Delivery.complete),
+        // THE KNOWN LIMIT, pinned so it is a stated boundary rather than a
+        // surprise: a task small enough to fit the pipe buffer (64KiB on
+        // Darwin) is `complete` even though the worker never read a byte of
+        // it. The bytes left cowork's hands, which is the whole of what this
+        // fact claims — `complete` is about the HAND-OVER and never about a
+        // worker having held the brief. Nothing here can see the other end of
+        // a buffer, and inventing a read would be exactly the invention the
+        // three-valued fact exists to avoid.
+        (script: "exit 0", taskBytes: 4096, expected: FinalStatus.Delivery.complete),
     ])
     func `the reap carries what became of the task hand-over`(
         script: String, taskBytes: Int, expected: FinalStatus.Delivery) async throws {
@@ -283,6 +292,68 @@ struct GuardianRunTests {
         _ = await guardian.settled()
 
         #expect(await guardian.completion?.delivery == expected)
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `a hand-over nobody could settle in time is undetermined, never guessed`()
+        async throws {
+        // The third value, reachable at last. It used to live behind a
+        // hard-coded 500ms that only a real race could cross, so the one
+        // branch whose whole purpose is "the run is over and nobody can say"
+        // was pinned by nothing. The bound is now named and injectable, on
+        // `TeardownRunner.deadline`'s precedent.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"],
+                                   stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
+            workspace: nil, bound: .default,
+            mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery(),
+            // No time at all: the writer is still blocked on a pipe nobody is
+            // draining when the reap asks.
+            handOverBound: .zero)
+        try await guardian.start()
+        _ = await guardian.settled()
+
+        #expect(await guardian.completion?.delivery == .undetermined, """
+            not `fault`, which would blame a channel that may have been fine, and not \
+            `complete`, which would vouch for bytes nobody saw leave
+            """)
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `an undetermined hand-over demotes a would-be success`() async throws {
+        // ADR 001 clause 7, at its sharpest: absent evidence is never filled
+        // in with success. The worker exited zero, and cowork cannot say its
+        // brief ever left the pipe — so the run is `failed`, and the
+        // diagnostic names the delivery as UNDETERMINED rather than as a
+        // fault, because blaming the channel would be its own invention.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let records = try FileSystemDispatchRecords(
+            root: directory.appendingPathComponent("records-\(UUID().uuidString)"))
+        let registry = Registry(records: records, owner: Epoch(value: "epoch-undetermined"))
+        let id = DispatchID()
+        _ = try await registry.admit(DispatchRecord(id: id, backend: "ignorer",
+                                                    task: "never read", workspace: nil))
+        _ = try await registry.handedOver(id)
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"],
+                                   stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
+            workspace: nil, bound: .default, mark: id, channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery(), handOverBound: .zero)
+        await registry.attach(guardian, to: id)
+        try await guardian.start()
+        let run = await guardian.settled()
+
+        await registry.observed(id, exit: .exited(code: run.exitStatus))
+        let record = await registry.wait(id, for: .seconds(10))
+
+        #expect(record?.state == .failed,
+                "exit zero is not a success verdict over a brief cowork cannot vouch for")
+        #expect(record?.verdict?.diagnostics.contains("task.delivery=undetermined") == true,
+                "and the diagnostic says which of the two non-complete answers this was")
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
     }
 
