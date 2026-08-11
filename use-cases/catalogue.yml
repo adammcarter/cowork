@@ -1,10 +1,10 @@
 schema_version: 1
 # WHAT AN ENDPOINT SAYS IT OFFERS — AND THE THING IT REFUSES TO SAY.
 #
-# The eleventh tool, and the first that CONTACTS the hosts it names. `capabilities`
-# is forbidden from doing this and says so: "a look that opened sockets would be a
-# tool that reaches out to a host on a caller's behalf without being asked".
-# Reaching out is what this one is, which is why a caller has to ask for it by name.
+# The eleventh tool, and the first that was allowed to CONTACT the hosts it
+# names. `capabilities` now makes the same read-only GET to observe whether an
+# endpoint answers and discards the body; this tool reads and validates the
+# listing itself — the distinct, stronger claim a caller asks for by name.
 #
 # Every row here is about the same discipline the rest of cowork is about: a
 # listing is what a service OFFERS and never what this machine can RUN. Measured

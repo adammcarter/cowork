@@ -202,7 +202,7 @@ use_cases:
 
   - id: capabilities.an_endpoint_row_discloses_only_observed_facts
     title: An endpoint row carries cowork's observation and nothing the endpoint wrote
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -247,7 +247,7 @@ use_cases:
 
   - id: capabilities.an_endpoint_row_carries_a_live_reachability_observation
     title: An endpoint row carries one fresh HTTP reachability observation with its provenance
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -291,7 +291,7 @@ use_cases:
 
   - id: capabilities.an_unreachable_endpoint_says_which_stop_it_reached
     title: An endpoint that did not answer names the transport stop and remains bounded
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
@@ -333,7 +333,7 @@ use_cases:
 
   - id: capabilities.a_row_that_was_not_probed_says_so
     title: A row that produced no defensible wire observation says why it was not probed
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -377,7 +377,7 @@ use_cases:
 
   - id: capabilities.a_probe_is_an_observation_and_never_re_decides_configuration
     title: A fresh probe may change while configuration admission and snapshot identity do not
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
