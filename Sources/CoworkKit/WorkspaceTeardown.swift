@@ -143,8 +143,129 @@ public final class TeardownRunner: @unchecked Sendable {
     /// a `ChildEnvironment` base carrying no credential keys. A non-zero or
     /// overrunning hook is recorded and NEVER stops the reclaim.
     public func tearDown(_ record: DispatchRecord) async -> TeardownFact {
-        // SKELETON: nothing runs, nothing is removed, nothing is recorded.
-        TeardownFact(hook: nil, reclaim: nil)
+        // The gates decided; this only performs. A record without a workspace
+        // or a declaration has nothing to run and nothing to reclaim, and
+        // saying anything happened about it would be an invention.
+        guard let declaration = record.teardown, let workspace = record.workspace else {
+            return TeardownFact(hook: nil, reclaim: nil)
+        }
+        let hook = await runHook(declaration, workspace: workspace)
+        // Stage two, whatever the hook did. A directory the hook already took
+        // with it — `git worktree remove` ending well — is the NEUTRAL word,
+        // never the reclaim protocol's refusal vocabulary.
+        let reclaim: TeardownFact.Reclaim
+        if !FileManager.default.fileExists(atPath: workspace.path) {
+            reclaim = .alreadyAbsent
+        } else {
+            reclaim = TeardownFact.Reclaim(root.reclaim(ProvisionedWorkspace(
+                id: record.id, path: URL(fileURLWithPath: workspace.path),
+                identity: workspace.identity)))
+        }
+        return TeardownFact(hook: hook, reclaim: reclaim)
+    }
+
+    /// Stage one: the caller's command, run as data and measured, never obeyed
+    /// (ADR 027 clauses 3 and 8).
+    private func runHook(_ declaration: TeardownDeclaration,
+                         workspace: ResolvedWorkspace) async -> TeardownFact.Hook {
+        // The record's frozen argv, `{workspace}` substituted WHOLE-ELEMENT
+        // only with the recorded workspace path — the invocation grammar's own
+        // rule. Never a substring replacement, which is the `Invocation:158`
+        // trap this grammar exists to avoid. The first element cannot be the
+        // token (the gate demanded an absolute path), so only the arguments
+        // are substituted.
+        let invocation = Invocation(
+            executable: declaration.argv[0],
+            arguments: declaration.argv.dropFirst().map {
+                $0 == Invocation.workspaceToken ? workspace.path : $0
+            })
+        let stdio = (input: Pipe(), output: Pipe(), errors: Pipe())
+        let pid: pid_t
+        do {
+            // `workspace: nil`: the hook starts in cowork's own directory, NOT
+            // the doomed one — a process whose cwd is the tree about to go
+            // holds it open and makes the reclaim's rename racy. The
+            // environment is the ChildEnvironment base: allow-list plus
+            // cowork's reviewed PATH, no credential keys, and no dispatch mark
+            // — the dispatch is settled and the hook is not its worker.
+            pid = try control.spawn(invocation, in: nil,
+                                    environment: ChildEnvironment.built(declaring: [:]),
+                                    stdio: stdio)
+        } catch {
+            // Stage one's own failure story, said rather than swallowed
+            // (ADR 027 clause 8) — and it does not stop the reclaim.
+            return TeardownFact.Hook(exit: nil, deadlineExpired: false,
+                                     diagnostics: "the hook could not be started: \(error)")
+        }
+        // The child owns its three ends from the spawn; a parent still holding
+        // them is a pipe that never reaches EOF. The hook is handed nothing on
+        // stdin, so the write end goes too and the hook reads EOF at once.
+        try? stdio.input.fileHandleForReading.close()
+        try? stdio.output.fileHandleForWriting.close()
+        try? stdio.errors.fileHandleForWriting.close()
+        try? stdio.input.fileHandleForWriting.close()
+
+        // Both channels drained TO EOF — a reader that stopped at the bound
+        // would wedge the hook on a full pipe — keeping no more than the
+        // output bound of each. The two joins below then share one budget.
+        let boundedBy = TeardownRunner.hookOutputBytes
+        let outputTask = Task.detached {
+            Self.drained(stdio.output.fileHandleForReading, keeping: boundedBy)
+        }
+        let errorsTask = Task.detached {
+            Self.drained(stdio.errors.fileHandleForReading, keeping: boundedBy)
+        }
+
+        // The deadline. A hook is cleanup, not a second worker: one that
+        // outlives the bound is killed — the whole group, so a helper it
+        // started goes with it — and the kill is recorded as the deadline's.
+        let clock = ContinuousClock()
+        let expiry = clock.now.advanced(by: deadline)
+        var deadlineExpired = false
+        while true {
+            if let reported = try? control.statusWithoutReaping(pid, blocking: false),
+               reported != nil {
+                break
+            }
+            if clock.now >= expiry {
+                deadlineExpired = true
+                _ = control.signalGroup(pid, SIGKILL)
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let status = (try? control.reap(pid)).map(ExitStatus.init(waitStatus:))
+
+        let said = await outputTask.value
+        let heard = await errorsTask.value
+        var diagnostics = Data(said.prefix(boundedBy))
+        diagnostics.append(heard.prefix(max(0, boundedBy - diagnostics.count)))
+
+        let exit: Int32?
+        if case let .exited(code) = status, !deadlineExpired {
+            exit = code
+        } else {
+            // Killed — by the deadline or by something else — or unreadable.
+            // No exit status exists, and inventing one from the signal number
+            // would report a stopped hook as one that answered.
+            exit = nil
+        }
+        return TeardownFact.Hook(exit: exit, deadlineExpired: deadlineExpired,
+                                 diagnostics: String(decoding: diagnostics, as: UTF8.self))
+    }
+
+    /// Read this channel to EOF, keeping no more than `bound` bytes. The
+    /// excess is dropped, never blocked on — a hook is not a transcript
+    /// source.
+    private static func drained(_ handle: FileHandle, keeping bound: Int) -> Data {
+        var kept = Data()
+        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
+            if kept.count < bound {
+                kept.append(chunk.prefix(bound - kept.count))
+            }
+        }
+        try? handle.close()
+        return kept
     }
 
     /// The records-driven startup pass (risk R3): roll back every ROOT-LEVEL
@@ -160,5 +281,20 @@ public final class TeardownRunner: @unchecked Sendable {
     public func sweepNeverSpawned(records: FileSystemDispatchRecords) -> [Reclamation] {
         // SKELETON: the leak stays open until the builder closes it.
         []
+    }
+}
+
+private extension TeardownFact.Reclaim {
+    /// The reclaim protocol's outcome, in the fact's own vocabulary. Switched
+    /// case for case rather than carried by raw value, so a case added to
+    /// `Reclamation` stops the build here and is decided about.
+    init(_ reclamation: Reclamation) {
+        switch reclamation {
+        case .removed: self = .removed
+        case .refusedBoundary: self = .refusedBoundary
+        case .refusedNotCondemned: self = .refusedNotCondemned
+        case let .mismatch(repaired):
+            self = repaired ? .mismatchRepaired : .mismatchUnrepaired
+        }
     }
 }
