@@ -1253,6 +1253,7 @@ private struct Stored: Codable {
                                      task: task, workspace: workspace,
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration)
+        let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A
         // `timed_out` that does not say which bound and a `cancelled` that does
@@ -1316,20 +1317,21 @@ private struct Stored: Codable {
             // happens to start as, silently. A record cowork cannot rebuild
             // faithfully is one it must refuse to rebuild at all.
             switch state {
-            case .queued: return restoring(rebuilt, route: route)
+            case .queued: return restoring(rebuilt, route: route, usage: usage)
             // A live conversation between turns, rebuilt as itself. It is not
             // resolved into `running`: a reader that did so would report a
             // worker waiting for a person as one that is working, which is the
             // exact distinction the state exists to carry.
             case .awaitingInput:
-                return restoring(rebuilt.restored(state: .awaitingInput), route: route)
+                return restoring(rebuilt.restored(state: .awaitingInput), route: route,
+                                 usage: usage)
             // Rebuilt as itself and never resolved into `queued` or `running`.
             // A record caught mid-launch may mean nothing was spawned, a worker
             // is running, or one has already finished, and reading it as either
             // neighbour would decide, on no evidence, whether a live process is
             // being left unmanaged (ADR 018 clause 14).
-            case .launching: return restoring(rebuilt.launching(), route: route)
-            case .running: return restoring(rebuilt.started(), route: route)
+            case .launching: return restoring(rebuilt.launching(), route: route, usage: usage)
+            case .running: return restoring(rebuilt.started(), route: route, usage: usage)
             default:
                 throw DispatchRecordFault.cannotRead(
                     "\(id) is recorded \(state.rawValue) with no verdict")
@@ -1344,7 +1346,7 @@ private struct Stored: Codable {
                                                      strength: verdictStrength,
                                                      cause: cause),
                                          with: output),
-                         route: route)
+                         route: route, usage: usage)
     }
 
     /// The conversation these bytes describe, or `nil` for the one-shot
@@ -1375,7 +1377,8 @@ private struct Stored: Codable {
     /// fact, and recomputing it would silently discard the answer a guardian
     /// settled after the ending.
     private func restoring(_ record: DispatchRecord,
-                           route: DispatchRoute) -> DispatchRecord {
+                           route: DispatchRoute,
+                           usage: UsageEvidence?) -> DispatchRecord {
         record.carrying(route: route)
             .carrying(everSpawned: everSpawned, teardownFact: teardownFact)
             .carrying(generation: Generation(value: generation), containment: containment,
@@ -1390,7 +1393,7 @@ private struct Stored: Codable {
             // Put back what was written, and NOTHING for a record that carries
             // no usage keys at all. A rebuild that supplied `not_reported` here
             // would hand every pre-feature record an observation nobody made.
-            .carrying(usage: usageEvidence)
+            .carrying(usage: usage)
             .carrying(standing: standingEvidence)
             .carrying(continuation: continuation)
     }
@@ -1400,10 +1403,27 @@ private struct Stored: Codable {
     /// The source word is the gate: without it there is no observation, and a
     /// count sitting alone would be damage rather than evidence. Counts that
     /// failed to decode as integers stay absent — they were not read.
-    private var usageEvidence: UsageEvidence? {
-        guard let usageSource,
-              let source = UsageEvidence.Source(rawValue: usageSource) else {
+    private func usageEvidence() throws -> UsageEvidence? {
+        let counts = [usagePromptTokens, usageCompletionTokens, usageTotalTokens]
+        guard let usageSource else {
+            guard counts.allSatisfy({ $0 == nil }) else {
+                throw DispatchRecordFault.cannotRead(
+                    "\(id) carries usage counts without the source that attests them")
+            }
             return nil
+        }
+        guard let source = UsageEvidence.Source(rawValue: usageSource) else {
+            throw DispatchRecordFault.cannotRead(
+                "\(id) is recorded with a usage source this build cannot read: \(usageSource)")
+        }
+        let hasCount = counts.contains { $0 != nil }
+        guard source == .endpointUsageObject || !hasCount else {
+            throw DispatchRecordFault.cannotRead(
+                "\(id) carries usage counts with source \(usageSource), which reports none")
+        }
+        guard source != .endpointUsageObject || hasCount else {
+            throw DispatchRecordFault.cannotRead(
+                "\(id) records endpoint.usage_object without a count it could attest")
         }
         return UsageEvidence(source: source,
                              promptTokens: usagePromptTokens,

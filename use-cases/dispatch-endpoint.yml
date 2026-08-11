@@ -155,7 +155,7 @@ use_cases:
 
   - id: dispatch.endpoint.usage_is_reported_only_when_the_validated_transport_said_so
     title: Usage is reported only when a validated transport reported an accepted count
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common

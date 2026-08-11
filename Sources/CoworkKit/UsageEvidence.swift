@@ -109,11 +109,22 @@ public struct UsageEvidence: Equatable, Sendable {
         guard let number = value as? NSNumber else { return nil }
         // JSONSerialization boxes booleans as NSNumber; a true is not a count.
         if CFGetTypeID(number as CFTypeRef) == CFBooleanGetTypeID() { return nil }
-        let double = number.doubleValue
-        guard double.isFinite, double >= 0, double == double.rounded(.towardZero),
-              double <= Double(Int.max) else {
+
+        switch String(cString: number.objCType) {
+        case "c", "s", "i", "l", "q":
+            let integer = number.int64Value
+            guard integer >= 0 else { return nil }
+            return Int(exactly: integer)
+        case "C", "S", "I", "L", "Q":
+            return Int(exactly: number.uint64Value)
+        case "f", "d":
+            let floatingPoint = number.doubleValue
+            guard floatingPoint.isFinite, floatingPoint >= 0 else { return nil }
+            // `exactly` admits `1e3` and `12.0`, but rejects a fractional or
+            // out-of-range value without rounding it or trapping on conversion.
+            return Int(exactly: floatingPoint)
+        default:
             return nil
         }
-        return Int(double)
     }
 }

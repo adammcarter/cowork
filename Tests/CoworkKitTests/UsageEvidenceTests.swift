@@ -1,4 +1,5 @@
 @testable import CoworkKit
+import Foundation
 import Testing
 
 /// The vocabulary and rendering of evidence a transport actually reported.
@@ -81,5 +82,54 @@ struct UsageEvidenceTests {
         #expect(rendered.contains("usage-total-tokens: 12")
             && !rendered.contains("usage-prompt-tokens:")
             && !rendered.contains("usage-completion-tokens:"))
+    }
+
+    @Test func `preserves an exactly reported integer beyond Double precision`() throws {
+        let completion = try #require(JSONSerialization.jsonObject(with: Data("""
+        {"usage":{"prompt_tokens":9007199254740993}}
+        """.utf8)) as? [String: Any])
+
+        let rendered = status(UsageEvidence.fromValidatedCompletion(completion)).rendered
+
+        #expect(rendered.contains("usage-prompt-tokens: 9007199254740993"))
+    }
+
+    @Test func `does not crash or report a provider integer beyond Int`() throws {
+        let completion = try #require(JSONSerialization.jsonObject(with: Data("""
+        {"usage":{"prompt_tokens":9223372036854775808}}
+        """.utf8)) as? [String: Any])
+
+        let rendered = status(UsageEvidence.fromValidatedCompletion(completion)).rendered
+
+        #expect(rendered.contains("usage: not_reported\nusage-source: endpoint.usage_unrecognized")
+            && !rendered.contains("usage-prompt-tokens:"))
+    }
+
+    @Test func `refuses persisted usage counts without compatible source evidence`() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("usage-evidence-damage-\(UUID().uuidString)")
+        let store = try FileSystemDispatchRecords(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for source in ["endpoint.usage_absent", "unknown.usage_source", nil] {
+            let id = DispatchID()
+            try store.write(DispatchRecord(id: id, backend: "endpoint/model", task: "work",
+                                           workspace: nil).carrying(
+                usage: UsageEvidence(source: .endpointUsageAbsent)))
+            let file = root.appendingPathComponent(id.value).appendingPathComponent("record.json")
+            var stored = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file))
+                as? [String: Any])
+            stored["usagePromptTokens"] = 41
+            if let source {
+                stored["usageSource"] = source
+            } else {
+                stored.removeValue(forKey: "usageSource")
+            }
+            try JSONSerialization.data(withJSONObject: stored).write(to: file)
+
+            #expect(throws: DispatchRecordFault.self) {
+                try store.record(id)
+            }
+        }
     }
 }

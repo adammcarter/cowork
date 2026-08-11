@@ -131,6 +131,20 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
     }
 
     @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?) throws -> Durability {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
+            written[index] = written[index].settling(output ?? written[index].output,
+                                                     containment: containment, sawEOF: sawEOF)
+                .carrying(usage: usage)
+            return held
+        }
+    }
+
+    @discardableResult
     func failSettlement(_ id: DispatchID, expecting generation: Generation,
                         because reason: String, owner: Epoch?) throws -> Durability {
         lock.withLock {

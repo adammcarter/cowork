@@ -213,18 +213,18 @@ public extension DispatchRecords {
         .notCommitted("\(id.value) is held by a store that keeps no settlement; nothing was installed")
     }
 
-    /// A store that keeps no usage observation settles the rest and drops the
-    /// counts. Reported as the same `notCommitted` the short form answers with
-    /// when settlement itself is unsupported; when the short form succeeds on a
-    /// store that simply has not learned about usage, this default ignores the
-    /// observation rather than inventing a second write.
+    /// A store that cannot retain usage may settle an observation-free ending,
+    /// but it must refuse an observed one rather than silently dropping it.
     @discardableResult
     func settleEvidence(_ id: DispatchID, expecting generation: Generation,
                         output: RetainedOutput?, containment: Containment,
                         sawEOF: SawEOF, owner: Epoch?,
                         usage: UsageEvidence?) throws -> Durability {
-        try settleEvidence(id, expecting: generation, output: output,
-                           containment: containment, sawEOF: sawEOF, owner: owner)
+        guard usage == nil else {
+            return .notCommitted("\(id.value) is held by a store that cannot retain usage evidence; nothing was installed")
+        }
+        return try settleEvidence(id, expecting: generation, output: output,
+                                  containment: containment, sawEOF: sawEOF, owner: owner)
     }
 
     /// See `settleEvidence(_:expecting:output:containment:sawEOF:owner:)`.
