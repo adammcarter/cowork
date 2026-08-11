@@ -816,11 +816,12 @@ public actor Registry {
         // `blocked` are named in the vocabulary and reachable by nothing
         // (ADR 026 clause 2).
         let final = await guardian?.completion
-        // The row's verdict rule is frozen on the guardian at launch. Consulting
-        // it here — not inside Verdict — is what keeps an `exit_code` row
-        // byte-identical to today: the stream parser is never opened for one.
+        // The row's verdict rule was frozen on the guardian at launch. Its
+        // stream result was parsed there from the frozen raw capture, before
+        // the status transcript could drop bytes; an `exit_code` row therefore
+        // reaches this seam with no parser opened and no new observation.
         let rule = guardian?.verdictRule ?? .exitCode
-        let stream = Self.streamResult(of: run, under: rule)
+        let stream = final?.streamResult
         let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none,
                                    streamResult: stream, under: rule,
                                    delivered: final?.delivery)
@@ -1784,7 +1785,7 @@ public actor Registry {
         // Same answer surface as a natural exit: a stream-json row that was
         // cancelled after printing a result still surfaces that result, and an
         // exit-code row stays byte-identical to the raw transcript.
-        let stream = Self.streamResult(of: run, under: guardian.verdictRule)
+        let stream = await guardian.completion?.streamResult
         let field = (try? records.record(id))?.continuation?.field
         settleEvidence(id,
                        output: Self.retainedOutput(of: run, streamResult: stream,
@@ -1838,7 +1839,7 @@ public actor Registry {
                                 streamResult: VerifiedStreamJSONResult? = nil,
                                 under rule: Descriptor.VerdictRule = .exitCode,
                                 delivered: FinalStatus.Delivery?) -> Verdict {
-        let judged = Self.verdict(of: run, declaring: declared,
+        var judged = Self.verdict(of: run, declaring: declared,
                                   streamResult: streamResult, under: rule)
         // A worker that exited zero without ever holding its brief was judged
         // a success on evidence that says otherwise — the exit code was the
@@ -1848,11 +1849,23 @@ public actor Registry {
         // needs it. `nil` is a run with no reap-carried delivery at all —
         // an ending settled without a guardian — which stays as judged
         // rather than being failed over a fact nobody measured.
-        guard judged.state == .succeeded, let delivered, delivered != .complete else {
+        if judged.state == .succeeded, let delivered, delivered != .complete {
+            judged = Verdict(state: .failed,
+                             diagnostics: judged.diagnostics + ["task.delivery=\(delivered.rawValue)"],
+                             strength: judged.strength,
+                             cause: judged.cause)
+        }
+        // `stream.result.absent` means no complete final frame was found. When
+        // the stdout summary also dropped bytes, absence and eviction are two
+        // different observations: a caller must not read the former as silence.
+        guard rule == .declaredResult, streamResult == nil,
+              judged.diagnostics.contains("stream.result.absent"),
+              run.standardOutput.droppedBytes > 0 else {
             return judged
         }
-        return Verdict(state: .failed,
-                       diagnostics: judged.diagnostics + ["task.delivery=\(delivered.rawValue)"],
+        return Verdict(state: judged.state,
+                       diagnostics: judged.diagnostics
+                           + ["stream.result.output-dropped-bytes=\(run.standardOutput.droppedBytes)"],
                        strength: judged.strength,
                        cause: judged.cause)
     }
@@ -1869,10 +1882,10 @@ public actor Registry {
         // like the verdict had seen them and chosen not to care, which is the
         // impression the firewall exists to prevent.
         //
-        // The stream-result parse is ASSEMBLED HERE, beside the declaration
-        // channel, and never inside Verdict: Verdict takes the verified type
-        // and nothing looser. The rule decides whether that door opens at all
-        // — an `exit_code` row must not even look.
+        // The stream-result parse reached this seam beside the declaration,
+        // and never inside Verdict: Guardian opened that one typed door from
+        // the frozen raw capture, and Verdict takes only its verified result.
+        // An `exit_code` row never opened that door at all.
         let ending = run.ending
         switch declared {
         case .none:
@@ -1902,17 +1915,6 @@ public actor Registry {
                            // ending's cause.
                            cause: judged.cause)
         }
-    }
-
-    /// Open the stream-result parser only for a row that declared that rule.
-    ///
-    /// An `exit_code` row must behave byte-identically to today: never parse,
-    /// never invent absence, never change a diagnostic.
-    private static func streamResult(of run: CompletedRun,
-                                     under rule: Descriptor.VerdictRule)
-        -> VerifiedStreamJSONResult? {
-        guard rule == .declaredResult else { return nil }
-        return StreamJSONResult.parsing(Data(run.standardOutput.text.utf8))
     }
 
     /// What a caller is shown as the worker's answer, for the configured output

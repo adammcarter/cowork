@@ -100,6 +100,46 @@ struct AStreamJSONResultReachesTheCallerJourney {
     }
 //: @use-case:end dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence
 
+    @Test func `a result beyond the status transcript still supplies its answer and handle`() throws {
+        let worker = try stage.script("large-stream-result-worker", #"""
+        cat >/dev/null
+        i=0
+        while [ "$i" -lt 128 ]; do
+            printf '%s\n' '{"type":"assistant","text":"progress-progress-progress-progress-progress-progress-progress-progress"}'
+            i=$((i + 1))
+        done
+        payload=$(printf '%4096s' '' | tr ' ' x)
+        printf '{"type":"result","subtype":"success","is_error":false,"result":"large-answer-%s","session_id":"large-stream-session"}\n' "$payload"
+        exit 0
+        """#)
+        let environment = try stage.configured("""
+        [cli.large-stream-result-worker]
+        executable = "/bin/sh"
+        args = ["\(worker)"]
+        task_delivery = "stdin_json_stream_user"
+        output = "stream_json_result"
+        verdict = "declared_result"
+        continuation_field = "session_id"
+        resume_args = ["--resume", "{resume}"]
+        """)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "large stream result task", "backend": "large-stream-result-worker", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: environment)
+        let status = try #require(replies[3]).text
+
+        #expect(status.contains("state: succeeded"), "\(status)")
+        #expect(status.contains("verdict: succeeded (declared)"), "\(status)")
+        #expect(spokenOnStdout(status).contains("large-answer-"), "\(status)")
+        #expect(status.contains("continuation-handle: large-stream-session"), "\(status)")
+        #expect(!status.contains("stream.result.absent"), "\(status)")
+    }
+
 //: @use-case:dispatch.stream_json.a_task_is_one_json_user_message_and_argv_stays_declared
     @Test func `a hostile task stays in one JSON user message and leaves argv declared`() throws {
         let worker = try stage.script("hostile-stream-worker", #"""
@@ -166,6 +206,71 @@ struct AStreamJSONResultReachesTheCallerJourney {
         #expect(spokenOnStdout(status).contains("declared error"))
     }
 //: @use-case:end dispatch.stream_json.a_declared_result_and_the_process_ending_must_agree
+
+    @Test func `an exit-code row keeps result-shaped stdout byte-identical`() throws {
+        let worker = try stage.script("exit-code-stream-shape-worker", #"""
+        cat >/dev/null
+        printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"must-stay-raw","session_id":"must-not-be-read"}'
+        exit 0
+        """#)
+        let environment = try stage.configured("""
+        [cli.exit-code-stream-shape-worker]
+        executable = "/bin/sh"
+        args = ["\(worker)"]
+        task_delivery = "stdin_json_stream_user"
+        output = "raw"
+        verdict = "exit_code"
+        """)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "exit-code stream-shaped output", "backend": "exit-code-stream-shape-worker", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: environment)
+        let status = try #require(replies[3]).text
+
+        #expect(status.contains("verdict: succeeded (exit_code_only)"), "\(status)")
+        #expect(!status.contains("stream.result."), "\(status)")
+        #expect(spokenOnStdout(status) == "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"must-stay-raw\",\"session_id\":\"must-not-be-read\"}\n")
+    }
+
+    @Test func `an absent result with dropped stdout names the lost bytes separately`() throws {
+        let worker = try stage.script("dropped-absent-result-worker", #"""
+        cat >/dev/null
+        i=0
+        while [ "$i" -lt 128 ]; do
+            printf '%s\n' '{"type":"assistant","text":"ordinary-output-ordinary-output-ordinary-output-ordinary-output"}'
+            i=$((i + 1))
+        done
+        exit 0
+        """#)
+        let environment = try stage.configured("""
+        [cli.dropped-absent-result-worker]
+        executable = "/bin/sh"
+        args = ["\(worker)"]
+        task_delivery = "stdin_json_stream_user"
+        output = "stream_json_result"
+        verdict = "declared_result"
+        """)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "dropped absent result task", "backend": "dropped-absent-result-worker", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: environment)
+        let status = try #require(replies[3]).text
+
+        #expect(status.contains("verdict: succeeded (exit_code_only)"), "\(status)")
+        #expect(status.contains("diagnostic: stream.result.absent"), "\(status)")
+        #expect(status.contains("diagnostic: stream.result.output-dropped-bytes="), "\(status)")
+        #expect(status.contains("output-dropped-bytes: "), "\(status)")
+    }
 
 //: @use-case:dispatch.stream_json.absence_uses_only_the_exit_code_and_the_answer_and_handle_are_not_fabricated
     @Test func `an absent result falls back only to the exit code without an answer or handle`() throws {

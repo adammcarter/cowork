@@ -119,6 +119,10 @@ public struct FinalStatus: Equatable, Sendable {
     /// report every declaring worker as one that said nothing at all. `none`
     /// on a run that was offered no channel, which is the same fact.
     public let declaration: DeclarationChannel.Read
+    /// The verified final stream-json object, when this row declared that
+    /// verdict rule. Parsed from the frozen raw capture before its text summary
+    /// can drop bytes, then carried beside the declaration to settlement.
+    public let streamResult: VerifiedStreamJSONResult?
     /// What became of the task hand-over — see `Delivery`.
     public let delivery: Delivery
 
@@ -128,12 +132,14 @@ public struct FinalStatus: Equatable, Sendable {
     /// to. `conclude` passes the writer's settled outcome explicitly.
     init(exit: ExitStatus, reachedDeadline: Bool, containment: Containment,
          sawEOF: SawEOF, declaration: DeclarationChannel.Read,
+         streamResult: VerifiedStreamJSONResult? = nil,
          delivery: Delivery = .undetermined) {
         self.exit = exit
         self.reachedDeadline = reachedDeadline
         self.containment = containment
         self.sawEOF = sawEOF
         self.declaration = declaration
+        self.streamResult = streamResult
         self.delivery = delivery
     }
 }
@@ -661,7 +667,6 @@ public actor Guardian {
             // left to be courteous to — but the GROUP still goes, because a
             // helper the worker started can outlive it.
             let final = await conclude(identity, reachedDeadline: false)
-            await releaseStreams()
             return final.containment
         case .terminating, .verifying:
             // Somebody is already carrying out an ending. A second SIGTERM
@@ -678,7 +683,6 @@ public actor Guardian {
             // reason for a worker cowork killed.
             let final = await stop(identity, cause,
                                    becauseDeadlinePassed: cause == .timedOut)
-            await releaseStreams()
             return final.containment
         }
     }
@@ -705,7 +709,6 @@ public actor Guardian {
                 // does — which is what stops a second caller reading the same
                 // phase and reaping as well.
                 let final = await conclude(identity, reachedDeadline: false)
-                await releaseStreams()
                 return report(final)
             case .terminating, .verifying:
                 await waitForChange(orAfter: nil)
@@ -729,7 +732,6 @@ public actor Guardian {
                 // before it claims anything — see the note there about which
                 // fact "first result wins" actually answers.
                 let final = await stop(identity, .timedOut, becauseDeadlinePassed: true)
-                await releaseStreams()
                 return report(final)
             }
         }
@@ -992,12 +994,19 @@ public actor Guardian {
         // The cutoff, and then the backlog. The worker has gone, so everything
         // it ever wrote is readable now — leaving without taking it is the
         // difference between stopping a transcript and losing the end of one,
-        // which is where a failure lives essentially by definition. The sources
-        // themselves are stopped by the caller, which can await them; this scope
-        // may not suspend.
+        // which is where a failure lives essentially by definition. The source
+        // callbacks must quiesce before the snapshot is frozen; `verifying`
+        // remains the phase across that wait, so another caller cannot settle
+        // a partial capture while it is in flight.
+        let sawEOF = harvest()
+        await releaseStreams()
+        let streamResult = verdictRule == .declaredResult
+            ? frozen.flatMap { StreamJSONResult.parsing($0.standardOutput.bytes) }
+            : nil
         let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
-                                containment: containment, sawEOF: harvest(),
-                                declaration: declared, delivery: delivered)
+                                containment: containment, sawEOF: sawEOF,
+                                declaration: declared, streamResult: streamResult,
+                                delivery: delivered)
         phase = .reaped(final)
         wakeEveryone()
         return final
