@@ -4,6 +4,13 @@
 
 Accepted — 2026-08-01
 
+Amended — 2026-08-11. Clause 1 was updated for the workspace-union work: the
+`workspace` argument became a three-branch union whose third shape,
+`"provisioned"`, is the explicit provisioning request [ADR 027](027-provision-and-tear-down-dispatch-worktrees.md)
+clause 1 demands. A boolean `provision` argument existed for one day and was
+removed — two arguments that could contradict each other were replaced by one
+that cannot. Relative and `~` paths, previously undefined, are refused.
+
 ## Purpose
 
 Define what it means to give a dispatch a workspace or explicitly run it without one on each transport.
@@ -16,7 +23,7 @@ V1 needs the secondary feature without implying confinement cowork does not prov
 
 ## Decision
 
-1. **Every dispatch makes an explicit workspace choice.** The MCP schema requires `workspace` and accepts either an absolute directory path or `null` for unconfined execution. Omission is invalid; unconfined authority is never an accidental default.
+1. **Every dispatch makes an explicit workspace choice, from a closed three-branch union.** The MCP schema requires `workspace` and accepts exactly one of: `null` for unconfined execution; the reserved word `"provisioned"`, the explicit request for a cowork-created directory under [ADR 027](027-provision-and-tear-down-dispatch-worktrees.md); or an absolute directory path beginning with `/` — a caller grant. The branches are disjoint by construction, so no value can carry two meanings and no second argument exists to contradict this one. Relative and `~` paths are refused, never expanded. Omission is invalid; unconfined authority is never an accidental default.
 
 2. **The grant is resolved before work starts.** A path is expanded, canonicalised, opened as a directory, and recorded with its absolute path plus filesystem identity. Endpoint tools retain the directory handle; a CLI launch re-verifies the same identity immediately before changing directory. Failure ends the dispatch before a worker or endpoint request receives task content.
 
