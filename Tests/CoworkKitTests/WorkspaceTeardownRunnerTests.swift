@@ -133,6 +133,41 @@ struct WorkspaceTeardownRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
+    // MARK: A stored declaration is untrusted input
+
+    @Test(arguments: [
+        (why: "no elements at all", argv: [String]()),
+        (why: "a relative image", argv: ["true", "{workspace}"]),
+        (why: "a NUL byte argv cannot carry", argv: ["/bin/echo", "a\u{0}b"]),
+    ])
+    func `a stored declaration cowork cannot run is refused, never trapped on`(
+        why: String, argv: [String]
+    ) async throws {
+        // The declaration gate refuses each of these before any directory
+        // exists, so a record carrying one has bytes nobody wrote through the
+        // gate — a hand-edited file, a partial write, a build that once wrote
+        // less. Store input is untrusted everywhere else in this repo
+        // (`ProcessDiscovery` answers `.unreadable` rather than trapping), and
+        // an unchecked `argv[0]` here traps the whole PROCESS at settle time,
+        // taking every other live dispatch with it.
+        let (record, directory) = try settledDeclared(argv: argv)
+
+        let fact = await runner().tearDown(record)
+
+        #expect(fact.hook?.fault == .notStarted,
+                "\(why): nothing was started, and the fact says so rather than nothing at all")
+        #expect(fact.hook?.exit == nil, "an unstarted hook has no exit status to report")
+        #expect(fact.hook?.diagnostics.isEmpty == false,
+                "and it carries why, because a fault without its reason is not a report")
+        #expect(fact.reclaim == nil, """
+            the reclaim is HELD: a record cowork cannot read its own declaration out of is \
+            not one it may delete a directory on the strength of — the safe direction
+            """)
+        #expect(FileManager.default.fileExists(atPath: directory.path),
+                "so the directory is still there for a person to look at")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
     // MARK: Where and as whom the hook runs
 
     @Test func `the hook runs from cowork's directory with a constructed environment`()

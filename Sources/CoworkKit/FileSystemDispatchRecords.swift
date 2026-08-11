@@ -1005,12 +1005,18 @@ private struct Stored: Codable {
     let teardownArgv: [String]?
     let teardownEndings: [String]?
     /// The two-stage fact (ADR 027 clause 8), flat. The hook stage is present
-    /// exactly when `teardownHookDeadlineExpired` or `teardownHookDiagnostics`
-    /// is — never keyed off the exit, which is legitimately absent for a hook
-    /// the deadline killed.
+    /// exactly when `teardownHookDeadlineExpired`, `teardownHookDiagnostics`
+    /// or `teardownHookFault` is — never keyed off the exit, which is
+    /// legitimately absent for a hook the deadline killed, one that never
+    /// started, and one something else signalled.
     let teardownHookExit: Int32?
     let teardownHookDeadlineExpired: Bool?
     let teardownHookDiagnostics: String?
+    /// Why the hook stage produced no outcome, absent for a hook that answered
+    /// for itself. A fault word this build does not know reads as absent on
+    /// the `standingOffered` precedent — the skew is toward saying less, never
+    /// toward inventing an outcome.
+    let teardownHookFault: String?
     let teardownReclaim: String?
 
     /// The three cause fields as the validator reads them, so the writer and
@@ -1088,6 +1094,7 @@ private struct Stored: Codable {
         teardownHookExit = record.teardownFact?.hook?.exit
         teardownHookDeadlineExpired = record.teardownFact?.hook?.deadlineExpired
         teardownHookDiagnostics = record.teardownFact?.hook?.diagnostics
+        teardownHookFault = record.teardownFact?.hook?.fault?.rawValue
         teardownReclaim = record.teardownFact?.reclaim?.rawValue
     }
 
@@ -1184,6 +1191,7 @@ private struct Stored: Codable {
             Bool.self, forKey: .teardownHookDeadlineExpired)
         teardownHookDiagnostics = try stored.decodeIfPresent(
             String.self, forKey: .teardownHookDiagnostics)
+        teardownHookFault = try stored.decodeIfPresent(String.self, forKey: .teardownHookFault)
         teardownReclaim = try stored.decodeIfPresent(String.self, forKey: .teardownReclaim)
     }
 
@@ -1362,10 +1370,13 @@ private struct Stored: Codable {
     /// and reading that as "no hook ran" would lose the kill.
     private var teardownFact: TeardownFact? {
         let hook: TeardownFact.Hook?
-        if teardownHookDeadlineExpired != nil || teardownHookDiagnostics != nil {
-            hook = TeardownFact.Hook(exit: teardownHookExit,
-                                     deadlineExpired: teardownHookDeadlineExpired ?? false,
-                                     diagnostics: teardownHookDiagnostics ?? "")
+        if teardownHookDeadlineExpired != nil || teardownHookDiagnostics != nil
+            || teardownHookFault != nil {
+            hook = TeardownFact.Hook(
+                exit: teardownHookExit,
+                deadlineExpired: teardownHookDeadlineExpired ?? false,
+                diagnostics: teardownHookDiagnostics ?? "",
+                fault: teardownHookFault.flatMap { TeardownFact.Hook.Fault(rawValue: $0) })
         } else {
             hook = nil
         }

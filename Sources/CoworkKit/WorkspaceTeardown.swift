@@ -65,6 +65,19 @@ public struct TeardownRequest: Equatable, Sendable {
 /// left to remove is that story ending well, not a failure.
 public struct TeardownFact: Equatable, Sendable, Codable {
     public struct Hook: Equatable, Sendable, Codable {
+        /// A hook stage that produced no outcome of its own, by name. Neither
+        /// case has an exit status and neither is the deadline's — a hook that
+        /// never started, or one something else killed, did not report, and a
+        /// stage with nothing to report must not read as one that ran
+        /// (ADR 027 clause 8).
+        public enum Fault: String, Equatable, Sendable, Codable {
+            /// The command was never started: the store's declaration was
+            /// unrunnable, or the spawn itself failed.
+            case notStarted = "not_started"
+            /// The command died by a signal that was not cowork's deadline.
+            case signalled
+        }
+
         /// The exit status, or `nil` when the deadline killed the command
         /// before it produced one.
         public let exit: Int32?
@@ -73,11 +86,16 @@ public struct TeardownFact: Equatable, Sendable, Codable {
         /// A bounded slice of what the command said — diagnostics for a
         /// person, never a transcript.
         public let diagnostics: String
+        /// Why this stage produced no outcome, or `nil` for a hook that
+        /// answered for itself.
+        public let fault: Fault?
 
-        public init(exit: Int32?, deadlineExpired: Bool = false, diagnostics: String = "") {
+        public init(exit: Int32?, deadlineExpired: Bool = false, diagnostics: String = "",
+                    fault: Fault? = nil) {
             self.exit = exit
             self.deadlineExpired = deadlineExpired
             self.diagnostics = diagnostics
+            self.fault = fault
         }
     }
 
@@ -146,6 +164,23 @@ public final class TeardownRunner: @unchecked Sendable {
         guard let declaration = record.teardown, let workspace = record.workspace else {
             return TeardownFact(hook: nil, reclaim: nil)
         }
+        // The stored declaration is UNTRUSTED, exactly as every other value
+        // read back off a record is (`ProcessDiscovery` answers `.unreadable`
+        // rather than trapping on a malformed sysctl reply). The gate refused
+        // each of these shapes before a directory existed, so bytes carrying
+        // one never came through it — and `argv[0]` on an empty array is a
+        // process-wide trap at settle time, which would take every other live
+        // dispatch with it.
+        //
+        // A refusal, and the refusal HOLDS the directory: this is not a hook
+        // that failed, it is a record cowork cannot read its own instruction
+        // out of, and a delete on the strength of that is a delete no record
+        // explains. Held, said, and left for a person (ADR 027 clause 8).
+        if let why = Self.unrunnable(declaration) {
+            return TeardownFact(
+                hook: TeardownFact.Hook(exit: nil, diagnostics: why, fault: .notStarted),
+                reclaim: nil)
+        }
         let hook = await runHook(declaration, workspace: workspace)
         // Stage two, whatever the hook did. A directory the hook already took
         // with it — `git worktree remove` ending well — is the NEUTRAL word,
@@ -159,6 +194,27 @@ public final class TeardownRunner: @unchecked Sendable {
                 identity: workspace.identity)))
         }
         return TeardownFact(hook: hook, reclaim: reclaim)
+    }
+
+    /// Why this stored declaration cannot be run, or `nil` when it can.
+    ///
+    /// The command half of the declaration gate's own shape rules, asked a
+    /// second time of the BYTES rather than of a caller: something to run, an
+    /// image that resolves the same wherever the hook is started from, and
+    /// bytes argv can carry. Asked here and not at decode, because a record
+    /// that declared a command it cannot run still declared one, and reading
+    /// the declaration away would report the dispatch as one that opted out.
+    static func unrunnable(_ declaration: TeardownDeclaration) -> String? {
+        guard let image = declaration.argv.first else {
+            return "the stored teardown command has no elements, so there is nothing to run"
+        }
+        guard image.hasPrefix("/") else {
+            return "the stored teardown image is not an absolute path: \(image)"
+        }
+        guard !declaration.argv.contains(where: { $0.contains("\u{0}") }) else {
+            return "the stored teardown command holds a NUL byte, which argv cannot carry"
+        }
+        return nil
     }
 
     /// Stage one: the caller's command, run as data and measured, never obeyed

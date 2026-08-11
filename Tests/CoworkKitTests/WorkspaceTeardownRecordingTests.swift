@@ -178,6 +178,42 @@ struct WorkspaceTeardownRecordingTests {
         #expect(after.teardown == before.teardown)
     }
 
+    // MARK: Stored bytes reach the runner, and the runner distrusts them
+
+    @Test func `a stored command with no elements reaches the runner as a refusal`()
+        async throws {
+        // The whole path, bytes included: what the store rebuilds is what the
+        // runner is handed, so an empty argv on disk must arrive as something
+        // the runner can refuse rather than as a declaration it indexes into.
+        let record = declared()
+        let writing = try store()
+        _ = try writing.write(record)
+
+        let file = writing.recordFile(of: record.id)
+        var stored = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        stored["teardownArgv"] = [String]()
+        try JSONSerialization.data(withJSONObject: stored).write(to: file)
+
+        let reopened = try #require(try store().record(record.id))
+        #expect(reopened.teardown?.argv.isEmpty == true,
+                "the bytes are read back as they are, never repaired into a command")
+
+        let root = try WorkspaceRoot(at: stage.appendingPathComponent("root", isDirectory: true))
+        let fact = await TeardownRunner(control: RealProcessControl(), root: root)
+            .tearDown(reopened)
+        #expect(fact.hook?.fault == .notStarted, """
+            and the runner judges the stored declaration before it indexes into it — \
+            `argv[0]` on these bytes is a process-wide trap at settle time, which would \
+            take every other live dispatch with it
+            """)
+        #expect(fact.reclaim == nil, """
+            the refusal holds the directory rather than reclaiming it: this record's \
+            workspace does not exist, and a reclaim that ran would have said `already_absent`
+            """)
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
     // MARK: History (arrival-green guard)
 
     @Test func `a record from before teardown existed reads as undeclared`() throws {
