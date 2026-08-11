@@ -74,7 +74,7 @@ struct ContainmentVerifierTests {
 
         #expect(verdict == .fault)
         #expect(ContinuousClock.now - started < .seconds(2),
-                "the retry is bounded — roughly 100ms of rescans, not a vigil")
+                "the retry is bounded — six fresh rescans, not a vigil")
     }
 
     @Test func `kill latency inside the bound still earns clean`() async {
