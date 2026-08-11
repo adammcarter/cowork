@@ -18,6 +18,9 @@ public struct DispatchRecord: Equatable, Sendable {
     /// running — which is not the same as having said nothing, and a caller
     /// polling a live dispatch has to be able to tell those apart.
     public private(set) var output: RetainedOutput?
+    /// Usage evidence a transport reported. `nil` means no observation was
+    /// recorded, which is distinct from an observed `not_reported` result.
+    public private(set) var usage: UsageEvidence?
     /// Whether cowork established that this dispatch left nothing running.
     /// Never inferred from the verdict: a dispatch can end cleanly and still
     /// leave a grandchild holding a pipe.
@@ -223,6 +226,13 @@ public struct DispatchRecord: Equatable, Sendable {
         var carrying = self
         carrying.capture = capture
         return carrying
+    }
+
+    /// This record with usage evidence a decoder rebuilt from disk put back.
+    ///
+    /// Red-set scaffold only: persistence has not yet been implemented.
+    func carrying(usage: UsageEvidence?) -> DispatchRecord {
+        self
     }
 
     /// This record, now that its capture has reached the state it will keep.

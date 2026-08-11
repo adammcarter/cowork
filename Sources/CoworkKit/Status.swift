@@ -24,6 +24,9 @@ public struct DispatchStatus: Equatable, Sendable {
     public let outputSettlement: OutputSettlement
     /// What the worker said. `nil` while it is still saying it.
     public let output: RetainedOutput?
+    /// Usage evidence the record carries. `nil` preserves the silence of
+    /// records written before usage evidence existed.
+    public let usage: UsageEvidence?
     /// The conversation this dispatch is holding, if it is holding one. `nil`
     /// for every one-shot dispatch, which has no turn to report and must not be
     /// given one.
@@ -67,6 +70,7 @@ public struct DispatchStatus: Equatable, Sendable {
                 containment: Containment, outputSettlement: OutputSettlement,
                 output: RetainedOutput?, session: LiveSession?,
                 standing: StandingEvidence?, continuation: ContinuationEvidence?,
+                usage: UsageEvidence? = nil,
                 model: String? = nil,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
@@ -81,6 +85,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.containment = containment
         self.outputSettlement = outputSettlement
         self.output = output
+        self.usage = usage
         self.session = session
         self.standing = standing
         self.continuation = continuation
@@ -718,6 +723,9 @@ public struct Status: Sendable {
             session: record.session,
             standing: record.standing,
             continuation: record.continuation,
+            // Red-set scaffold: reporting the record's usage is the builder's
+            // work, so this intentionally reports no evidence yet.
+            usage: nil,
             // Off the ROUTE the record kept, never re-split out of the backend
             // name it sits inside — which is the whole reason the route is
             // stored, and the one thing that tells a model somebody named apart

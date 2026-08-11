@@ -43,6 +43,9 @@ final class EndpointRelay: Sendable {
         let captured: CapturedOutput
         /// Whether the response body was seen to end.
         let sawEOF: SawEOF
+        /// Usage evidence, if the relay has observed any. Extraction is not
+        /// implemented by this red-set scaffold.
+        let usage: UsageEvidence? = nil
     }
 
     /// The most a response may DELIVER, counted as bytes arrive, including an

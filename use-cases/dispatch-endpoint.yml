@@ -153,6 +153,48 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.endpoint.usage_is_reported_only_when_the_validated_transport_said_so
+    title: Usage is reported only when a validated transport reported an accepted count
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, endpoint, usage, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "SPEC-usage-accounting — usage attaches only to a validated completion, never a refused or cut body"}
+    actor: An orchestrating agent choosing between backend routes
+    intent: Read exactly the usage the transport reported, or an explicit reason it was not reported.
+    preconditions:
+      - A local OpenAI-compatible endpoint is configured.
+    trigger: A caller dispatches to a configured endpoint model and reads status.
+    scenarios:
+      - id: dispatch.endpoint.usage_is_reported_only_when_the_validated_transport_said_so.main
+        kind: steps
+        steps:
+          - Dispatch against valid completions with complete, partial, absent, alias-only and malformed usage objects.
+          - Dispatch against a `length` completion, a refused response carrying usage-shaped JSON, and a cut response.
+          - Read the settled status after each dispatch.
+    observable_outcomes:
+      - "A validated completion with one or more accepted counts says `usage: reported`, its source is `endpoint.usage_object`, and only the count members actually read are rendered."
+      - "A valid completion with no accepted count says `not_reported` with `endpoint.usage_unrecognized` or `endpoint.usage_absent` as applicable."
+      - "A refused or cut response says `not_reported` with `endpoint.response_not_judged`; usage-shaped bytes are not scavenged."
+      - "A `length` completion remains failed while its validated usage survives."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.endpoint.a_redirect_is_refused_where_it_stands
     title: A redirect ends the dispatch where it stands and the caller's task is never replayed elsewhere
     lifecycle: active
