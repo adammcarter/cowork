@@ -1251,6 +1251,19 @@ public struct Dispatcher: Sendable {
         guard record.state != .blocked else {
             throw .refused(.predecessorBlocked(predecessor))
         }
+        // R1: a torn-down predecessor cannot be followed up. A follow-up
+        // inherits the predecessor's workspace, and a provisioned dispatch
+        // that declared a teardown and ended in its RECORDED set has a
+        // directory that is gone or going — there is nothing left to inherit.
+        // Every fact read here is birth- or terminal-frozen, so there is no
+        // race with the reclaim and no filesystem consulted: the refusal is
+        // the same whether or not the directory is gone yet. Ahead of the
+        // handle and backend checks, because it is about the predecessor's
+        // SHAPE and not about today's configuration.
+        if record.provisioned, let declaration = record.teardown,
+           declaration.endings.contains(record.state) {
+            throw .refused(.predecessorTornDown(predecessor))
+        }
 
         let visible: Set<String>?
         do {
