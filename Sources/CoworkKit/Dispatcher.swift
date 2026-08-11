@@ -737,6 +737,24 @@ public struct Dispatcher: Sendable {
             }
             provisioned = (workspaceRoot, fresh)
         } else {
+            // R2: a caller grant may not resolve under cowork's own workspace
+            // root. Cowork reclaims inside that root, so a grant in there is
+            // either a collision with a name cowork owns or a directory a
+            // reclaim may one day remove — the class is closed HERE, before
+            // `workspaces.resolve`, because the refusal is about the NAME'S
+            // place and opening the directory first would be the side effect
+            // the gate exists ahead of. Both sides are canonicalised the way
+            // `WorkspaceRoot.init` normalises its own name, plus symlink
+            // resolution, so `/tmp` and `/private/tmp` spellings cannot slip
+            // the comparison either way.
+            if case let .granted(path) = workspace, let workspaceRoot {
+                let grant = URL(fileURLWithPath: path).standardizedFileURL
+                    .resolvingSymlinksInPath().path
+                let root = workspaceRoot.location.resolvingSymlinksInPath().path
+                if grant == root || grant.hasPrefix(root + "/") {
+                    throw .refused(.grantUnderCoworkRoot(path: path))
+                }
+            }
             do {
                 granted = try workspaces.resolve(workspace)
             } catch {
