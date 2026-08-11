@@ -36,9 +36,10 @@ public struct VerifiedStreamJSONResult: Equatable, Sendable {
 public enum StreamJSONResult {
     public static func parsing(_ stdout: Data) -> VerifiedStreamJSONResult? {
         let text = String(decoding: stdout, as: UTF8.self)
-        // Split on newlines and walk from the end. Empty trailing segments from
-        // a final newline are harmless — they fail the JSON parse and skip.
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
+        // Split on all newline scalars and walk from the end. This removes the
+        // carriage return from CRLF frames before they reach the JSON parser.
+        for line in text.split(omittingEmptySubsequences: true,
+                               whereSeparator: \.isNewline).reversed() {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
                   let table = object as? [String: Any],
                   table["type"] as? String == "result",

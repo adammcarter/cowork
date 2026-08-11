@@ -71,24 +71,34 @@ struct ConfigurationTests {
     @Test func `reads the real example configuration end to end`() throws {
         let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
-        #expect(file.backends.keys.sorted() == ["codex", "grok", "opencode"],
-                "three of the four rows run on this build; claude's delivery does not exist yet")
+        #expect(file.backends.keys.sorted() == ["claude", "codex", "grok", "opencode"],
+                "a reviewed delivery is admitted as a backend, never hidden as unbuilt")
         #expect(file.providers.keys.sorted() == ["anthropic", "local"])
     }
 
-    @Test func `a row whose delivery this build cannot carry is reported, not dropped and not fatal`() throws {
-        // The claude row: `stdin_json_stream_user` is a real shape the format
-        // has and `Invocation` cannot yet carry. Refusing the whole file would
-        // cost a user their three working agents because of the fourth;
-        // dropping the row silently would leave them dispatching to a name that
-        // reports "no such backend" while sitting in their own config.
-        let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
+    @Test func `a stream-json delivery is admitted while a misspelling is still refused`() throws {
+        let admitted = try read("""
+        [cli.stream-worker]
+        executable = "/bin/worker"
+        args = ["--stream"]
+        task_delivery = "stdin_json_stream_user"
+        output = "stream_json_result"
+        verdict = "declared_result"
+        """)
 
-        #expect(file.backends["claude"] == nil, "there is no invocation to build for it")
-        #expect(file.unrunnableBackends["claude"] == "task_delivery = stdin_json_stream_user",
-                "but the NAME is not erased — a dispatch to it must be able to say why")
-        #expect(file.unimplemented.contains(
-            .backend(named: "claude", because: "task_delivery = stdin_json_stream_user")))
+        #expect(admitted.backends["stream-worker"]?.taskDelivery == .stdinJSONStreamUser)
+        #expect(admitted.unrunnableBackends["stream-worker"] == nil)
+        #expect(!admitted.unimplemented.contains(
+            .backend(named: "stream-worker", because: "task_delivery = stdin_json_stream_user")))
+        #expect(throws: Configuration.Invalid.unknownTaskDelivery(table: "cli.typo",
+                                                                     named: "stdin_json_stream_usr")) {
+            try read("""
+            [cli.typo]
+            executable = "/bin/worker"
+            args = ["--stream"]
+            task_delivery = "stdin_json_stream_usr"
+            """)
+        }
     }
 
     // MARK: The document boundary — found by review
@@ -159,7 +169,6 @@ struct ConfigurationTests {
         // a key this build now acts on has no business still being named as
         // unbuilt — that would be the same lie in the other direction.
         #expect(file.unimplemented.sorted() == [
-            .backend(named: "claude", because: "task_delivery = stdin_json_stream_user"),
             .key(table: "cli.claude", named: "declare_args"),
             .key(table: "cli.claude", named: "session"),
             .parsedButNotPerformed(table: "cli.codex", named: "isolate"),

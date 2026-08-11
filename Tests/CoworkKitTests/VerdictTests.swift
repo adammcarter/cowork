@@ -1,4 +1,5 @@
 import CoworkKit
+import Foundation
 import Testing
 
 /// The rule that turns how a worker ended into what cowork says happened.
@@ -16,6 +17,10 @@ struct VerdictTests {
     // the whole of obligation 1 expressed as a type rather than a promise.
     private func ran(_ exitStatus: Int32, killed: Bool = false) -> ProcessEndingEvidence {
         ProcessEndingEvidence(exitStatus: exitStatus, terminatedBySignal: killed)
+    }
+
+    private func streamResult(_ line: String) throws -> VerifiedStreamJSONResult {
+        try #require(StreamJSONResult.parsing(Data((line + "\n").utf8)))
     }
 
     // MARK: The exit-code rule — ADR 001 clause 3
@@ -113,5 +118,48 @@ struct VerdictTests {
         #expect(verdict.diagnostics.contains("signal=9"))
     }
 
-    @Test func `a declared error while exiting zero is failed`() { unimplemented() }
+    // MARK: declared stream result — pinned result contract
+
+    @Test func `a declared success with exit zero succeeds at declared strength`() throws {
+        let declared = try streamResult(#"{"type":"result","subtype":"success","is_error":false,"result":"banana"}"#)
+
+        #expect(Verdict.of(ran(0), streamResult: declared) == Verdict(
+            state: .succeeded, strength: .declared))
+    }
+
+    @Test func `a declared error while exiting zero is failed`() throws {
+        let declared = try streamResult(#"{"type":"result","subtype":"error_max_budget_usd","is_error":true,"errors":["budget"]}"#)
+
+        #expect(Verdict.of(ran(0), streamResult: declared) == Verdict(
+            state: .failed, strength: .declared))
+    }
+
+    @Test func `a declared success cannot hide a nonzero exit`() throws {
+        let declared = try streamResult(#"{"type":"result","subtype":"success","is_error":false,"result":"banana"}"#)
+        let verdict = Verdict.of(ran(7), streamResult: declared)
+
+        #expect(verdict.state == .failed)
+        #expect(verdict.strength == .declared)
+        #expect(verdict.diagnostics.contains(where: { $0.contains("contradiction") }))
+    }
+
+    @Test func `no stream result keeps the exit-code verdict and names the absence`() {
+        let zero = Verdict.of(ran(0), streamResult: Optional<VerifiedStreamJSONResult>.none)
+        let nonzero = Verdict.of(ran(4), streamResult: Optional<VerifiedStreamJSONResult>.none)
+
+        #expect(zero == Verdict(state: .succeeded,
+                                diagnostics: ["stream.result.absent"],
+                                strength: .exitCodeOnly))
+        #expect(nonzero == Verdict(state: .failed,
+                                   diagnostics: ["cli.exit", "exit=4", "stream.result.absent"],
+                                   strength: .exitCodeOnly))
+    }
+
+    @Test func `deadline outranks a result declared before the worker hung`() throws {
+        let declared = try streamResult(#"{"type":"result","subtype":"success","is_error":false,"result":"banana"}"#)
+        let ending = ProcessEndingEvidence(exitStatus: 9, terminatedBySignal: true,
+                                            reachedDeadline: true)
+
+        #expect(Verdict.of(ending, streamResult: declared).state == .timedOut)
+    }
 }

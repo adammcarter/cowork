@@ -84,16 +84,16 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
 
     // MARK: The reader's verdict, reported and not recomputed
 
-    @Test func `reports the reader's own refusal word for word`() throws {
+    @Test func `reports the reader's admission of a reviewed stream-json row`() throws {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("unbuildable"), "\(answer.raw)")
-        #expect(row["configuration-admission"] == "rejected")
-        #expect(row.display("configuration-rejection") == "task_delivery = stdin_json_stream_user",
-                "the reason is the reader's own, carried across unchanged")
+        #expect(row["configuration-admission"] == "accepted")
+        #expect(row.display("configuration-rejection") == nil,
+                "a reviewed delivery must not retain the old rejection")
     }
 
-    @Test func `performs no preflight on a row the reader refused`() throws {
+    @Test func `preflights an admitted stream-json row as an ordinary CLI`() throws {
         // `/bin/sh` is present and executable, so a build that looked anyway
         // would have something flattering to say — which is exactly why it must
         // not look. A backend the configuration rejected is not described by a
@@ -101,10 +101,10 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let answer = try capabilityAnswer(from: try configured())
 
         let row = try #require(answer.row("unbuildable"), "\(answer.raw)")
-        #expect(row["launch-preflight"] == "not_performed(configuration_rejected)")
+        #expect(row["launch-preflight"] == "candidate")
         #expect(row["reachability"] == "not_applicable")
-        #expect(row["launch-path-display"] == nil,
-                "a row with no admitted launch pathname has none to report")
+        #expect(row.display("launch-path") == "/bin/sh",
+                "admission gives the row the ordinary frozen CLI pathname")
     }
 
     @Test func `obeys the state matrix on every row it answers`() throws {

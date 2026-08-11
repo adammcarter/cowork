@@ -1,0 +1,124 @@
+schema_version: 1
+feature:
+  id: dispatch.stream_json
+  name: Dispatching stream-json CLI backends
+  summary: >-
+    A declared CLI transport sends one JSON user-message envelope, extracts the
+    last verified result object, and weighs that declaration against the ending.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.stream_json.a_declared_delivery_is_admitted_without_recognising_a_backend
+    title: A declared stream-json delivery is admitted and a misspelling is refused
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, configuration, stream-json]
+    actor: A user configuring a CLI backend
+    intent: Run the row they wrote without cowork recognising its name.
+    preconditions: [A CLI row declares task_delivery = stdin_json_stream_user.]
+    trigger: The configuration is read.
+    scenarios:
+      - id: dispatch.stream_json.a_declared_delivery_is_admitted_without_recognising_a_backend.main
+        kind: steps
+        steps: [Load a stream-json row, then load a misspelled delivery.]
+    observable_outcomes:
+      - The declared row is admitted and has no configuration-admission rejection.
+      - The misspelling is refused as unknownTaskDelivery.
+    host_applicability: [{host_surface: claude.cli, supported: true}]
+    verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
+    approval_policy: {mode: none}
+
+  - id: dispatch.stream_json.a_task_is_one_json_user_message_and_argv_stays_declared
+    title: A hostile task is one JSON user message and cannot change argv or forge a result
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, invocation, security, stream-json]
+    actor: An orchestrating agent relaying hostile task text
+    intent: Deliver the task as data rather than command or protocol structure.
+    preconditions: [A row declares the stream-json user delivery.]
+    trigger: Cowork builds its invocation.
+    scenarios:
+      - id: dispatch.stream_json.a_task_is_one_json_user_message_and_argv_stays_declared.main
+        kind: steps
+        steps: [Build an invocation with quotes, newline, backslashes, and a result-shaped substring.]
+    observable_outcomes:
+      - The stdin bytes are one newline-terminated JSON user-message envelope.
+      - argv is exactly the row's declared array.
+      - The task is one content string and cannot become a result object.
+    host_applicability: [{host_surface: claude.cli, supported: true}]
+    verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
+    approval_policy: {mode: none}
+
+  - id: dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence
+    title: The last complete result object wins; malformed, partial, and absent objects establish nothing
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, parsing, stream-json]
+    actor: Cowork reading captured worker stdout
+    intent: Use one verified terminal object without treating arbitrary output as evidence.
+    preconditions: [A worker emitted stream-json stdout.]
+    trigger: Its output is parsed after ending.
+    scenarios:
+      - id: dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence.main
+        kind: steps
+        steps: [Parse success, error, interleaved, malformed, and absent-result streams.]
+    observable_outcomes:
+      - Success and error shapes preserve is_error, subtype, result-or-errors, and session_id.
+      - The last complete result wins; no complete object returns no declaration.
+    host_applicability: [{host_surface: claude.cli, supported: true}]
+    verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
+    approval_policy: {mode: none}
+
+  - id: dispatch.stream_json.a_declared_result_and_the_process_ending_must_agree
+    title: A declared result is strong only when it agrees with the process ending
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, verdict, stream-json]
+    actor: An orchestrating agent reading a completed dispatch
+    intent: Trust a declaration without letting it hide a hung or crashed worker.
+    preconditions: [A verified stream result and a process ending are available.]
+    trigger: Cowork decides the verdict.
+    scenarios:
+      - id: dispatch.stream_json.a_declared_result_and_the_process_ending_must_agree.main
+        kind: steps
+        steps: [Compare success and error declarations against zero, non-zero, and deadline endings.]
+    observable_outcomes:
+      - Success requires is_error false and exit zero; a declared error fails even with exit zero.
+      - A non-zero ending contradicts declared success and fails with a contradiction diagnostic.
+      - Deadline outranks a prior declaration unchanged.
+    host_applicability: [{host_surface: claude.cli, supported: true}]
+    verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
+    approval_policy: {mode: none}
+
+  - id: dispatch.stream_json.absence_uses_only_the_exit_code_and_the_answer_and_handle_are_not_fabricated
+    title: An absent result uses the exit code only; a present result alone supplies answer and continuation handle
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, output, continuation, stream-json]
+    actor: An orchestrating agent reading the completed dispatch
+    intent: See only the answer and handle the worker actually returned.
+    preconditions: [A stream-json worker completes or emits no result object.]
+    trigger: The caller reads status.
+    scenarios:
+      - id: dispatch.stream_json.absence_uses_only_the_exit_code_and_the_answer_and_handle_are_not_fabricated.main
+        kind: steps
+        steps: [Run a child which reads until EOF and prints a final result object.]
+    observable_outcomes:
+      - No result falls back to exit-code-only strength and names the absence.
+      - A success shows its result; an error with no result shows errors instead.
+      - session_id from that same object is the continuation handle.
+    host_applicability: [{host_surface: claude.cli, supported: true}]
+    verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
+    approval_policy: {mode: none}

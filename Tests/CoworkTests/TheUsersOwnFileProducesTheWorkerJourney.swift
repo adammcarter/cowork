@@ -67,12 +67,9 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
         return (try #require(replies[2]), replies[3] ?? [:])
     }
 
-    @Test func `the real example file loads, and no row is recognised by its name`() throws {
-        // A row called `claude` gets no special treatment for being called that.
-        // What this build knows about it is what its own row says — a task
-        // delivery this build cannot carry — and the refusal is that, not an
-        // absence. Denying a row the user can see in their own file would send
-        // them looking for a typo that is not there.
+    @Test func `the real example file loads, and a stream-json row is not recognised by its name`() throws {
+        // The real executable is a demo concern; admission is the claim this
+        // journey can establish without depending on an installed account.
         let environment = ["COWORK_CONFIG": exampleConfiguration,
                            "COWORK_RECORDS": stage.path("dispatches")]
 
@@ -80,19 +77,15 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .request(id: 2, method: "tools/list") },
-            { _ in .call(id: 3, "dispatch",
-                         ["task": "anything", "backend": "claude", "workspace": NSNull()]) },
+            { _ in .call(id: 3, "capabilities", ["backend": "claude"]) },
         ], environment: environment)
 
         #expect(try #require(replies[2]).toolNames.contains("dispatch"),
                 "the real file loaded; a file cowork cannot read is a server that never serves")
 
-        let refusal = try #require(replies[3])
-        #expect(refusal.isError)
-        #expect(refusal.text.contains("stdin_json_stream_user"),
-                "the reason is the row's own, in the file's vocabulary")
-        #expect(!refusal.text.contains("no such backend"),
-                "the row exists and the user can see it; what is missing is a way to run it")
+        let answer = CapabilityAnswer(try #require(replies[3]))
+        let row = try #require(answer.row("claude"), "\(answer.raw)")
+        #expect(row["configuration-admission"] == "accepted")
     }
 
     @Test func `a row's executable, arguments, task placement and environment all arrive`()

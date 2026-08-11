@@ -63,7 +63,7 @@ struct NarrowingCapabilitiesToOneBackendJourney {
                 "a narrowed answer carries one row and no neighbours: \(answer.raw)")
     }
 
-    @Test func `returns a rejected backend's row rather than pretending it is missing`() throws {
+    @Test func `returns an admitted stream-json backend's row rather than pretending it is missing`() throws {
         // The name is in the user's own file. Answering `unknownBackend` here
         // would deny something they can see, and answering nothing at all would
         // look identical to a typo.
@@ -71,7 +71,7 @@ struct NarrowingCapabilitiesToOneBackendJourney {
 
         #expect(!answer.isError, "a configured name is not an unknown one: \(answer.raw)")
         #expect(answer.backends == ["unbuildable"])
-        #expect(answer.row("unbuildable")?["configuration-admission"] == "rejected")
+        #expect(answer.row("unbuildable")?["configuration-admission"] == "accepted")
     }
 
     @Test func `answers about an endpoint by name too`() throws {
