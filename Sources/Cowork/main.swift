@@ -177,7 +177,11 @@ let teardownRunner = TeardownRunner(control: RealProcessControl(), root: workspa
 let registry = Registry(records: records, owner: ownership.epoch,
                         outputRoot: expiryRoot,
                         sealedCeiling: configuration.retention.sealedBytesTotal,
-                        sealedAge: configuration.retention.ttlSeconds)
+                        sealedAge: configuration.retention.ttlSeconds,
+                        // The wiring the golden journey exists to pin (R10):
+                        // every unit suite can be green with the binary
+                        // running teardown for nobody.
+                        teardown: teardownRunner)
 /// The environment first, then the file beside the configuration (ADR 032
 /// clause 2). Cowork says nothing when the environment shadows the file: the
 /// silent override was put to the user with its exposure stated and chosen on
