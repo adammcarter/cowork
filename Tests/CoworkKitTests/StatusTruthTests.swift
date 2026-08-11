@@ -43,13 +43,14 @@ struct StatusTruthTests {
 
     // MARK: Containment
 
-    @Test(arguments: [Containment.unchecked, .fault])
+    @Test(arguments: [Containment.unchecked, .clean, .fault])
     func `containment is reported as the record holds it`(_ held: Containment) async throws {
         // Parameterised because the defect was a CONSTANT: any single case
         // could be satisfied by hard-coding that one instead. `fault` is the
         // case that matters — it is the only value meaning something may still
         // be running — but a test that only checked `fault` could be passed by
-        // a different constant.
+        // a different constant. `clean` joined when the verifier's vocabulary
+        // did: record to status, case for case, the new word included.
         let records = try store()
         try running(records)
         let registry = Registry(records: records, owner: Epoch(value: "epoch-status"))

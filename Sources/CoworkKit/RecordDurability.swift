@@ -48,12 +48,18 @@ public enum SawEOF: String, Codable, Sendable, CaseIterable {
 
 /// Whether cowork established that a dispatch left nothing running.
 ///
-/// `pending` until the authority that owns the dispatch acknowledges it, and
-/// `unchecked` afterwards — never `clean`, because nothing in this build
-/// performs the check, and a clean containment nobody verified is the exact
-/// untruth ADR 001 clause 7 forbids.
+/// `pending` while the question is still open, and afterwards exactly what was
+/// established: `clean` only when the declared discovery mechanisms — the
+/// exec-time mark, the spawn ledger, and process-group membership — ran and
+/// found no verified survivor (ADR 022 clauses 10 and 11); `fault` when an
+/// identified process remains or a required action failed; `unchecked` on the
+/// paths where no survey could run at all. `clean` is deliberately narrow: it
+/// reports a search that happened and found nothing, never a proof that no
+/// helper exists — a clean nobody verified is the exact untruth ADR 001
+/// clause 7 forbids, which is why the case did not exist before the verifier
+/// did.
 public enum Containment: String, Codable, Sendable {
-    case pending, unchecked, fault
+    case pending, unchecked, clean, fault
 }
 
 /// Whether the evidence that arrives after an ending has been written down.

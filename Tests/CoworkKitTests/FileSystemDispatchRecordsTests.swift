@@ -66,6 +66,24 @@ struct FileSystemDispatchRecordsTests {
         #expect(settled.verdict == failed, "the diagnostics and strength cross too")
     }
 
+    @Test func `a clean containment survives the crossing`() throws {
+        // ARRIVAL-GREEN GUARD (R7): the store must carry `clean` the moment
+        // the vocabulary has it, or the verifier's one new answer dies at the
+        // first write. Old-build skew is accepted and documented instead of
+        // tested — an old binary reading this record refuses the unknown word,
+        // which is the strict decoder saying less rather than lying.
+        let id = try running()
+        try store.settle(id, as: succeeded)
+        let settled = try #require(try store.record(id))
+        try store.settleEvidence(id, expecting: settled.generation, output: nil,
+                                 containment: .clean, sawEOF: .yes)
+
+        let reader = try FileSystemDispatchRecords(root: root)
+
+        #expect(try reader.record(id)?.containment == .clean,
+                "earned once, readable by every process after")
+    }
+
     @Test func `everything the record knew survives the crossing`() throws {
         let id = DispatchID()
         let grant = ResolvedWorkspace(path: "/canonical/granted",

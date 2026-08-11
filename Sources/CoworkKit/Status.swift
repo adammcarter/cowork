@@ -74,11 +74,12 @@ public struct DispatchStatus: Equatable, Sendable {
     /// would need a translation, and a value with nowhere to land is a value
     /// answered with the nearest one that fits.
     ///
-    /// There is deliberately no `clean`. ADR 022 clause 11 defines it as the
-    /// declared discovery mechanisms having run and found no survivor, and this
-    /// build has no such discovery — so nothing can earn it, and a case that
-    /// can never be earned is one a caller eventually reads off a status and
-    /// believes.
+    /// `clean` exists now because the discovery of ADR 022 clause 7 does: the
+    /// verifier searches by exec-time mark, spawn ledger and group membership
+    /// after every CLI ending, so the word can finally be earned. It stays as
+    /// narrow as clause 11 defines it — the declared mechanisms ran and found
+    /// no verified survivor, which is a report about a search and never a proof
+    /// that no helper exists.
     public enum Containment: String, Equatable, Sendable {
         /// Nobody has finished with this dispatch, so the question is still
         /// open. Different from `unchecked`, which says it was closed without
@@ -86,6 +87,9 @@ public struct DispatchStatus: Equatable, Sendable {
         case pending
         /// Nobody looked, and nobody is going to.
         case unchecked
+        /// The declared discovery mechanisms ran and found no verified
+        /// survivor. Narrow on purpose (ADR 022 clause 11).
+        case clean
         /// A worker MAY STILL BE RUNNING. The one value here that asks a caller
         /// to do something about it.
         case fault
@@ -620,6 +624,7 @@ private extension DispatchStatus.Containment {
         switch recorded {
         case .pending: self = .pending
         case .unchecked: self = .unchecked
+        case .clean: self = .clean
         case .fault: self = .fault
         }
     }

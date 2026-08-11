@@ -255,9 +255,201 @@ struct GuardianRunTests {
 
     // MARK: Delivering the task down the pipe
 
-    @Test func `never reports success for a partly delivered task`() { unimplemented() }
+    @Test(arguments: [
+        // 0 / 1MiB, read / ignored: the hand-over settles as a fact of its
+        // own, not an inference from the exit. A task bigger than a pipe holds
+        // (64KiB on Darwin) is every real brief, so "the worker exited zero"
+        // and "the worker ever held its task" are different claims.
+        (script: "cat > /dev/null; exit 0", taskBytes: 1 << 20,
+         expected: FinalStatus.Delivery.complete),
+        (script: "exit 0", taskBytes: 1 << 20, expected: FinalStatus.Delivery.fault),
+        (script: "exit 0", taskBytes: 0, expected: FinalStatus.Delivery.complete),
+    ])
+    func `the reap carries what became of the task hand-over`(
+        script: String, taskBytes: Int, expected: FinalStatus.Delivery) async throws {
+        // The writer thread's EPIPE used to be discarded on its own thread —
+        // the fact existed for a microsecond in a place nothing recorded. The
+        // reap is where it must come out, three-valued, so a conclude racing
+        // the writer can say `undetermined` instead of guessing.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/bash", arguments: ["-c", script],
+                                   stdin: Data(repeating: UInt8(ascii: "x"), count: taskBytes)),
+            workspace: nil, bound: .default,
+            mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery())
+        try await guardian.start()
+        _ = await guardian.settled()
 
-    @Test func `fails only the dispatch whose oversized task went unread`() { unimplemented() }
+        #expect(await guardian.completion?.delivery == expected)
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `never reports success for a partly delivered task`() async throws {
+        // The verdict half. A worker that exited zero without reading its task
+        // was judged a success on a brief it demonstrably never held — the
+        // exit code was the only witness called (ADR 001 clause 7). The row
+        // `dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success`
+        // names the ending and the diagnostic this pins.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let records = try FileSystemDispatchRecords(
+            root: directory.appendingPathComponent("records-\(UUID().uuidString)"))
+        let registry = Registry(records: records, owner: Epoch(value: "epoch-unread-task"))
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: [
+                "ignorer": Descriptor(executable: "/bin/bash", arguments: ["-c", "exit 0"],
+                                      taskDelivery: .stdinRaw),
+            ]),
+            registry: registry, control: RealProcessControl(),
+            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces())
+
+        let id = try await dispatcher.dispatch(task: String(repeating: "x", count: 1 << 20),
+                                               backend: "ignorer", workspace: .unconfined)
+        let record = await registry.wait(id, for: .seconds(10))
+
+        #expect(record?.state == .failed,
+                "exit zero is not a success verdict over a task that never arrived")
+        #expect(record?.verdict?.diagnostics.contains("task.delivery=fault") == true,
+                "and the record says exactly why, as a measurement")
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `fails only the dispatch whose oversized task went unread`() async throws {
+        // The blast radius. The EPIPE belongs to exactly one dispatch's
+        // writer, and the fault it settles must land on that dispatch and no
+        // other — a well-behaved sibling running beside it keeps its own
+        // outcome untouched.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let records = try FileSystemDispatchRecords(
+            root: directory.appendingPathComponent("records-\(UUID().uuidString)"))
+        let registry = Registry(records: records, owner: Epoch(value: "epoch-unread-sibling"))
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: [
+                "reader": Descriptor(executable: "/bin/bash",
+                                     arguments: ["-c", "cat > /dev/null; exit 0"],
+                                     taskDelivery: .stdinRaw),
+                "ignorer": Descriptor(executable: "/bin/bash", arguments: ["-c", "exit 0"],
+                                      taskDelivery: .stdinRaw),
+            ]),
+            registry: registry, control: RealProcessControl(),
+            events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces())
+        let task = String(repeating: "x", count: 1 << 20)
+
+        let reading = try await dispatcher.dispatch(task: task, backend: "reader",
+                                                    workspace: .unconfined)
+        let ignoring = try await dispatcher.dispatch(task: task, backend: "ignorer",
+                                                     workspace: .unconfined)
+        let read = await registry.wait(reading, for: .seconds(10))
+        let ignored = await registry.wait(ignoring, for: .seconds(10))
+
+        #expect(read?.state == .succeeded, "the dispatch that took its task keeps its outcome")
+        #expect(ignored?.state == .failed, "the one that never did pays, and only it")
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    // MARK: The survey at the end of a run — ADR 022 clauses 7, 8, 10, 11
+
+    @Test func `a plain run earns a clean containment`() async throws {
+        // The common case by miles: a worker that did its work, started
+        // nothing exotic, and exited. Its record has always said `unchecked` —
+        // true, and unearned. With the survey wired in, the ordinary dispatch
+        // finally earns the word.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"]),
+            workspace: nil, bound: .default,
+            mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery())
+        try await guardian.start()
+        _ = await guardian.settled()
+
+        #expect(await guardian.completion?.containment == .clean)
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `an escapee that left the group is found by its mark and removed`() async throws {
+        // R9, on the real product. The spike proved a helper can setsid within
+        // microseconds of birth — out of the group before any ledger poll
+        // could see it — so the exec-time mark scan is the mechanism that must
+        // find it. The helper inherits COWORK_DISPATCH_ID with the rest of its
+        // environment, which is the whole design.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let marker = "cowork-escapee-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
+        // The started-file is the witness that the escapee actually ran:
+        // without it, "no survivors and clean" is also what a python3 that
+        // failed to launch looks like — clean by absence, proving nothing.
+        let witness = directory.appendingPathComponent("escapee-started")
+        let escapee = """
+        /usr/bin/python3 -c 'import os, sys, time
+        if os.fork() == 0:
+            os.setsid()  # leaves the dispatch group: \(marker)
+            open(sys.argv[1], "w").write("started")
+            time.sleep(15)
+            os._exit(0)
+        os._exit(0)' "\(witness.path)" &
+        wait
+        exit 0
+        """
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/bash", arguments: ["-c", escapee]),
+            workspace: nil, bound: .default,
+            mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery())
+        try await guardian.start()
+        _ = await guardian.settled()
+
+        #expect(waitForFile(witness, within: .seconds(5)),
+                "the escapee provably started — otherwise a clean verdict proves nothing")
+        #expect(await guardian.completion?.containment == .clean,
+                "found by mark, identity-checked, removed: that is what clean now means")
+        #expect(survivors(matching: marker) == "0",
+                "the run settled, so the escapee the mark names must be gone")
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
+
+    @Test func `the survey for one dispatch does not touch its neighbour`() async throws {
+        // R1, on real processes. Two live dispatches, two marks; ending one
+        // must remove exactly its own worker. The exact-id mark match is the
+        // only thing standing between this and a survey that treats every
+        // cowork worker on the machine as its target.
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+        let markerA = "cowork-neighbour-a-\(UUID().uuidString)"
+        let markerB = "cowork-neighbour-b-\(UUID().uuidString)"
+        defer {
+            removeSurvivors(matching: markerA)
+            removeSurvivors(matching: markerB)
+        }
+        func worker(_ marker: String, markedAs id: String) -> Guardian {
+            Guardian(
+                // `$0` carries the marker into the command line, where the
+                // survivor count can see it. The compound command matters: a
+                // bare `sleep 10` is exec-optimised by bash, and the exec
+                // replaces the argument list the marker travels in.
+                invocation: Invocation(executable: "/bin/bash",
+                                       arguments: ["-c", "sleep 10; true", marker]),
+                workspace: nil, bound: .default,
+                mark: DispatchID(value: id), channel: nil,
+                control: RealProcessControl(), events: RealProcessEventSource(),
+                discovery: RealProcessDiscovery())
+        }
+        let a = worker(markerA, markedAs: "d_\(UUID().uuidString)")
+        let b = worker(markerB, markedAs: "d_\(UUID().uuidString)")
+        try await a.start()
+        try await b.start()
+
+        let containmentA = await a.terminate(.cancelled)
+        let neighbourSurvived = survivors(matching: markerB)
+        _ = await b.terminate(.cancelled)   // the neighbour is cleaned up either way
+
+        #expect(containmentA == .clean, "its own worker was surveyed and accounted for")
+        #expect(neighbourSurvived == "1",
+                "the neighbour's worker was not this survey's to touch")
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
+    }
 
     // `catches a workspace swapped after resolution` stood here and is deleted
     // rather than built. It reserved DETECTION of a directory replaced between
@@ -279,6 +471,30 @@ struct GuardianRunTests {
             Thread.sleep(forTimeInterval: 0.02)
         }
         return nil
+    }
+
+    /// Whether this file appears within the allowance — the witness that a
+    /// staged helper actually ran, polled because it is written by a process
+    /// nothing here can await.
+    private func waitForFile(_ file: URL, within timeout: Duration) -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if FileManager.default.fileExists(atPath: file.path) { return true }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return false
+    }
+
+    /// Kill whatever still answers to this marker. Cleanup for staged
+    /// escapees, so a red assertion cannot leak a sleeper into the rest of the
+    /// suite. The markers are minted UUIDs, so this can only ever hit the one
+    /// test's own fixtures.
+    private func removeSurvivors(matching marker: String) {
+        let killing = Process()
+        killing.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        killing.arguments = ["-9", "-f", marker]
+        try? killing.run()
+        killing.waitUntilExit()
     }
 
     /// How many processes still answer to this marker. Asked of the system

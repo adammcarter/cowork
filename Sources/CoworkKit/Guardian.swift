@@ -69,15 +69,38 @@ public enum ExitStatus: Equatable, Sendable {
 /// only safe answer is what already happened — a fresh look would be aimed at a
 /// number some other process may now hold.
 public struct FinalStatus: Equatable, Sendable {
+    /// What became of the one-shot task hand-over, settled by the reap.
+    ///
+    /// Three cases, because two would lie: delivered, demonstrably not
+    /// delivered, and nobody can say are different truths, and a conclude
+    /// racing the writer thread must be able to say the third rather than
+    /// guess either of the first two. The writer's EPIPE used to be discarded
+    /// on its own thread, so a worker that exited zero without ever reading
+    /// its task was judged a success on a brief it never held (ADR 001
+    /// clause 7).
+    public enum Delivery: String, Equatable, Sendable {
+        /// Every byte of the task reached the pipe whole — or there were no
+        /// bytes to send, and the whole of nothing was delivered.
+        case complete
+        /// The hand-over demonstrably failed: EPIPE, a short write with
+        /// nothing draining it, a channel that went away.
+        case fault
+        /// The run is over and nobody can say. Never dressed up as either
+        /// neighbour.
+        case undetermined
+    }
+
     /// How the worker ended, as the reap reported it.
     public let exit: ExitStatus
     /// True when cowork stopped this worker because its total ceiling passed,
     /// rather than the worker ending on its own account.
     public let reachedDeadline: Bool
     /// What cowork can honestly say about anything the worker left running.
-    /// Never better than `unchecked` on a path that killed a group: a helper
-    /// that escaped into another group survives the kill, and this build has no
-    /// discovery that could prove otherwise.
+    /// Earned by the survey the guardian runs between the group kill and the
+    /// reap (ADR 022 clauses 7 and 10): `clean` when the declared discovery
+    /// mechanisms found no verified survivor, `fault` when an identified
+    /// process remains or a required action failed, and `unchecked` only on
+    /// the paths where no survey could run.
     public let containment: Containment
     /// Whether both of the worker's streams were seen to end.
     ///
@@ -95,6 +118,23 @@ public struct FinalStatus: Equatable, Sendable {
     /// report every declaring worker as one that said nothing at all. `none`
     /// on a run that was offered no channel, which is the same fact.
     public let declaration: DeclarationChannel.Read
+    /// What became of the task hand-over — see `Delivery`.
+    public let delivery: Delivery
+
+    /// Written out rather than left to the memberwise one, so `delivery` can
+    /// be DEFAULTED while the wiring is built: `undetermined` is the one
+    /// answer that is true of every path that has not yet learned to say
+    /// better. BUILDER: `conclude` passes the writer's settled outcome here.
+    init(exit: ExitStatus, reachedDeadline: Bool, containment: Containment,
+         sawEOF: SawEOF, declaration: DeclarationChannel.Read,
+         delivery: Delivery = .undetermined) {
+        self.exit = exit
+        self.reachedDeadline = reachedDeadline
+        self.containment = containment
+        self.sawEOF = sawEOF
+        self.declaration = declaration
+        self.delivery = delivery
+    }
 }
 
 /// One worker, one owner, one reap.
@@ -212,6 +252,16 @@ public actor Guardian {
     private let channel: DeclarationChannel?
     private let control: any ProcessControl
     private let events: any ProcessEventSource
+    /// The eyes of the survey this guardian runs at conclude (ADR 022 clause
+    /// 7), injected like `control` and for the same reason. `nil` is a
+    /// guardian with no discovery, whose endings stay `unchecked` — the
+    /// truthful answer for a search that cannot run.
+    ///
+    /// BUILDER: held but not yet consulted. `start()` records the spawn ledger
+    /// through it, and `conclude` runs a `ContainmentVerifier` between the
+    /// group kill and the reap, from an explicit `verifying` phase entered
+    /// synchronously before any await.
+    private let discovery: (any ProcessDiscovery)?
     /// The conversation this worker is holding, or `nil` for a one-shot.
     ///
     /// It decides the one thing the spike found cannot be generalised: stdin
@@ -298,6 +348,7 @@ public actor Guardian {
     public init(invocation: Invocation, workspace: ResolvedWorkspace?, bound: ExecutionBound,
                 mark: DispatchID?, channel: DeclarationChannel?,
                 control: any ProcessControl, events: any ProcessEventSource,
+                discovery: (any ProcessDiscovery)? = nil,
                 conversation: Conversation? = nil,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0) {
@@ -309,6 +360,7 @@ public actor Guardian {
         self.channel = channel
         self.control = control
         self.events = events
+        self.discovery = discovery
         self.conversation = conversation
         self.liveDirectory = liveDirectory
         self.mirrorBytes = mirrorBytes
