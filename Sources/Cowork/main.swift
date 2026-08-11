@@ -163,6 +163,12 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
+/// What runs a settled dispatch's declared teardown (ADR 027), and the
+/// records-driven startup pass beside it. ONE runner, built here at the
+/// composition root: the real process seam, the real workspace root, and the
+/// default deadline — never the injectable one.
+let teardownRunner = TeardownRunner(control: RealProcessControl(), root: workspaceRoot)
+
 /// The sealed ceiling and the age reach the registry because the registry is
 /// what seals. They come from the same snapshot every tool is served from
 /// (ADR 005 clause 2), so the bounds a dispatch is reclaimed under are the ones
@@ -1319,6 +1325,13 @@ let expiry = Task.detached(priority: .background) {
     SealedTranscriptAge.sweep(under: expiryRoot,
                               olderThan: configuration.retention.ttlSeconds)
     _ = workspaceRoot.sweep()
+    // The never-spawned pass (risk R3), beside the condemnation sweep it
+    // complements: a crash between provisioning and the spawn strands a
+    // directory at the ROOT, which the sweep above never touches because no
+    // durable condemnation record authorizes it to. This pass rolls back only
+    // what a dispatch record PROVES was never handed to a worker; a directory
+    // with no record survives it untouched.
+    _ = teardownRunner.sweepNeverSpawned(records: records)
 }
 
 await server.waitUntilCompleted()

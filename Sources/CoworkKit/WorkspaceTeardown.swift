@@ -111,10 +111,6 @@ public struct TeardownFact: Equatable, Sendable, Codable {
 /// dispatch is torn down at all was decided by the gates before anything
 /// reaches here. Optional on the registry — `nil` is teardown off, so a
 /// registry constructed without one acquires no filesystem authority.
-///
-/// SKELETON — deliberately inert. The red tests assert the behaviour this
-/// type's builder owes; a skeleton that did any of it would turn a red test
-/// green for a reason nobody built.
 public final class TeardownRunner: @unchecked Sendable {
     /// The fixed deadline the caller's command runs under. A hook is cleanup,
     /// not a second worker; one that outlives this is killed and the kill is
@@ -279,8 +275,35 @@ public final class TeardownRunner: @unchecked Sendable {
     /// and never spawned, and a directory with no record is nobody's to guess
     /// about.
     public func sweepNeverSpawned(records: FileSystemDispatchRecords) -> [Reclamation] {
-        // SKELETON: the leak stays open until the builder closes it.
-        []
+        guard let identifiers = try? records.identifiers() else { return [] }
+        var outcomes: [Reclamation] = []
+        for id in identifiers {
+            // One damaged record is passed over, not a reason to abandon the
+            // rest — the sweep discipline `Ownership.sweep` already keeps.
+            // Only a record that is PROVISIONED and NEVER SPAWNED proves
+            // anything: a caller-granted dispatch whose id matches a name at
+            // the root is not a licence on that name, and a worker that ran
+            // hands the directory to ADR 027 clause 5's gates, terminal or
+            // not — startup reconciliation may have ended a crashed record
+            // `cancelled`, and `everSpawned == false` is still the proof.
+            guard let record = try? records.record(id),
+                  record.provisioned, !record.everSpawned,
+                  let workspace = record.workspace else { continue }
+            // The directory is checked FIRST: a rollback that already
+            // happened — at dispatch, or on an earlier startup — is not
+            // re-run against a name something else may hold by now.
+            var isDirectory = ObjCBool(false)
+            guard FileManager.default.fileExists(atPath: workspace.path,
+                                                 isDirectory: &isDirectory),
+                  isDirectory.boolValue else { continue }
+            // Through the existing public rollback, which carries the whole
+            // quarantine discipline. Provision records are never unlinked, so
+            // the identity check inside still has its authority.
+            outcomes.append(root.rollback(ProvisionedWorkspace(
+                id: record.id, path: URL(fileURLWithPath: workspace.path),
+                identity: workspace.identity)))
+        }
+        return outcomes
     }
 }
 
