@@ -133,6 +133,37 @@ struct WorkspaceTeardownRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
+    @Test func `a hook that leaves a child holding the pipe cannot wedge teardown`()
+        async throws {
+        // The deadline bounded the hook PROCESS and nothing else, while the
+        // capture read both channels to EOF — and a backgrounded grandchild
+        // inherits the write end, so EOF never comes. The hook exits, the
+        // drain waits for ever, and the shutdown drain waits behind it: cowork
+        // never leaves. This repo already knows the shape — a captured write
+        // end is a pipe that never reaches EOF (ADR 022 clause 4).
+        let backgrounder = try hook("backgrounder", body: """
+            sleep 30 &
+            echo "left a child behind"
+            exit 0
+            """)
+        let (record, directory) = try settledDeclared(argv: [backgrounder, "{workspace}"])
+
+        let began = ContinuousClock.now
+        let fact = await runner(deadline: .milliseconds(400)).tearDown(record)
+        let elapsed = began.duration(to: .now)
+
+        #expect(elapsed < .seconds(10), """
+            the deadline is a ceiling on the whole hook STAGE, not only on its direct \
+            child — took \(elapsed)
+            """)
+        #expect(fact.hook?.exit == 0, "the hook itself answered for itself, and that stands")
+        #expect(fact.hook?.diagnostics.contains("left a child behind") == true,
+                "what was captured up to that point is kept, never discarded with the wait")
+        #expect(fact.reclaim == .removed, "and the reclaim still runs")
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
     // MARK: A hook stage that produced no outcome says so
 
     @Test func `a hook that never started is not reported as a clean teardown`() async throws {

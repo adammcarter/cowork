@@ -147,6 +147,10 @@ public final class TeardownRunner: @unchecked Sendable {
     public static let hookDeadline: Duration = .seconds(60)
     /// The most of the hook's output that is kept as diagnostics.
     public static let hookOutputBytes = 4096
+    /// How long the stage waits for a channel to end AFTER the group has been
+    /// killed for still holding it. Short on purpose: the writers are gone, so
+    /// this is the kernel closing descriptors, not work being waited for.
+    static let channelGrace: Duration = .milliseconds(200)
 
     private let control: any ProcessControl
     private let root: WorkspaceRoot
@@ -279,14 +283,20 @@ public final class TeardownRunner: @unchecked Sendable {
 
         // Both channels drained TO EOF — a reader that stopped at the bound
         // would wedge the hook on a full pipe — keeping no more than the
-        // output bound of each. The two joins below then share one budget.
+        // output bound of each.
+        //
+        // Into a shared SINK rather than out of a join, because EOF is not
+        // cowork's to promise: a child the hook backgrounded inherits the write
+        // end, and a pipe something still holds never ends. A join on that is a
+        // wait nothing can end, with the shutdown drain queued behind it. The
+        // sink is readable at any moment, so the stage can take what was
+        // captured and go on (ADR 020 clause 6: bytes lost are said, never
+        // silently waited for).
         let boundedBy = TeardownRunner.hookOutputBytes
-        let outputTask = Task.detached {
-            Self.drained(stdio.output.fileHandleForReading, keeping: boundedBy)
-        }
-        let errorsTask = Task.detached {
-            Self.drained(stdio.errors.fileHandleForReading, keeping: boundedBy)
-        }
+        let said = Channel(bound: boundedBy)
+        let heard = Channel(bound: boundedBy)
+        Task.detached { Self.drain(stdio.output.fileHandleForReading, into: said) }
+        Task.detached { Self.drain(stdio.errors.fileHandleForReading, into: heard) }
 
         // The deadline. A hook is cleanup, not a second worker: one that
         // outlives the bound is killed — the whole group, so a helper it
@@ -308,10 +318,30 @@ public final class TeardownRunner: @unchecked Sendable {
         }
         let status = (try? control.reap(pid)).map(ExitStatus.init(waitStatus:))
 
-        let said = await outputTask.value
-        let heard = await errorsTask.value
-        var diagnostics = Data(said.prefix(boundedBy))
-        diagnostics.append(heard.prefix(max(0, boundedBy - diagnostics.count)))
+        // The channels, under the SAME expiry: the deadline is a ceiling on
+        // the whole hook stage and not only on its direct child. A hook that
+        // exits immediately having backgrounded a helper leaves both pipes
+        // open behind it, and waiting on those is a wait with nothing able to
+        // end it.
+        while !(said.ended && heard.ended), clock.now < expiry {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        if !(said.ended && heard.ended) {
+            // Whatever is still holding the write end is something this hook
+            // started, so it goes the way the deadline's own kill takes it:
+            // the whole GROUP, which is what the deadline already promises. A
+            // second kill on a group already signalled is a no-op.
+            _ = control.signalGroup(pid, SIGKILL)
+            let closing = clock.now.advanced(by: TeardownRunner.channelGrace)
+            while !(said.ended && heard.ended), clock.now < closing {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        // What was captured, whether or not the channels ended. The readers
+        // that have not finished keep only their own bounded slice and end
+        // when their pipe finally does.
+        var diagnostics = Data(said.captured.prefix(boundedBy))
+        diagnostics.append(heard.captured.prefix(max(0, boundedBy - diagnostics.count)))
 
         let exit: Int32?
         var fault: TeardownFact.Hook.Fault?
@@ -336,18 +366,43 @@ public final class TeardownRunner: @unchecked Sendable {
                                  fault: fault)
     }
 
-    /// Read this channel to EOF, keeping no more than `bound` bytes. The
-    /// excess is dropped, never blocked on — a hook is not a transcript
-    /// source.
-    private static func drained(_ handle: FileHandle, keeping bound: Int) -> Data {
-        var kept = Data()
-        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
-            if kept.count < bound {
+    /// One of the hook's channels as it fills: a bounded slice of what has
+    /// been said so far, and whether the channel has ended.
+    ///
+    /// Readable from the stage at any moment, which is the point — a channel
+    /// something the hook backgrounded still holds never ends, and a stage
+    /// that could only read it by joining would be a stage nothing can end.
+    private final class Channel: @unchecked Sendable {
+        private let lock = NSLock()
+        private let bound: Int
+        private var kept = Data()
+        private var finished = false
+
+        init(bound: Int) { self.bound = bound }
+
+        var captured: Data { lock.withLock { kept } }
+        var ended: Bool { lock.withLock { finished } }
+
+        func append(_ chunk: Data) {
+            lock.withLock {
+                guard kept.count < bound else { return }
                 kept.append(chunk.prefix(bound - kept.count))
             }
         }
+
+        func end() { lock.withLock { finished = true } }
+    }
+
+    /// Read this channel to EOF into `channel`, keeping no more than its
+    /// bound. The excess is dropped, never blocked on — a hook is not a
+    /// transcript source — and the read continues to EOF so a hook is never
+    /// wedged on a full pipe.
+    private static func drain(_ handle: FileHandle, into channel: Channel) {
+        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
+            channel.append(chunk)
+        }
         try? handle.close()
-        return kept
+        channel.end()
     }
 
     /// The records-driven startup pass (risk R3): roll back every ROOT-LEVEL
