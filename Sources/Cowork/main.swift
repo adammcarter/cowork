@@ -1406,6 +1406,24 @@ await server.withMethodHandler(CallTool.self) { request in
     }
 }
 
+/// The never-spawned pass (risk R3), BEFORE a single tool is served.
+///
+/// A crash between provisioning and the spawn strands a directory at the ROOT,
+/// which the condemnation sweep never touches because no durable record
+/// authorizes it to. This pass rolls back only what a dispatch record PROVES
+/// was never handed to a worker; a directory with no record survives untouched.
+///
+/// The ordering is the safety, not a preference. `everSpawned` is written only
+/// once `posix_spawn` has returned, so a pass running beside dispatches this
+/// process is accepting can read a record caught mid-launch as one whose worker
+/// never existed and reclaim the tree under a live worker. It is milliseconds
+/// wide and it is the exact class ADR 027 clause 5 exists to prevent. This is
+/// reconciliation over a PREVIOUS run's records, so it has no business
+/// overlapping the work this run is taking on: finishing it first removes the
+/// class structurally, the way containment's phase is entered before the first
+/// await, rather than leaving an owner-epoch check somebody has to remember.
+_ = teardownRunner.sweepNeverSpawned(records: records)
+
 try await server.start(transport: StdioTransport())
 
 /// The age sweep, on the way up but behind the handshake.
@@ -1423,14 +1441,10 @@ try await server.start(transport: StdioTransport())
 let expiry = Task.detached(priority: .background) {
     SealedTranscriptAge.sweep(under: expiryRoot,
                               olderThan: configuration.retention.ttlSeconds)
+    // The condemnation sweep stays here, behind the handshake: it completes
+    // only work durable condemnation records already authorize, so it can
+    // never touch a directory this run is still provisioning.
     _ = workspaceRoot.sweep()
-    // The never-spawned pass (risk R3), beside the condemnation sweep it
-    // complements: a crash between provisioning and the spawn strands a
-    // directory at the ROOT, which the sweep above never touches because no
-    // durable condemnation record authorizes it to. This pass rolls back only
-    // what a dispatch record PROVES was never handed to a worker; a directory
-    // with no record survives it untouched.
-    _ = teardownRunner.sweepNeverSpawned(records: records)
 }
 
 await server.waitUntilCompleted()

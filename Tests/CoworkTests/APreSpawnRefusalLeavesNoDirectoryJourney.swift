@@ -79,6 +79,67 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 
+    /// One observation taken from inside the conversation, carried out to the
+    /// assertion — a fact about a moment cannot be re-read once the moment has
+    /// gone.
+    private final class Box<Value>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: Value?
+        var value: Value? {
+            get { lock.withLock { held } }
+            set { lock.withLock { held = newValue } }
+        }
+    }
+
+    @Test func `a stranded never-spawned tree is gone before cowork serves anything`() throws {
+        // The CALL SITE, driven end to end: everything the unit suite proves
+        // about the pass is worthless if the built binary never runs it, and
+        // deleting that one line left every other test green.
+        //
+        // And its ORDERING, which is why the observation is taken
+        // mid-conversation rather than after the exit. `everSpawned` is
+        // written only once `posix_spawn` has returned, so a pass running
+        // beside a dispatch this run is accepting can read a record caught
+        // mid-launch as one whose worker never existed, and reclaim the tree
+        // under a live worker — milliseconds wide, and exactly the class
+        // ADR 027 clause 5 exists to prevent. Startup reconciliation is about
+        // a PREVIOUS run's records and has no business overlapping the work
+        // this one is taking on, so it completes before the transport serves.
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let environment = try configured()
+        let store = try FileSystemDispatchRecords(root: records)
+        let root = try WorkspaceRoot(at: workspaces)
+
+        let id = DispatchID(value: "d_STARTUP_NEVER_SPAWNED")
+        let workspace = try root.provision(for: id)
+        _ = try store.write(DispatchRecord(
+            id: id, backend: "absent", task: "work",
+            workspace: ResolvedWorkspace(path: workspace.path.path,
+                                         identity: workspace.identity),
+            provisioned: true))
+        // Launch authorised, spawn never registered: the crash window this
+        // pass exists for.
+        _ = try store.launching(id, owner: nil)
+
+        let whenServing = Box<Bool>()
+        _ = try converse([
+            { _ in .initialize },
+            // Reached only once the initialize RESULT has come back, so the
+            // transport is serving by definition.
+            { _ in
+                whenServing.value = FileManager.default.fileExists(atPath: workspace.path.path)
+                return .initialized
+            },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)
+
+        #expect(whenServing.value == false, """
+            the first answer a caller can get is already behind the pass — so no dispatch \
+            this run accepts can be caught mid-launch by reconciliation of the last one's
+            """)
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
 //: @use-case:dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start
     @Test func `startup sweeps only workspace trees its durable records justify`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
