@@ -22,9 +22,14 @@ schema_version: 1
 # absence of a known fault under a same-UID survey that a SIGKILLed guardian or
 # an orphaned descendant can still defeat — never proof of idleness. After a
 # crash there is no resume, not even reclaim-only: a follow-up may legitimately
-# occupy the directory after a restart, so status says decided-not-run and
-# nothing runs. Old-build skew (a build before these fields reading a teardown
-# record) is a silent leak, never a wrong delete — accepted and stated.
+# occupy the directory after a restart, so nothing runs and the record says
+# WHICH gap it is. The fact carries a started stage, written before the hook, so
+# `decided-not-run` means only what it says — the gates released and nothing was
+# ever started — a run interrupted after it began reads `started-not-resumed`,
+# and one still in flight reads `running` rather than being reported as a
+# teardown that will never happen. Old-build skew (a build before these fields
+# reading a teardown record) is a silent leak, never a wrong delete — accepted
+# and stated.
 feature:
   id: dispatch-workspace
   name: Provisioning a directory per dispatch, and reclaiming it again
@@ -520,6 +525,8 @@ use_cases:
       - The command is executed as argv with no shell interpretation, so metacharacters reach it as literal arguments; `{workspace}` is substituted whole-element only, on the invocation grammar's own rule.
       - The hook runs first and cowork's reclaim after it, from cowork's own directory rather than the doomed one, under an environment carrying no credential keys, with a fixed deadline and bounded output capture.
       - A non-zero or overrunning teardown is recorded as its own two-stage fact with bounded diagnostics, does not change the worker's outcome, and does not stop the reclaim; a hook that already removed the directory settles stage two in neutral wording, never as a failure story.
+      - "A hook stage that produced no outcome is reported as a fault rather than as nothing: a command that never started reads `teardown-hook: not-started`, one a signal that was not cowork's deadline killed reads `teardown-hook: signalled`, and the bounded diagnostics are rendered wherever the stage did not end cleanly — the number alone is not a report. The reclaim proceeds either way, and the list row's word carries a qualifier so a cleanup that never ran cannot read as an unqualified success."
+      - A stored declaration cowork cannot run — no command, a relative image, bytes argv cannot carry — is refused at the runner as a hook fault that HOLDS the directory, never a trap and never a delete on the strength of a record cowork could not read its own instruction out of.
       - Every malformed declaration is refused by name before any directory exists, and `teardown` is not declarable on `follow_up`.
     host_applicability:
       - host_surface: claude.cli
