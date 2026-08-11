@@ -239,14 +239,14 @@ public struct Catalogue: Sendable {
     /// A reference as configuration spells it — `env:NVIDIA_API_KEY`. The name
     /// and never the value: "you never set this" is useless without saying
     /// which one, and a resolved secret may not enter a diagnostic.
-    private static func spelled(_ reference: CredentialReference) -> String {
+    static func spelled(_ reference: CredentialReference) -> String {
         "\(reference.form.rawValue):\(reference.name)"
     }
 
     /// Foundation's transport numbers, each kept as itself. A host that does not
     /// resolve, a host that refuses and a connection lost mid-body are three
     /// different fixes, and collapsing them would throw away what cowork had.
-    private static func transport(_ code: Int) -> Fault {
+    static func transport(_ code: Int) -> Fault {
         switch code {
         case NSURLErrorTimedOut: .timeout
         case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: .hostNotFound

@@ -199,7 +199,8 @@ final class EndpointRelay: Sendable {
     /// hour because a model may legitimately think for minutes; a listing that
     /// takes ten seconds is broken, and without a bound of its own the `timeout`
     /// fault would name something nothing could produce.
-    static func modelsRequest(to provider: Provider, credential: String?) -> Built {
+    static func modelsRequest(to provider: Provider, credential: String?,
+                              timeout: TimeInterval = listingSeconds) -> Built {
         guard let path = provider.modelsPath else {
             return .unbuildable("the provider's dialect declares no models path")
         }
@@ -210,7 +211,7 @@ final class EndpointRelay: Sendable {
             return .unbuildable("`\(provider.baseURL)` and `\(path)` do not make a URL")
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
-                                 timeoutInterval: listingSeconds)
+                                 timeoutInterval: timeout)
         request.httpMethod = "GET"
         if let credential {
             request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
@@ -220,6 +221,14 @@ final class EndpointRelay: Sendable {
 
     /// How long one listing may take.
     static let listingSeconds: TimeInterval = 10
+
+    /// How long one reachability observation may take.
+    ///
+    /// A capabilities sweep asks every selected endpoint concurrently, but one
+    /// silent host must still have a short ceiling of its own. Kept apart from
+    /// `listingSeconds`: catalogue reads a complete answer, while a probe needs
+    /// only to establish whether an HTTP status arrived.
+    static let probeSeconds: TimeInterval = 3
 
     /// The request a provider row comes to, or the reason it comes to none.
     ///
