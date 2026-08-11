@@ -286,7 +286,7 @@ use_cases:
 
   - id: dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
     title: A stdin-delivered task the worker never read whole cannot end `succeeded`, and only that dispatch pays for it
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional

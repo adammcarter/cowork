@@ -68,6 +68,7 @@ public enum ExitStatus: Equatable, Sendable {
 /// returns. A cancellation arriving after that is still owed an answer, and the
 /// only safe answer is what already happened — a fresh look would be aimed at a
 /// number some other process may now hold.
+//: @use-case:dispatch.containment.a_containment_verdict_never_rewrites_the_workers_outcome
 public struct FinalStatus: Equatable, Sendable {
     /// What became of the one-shot task hand-over, settled by the reap.
     ///
@@ -136,6 +137,7 @@ public struct FinalStatus: Equatable, Sendable {
         self.delivery = delivery
     }
 }
+//: @use-case:end dispatch.containment.a_containment_verdict_never_rewrites_the_workers_outcome
 
 /// One worker, one owner, one reap.
 ///
@@ -1224,6 +1226,7 @@ public actor Guardian {
         standardError: Transcript(text: ""))
 }
 
+//: @use-case:dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
 /// Where the one-shot writer's outcome waits for the reap to collect it.
 ///
 /// A locked slot rather than a return value, because the two ends never meet
@@ -1250,6 +1253,7 @@ private final class TaskHandOver: @unchecked Sendable {
         }
     }
 }
+//: @use-case:end dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
 
 /// The one open descriptor a live session is held together by, and the thread
 /// that feeds it.

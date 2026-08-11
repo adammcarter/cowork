@@ -153,7 +153,7 @@ use_cases:
 
   - id: dispatch.containment.an_ending_landing_in_the_launch_window_still_contains_the_worker
     title: An ending claimed between authorising a launch and being handed the worker still stops it, and still reports what stopping it produced
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
@@ -201,7 +201,7 @@ use_cases:
 
   - id: dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned
     title: Every CLI ending — killed or clean — is followed by a survivor survey, and `clean` is earned from it rather than assumed
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
@@ -249,7 +249,7 @@ use_cases:
 
   - id: dispatch.containment.a_containment_verdict_never_rewrites_the_workers_outcome
     title: Containment is a settlement fact of its own — a fault hides nothing about the worker, and a path that ran no survey still says `unchecked`
-    lifecycle: planned
+    lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional

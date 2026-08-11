@@ -96,6 +96,7 @@ public protocol ProcessDiscovery: Sendable {
     func signalIdentified(_ pid: pid_t, _ signal: Int32) -> Int32
 }
 
+//: @use-case:dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned
 /// The survey of ADR 022 clauses 7, 8, 10 and 11: scan, identity-check,
 /// signal, rescan fresh, verdict.
 ///
@@ -208,6 +209,7 @@ public struct ContainmentVerifier: Sendable {
         return identity.group == group
     }
 }
+//: @use-case:end dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned
 
 /// The real one: `proc_listallpids`, `proc_pidinfo(PROC_PIDTBSDINFO)` and
 /// `sysctl KERN_PROCARGS2`.
