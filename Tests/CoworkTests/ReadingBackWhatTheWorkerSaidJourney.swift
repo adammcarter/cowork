@@ -64,8 +64,8 @@ struct ReadingBackWhatTheWorkerSaidJourney {
                 "and the two channels arrive labelled and apart")
         #expect(status.contains("output: complete"),
                 "settlement is a fact that was established, not a placeholder")
-        #expect(status.contains("containment: unchecked"),
-                "while nothing surveyed what the run left running, and that still says so")
+        #expect(status.contains("containment: clean"),
+                "the ending surveyed what the run left running, and the answer it earned is here")
     }
 
     @Test func `a dispatch that has not finished has no output rather than empty output`() throws {

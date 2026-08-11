@@ -179,7 +179,11 @@ let registry = Registry(records: records, owner: ownership.epoch,
 let dispatcher = Dispatcher(
     configuration: configuration, registry: registry,
     credentials: ResolvedCredentials(launch: launchEnvironment, file: credentialFile),
-    workspaceRoot: workspaceRoot)
+    workspaceRoot: workspaceRoot,
+    // The real survey eyes, explicitly and only here: this is the one
+    // dispatcher whose control is the real one, so the pids its guardians
+    // hold are real processes the discovery may truthfully identify and end.
+    discovery: RealProcessDiscovery())
 let status = Status(records: records)
 let listing = Listing(records: records)
 /// The bytes live under the same root the records do — one records root is one

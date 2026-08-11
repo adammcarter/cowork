@@ -551,9 +551,10 @@ struct DispatchToolTests {
         #expect(status.text.contains("exit=3"), "the measurement, not a diagnosis")
     }
 
-    @Test func `status says what nobody has checked rather than leaving it out`() throws {
-        // ADR 001 clause 7. An absent line reads as nothing to report, and
-        // "nobody looked" is not nothing.
+    @Test func `status says what the survey established rather than leaving it out`() throws {
+        // ADR 001 clause 7. An absent line reads as nothing to report, and a
+        // survey's answer is not nothing — the line carries what the ending
+        // established, earned by the discovery that ran at the reap.
         let environment = try sandbox(twoBackends)
         let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
         let read = try ask([.initialize, .initialized,
@@ -561,8 +562,8 @@ struct DispatchToolTests {
                            environment: environment)
 
         let status = try #require(read[2]).text
-        #expect(status.contains("containment: unchecked"),
-                "nothing verifies containment yet, and saying nothing would read as clean")
+        #expect(status.contains("containment: clean"),
+                "the survey ran at this ending and found nothing, and the record says exactly that")
         // `output` used to be an unconditional `pending` — a placeholder for a
         // question nothing could answer. It is answerable now, so it is answered.
         #expect(status.contains("output: complete"))

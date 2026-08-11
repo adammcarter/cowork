@@ -53,15 +53,10 @@ struct UnestablishedFactsJourney {
                 "and nothing has drained yet either")
 
         let settled = try #require(replies[4]).text
-        #expect(settled.contains("containment: unchecked"),
-                "closed without being asked — a different answer, acted on differently")
+        #expect(settled.contains("containment: clean"),
+                "closed and SURVEYED — the ending ran the discovery and found nothing of its own")
         #expect(settled.contains("output: complete"),
                 "which is a finished answer, and not the same as no transcript being present")
-
-        for rendering in [live, settled] {
-            #expect(!rendering.contains("clean"),
-                    "a value that can never be earned is a value waiting to be misread")
-        }
     }
 
     @Test func `a verdict carries how much it is worth rather than leaving it to be inferred`()

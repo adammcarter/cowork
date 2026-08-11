@@ -37,7 +37,7 @@ struct ARowKeepsSeparateFactsSeparateJourney {
                           running: try stage.script("talker", "printf 'LIST JOURNEY: spoke\\n'")))
     }
 
-    @Test func `a row carries containment unchecked together with settlement complete`() throws {
+    @Test func `a row carries containment clean together with settlement complete`() throws {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         let environment = try stagedEnvironment()
 
@@ -55,8 +55,8 @@ struct ARowKeepsSeparateFactsSeparateJourney {
         let page = try listedPage(from: environment)
         let row = try #require(page.row(id), "the ended dispatch is not in the listing: \(page.raw)")
 
-        #expect(row["containment"] == "unchecked",
-                "closed without being asked — nobody looked for a survivor")
+        #expect(row["containment"] == "clean",
+                "the ending was surveyed and the survey found no survivor — earned, not presumed")
         #expect(row["settlement"] == "complete",
                 "and every byte of evidence is in, which is a different question entirely")
         #expect(row["generation"] != nil,
@@ -64,8 +64,6 @@ struct ARowKeepsSeparateFactsSeparateJourney {
                     the generation is in the row, so `list` and `status` observing different \
                     generations reads as that rather than as a disagreement
                     """)
-        #expect(!page.raw.contains("clean"),
-                "a value nothing in this build can earn must not be in a row anybody reads")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 

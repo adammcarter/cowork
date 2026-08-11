@@ -338,6 +338,16 @@ public struct Dispatcher: Sendable {
     /// it finished (ADR 018 clauses 4 and 5).
     private let registry: Registry
     private let control: any ProcessControl
+    /// The eyes of the containment survey, handed to every guardian this
+    /// dispatcher builds (ADR 022 clause 7). Injected like `control` and for
+    /// the same reason — and defaulted to `nil` rather than to the real seam,
+    /// deliberately. A dispatcher driven by a FAKE control holds pids that
+    /// were minted, never spawned; a real survey run against those numbers
+    /// would ledger whatever real process happens to wear one — the identity
+    /// check then confirms the stranger against its own start time — and kill
+    /// it. The composition root that spawns real workers passes the real
+    /// discovery explicitly, so the mismatch cannot be assembled by default.
+    private let discovery: (any ProcessDiscovery)?
     /// A FRESH delivery for each dispatch, which is why this is a factory and
     /// not one source. A guardian gives its source up when its run ends, and a
     /// shared one given up that way would stop the deliveries every other live
@@ -373,11 +383,13 @@ public struct Dispatcher: Sendable {
         events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
         workspaces: Workspaces = FileSystemWorkspaces(),
         credentials: any Credentials = EnvironmentCredentials(),
-        workspaceRoot: WorkspaceRoot? = nil
+        workspaceRoot: WorkspaceRoot? = nil,
+        discovery: (any ProcessDiscovery)? = nil
     ) {
         self.init(configuration: configuration, registry: registry, control: control,
                   events: events, workspaces: workspaces, credentials: credentials,
-                  workspaceRoot: workspaceRoot, makeDispatchID: { DispatchID() })
+                  workspaceRoot: workspaceRoot, discovery: discovery,
+                  makeDispatchID: { DispatchID() })
     }
 
     init(
@@ -388,11 +400,13 @@ public struct Dispatcher: Sendable {
         workspaces: Workspaces = FileSystemWorkspaces(),
         credentials: any Credentials = EnvironmentCredentials(),
         workspaceRoot: WorkspaceRoot?,
+        discovery: (any ProcessDiscovery)? = nil,
         makeDispatchID: @escaping @Sendable () -> DispatchID
     ) {
         self.configuration = configuration
         self.registry = registry
         self.control = control
+        self.discovery = discovery
         self.events = events
         self.workspaces = workspaces
         self.credentials = credentials
@@ -808,6 +822,7 @@ public struct Dispatcher: Sendable {
         let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
                                 channel: channel, control: control, events: events(),
+                                discovery: discovery,
                                 conversation: conversation,
                                 // Zero is capture OFF, and it is the SAME zero
                                 // the record already says out loud. A ring of
