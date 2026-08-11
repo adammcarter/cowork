@@ -284,6 +284,49 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
+    title: A stdin-delivered task the worker never read whole cannot end `succeeded`, and only that dispatch pays for it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, scar, adr-001, adr-018, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success; an exit code alone does not prove the worker ever held the task"}
+          - {kind: defect, ref: "the guardian's one-shot writer thread discards its own EPIPE: a worker that exited zero without reading its oversized task reported success, judged on a task it demonstrably never received"}
+    actor: An orchestrator trusting `succeeded` to mean the task was actually worked
+    intent: Never be handed a success verdict for a run whose brief provably never reached the worker.
+    preconditions:
+      - A backend delivers its task over stdin, and the task is larger than a pipe holds.
+    trigger: The worker exits without draining its stdin, while a well-behaved sibling dispatch reads its own task in full.
+    scenarios:
+      - id: dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success.main
+        kind: steps
+        steps:
+          - Dispatch an oversized task to a worker that exits zero without reading its stdin.
+          - Dispatch the same task to a worker that reads it whole, concurrently.
+          - Read both endings and their diagnostics.
+    observable_outcomes:
+      - The hand-over settles as one of exactly three facts — `complete`, `fault`, or `undetermined` — because delivered and undeliverable and unknown are different truths, and the reap carries the settled answer so a conclude racing the writer cannot blur it.
+      - The dispatch whose task went unread ends `failed` with the diagnostic `task.delivery=fault`, never `succeeded` off its exit code.
+      - The sibling that read its task in full keeps its own outcome untouched — the fault is attributed to exactly the dispatch that earned it.
+      - A run with no task bytes to deliver settles the hand-over `complete`, because the whole of nothing was delivered.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.lifecycle.a_caller_can_stop_a_dispatch_and_reads_back_coworks_own_ending
     title: A dispatch can be stopped on request, and what comes back is `cancelled` rather than the exit cowork's own signal produced
     lifecycle: active

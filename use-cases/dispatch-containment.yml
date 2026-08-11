@@ -185,7 +185,97 @@ use_cases:
       - The worker is stopped, and what stopping it produced is written down as that ending's evidence rather than discarded with the guardian.
       - Nothing is left running once the window has closed, whichever of the two arrived.
       - Whoever holds the worker performs the stopping exactly once, so one ending never terminates one worker twice or writes a second settlement over the first.
-      - "The field that says whether cowork watched this worker is the stream's end, not containment — a run through this window can be perfectly well contained and still record `unchecked`, because no discovery was performed."
+      - "A launch the claim PREVENTED — no spawn was ever made — records containment `unchecked`: no worker existed, no discovery ran, and the record says nobody looked rather than implying a search that never happened."
+      - "A worker that was already spawned when the ending won is contained on its way out like any other CLI ending: the survivor survey runs between the group kill and the reap, and the record earns `clean` or `fault` from what the survey found."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned
+    title: Every CLI ending — killed or clean — is followed by a survivor survey, and `clean` is earned from it rather than assumed
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-022, containment, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 022 clauses 7, 8, 10 and 11 — discovery is the union of the exec-time mark, the spawn ledger and group membership; termination is identity-checked; the result is clean, fault or unchecked; and clean is intentionally narrow"}
+          - {kind: adr, ref: "ADR 001 clause 7 — a clean containment nobody verified is an untruth; until this slice nothing performed the check, so the vocabulary refused the word entirely"}
+          - {kind: spike, ref: "a helper that calls setsid within microseconds of birth escapes any ledger poll; the exec-time mark scan is what still finds it, which is why there is no periodic descendant observer in v1"}
+    actor: A user who wants "it finished" to also mean "nothing of it is still running"
+    intent: Read a settled dispatch and know whether anything it started is still alive, on the strength of a search that actually ran.
+    preconditions:
+      - A CLI dispatch ends — by its own exit, by cancellation, by a deadline, or by shutdown.
+    trigger: The guardian concludes the run, between killing the worker's group and reaping its leader.
+    scenarios:
+      - id: dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned.main
+        kind: steps
+        steps:
+          - Run a worker whose helper leaves the process group (setsid) and outlives it, and let the worker exit cleanly.
+          - Read the settled record's containment.
+          - Run a plain worker beside a second live dispatch, terminate only the first, and read both.
+          - Stage a survivor the survey's kill cannot remove, and a survey that cannot run at all, and read those.
+    observable_outcomes:
+      - Discovery runs on every CLI ending, clean exits included — the union of the exec-time COWORK_DISPATCH_ID mark, the (pid, start_time) ledger recorded at spawn, and process-group membership, each kept because it finds processes the others miss.
+      - The mark match is this dispatch's exact id, so the survey for one dispatch never touches a concurrent dispatch's worker.
+      - A recorded pid is signalled only after its start time is verified, so a recycled number is never killed on the strength of the number alone.
+      - The escaped helper is found by its mark, identity-checked, killed, and the record settles `clean`; a verified survivor that remains, or a required survey action that failed, settles `fault`; the rescan that justifies `clean` is a fresh full scan, never the first list re-read.
+      - An un-reaped leader — a zombie — is not a survivor; the liveness rule reads it as gone rather than false-faulting every dispatch.
+      - "`clean` stays narrow, exactly as ADR 022 clause 11 states: the declared mechanisms ran and found nothing. A helper with a scrubbed or unreadable environment that left its group before any ledger observation may remain invisible, and the record claims nothing about it — and such a stranger is never signalled on suspicion."
+      - "Not covered, and stated rather than implied: a cowork killed with SIGKILL still runs no survey at all. Closing that gap needs the out-of-process guardian and death pipe of ADR 022 clauses 3 to 5, and the station replay of clause 13 — deliberately not built in this slice."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.containment.a_containment_verdict_never_rewrites_the_workers_outcome
+    title: Containment is a settlement fact of its own — a fault hides nothing about the worker, and a path that ran no survey still says `unchecked`
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-022, adr-018, containment, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 022 clause 12 — a containment result never changes worker outcome; fault and unchecked results are never collapsed into clean termination"}
+          - {kind: adr, ref: "ADR 018 clause 10 — containment is orthogonal to terminal state; a worker may be succeeded with containment=fault and the fault is never hidden"}
+    actor: A caller deciding whether to trust a result, and separately whether to go hunting for a leak
+    intent: Read the worker's outcome and the containment answer as two facts, neither colouring the other.
+    preconditions:
+      - Dispatches end along every path cowork has — surveyed CLI endings, and the paths that never run a survey.
+    trigger: The record settles.
+    scenarios:
+      - id: dispatch.containment.a_containment_verdict_never_rewrites_the_workers_outcome.main
+        kind: steps
+        steps:
+          - End a worker that exited zero while leaving a survivor the survey cannot remove, and read both facts off one record.
+          - End an endpoint dispatch, a prevented launch, an ending with no worker behind it, and a dispatch whose owner was lost; read each containment.
+    observable_outcomes:
+      - "A worker that exited zero beside a surviving process reads `succeeded` with `containment: fault` — the success is not softened, and the fault is not hidden behind it."
+      - "The paths that run no survey keep `unchecked` and never borrow `clean`: an endpoint ending (nothing local to survey), a prevented launch (no worker ever existed), an ending settled with no worker behind it, and owner loss."
+      - "`pending` remains the open question on a live dispatch, and is never conflated with `unchecked` — one is waited on and the other is not."
     host_applicability:
       - host_surface: claude.cli
         supported: true
