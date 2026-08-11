@@ -550,11 +550,6 @@ public struct Dispatcher: Sendable {
         standing: String? = nil,
         teardown: TeardownRequest? = nil
     ) async throws(Failure) -> DispatchID {
-        // SKELETON: the declaration gate is not built. The request is accepted
-        // here so the red set compiles, and every refusal it owes — the
-        // provisioned-only rule, the argv grammar, the ending-set rules — is a
-        // red test until the builder judges it before any side effect.
-        _ = teardown
         // Refusals first: every one of them happens before any side effect.
 
         // A NUL ends a C string, so an argument carrying one reaches the child
@@ -565,6 +560,14 @@ public struct Dispatcher: Sendable {
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
         }
+        // The teardown declaration gate, with the other argument-shape refusals
+        // and for their reason: BEFORE the workspace is resolved, before
+        // anything is provisioned, recorded or spawned. A malformed declaration
+        // refused any later would leave a directory whose teardown can never
+        // run, wearing a declaration that looks honoured (ADR 027 clauses 3
+        // and 4).
+        let declaredTeardown = try judged(teardown, beside: workspace)
+        _ = declaredTeardown
         // BEFORE the branch that decides whether this is a worker or a model,
         // because neither refusal is about a file, a flag or a carrier. They
         // are facts about the prose itself, and a build that checked them on
@@ -748,6 +751,63 @@ public struct Dispatcher: Sendable {
                                 resuming: nil, route: route,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned)
+    }
+
+    /// Judge a caller's teardown request, and answer with the declaration a
+    /// record may be born with — or refuse it BY NAME, before any side effect.
+    ///
+    /// The order is pinned by the gate's tests: the provisioned-workspace rule
+    /// first — both halves of the object require a directory that is cowork's
+    /// to remove (ADR 027 clause 1) — then the command's shape, then the `on`
+    /// vocabulary. `nil` in, `nil` out: an undeclared dispatch is the opt-out,
+    /// not a shape to judge.
+    private func judged(_ request: TeardownRequest?,
+                        beside workspace: Workspace) throws(Failure) -> TeardownDeclaration? {
+        guard let request else { return nil }
+        guard case .provisioned = workspace else {
+            throw .refused(.teardownNeedsProvisionedWorkspace)
+        }
+        // The command's shape: something to run, an image that resolves the
+        // same wherever the hook is started from, bytes argv can carry, and a
+        // workspace token that is its own element or is not there at all.
+        guard let image = request.command.first else {
+            throw .refused(.teardownCommandEmpty)
+        }
+        guard image.hasPrefix("/") else {
+            throw .refused(.teardownExecutableNotAbsolute(argument: image))
+        }
+        guard !request.command.contains(where: { $0.contains("\u{0}") }),
+              !(request.on ?? []).contains(where: { $0.contains("\u{0}") }) else {
+            throw .refused(.unrepresentableArgument)
+        }
+        if let entangled = request.command.first(where: {
+            $0.contains(Invocation.workspaceToken) && $0 != Invocation.workspaceToken
+        }) {
+            throw .refused(.teardownArgumentEntanglesWorkspace(argument: entangled))
+        }
+        // The `on` vocabulary: known terminal names only, each once, and
+        // `succeeded` always among them — the set is widen-only and the
+        // default is the floor (ADR 027 clause 4). The caller's raw words are
+        // judged one by one so the refusal carries the exact offending word.
+        guard let on = request.on else {
+            return TeardownDeclaration(argv: request.command)
+        }
+        var endings: Set<DispatchState> = []
+        for word in on {
+            guard let state = DispatchState(rawValue: word) else {
+                throw .refused(.teardownEndingUnknown(named: word))
+            }
+            guard state.isTerminal else {
+                throw .refused(.teardownEndingNotTerminal(named: word))
+            }
+            guard endings.insert(state).inserted else {
+                throw .refused(.teardownEndingDuplicated(named: word))
+            }
+        }
+        guard endings.contains(.succeeded) else {
+            throw .refused(.teardownEndingsMustIncludeSucceeded)
+        }
+        return TeardownDeclaration(argv: request.command, endings: endings)
     }
 
     /// Everything a dispatch does once its refusals are behind it: the grant,
