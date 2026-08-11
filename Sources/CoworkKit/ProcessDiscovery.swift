@@ -283,9 +283,14 @@ public struct RealProcessDiscovery: ProcessDiscovery {
         var buffer = [UInt8](repeating: 0, count: length)
         guard sysctl(&mib, 3, &buffer, &length, nil, 0) == 0 else { return .unreadable }
 
+        // The second call may shrink `length`. A reply too short to hold even
+        // the leading argc is malformed, and a malformed reply is a process
+        // this search could not read — `.unreadable`, never a trap.
+        let end = min(length, buffer.count)
+        guard end > MemoryLayout<Int32>.size else { return .unreadable }
+
         let key = Array("\(ChildEnvironment.dispatchMark)=".utf8)
-        let tokens = buffer[MemoryLayout<Int32>.size..<min(length, buffer.count)]
-            .split(separator: 0)
+        let tokens = buffer[MemoryLayout<Int32>.size..<end].split(separator: 0)
         for token in tokens where token.starts(with: key) {
             // The WHOLE value: the verifier's match is exact, so what travels
             // out of here is everything after the `=`, never a prefix of it.
