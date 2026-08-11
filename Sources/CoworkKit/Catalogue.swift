@@ -9,10 +9,9 @@ import Foundation
 /// no key for it exists here. None of that is visible to `/v1/models`, so the
 /// word rendered is `catalogue` and nothing here ever upgrades it.
 ///
-/// `capabilities` is forbidden from doing this and says so: "a look that opened
-/// sockets would be a tool that reaches out to a host on a caller's behalf
-/// without being asked". Reaching out is what this tool is, which is why it is
-/// a tool a caller names rather than a flag on that one.
+/// `capabilities` uses the same read-only request to observe whether an endpoint
+/// answers, then discards its body. This tool makes the distinct, stronger claim
+/// that a complete, valid listing is what the endpoint says it offers.
 public struct Catalogue: Sendable {
 
     /// What one row came to.
@@ -159,8 +158,7 @@ public struct Catalogue: Sendable {
     /// **Narrowing happens here, before anything reaches the network.** A call
     /// about one backend resolves one credential and opens one connection: any
     /// other order would let an unrelated endpoint observe and delay a question
-    /// about a different one. `capabilities` builds every row and then filters,
-    /// which is harmless while the work is local and would not be here.
+    /// about a different one. `capabilities` keeps the same guard-first order.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
         let cli = configuration.backends.keys

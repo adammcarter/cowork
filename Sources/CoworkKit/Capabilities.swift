@@ -4,11 +4,10 @@ import Foundation
 /// about each option (ADR 016 clause 2; the 2026-08-05 capabilities design, v5).
 ///
 /// **It looks; it does not run.** Read the configuration snapshot the running
-/// server is HOLDING and ask the filesystem about the frozen launch pathname —
-/// no process spawned, no record written, no endpoint contacted. Probing each
-/// backend with a harmless run was refused: it turns a read into a tool that
-/// executes things, costs seconds per call, and buys proof of one moment that is
-/// stale by the next.
+/// server is HOLDING, ask the filesystem about each frozen launch pathname, and
+/// make one bounded GET to each selected endpoint's read-only models path. No
+/// process is spawned and no dispatch is recorded. The endpoint result is a live
+/// observation of one moment, never a dispatch or a verdict about one.
 ///
 /// **A row carries evidence and never a verdict.** Two layers, kept apart
 /// because they answer different questions and neither can overturn the other:
@@ -25,6 +24,10 @@ import Foundation
 ///                     the instant of the look. Snapshot-relative: the file
 ///                     changing does not change what was admitted, and what was
 ///                     admitted does not change because a file changed.
+///
+///   reachability      the WIRE's, about whether an HTTP status arrived at the
+///                     models path during this call. Timestamped and explicitly
+///                     based on a live probe; never folded into configuration.
 /// ```
 ///
 /// There is deliberately NO aggregate — no `available`, no `usable`, no
@@ -80,7 +83,8 @@ public struct Capabilities: Sendable {
 
     public init(configuration: Configuration) {
         self.init(configuration: configuration) { provider, credential in
-            switch EndpointRelay.modelsRequest(to: provider, credential: credential) {
+            switch EndpointRelay.modelsRequest(to: provider, credential: credential,
+                                               timeout: EndpointRelay.probeSeconds) {
             case let .request(request): await EndpointRelay.received(sending: request)
             case .unbuildable: EndpointRelay.Received(status: nil, body: Data(),
                                                      oversize: false, faultCode: nil)
@@ -107,13 +111,49 @@ public struct Capabilities: Sendable {
     /// the admission facts and the frozen pathnames came from.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
-        var rows = self.rows()
+        let cli = configuration.backends.keys
+        let rejected = configuration.unrunnableBackends.keys
+        let providers = configuration.providers
         if let name {
-            guard rows.contains(where: { $0.backend == name }) else {
-                throw .unknownBackend(named: name, configured: rows.map(\.backend))
+            guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {
+                throw .unknownBackend(
+                    named: name,
+                    configured: (Array(cli) + Array(rejected) + Array(providers.keys)).sorted())
             }
-            rows = rows.filter { $0.backend == name }
         }
+
+        // Decide every selected row and every pre-transport gate before the
+        // first task starts. Which hosts cowork contacts therefore cannot depend
+        // on which credential or endpoint happened to answer first.
+        var rows: [Row] = []
+        for backend in cli.sorted() where name == nil || name == backend {
+            rows.append(acceptedCLI(backend, configuration.backends[backend]!))
+        }
+        for backend in rejected.sorted() where name == nil || name == backend {
+            rows.append(rejectedCLI(backend,
+                                    because: configuration.unrunnableBackends[backend]!))
+        }
+        var pending: [PendingProbe] = []
+        for backend in providers.keys.sorted() where name == nil || name == backend {
+            switch prepared(backend, providers[backend]!, credentials) {
+            case let .settled(row): rows.append(row)
+            case let .pending(probe): pending.append(probe)
+            }
+        }
+
+        let probe = self.probe
+        rows += await withTaskGroup(of: Row.self, returning: [Row].self) { group in
+            for pending in pending {
+                group.addTask {
+                    let received = await probe(pending.provider, pending.credential)
+                    return self.probed(pending, received)
+                }
+            }
+            var probed: [Row] = []
+            for await row in group { probed.append(row) }
+            return probed
+        }
+        rows.sort { $0.backend < $1.backend }
         return (["configuration-snapshot-revision: \(snapshotRevision)"] + rows.map(\.text))
             .joined(separator: "\n\n")
     }
@@ -121,35 +161,57 @@ public struct Capabilities: Sendable {
     /// One row and the name it is about, kept beside its text so narrowing and
     /// ordering are decided on the raw name rather than on the rendering — an
     /// escaped name is for a reader, not for a comparison.
-    private struct Row {
+    private struct Row: Sendable {
         let backend: String
         let text: String
     }
 
-    /// Every backend in the snapshot, in one stable order nobody can read a
-    /// preference into.
-    ///
-    /// Ordering is a summary too: a build that put candidates first would be
-    /// recommending one without ever writing the word. So the order is the
-    /// names', and the vocabulary is the whole snapshot — accepted, rejected and
-    /// endpoints alike, because a rejected row is exactly where a caller finds
-    /// out why they cannot use it.
-    private func rows() -> [Row] {
-        var rows: [Row] = []
-        for (name, descriptor) in configuration.backends {
-            rows.append(acceptedCLI(name, descriptor))
+    /// A provider whose local gates have all passed and whose request belongs in
+    /// this call's contact set.
+    private struct PendingProbe: Sendable {
+        let backend: String
+        let provider: Provider
+        let credential: String?
+    }
+
+    /// The two outcomes of preparing one provider. A settled row never enters a
+    /// task group, which is what makes `not_probed` mean no request was made.
+    private enum PreparedProbe: Sendable {
+        case settled(Row)
+        case pending(PendingProbe)
+    }
+
+    /// Why cowork holds no wire observation it can stand behind.
+    private enum NotProbedFault: String, Sendable {
+        case credentialMissing = "credential_missing"
+        case credentialUnusable = "credential_unusable"
+        case noModelsPath = "no_models_path"
+        case probeAbandoned = "probe_abandoned"
+    }
+
+    /// The live evidence rendered on one endpoint row.
+    private enum Reachability: Sendable {
+        case reachable(status: Int, observedAt: String)
+        case unreachable(fault: Catalogue.Fault, observedAt: String)
+        case notProbed(fault: NotProbedFault, detail: String? = nil)
+
+        var lines: [String] {
+            switch self {
+            case let .reachable(status, observedAt):
+                ["reachability: reachable",
+                 "reachability-http: \(status)",
+                 "reachability-basis: live_probe",
+                 "reachability-observed-at: \(observedAt)"]
+            case let .unreachable(fault, observedAt):
+                ["reachability: unreachable",
+                 "reachability-fault: \(fault.rawValue)",
+                 "reachability-basis: live_probe",
+                 "reachability-observed-at: \(observedAt)"]
+            case let .notProbed(fault, detail):
+                ["reachability: not_probed", "reachability-fault: \(fault.rawValue)"]
+                    + (detail.map { ["reachability-fault-value: \($0)"] } ?? [])
+            }
         }
-        for (name, reason) in configuration.unrunnableBackends {
-            rows.append(rejectedCLI(name, because: reason))
-        }
-        // Endpoints are always accepted: the reader refuses a whole file over a
-        // provider it cannot read rather than carrying one into the snapshot, so
-        // there is no rejected-endpoint state for this build to render. A future
-        // reader that starts refusing provider rows by name owes this a case.
-        for (name, provider) in configuration.providers {
-            rows.append(endpoint(name, provider))
-        }
-        return rows.sorted { $0.backend < $1.backend }
     }
 
     // MARK: One row of each shape
@@ -208,7 +270,63 @@ public struct Capabilities: Sendable {
             + Self.standing(.cliNotWired))
     }
 
-    private func endpoint(_ name: String, _ provider: Provider) -> Row {
+    /// Resolve every local gate in Catalogue's order, without starting a probe.
+    private func prepared(_ backend: String, _ provider: Provider,
+                          _ credentials: some Credentials) -> PreparedProbe {
+        guard provider.modelsPath != nil else {
+            return .settled(endpoint(backend, provider,
+                                     .notProbed(fault: .noModelsPath)))
+        }
+        let credential: String?
+        do {
+            credential = try provider.resolvedCredential(from: credentials)
+        } catch {
+            // A plain `catch` rather than `catch let error as Provider.Unusable`.
+            // The typed spelling crashes SILGenCleanup on this toolchain.
+            switch error {
+            case let .credentialMissing(reference):
+                return .settled(endpoint(
+                    backend, provider,
+                    .notProbed(fault: .credentialMissing,
+                               detail: Catalogue.spelled(reference))))
+            case let .credentialUnusable(reference, _):
+                return .settled(endpoint(
+                    backend, provider,
+                    .notProbed(fault: .credentialUnusable,
+                               detail: Catalogue.spelled(reference))))
+            }
+        }
+        return .pending(PendingProbe(backend: backend, provider: provider,
+                                     credential: credential))
+    }
+
+    /// Judge transport evidence in the probe's own order. A status outranks
+    /// everything that followed it; only an abandoned receive with no status is
+    /// not-probed. The transport TABLE is Catalogue's, but its oversize-first
+    /// listing judgement deliberately is not.
+    private func probed(_ pending: PendingProbe,
+                        _ received: EndpointRelay.Received) -> Row {
+        let reachability: Reachability
+        if let status = received.status {
+            reachability = .reachable(status: status, observedAt: Self.observedAt())
+        } else if received.faultCode == NSURLErrorCancelled {
+            reachability = .notProbed(fault: .probeAbandoned)
+        } else if let code = received.faultCode {
+            reachability = .unreachable(fault: Catalogue.transport(code),
+                                        observedAt: Self.observedAt())
+        } else {
+            reachability = .unreachable(fault: .transportFault,
+                                        observedAt: Self.observedAt())
+        }
+        return endpoint(pending.backend, pending.provider, reachability)
+    }
+
+    private static func observedAt() -> String {
+        ISO8601DateFormatter().string(from: Date())
+    }
+
+    private func endpoint(_ name: String, _ provider: Provider,
+                          _ reachability: Reachability) -> Row {
         var lines = [display(name), identifier(name), "transport: endpoint",
                      "configuration-admission: accepted"]
         // Scheme, host and port only. `base_url` is a free string somebody wrote
@@ -224,11 +342,9 @@ public struct Capabilities: Sendable {
             // There is no process image, so a filesystem word would be about
             // nothing.
             "launch-preflight: not_applicable",
-            // Stated rather than implied: listing an endpoint says nothing about
-            // whether anything is listening, and a look that opened sockets
-            // would be a tool that reaches out to a host on a caller's behalf
-            // without being asked.
-            "reachability: not_checked",
+        ]
+        lines += reachability.lines
+        lines += [
             // An endpoint has always taken its model at dispatch time — that is
             // what `provider/model` IS, and the shape CLI rows are being made
             // consistent with. Said here rather than left out, so absence is

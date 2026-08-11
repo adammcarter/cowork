@@ -190,13 +190,13 @@ let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath
 /// verbatim: a second read here could contradict the configuration this server
 /// is actually dispatching against.
 let capabilities = Capabilities(configuration: configuration)
-/// The same snapshot again, for the tool that does what `capabilities` refuses
-/// to: contact the endpoints it names. The credentials are the dispatcher's own
-/// resolution and not a second one — a listing refused for a key must be
-/// refused for the same reason a dispatch would be, or the two tools would
-/// disagree about the same file.
+/// The same snapshot again, for the tool that reads the complete model listing
+/// rather than only the reachability evidence. Both endpoint tools use the
+/// dispatcher's own credential resolution and not a second one: a probe or a
+/// listing refused for a key must be refused for the same reason a dispatch
+/// would be, or the tools would disagree about the same file.
 let catalogue = Catalogue(configuration: configuration)
-let catalogueCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
+let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
 let server = Server(
     name: "cowork",
@@ -427,11 +427,11 @@ await server.withMethodHandler(ListTools.self) { _ in
              ])),
         Tool(name: "catalogue",
              description: """
-             Which models each configured ENDPOINT says it offers. Unlike \
-             `capabilities`, this one CONTACTS those endpoints — one plain GET \
-             each, live, no cache — which is why it is its own tool rather than \
-             a flag on that one. `listing: catalogue` means the endpoint \
-             answered; `unavailable` means it did not, with cowork's own word \
+             Which models each configured ENDPOINT says it offers. Like the \
+             reachability observation in `capabilities`, this CONTACTS those \
+             endpoints — one plain GET each, live, no cache — but this tool \
+             reads and validates the listing. `listing: catalogue` means the \
+             endpoint answered; `unavailable` means it did not, with cowork's own word \
              for which stop it was beside it; `not_queried` is a CLI row and \
              says only that cowork did not ask, never that the program has \
              nothing to offer. A LISTING IS WHAT A SERVICE OFFERS AND NEVER \
@@ -1138,7 +1138,7 @@ func enumerated(_ arguments: [String: Value]) async -> CallTool.Result {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
         return succeeded(try await capabilities.rendered(narrowedTo: backend,
-                                                         credentials: catalogueCredentials))
+                                                         credentials: providerCredentials))
     } catch {
         return failed("refused", error.message)
     }
@@ -1163,7 +1163,7 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
 
     do {
         return succeeded(try await catalogue.rendered(narrowedTo: backend,
-                                                      credentials: catalogueCredentials))
+                                                      credentials: providerCredentials))
     } catch {
         return failed("refused", error.text)
     }
