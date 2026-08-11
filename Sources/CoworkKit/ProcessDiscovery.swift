@@ -139,32 +139,91 @@ public struct ContainmentVerifier: Sendable {
 /// The real one: `proc_listallpids`, `proc_pidinfo(PROC_PIDTBSDINFO)` and
 /// `sysctl KERN_PROCARGS2`.
 ///
-/// BUILDER: skeleton only — every answer below is deliberately the one that
-/// cannot produce a false `clean`. A scan that throws makes any wired survey
-/// conclude `fault`, which errs toward a fault nobody earned and never toward
-/// a clean nobody established (ADR 001 clause 7). Replace each body with the
-/// named syscall, and verify the zombie semantics of `proc_pidinfo`
-/// empirically before wiring — the no-false-fault property of every dispatch
-/// hangs on an un-reaped leader reading as gone.
+/// The zombie semantics were verified empirically before this was wired
+/// (2026-08-11, this machine): `proc_pidinfo(PROC_PIDTBSDINFO)` FAILS for an
+/// un-reaped zombie — it returns 0 with `errno == ESRCH` — while the corpse
+/// still appears in `proc_listallpids` and still answers `kill(pid, 0)` with
+/// success. So the liveness contract on the protocol holds through this seam
+/// with no extra work: a corpse has no identity, and the survey that runs
+/// while the dispatch's own leader is a deliberate zombie reads it as gone.
 public struct RealProcessDiscovery: ProcessDiscovery {
-    /// The skeleton has no eyes yet, and says so rather than answering.
-    public struct Unbuilt: Error, Sendable {}
+    /// The kernel would not answer the scan. Carried out as a throw because a
+    /// survey that could not look must conclude `fault`, never a clean nobody
+    /// earned (ADR 001 clause 7).
+    public struct ScanFailed: Error, Sendable {
+        public let errno: Int32
+    }
 
     public init() {}
 
     public func livePIDs() async throws -> [pid_t] {
-        throw Unbuilt()
+        // `proc_listallpids` answers with a COUNT of pids, measured in the
+        // pre-wiring scratch: indexing the buffer by its return value lands
+        // inside it, and a staged zombie was found at one of those indices.
+        let expected = proc_listallpids(nil, 0)
+        guard expected > 0 else { throw ScanFailed(errno: errno) }
+        // Headroom over the probe, for processes born between the size ask
+        // and the read. A table that outgrows even that fails the scan loudly
+        // rather than returning a truncated world as though it were whole.
+        var pids = [pid_t](repeating: 0, count: Int(expected) * 2 + 16)
+        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        guard filled > 0 else { throw ScanFailed(errno: errno) }
+        // Zero entries are padding, not processes.
+        return pids[0..<Int(filled)].filter { $0 > 0 }
     }
 
     public func identity(of pid: pid_t) -> ProcessIdentity? {
-        nil
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        // A short read is no read: an identity assembled from half a struct
+        // would carry a start time nobody reported.
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        // Measured unreachable — the call above already fails for a zombie —
+        // and kept because it can only err in the safe direction: a corpse
+        // reported as gone is nobody's survivor, on any OS release.
+        guard info.pbi_status != UInt32(SZOMB) else { return nil }
+        return ProcessIdentity(
+            started: ProcessStartTime(seconds: Int64(info.pbi_start_tvsec),
+                                      microseconds: Int64(info.pbi_start_tvusec)),
+            group: pid_t(info.pbi_pgid), parent: pid_t(info.pbi_ppid))
     }
 
     public func mark(of pid: pid_t) -> MarkReading {
-        .unreadable
+        // KERN_PROCARGS2: a 4-byte argc, the exec path, then NUL-separated
+        // argument and environment strings. The mark is an environment entry,
+        // found by scanning every token for the reserved key — the exec path
+        // and arguments cannot collide with it short of a process putting the
+        // literal `KEY=value` in its own argv, which is the same user marking
+        // their own process (ADR 002).
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var length = 0
+        guard sysctl(&mib, 3, nil, &length, nil, 0) == 0,
+              length > MemoryLayout<Int32>.size else {
+            // A scrubbed environment, a permission refusal, or a process gone
+            // mid-read. `.unreadable`, never `.unmarked`: clause 11 says an
+            // unreadable process is one the search may not see, not one it
+            // has cleared.
+            return .unreadable
+        }
+        var buffer = [UInt8](repeating: 0, count: length)
+        guard sysctl(&mib, 3, &buffer, &length, nil, 0) == 0 else { return .unreadable }
+
+        let key = Array("\(ChildEnvironment.dispatchMark)=".utf8)
+        let tokens = buffer[MemoryLayout<Int32>.size..<min(length, buffer.count)]
+            .split(separator: 0)
+        for token in tokens where token.starts(with: key) {
+            // The WHOLE value: the verifier's match is exact, so what travels
+            // out of here is everything after the `=`, never a prefix of it.
+            return .marked(DispatchID(value: String(decoding: token.dropFirst(key.count),
+                                                    as: UTF8.self)))
+        }
+        return .unmarked
     }
 
     public func signalIdentified(_ pid: pid_t, _ signal: Int32) -> Int32 {
-        -1
+        // `kill`, individual and immediate: the caller has just verified this
+        // identity, and a group signal here would trust group ownership the
+        // caller already decided is uncertain (ADR 022 clause 8).
+        kill(pid, signal)
     }
 }
