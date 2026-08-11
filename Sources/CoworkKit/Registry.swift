@@ -219,12 +219,19 @@ public actor Registry {
     /// What runs a settled dispatch's declared teardown, when this registry
     /// was given one. `nil` is teardown off.
     ///
-    /// SKELETON — held and never consulted. The builder spawns a TRACKED task
-    /// through it only after the store's `settleEvidence` install COMMITS
-    /// (never behind the settlement-pending guard, which passes on live
-    /// interactive records), and shutdown awaits the tracked set AFTER the
-    /// drain group completes, so main exits only once every fact is written.
+    /// The trigger fires only on a COMMITTED `settleEvidence` install — never
+    /// behind the settlement-pending guard, which passes on live interactive
+    /// records, and a completed TURN must never tear anything down. Each run
+    /// is a TRACKED task, and shutdown awaits the tracked set AFTER the drain
+    /// group completes, so main exits only once every fact is written and
+    /// every reclaim has run (risk R6).
     private let teardown: TeardownRunner?
+
+    /// The teardown runs still in flight, one per dispatch. A task removes
+    /// itself when its fact is durable; shutdown drains whatever remains —
+    /// including runs the drain itself triggered through a widened
+    /// `cancelled`, which is correct and intended.
+    private var teardowns: [DispatchID: Task<Void, Never>] = [:]
 
     /// One waiter's claim on its own continuation. A counter and not a UUID:
     /// it is read only inside this actor, and uniqueness within one process is
@@ -969,6 +976,19 @@ public actor Registry {
                 }
             }
         }
+
+        // The tracked teardowns, AFTER the drain group on purpose: the drain
+        // claims, settles, and the committed settle triggers — a widened
+        // `cancelled` tearing down during the drain is correct and intended.
+        // Main exits only once every fact is written and every reclaim has
+        // run; leaving earlier would lose a fact, and possibly a half-run
+        // reclaim, with the process (risk R6). Re-read each turn of the loop,
+        // because a run awaited here may have been spawned by the drain above
+        // and removes itself as it settles.
+        while let (id, pending) = teardowns.first {
+            await pending.value
+            teardowns.removeValue(forKey: id)
+        }
     }
 
     /// Claim this dispatch's ending, and be told whether it stood.
@@ -1063,10 +1083,58 @@ public actor Registry {
             let durability = try records.settleEvidence(
                 id, expecting: expecting, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner)
-            guard case let .notCommitted(because) = durability else { return }
-            noteSettlementFault(id, because: because)
+            switch durability {
+            case .committed:
+                // The teardown trigger, and ONLY here: the gate reads the
+                // durability of the install this call just made, so an
+                // evidence write the device never promised — one a power cut
+                // un-writes — authorises no delete (ADR 027 clause 9).
+                triggerTeardown(for: current, containment: containment)
+            case .installedButNotFlushed:
+                // Visible and unproven: not a settlement fault, and not a
+                // committed settle either — the directory is held.
+                break
+            case let .notCommitted(because):
+                noteSettlementFault(id, because: because)
+            }
         } catch {
             noteSettlementFault(id, because: "\(error)")
+        }
+    }
+
+    /// Spawn the tracked teardown for a dispatch whose evidence just
+    /// COMMITTED, where every gate passes (ADR 027 clauses 4, 5 and 9):
+    ///
+    /// ```
+    ///   runner held                    nil is teardown off
+    ///   provisioned AND declared       opt-in, and only cowork's directory
+    ///   ending in the recorded set     clause 4's total answer
+    ///   containment clean              fault AND unchecked both suppress
+    /// ```
+    ///
+    /// A gate that holds spawns nothing and writes nothing — nothing
+    /// happened, and a fact would say otherwise. The record handed on is the
+    /// pre-install read: everything the runner touches is birth-frozen.
+    private func triggerTeardown(for record: DispatchRecord, containment: Containment) {
+        guard let teardown,
+              record.provisioned,
+              let declaration = record.teardown,
+              declaration.endings.contains(record.state),
+              containment == .clean else { return }
+        let id = record.id
+        teardowns[id] = Task {
+            let fact = await teardown.tearDown(record)
+            do {
+                _ = try self.records.noteTeardown(id, fact, owner: self.owner)
+            } catch {
+                // A settlement-style fault, said where an operator can find
+                // it rather than swallowed: the reclaim happened and the
+                // record cannot say so.
+                FileHandle.standardError.write(Data(
+                    ("cowork: the teardown fact for \(id.value) could not be recorded: "
+                        + "\(error)\n").utf8))
+            }
+            self.teardowns.removeValue(forKey: id)
         }
     }
 
