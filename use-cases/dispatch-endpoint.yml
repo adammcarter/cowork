@@ -175,7 +175,7 @@ use_cases:
       - id: dispatch.endpoint.usage_is_reported_only_when_the_validated_transport_said_so.main
         kind: steps
         steps:
-          - Dispatch against valid completions with complete, partial, absent, alias-only and malformed usage objects.
+          - Dispatch against valid completions with all three counts, prompt-only, prompt-and-completion without a total, total-only, absent, alias-only and malformed usage objects.
           - Dispatch against a `length` completion, a refused response carrying usage-shaped JSON, and a cut response.
           - Read the settled status after each dispatch.
     observable_outcomes:

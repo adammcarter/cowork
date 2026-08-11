@@ -54,6 +54,25 @@ struct UsageAccountingJourney {
             && !status.contains("usage-total-tokens:"))
     }
 
+    @Test func `a validated endpoint completion does not total prompt and completion counts`() throws {
+        let status = try endpointStatus(
+            response: completion(usage: #"{"prompt_tokens":11,"completion_tokens":1}"#),
+            named: "prompt-and-completion")
+
+        #expect(status.contains("usage-prompt-tokens: 11")
+            && status.contains("usage-completion-tokens: 1")
+            && !status.contains("usage-total-tokens:"))
+    }
+
+    @Test func `a validated endpoint completion does not split a reported total`() throws {
+        let status = try endpointStatus(response: completion(usage: #"{"total_tokens":12}"#),
+                                        named: "total-only")
+
+        #expect(status.contains("usage-total-tokens: 12")
+            && !status.contains("usage-prompt-tokens:")
+            && !status.contains("usage-completion-tokens:"))
+    }
+
     @Test func `aliases alone are said to be an unrecognised usage object`() throws {
         let status = try endpointStatus(
             response: completion(usage: #"{"input_tokens":11,"output_tokens":1}"#),

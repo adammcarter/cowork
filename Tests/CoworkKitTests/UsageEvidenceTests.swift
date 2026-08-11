@@ -84,6 +84,32 @@ struct UsageEvidenceTests {
             && !rendered.contains("usage-completion-tokens:"))
     }
 
+    @Test func `parser preserves prompt and completion without creating a total`() throws {
+        let completion = try #require(JSONSerialization.jsonObject(with: Data("""
+        {"usage":{"prompt_tokens":11,"completion_tokens":1}}
+        """.utf8)) as? [String: Any])
+
+        let evidence = UsageEvidence.fromValidatedCompletion(completion)
+
+        #expect(evidence.source == .endpointUsageObject
+            && evidence.promptTokens == 11
+            && evidence.completionTokens == 1
+            && evidence.totalTokens == nil)
+    }
+
+    @Test func `parser preserves a total without creating prompt or completion`() throws {
+        let completion = try #require(JSONSerialization.jsonObject(with: Data("""
+        {"usage":{"total_tokens":12}}
+        """.utf8)) as? [String: Any])
+
+        let evidence = UsageEvidence.fromValidatedCompletion(completion)
+
+        #expect(evidence.source == .endpointUsageObject
+            && evidence.promptTokens == nil
+            && evidence.completionTokens == nil
+            && evidence.totalTokens == 12)
+    }
+
     @Test func `preserves an exactly reported integer beyond Double precision`() throws {
         let completion = try #require(JSONSerialization.jsonObject(with: Data("""
         {"usage":{"prompt_tokens":9007199254740993}}
