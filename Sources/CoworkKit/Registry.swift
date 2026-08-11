@@ -791,7 +791,8 @@ public actor Registry {
         // `blocked` are named in the vocabulary and reachable by nothing
         // (ADR 026 clause 2).
         let final = await guardian?.completion
-        let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none)
+        let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none,
+                                   delivered: final?.delivery)
         guard case .won = claim(id, verdict) else {
             // Somebody else's ending stands, and whoever claimed it settles its
             // own evidence from this same guardian. Settling here as well would
@@ -1707,6 +1708,27 @@ public actor Registry {
     /// there, before any of this, so a worker that declared and then hung past
     /// its ceiling is still `timed_out` rather than its own tidy question
     /// (ADR 026 clause 8).
+    private static func verdict(of run: CompletedRun,
+                                declaring declared: DeclarationChannel.Read,
+                                delivered: FinalStatus.Delivery?) -> Verdict {
+        let judged = Self.verdict(of: run, declaring: declared)
+        // A worker that exited zero without ever holding its brief was judged
+        // a success on evidence that says otherwise — the exit code was the
+        // only witness called (ADR 001 clause 7). Only a would-be success is
+        // demoted: every other ending already tells the truth about the run,
+        // and the hand-over fact rides in the diagnostics either way a reader
+        // needs it. `nil` is a run with no reap-carried delivery at all —
+        // an ending settled without a guardian — which stays as judged
+        // rather than being failed over a fact nobody measured.
+        guard judged.state == .succeeded, let delivered, delivered != .complete else {
+            return judged
+        }
+        return Verdict(state: .failed,
+                       diagnostics: judged.diagnostics + ["task.delivery=\(delivered.rawValue)"],
+                       strength: judged.strength,
+                       cause: judged.cause)
+    }
+
     private static func verdict(of run: CompletedRun,
                                 declaring declared: DeclarationChannel.Read) -> Verdict {
         // `run.ending` and never `run`. The projection is written out at every

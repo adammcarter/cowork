@@ -122,9 +122,9 @@ public struct FinalStatus: Equatable, Sendable {
     public let delivery: Delivery
 
     /// Written out rather than left to the memberwise one, so `delivery` can
-    /// be DEFAULTED while the wiring is built: `undetermined` is the one
-    /// answer that is true of every path that has not yet learned to say
-    /// better. BUILDER: `conclude` passes the writer's settled outcome here.
+    /// be DEFAULTED on the paths that never ran a hand-over at all:
+    /// `undetermined` is the one answer that is true of a run nobody wrote
+    /// to. `conclude` passes the writer's settled outcome explicitly.
     init(exit: ExitStatus, reachedDeadline: Bool, containment: Containment,
          sawEOF: SawEOF, declaration: DeclarationChannel.Read,
          delivery: Delivery = .undetermined) {
@@ -295,6 +295,12 @@ public actor Guardian {
     /// The writer holding this session's stdin open. `nil` for a one-shot,
     /// whose stdin is written and closed on the way to the wait.
     private var input: SessionInput?
+
+    /// Where the one-shot writer settles what became of the task hand-over.
+    /// `nil` for a conversation, whose turns settle through `SessionInput`'s
+    /// own settlements — the one-shot hand-over carried no bytes there, and
+    /// the whole of nothing is delivered.
+    private var taskHandOver: TaskHandOver?
 
     /// When this worker's total ceiling passes. Measured from the spawn and not
     /// from whenever somebody got round to waiting, because the bound is wall
@@ -499,12 +505,30 @@ public actor Guardian {
         let pid = try control.spawn(invocation, in: workspace, environment: environment,
                                     stdio: handles)
 
-        // The child owns its ends now. A parent still holding them is an output
-        // pipe that never reaches EOF for us, and a stdin the worker can never
-        // see the end of.
+        // The child owns its output ends now. A parent still holding a write
+        // end is a pipe that never reaches EOF for us.
+        //
+        // The INPUT read end splits by worker shape, and both halves are
+        // load-bearing. For a ONE-SHOT it is kept until the reap: EOF for the
+        // worker is decided by the write ends alone, so holding it costs the
+        // child nothing — and it makes the hand-over settlement a fact
+        // instead of a race. With the read end held, a task that fits the
+        // pipe is delivered whole however fast the worker exits, and EPIPE
+        // can only mean what `fault` claims — bytes still undelivered when
+        // the run was already over. Closed at spawn, a worker that beat the
+        // writer to its own exit widowed the pipe and failed a four-byte
+        // hand-over the buffer would have carried.
+        //
+        // For a CONVERSATION it is closed here, exactly as before: a session
+        // worker that closes its own stdin is DECLARING the channel over, and
+        // the EPIPE that only a widowed pipe can raise is how `SessionInput`
+        // learns it — held open, a broken input channel would block for ever
+        // instead of settling as the fault it is.
         try? handles.output.fileHandleForWriting.close()
         try? handles.errors.fileHandleForWriting.close()
-        try? handles.input.fileHandleForReading.close()
+        if conversation != nil {
+            try? handles.input.fileHandleForReading.close()
+        }
         stdio = handles
 
         let identity = Identity(pid: pid, group: pid)
@@ -557,7 +581,10 @@ public actor Guardian {
             writer.deliver(SessionProtocol.frame(turn: 1, message: conversation.firstTurn),
                            asTurn: 1)
         } else {
-            Self.deliver(invocation.stdin, to: handles.input.fileHandleForWriting)
+            let slot = TaskHandOver()
+            taskHandOver = slot
+            Self.deliver(invocation.stdin, to: handles.input.fileHandleForWriting,
+                         settling: slot)
         }
 
         // The handler does one thing: hand the notice to this actor. It runs on
@@ -799,7 +826,8 @@ public actor Guardian {
         }
     }
 
-    /// Hand this worker its task, and stop caring what it does with it.
+    /// Hand this worker its task, and stop caring what it does with it — but
+    /// not what BECAME of it, which settles into the slot.
     ///
     /// On its own thread, because the hand-over BLOCKS once the task is bigger
     /// than a pipe will hold — and every real brief is. Written on the way to
@@ -811,37 +839,55 @@ public actor Guardian {
     /// reading raised SIGPIPE and took the whole process down. Cowork dying
     /// because a worker ignored its stdin is not a containment defect, it is
     /// cowork losing every other dispatch it was holding.
-    private static func deliver(_ task: Data?, to handle: FileHandle) {
+    private static func deliver(_ task: Data?, to handle: FileHandle,
+                                settling slot: TaskHandOver) {
         let descriptor = handle.fileDescriptor
         // Best effort, and it stays that way. A descriptor that will not take
         // the flag still gets the EPIPE check below; failing the spawn over it
         // would refuse a run for something the write already handles.
         _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
         let writer = Thread {
+            // Settled on EVERY path out, including the one with nothing to
+            // write — the whole of nothing is delivered. The fact used to
+            // exist for a microsecond on this thread and then be discarded;
+            // the slot is where the reap comes to collect it.
+            var outcome = FinalStatus.Delivery.complete
+            if var remaining = task, !remaining.isEmpty {
+                while !remaining.isEmpty {
+                    let written = remaining.withUnsafeBytes {
+                        Darwin.write(descriptor, $0.baseAddress, $0.count)
+                    }
+                    if written < 0 {
+                        if errno == EINTR { continue }
+                        // EPIPE. The guardian holds the read end for the
+                        // whole run, so this can only arrive after the run is
+                        // over — it means these bytes were still undelivered
+                        // when the worker's life ended, which is precisely
+                        // the fact `fault` states. Not a fault of cowork's;
+                        // a brief the worker demonstrably never held is a
+                        // fact the verdict is owed.
+                        outcome = .fault
+                        break
+                    }
+                    if written == 0 {
+                        // A write that moves nothing moves nothing for ever.
+                        outcome = .fault
+                        break
+                    }
+                    remaining.removeFirst(written)
+                }
+            }
             // Closed through the handle that owns it, never with a bare
             // `close`: the handle closes it again when it goes, and closing a
             // descriptor twice aborts the process — the same failure this
             // thread exists to prevent, arriving by another door.
             //
-            // Closed on every path, including the one with nothing to write. A
-            // worker that reads its own stdin must reach EOF rather than wait
-            // for a write that is not coming.
-            defer { try? handle.close() }
-            guard var remaining = task, !remaining.isEmpty else { return }
-            while !remaining.isEmpty {
-                let written = remaining.withUnsafeBytes {
-                    Darwin.write(descriptor, $0.baseAddress, $0.count)
-                }
-                if written < 0 {
-                    if errno == EINTR { continue }
-                    // EPIPE: the worker is gone or shut its own stdin. That is
-                    // the worker's business and not a fault of cowork's — the
-                    // run is judged on what it produced, and a partly delivered
-                    // task shows up there.
-                    return
-                }
-                remaining.removeFirst(written)
-            }
+            // Closed on every path. A worker that reads its own stdin must
+            // reach EOF rather than wait for a write that is not coming. The
+            // settle comes AFTER the close, because `complete` promises the
+            // handle was closed too.
+            try? handle.close()
+            slot.settle(outcome)
         }
         writer.start()
     }
@@ -890,6 +936,19 @@ public actor Guardian {
             containment = .fault
         }
 
+        // The hand-over, collected AFTER the reap on purpose. The read end
+        // this guardian held for the whole run is released now that the run
+        // is over — the child is gone, so a writer still blocked in the
+        // kernel takes EPIPE from this close and settles promptly, and what
+        // it settles is exactly the fact being collected: bytes that were
+        // still undelivered when the worker's life ended. The wait is
+        // bounded, and the phase is still `verifying` across it, so
+        // latecomers keep deferring; only a writer that genuinely cannot
+        // answer inside the bound is `undetermined`, which is the whole
+        // reason the state is three-valued rather than guessed at.
+        try? stdio?.input.fileHandleForReading.close()
+        let delivered = await settledHandOver()
+
         // Read here, and only here. The worker has gone, so a statement it
         // wrote mid-run and then withdrew cannot be caught half-written — a
         // read taken while it was still going would have no way to tell a
@@ -904,10 +963,26 @@ public actor Guardian {
         // may not suspend.
         let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
                                 containment: containment, sawEOF: harvest(),
-                                declaration: declared)
+                                declaration: declared, delivery: delivered)
         phase = .reaped(final)
         wakeEveryone()
         return final
+    }
+
+    /// What the one-shot writer settled, awaited briefly.
+    ///
+    /// A poll rather than a blocking wait, because this runs on the actor and
+    /// a parked thread here parks every dispatch the executor serves. The
+    /// nominal case answers on the first read — the writer settled long ago,
+    /// or settles within microseconds of the reap freeing its blocked write.
+    private func settledHandOver() async -> FinalStatus.Delivery {
+        guard let slot = taskHandOver else { return .complete }
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while ContinuousClock.now < deadline {
+            if let outcome = slot.outcome { return outcome }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        return .undetermined
     }
 
     /// Take whatever each stream still holds, and say whether both were seen to
@@ -1146,6 +1221,33 @@ public actor Guardian {
         exitStatus: ExitStatus.unreported.code,
         standardOutput: Transcript(text: ""),
         standardError: Transcript(text: ""))
+}
+
+/// Where the one-shot writer's outcome waits for the reap to collect it.
+///
+/// A locked slot rather than a return value, because the two ends never meet
+/// any other way: the write happens on its own thread — it BLOCKS for as long
+/// as the worker declines to read — and the reap happens on the actor,
+/// whenever the run ends. The same settlement discipline as `SessionInput`'s,
+/// one value instead of a queue: the hand-over is one-shot, so the first
+/// settle is the settlement.
+private final class TaskHandOver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var settled: FinalStatus.Delivery?
+
+    /// What became of the hand-over, or `nil` while the writer has not said.
+    var outcome: FinalStatus.Delivery? {
+        lock.withLock { settled }
+    }
+
+    /// The writer's one answer. First settle wins, because there is exactly
+    /// one hand-over to describe and a second opinion about it is nobody's.
+    func settle(_ outcome: FinalStatus.Delivery) {
+        lock.withLock {
+            guard settled == nil else { return }
+            settled = outcome
+        }
+    }
 }
 
 /// The one open descriptor a live session is held together by, and the thread
