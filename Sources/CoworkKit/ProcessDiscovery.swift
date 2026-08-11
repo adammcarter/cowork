@@ -122,10 +122,24 @@ public struct ContainmentVerifier: Sendable {
         self.ledger = ledger
     }
 
-    /// How long the whole survey may keep looking before a survivor that will
-    /// not go becomes a `fault`. Generous against kill-to-ESRCH latency, which
-    /// is unmeasured, and small against everything else conclude does.
-    private static let bound = Duration.milliseconds(150)
+    /// How many fresh rescans a signalled survivor is granted before it is a
+    /// `fault`. A COUNT of scans rather than a wall-clock deadline, and with
+    /// no sleep between them, both deliberately.
+    ///
+    /// The count: a clock bound makes the VERDICT depend on how starved the
+    /// scheduler is — a kill that worked would read as a fault purely because
+    /// the machine was busy between two looks.
+    ///
+    /// The absence of a pause: kill-to-gone was measured before this was
+    /// written (2026-08-11, ten trials, `/bin/sleep` children) at 17–53
+    /// MICROSECONDS — `proc_pidinfo` stops answering for a SIGKILLed process
+    /// three orders of magnitude faster than one fresh full scan costs to
+    /// perform. The scans themselves are the pacing, and they scale with the
+    /// machine: a loaded box scans slower, which grants a dying process
+    /// exactly the extra time the load is costing it. A sleep here would add
+    /// nothing to the real world and would hand the guardian's conclude to
+    /// the scheduler's worst case.
+    private static let rescans = 6
 
     /// Run the survey and say what can be claimed.
     ///
@@ -135,10 +149,10 @@ public struct ContainmentVerifier: Sendable {
     /// list clears a survivor nobody looked at (the R2 lie). The retry is
     /// bounded: a survivor that outlives the bound is `fault`, not a vigil.
     public func survey() async -> Containment {
-        let deadline = ContinuousClock.now + Self.bound
         // Signalled once each. Re-signalling a survivor buys nothing — the
         // signal was SIGKILL — and the rescan is what decides whether it took.
         var signalled: Set<pid_t> = []
+        var remaining = Self.rescans
         do {
             while true {
                 let survivors = try await verifiedSurvivors()
@@ -147,11 +161,12 @@ public struct ContainmentVerifier: Sendable {
                     _ = discovery.signalIdentified(pid, SIGKILL)
                     signalled.insert(pid)
                 }
-                // An identified process that remains alive past the bound is
-                // exactly clause 10's fault. The conclusion arrives either
-                // way: nothing here waits on a survivor's goodwill.
-                guard ContinuousClock.now < deadline else { return .fault }
-                try? await Task.sleep(for: .milliseconds(10))
+                // An identified process that remains alive once the rescans
+                // are spent is exactly clause 10's fault. The conclusion
+                // arrives either way: nothing here waits on a survivor's
+                // goodwill.
+                guard remaining > 0 else { return .fault }
+                remaining -= 1
             }
         } catch {
             // A required containment action failed — the search could not
