@@ -52,14 +52,16 @@ struct WorkspaceTeardownRenderingTests {
         return record
     }
 
-    private func statusLines(of record: DispatchRecord) throws -> String {
-        _ = try store.write(record)
-        return try Status(records: store).of(record.id).rendered
+    private func statusLines(of record: DispatchRecord, ownedBy owner: Epoch? = nil,
+                             readBy reader: Epoch? = nil) throws -> String {
+        _ = try store.write(record, owner: owner)
+        return try Status(records: store, owner: reader).of(record.id).rendered
     }
 
-    private func listedRow(of record: DispatchRecord) throws -> DispatchRow {
-        _ = try store.write(record)
-        let listing = Listing(records: store)
+    private func listedRow(of record: DispatchRecord, ownedBy owner: Epoch? = nil,
+                           readBy reader: Epoch? = nil) throws -> DispatchRow {
+        _ = try store.write(record, owner: owner)
+        let listing = Listing(records: store, owner: reader)
         var cursor: String?
         for _ in 0..<100 {
             let page = try listing.page(after: cursor)
@@ -255,6 +257,59 @@ struct WorkspaceTeardownRenderingTests {
                 "the decision is re-derivable from the record, and status derives it")
         #expect(!rendered.contains("teardown-held-by"),
                 "nothing held this teardown — the gap is a crash, not a gate")
+    }
+
+    // MARK: Status — a teardown that has BEGUN
+
+    @Test func `a teardown this run began and has not finished reads as running`() throws {
+        // The started stage, written before the hook: `decided-not-run` says
+        // it will NOT be run, and saying that about a teardown whose hook is
+        // alive is a definite false statement for the hook's whole life.
+        let mine = Epoch.minted()
+        let rendered = try statusLines(of: settledDeclared(
+            fact: TeardownFact(started: true, hook: nil, reclaim: nil)),
+            ownedBy: mine, readBy: mine)
+
+        #expect(rendered.contains("teardown: running"),
+                "the record says the run began, and nothing has come of it yet")
+        #expect(!rendered.contains("teardown: decided-not-run"),
+                "which is the opposite of the statement this shape used to carry")
+        #expect(!rendered.contains("teardown-reclaim"),
+                "and no outcome is predicted for a stage that has not reported one")
+    }
+
+    @Test func `a teardown begun by a run that is gone is never reported as running`() throws {
+        // The crash window, made classifiable rather than guessed at: the
+        // started stage is on the record and no outcome ever followed it.
+        // There is NO resume — a follow-up may legitimately occupy the
+        // directory after a restart, and a caller argv is not idempotent — so
+        // a later reader is told exactly that.
+        let rendered = try statusLines(of: settledDeclared(
+            fact: TeardownFact(started: true, hook: nil, reclaim: nil)),
+            ownedBy: Epoch.minted(), readBy: Epoch.minted())
+
+        #expect(rendered.contains("teardown: started-not-resumed"),
+                "another run began this teardown and this one will not take it up")
+        #expect(!rendered.contains("teardown: running"),
+                "nothing here is running, and a reader must not be told it is")
+        #expect(!rendered.contains("teardown: decided-not-run"),
+                "and it is not the never-began shape either — that is the point of the stage")
+    }
+
+    @Test func `a row about a teardown in flight never says the directory is held`() throws {
+        let mine = Epoch.minted()
+        let started = TeardownFact(started: true, hook: nil, reclaim: nil)
+
+        let live = try listedRow(of: settledDeclared(fact: started),
+                                 ownedBy: mine, readBy: mine)
+        #expect(live.rendered.contains("teardown: running"), """
+            `held` on a row means a directory kept on purpose; a directory being \
+            deleted right now is the opposite claim
+            """)
+
+        let abandoned = try listedRow(of: settledDeclared(fact: started),
+                                      ownedBy: Epoch.minted(), readBy: mine)
+        #expect(abandoned.rendered.contains("teardown: started-not-resumed"))
     }
 
     @Test func `a run that happened is never also reported held`() throws {

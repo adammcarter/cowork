@@ -1009,6 +1009,10 @@ private struct Stored: Codable {
     /// or `teardownHookFault` is — never keyed off the exit, which is
     /// legitimately absent for a hook the deadline killed, one that never
     /// started, and one something else signalled.
+    /// Stage zero: the run began. Written before anything is spawned, so the
+    /// window between the gates releasing and an outcome existing is a fact on
+    /// the record rather than a gap a reader has to guess about.
+    let teardownStarted: Bool?
     let teardownHookExit: Int32?
     let teardownHookDeadlineExpired: Bool?
     let teardownHookDiagnostics: String?
@@ -1091,6 +1095,7 @@ private struct Stored: Codable {
         everSpawned = record.everSpawned
         teardownArgv = record.teardown?.argv
         teardownEndings = record.teardown.map { $0.endings.map(\.rawValue).sorted() }
+        teardownStarted = record.teardownFact?.started
         teardownHookExit = record.teardownFact?.hook?.exit
         teardownHookDeadlineExpired = record.teardownFact?.hook?.deadlineExpired
         teardownHookDiagnostics = record.teardownFact?.hook?.diagnostics
@@ -1186,6 +1191,7 @@ private struct Stored: Codable {
         everSpawned = try stored.decodeIfPresent(Bool.self, forKey: .everSpawned) ?? false
         teardownArgv = try stored.decodeIfPresent([String].self, forKey: .teardownArgv)
         teardownEndings = try stored.decodeIfPresent([String].self, forKey: .teardownEndings)
+        teardownStarted = try stored.decodeIfPresent(Bool.self, forKey: .teardownStarted)
         teardownHookExit = try stored.decodeIfPresent(Int32.self, forKey: .teardownHookExit)
         teardownHookDeadlineExpired = try stored.decodeIfPresent(
             Bool.self, forKey: .teardownHookDeadlineExpired)
@@ -1381,8 +1387,13 @@ private struct Stored: Codable {
             hook = nil
         }
         let reclaim = teardownReclaim.flatMap { TeardownFact.Reclaim(rawValue: $0) }
-        guard hook != nil || reclaim != nil else { return nil }
-        return TeardownFact(hook: hook, reclaim: reclaim)
+        // Stage zero makes the fact exist on its own: a record that says only
+        // "this began" is exactly the window the started stage was added to
+        // close, and folding it away would restore the ambiguity. A fact
+        // carrying a stage but no `teardownStarted` came from a writer before
+        // the field and DID begin — the truthful default, the family's rule.
+        guard teardownStarted == true || hook != nil || reclaim != nil else { return nil }
+        return TeardownFact(started: teardownStarted ?? true, hook: hook, reclaim: reclaim)
     }
 
     /// The standing prose these bytes describe, or `nil` for a dispatch nobody

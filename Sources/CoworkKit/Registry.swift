@@ -1123,6 +1123,28 @@ public actor Registry {
               declaration.endings.contains(record.state),
               containment == .clean else { return }
         let id = record.id
+        // Stage zero, RECORDED BEFORE ANYTHING RUNS, and synchronously — the
+        // reclaim protocol's own rule that nothing is authority except a
+        // fsynced record, applied to teardown's own beginning. `settleEvidence`
+        // releases the waiters as it returns, so without this a caller's
+        // ordinary `wait` -> `status` read the whole hook's life as
+        // `decided-not-run`, which MEANS it will not be run; the directory then
+        // vanished under a caller who had been told exactly the opposite.
+        //
+        // Nothing suspends between here and the write, so no reader can catch
+        // the gap. A write that fails is a fault said out loud and NOTHING is
+        // started: the record could not be made to say what was about to
+        // happen, and a delete no record explains is the one thing this
+        // ordering exists to prevent.
+        do {
+            _ = try records.noteTeardown(id, TeardownFact(hook: nil, reclaim: nil),
+                                         owner: owner)
+        } catch {
+            FileHandle.standardError.write(Data(
+                ("cowork: teardown for \(id.value) was not started because the record could "
+                    + "not say it had begun: \(error)\n").utf8))
+            return
+        }
         teardowns[id] = Task {
             let fact = await teardown.tearDown(record)
             do {

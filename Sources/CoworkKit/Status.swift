@@ -51,6 +51,12 @@ public struct DispatchStatus: Equatable, Sendable {
     public let provisioned: Bool
     public let teardown: TeardownDeclaration?
     public let teardownFact: TeardownFact?
+    /// Whether the run doing the READING is the run that owns this record —
+    /// the one fact that tells a teardown which began and has not finished
+    /// apart from one whose run is gone. False when either side has no epoch,
+    /// which is the truthful reading: a reader that cannot say the work is
+    /// its own must not claim anything is still happening.
+    public let ownedByTheReadingRun: Bool
 
     /// Written out rather than left to the memberwise one, so `model` and the
     /// teardown facts can be DEFAULTED: a dispatch that named none is the
@@ -64,7 +70,8 @@ public struct DispatchStatus: Equatable, Sendable {
                 model: String? = nil,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
-                teardownFact: TeardownFact? = nil) {
+                teardownFact: TeardownFact? = nil,
+                ownedByTheReadingRun: Bool = false) {
         self.id = id
         self.backend = backend
         self.task = task
@@ -81,6 +88,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.provisioned = provisioned
         self.teardown = teardown
         self.teardownFact = teardownFact
+        self.ownedByTheReadingRun = ownedByTheReadingRun
     }
 
     /// Whether cowork established that the dispatch left nothing running.
@@ -358,6 +366,18 @@ public extension DispatchStatus {
     private var teardownLines: [String] {
         guard let teardown else { return [] }
         if let fact = teardownFact {
+            // Stage zero on its own: the run began and neither stage has
+            // reported. Which of the two things that means is not derivable
+            // from the fact alone, and it is derivable from the record — a
+            // teardown this run began is one this run is still performing,
+            // because the fact would carry an outcome otherwise, and one begun
+            // by a run that is not this one will never be taken up here. There
+            // is NO resume, so the second is said rather than the gap left for
+            // a caller to read as a teardown that never happened.
+            if fact.hook == nil, fact.reclaim == nil {
+                return [ownedByTheReadingRun ? "teardown: running"
+                                             : "teardown: started-not-resumed"]
+            }
             // The two stages as their own lines, never folded: how the hook
             // exited explains nothing about the reclaim, and neither explains
             // the worker's outcome (ADR 027 clause 8).
@@ -653,9 +673,15 @@ public struct Status: Sendable {
     }
 
     private let records: DispatchRecords
+    /// The epoch this run holds, when it holds one. Read-only still: it is
+    /// used to compare against a record's owner and never written anywhere.
+    /// `nil` for a reader with no run of its own, which reads every record as
+    /// somebody else's — the truthful default for a tool that only looks.
+    private let owner: Epoch?
 
-    public init(records: DispatchRecords) {
+    public init(records: DispatchRecords, owner: Epoch? = nil) {
         self.records = records
+        self.owner = owner
     }
 
     /// Reading back an identifier a caller was given.
@@ -699,7 +725,8 @@ public struct Status: Sendable {
             model: record.route.model,
             provisioned: record.provisioned,
             teardown: record.teardown,
-            teardownFact: record.teardownFact)
+            teardownFact: record.teardownFact,
+            ownedByTheReadingRun: owner != nil && record.owner == owner)
     }
 }
 

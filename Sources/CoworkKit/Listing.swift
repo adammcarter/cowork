@@ -552,8 +552,14 @@ public struct Listing: Sendable {
     /// startup refuses a symlinked root before this type is ever constructed.
     private let rootIdentity: String
 
-    public init(records: FileSystemDispatchRecords) {
+    /// The epoch this run holds, when it holds one — compared against a
+    /// record's owner and never written. `nil` reads every record as somebody
+    /// else's, which is what a reader with no run of its own can honestly say.
+    private let owner: Epoch?
+
+    public init(records: FileSystemDispatchRecords, owner: Epoch? = nil) {
         self.records = records
+        self.owner = owner
         rootIdentity = records.rootDirectory.standardizedFileURL
             .resolvingSymlinksInPath().path
     }
@@ -856,6 +862,14 @@ public struct Listing: Sendable {
     private func teardownWord(of record: DispatchRecord) -> String? {
         guard record.teardown != nil else { return nil }
         if let fact = record.teardownFact {
+            // Stage zero alone: a teardown that BEGAN and has reported
+            // nothing. `held` here said a directory was being kept on purpose
+            // while it was in the middle of being deleted, which is the
+            // opposite claim; the row now says which of the two things a
+            // started stage means, on the same rule `status` uses.
+            if fact.hook == nil, fact.reclaim == nil {
+                return ownedByThisRun(record) ? "running" : "started-not-resumed"
+            }
             // The hook stage's fault QUALIFIES the word, on the `verdict`
             // field's own grammar in this file — a headline word and the
             // parenthesised qualifier that says what it is worth. The
@@ -878,6 +892,13 @@ public struct Listing: Sendable {
         }
         guard record.state.isTerminal else { return nil }
         return "held"
+    }
+
+    /// Whether this run is the one that owns the record. False when either
+    /// side has no epoch: a reader that cannot say the work is its own must
+    /// not report anything as still happening.
+    private func ownedByThisRun(_ record: DispatchRecord) -> Bool {
+        owner != nil && record.owner == owner
     }
 
     // MARK: The cursor

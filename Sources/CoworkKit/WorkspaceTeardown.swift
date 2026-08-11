@@ -111,12 +111,23 @@ public struct TeardownFact: Equatable, Sendable, Codable {
         case mismatchUnrepaired = "mismatch_unrepaired"
     }
 
+    /// Stage zero: the run BEGAN. Written before the hook is spawned, on this
+    /// repo's own record-before-action rule — nothing is authority except a
+    /// record that is already durable. Without it a settled record with no
+    /// fact is ambiguous between a teardown that will never run and one that
+    /// is running right now, and cowork answered with the first for the whole
+    /// life of the second.
+    public let started: Bool
     /// Stage one. `nil` when the run never reached the hook.
     public let hook: Hook?
     /// Stage two. `nil` when the run never reached the reclaim.
     public let reclaim: Reclaim?
 
-    public init(hook: Hook?, reclaim: Reclaim?) {
+    /// `started` defaults to true: a fact that carries either stage is a fact
+    /// about a run that began, and every caller that names one is describing
+    /// one that did.
+    public init(started: Bool = true, hook: Hook?, reclaim: Reclaim?) {
+        self.started = started
         self.hook = hook
         self.reclaim = reclaim
     }

@@ -21,6 +21,10 @@ struct WorkspaceTeardownGateTests {
     private let root: WorkspaceRoot
     private let store: FileSystemDispatchRecords
     private let registry: Registry
+    /// The epoch this suite's registry writes under — held, because what a
+    /// reader is told about a teardown in flight depends on whether the run
+    /// that began it is the run doing the reading.
+    private let epoch: Epoch
 
     init() throws {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
@@ -30,7 +34,8 @@ struct WorkspaceTeardownGateTests {
         root = try WorkspaceRoot(at: stage.appendingPathComponent("root", isDirectory: true))
         store = try FileSystemDispatchRecords(
             root: stage.appendingPathComponent("records", isDirectory: true))
-        registry = Registry(records: store, owner: Epoch.minted(),
+        epoch = Epoch.minted()
+        registry = Registry(records: store, owner: epoch,
                             teardown: TeardownRunner(control: RealProcessControl(),
                                                      root: root))
     }
@@ -250,6 +255,62 @@ struct WorkspaceTeardownGateTests {
             containment: .clean, sawEOF: .yes)
         await broken.shutdown()
 
+        #expect(FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    // MARK: The record says a teardown began BEFORE the hook runs
+
+    @Test func `a teardown still running is not reported as one that will never run`()
+        async throws {
+        // The ordinary `wait` -> `status` flow. `settleEvidence` releases the
+        // waiters as it returns, and the hook then has its whole life ahead of
+        // it — up to the 60s bound — during which status said
+        // `teardown: decided-not-run`, which MEANS it will not be run, and the
+        // list row said the directory was being held on purpose. Both were
+        // definite false statements, and the directory then vanished under the
+        // caller who had read them.
+        let slow = try hook("slow-status", body: "sleep 0.4")
+        let (record, directory) = try provisionedDeclared(argv: [slow, "{workspace}"])
+
+        try await settle(record, as: Self.succeeded)
+
+        // Read here, exactly where a caller whose wait just returned reads.
+        let midRun = try Status(records: store, owner: epoch).of(record.id).rendered
+        #expect(midRun.contains("teardown: running"), """
+            the trigger writes the started stage to the fact BEFORE it runs anything — \
+            this repo's own record-before-action rule — so the record can say what is \
+            happening rather than what will not happen
+            """)
+        #expect(!midRun.contains("teardown: decided-not-run"))
+        #expect(!midRun.contains("teardown-reclaim"),
+                "and nothing is predicted about a reclaim that has not run")
+        #expect(FileManager.default.fileExists(atPath: directory.path),
+                "the directory is still there while the hook is still in it")
+
+        await registry.shutdown()
+
+        let after = try Status(records: store, owner: epoch).of(record.id).rendered
+        #expect(after.contains("teardown-reclaim: removed"),
+                "and the same fact carries the outcome once there is one")
+        #expect(!after.contains("teardown: running"))
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+
+    @Test func `a gate that held still writes nothing at all`() async throws {
+        // The started stage is written by the TRIGGER, which is behind every
+        // gate — so a suppressed teardown keeps saying nothing happened, and
+        // `decided-not-run` keeps its own narrower meaning: the gates
+        // released, and nothing was ever started.
+        let (record, directory) = try provisionedDeclared(
+            argv: [try hook("quiet-start", body: "exit 0")])
+
+        try await settle(record, as: Self.succeeded, containment: .fault)
+        await registry.shutdown()
+
+        #expect(try #require(try store.record(record.id)).teardownFact == nil,
+                "a gate that held writes no fact, started stage included")
         #expect(FileManager.default.fileExists(atPath: directory.path))
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }

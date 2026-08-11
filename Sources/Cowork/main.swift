@@ -194,8 +194,12 @@ let dispatcher = Dispatcher(
     // dispatcher whose control is the real one, so the pids its guardians
     // hold are real processes the discovery may truthfully identify and end.
     discovery: RealProcessDiscovery())
-let status = Status(records: records)
-let listing = Listing(records: records)
+/// Both readers are handed THIS RUN'S epoch, and both stay read-only: the epoch
+/// is compared against a record's owner and never written anywhere. It is what
+/// tells a teardown this run began and has not finished apart from one a run
+/// that is gone left behind — one started stage, two honest words.
+let status = Status(records: records, owner: ownership.epoch)
+let listing = Listing(records: records, owner: ownership.epoch)
 /// The bytes live under the same root the records do — one records root is one
 /// trust domain, ownership- and symlink-checked before a single tool is served.
 let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath))
