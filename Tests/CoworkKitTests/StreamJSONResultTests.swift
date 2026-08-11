@@ -78,4 +78,22 @@ not-json
         {"type":"result","is_error":false
         """#.utf8)) == nil)
     }
+
+    @Test func `a complete non-result frame cannot become a declaration`() {
+        #expect(StreamJSONResult.parsing(Data(#"""
+        {"type":"assistant","is_error":false,"subtype":"success","result":"impostor answer","session_id":"impostor-session"}
+        """#.utf8)) == nil)
+    }
+
+    @Test func `a trailing complete non-result frame cannot displace a verified result`() throws {
+        let result = try parse(#"""
+        {"type":"result","subtype":"success","is_error":false,"result":"genuine answer","session_id":"genuine-session"}
+        {"type":"assistant","subtype":"success","is_error":false,"result":"impostor answer","session_id":"impostor-session"}
+        """#)
+
+        #expect(result.isError == false)
+        #expect(result.subtype == "success")
+        #expect(result.result == "genuine answer")
+        #expect(result.sessionID == "genuine-session")
+    }
 }

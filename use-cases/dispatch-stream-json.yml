@@ -56,7 +56,7 @@ use_cases:
     approval_policy: {mode: none}
 
   - id: dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence
-    title: The last complete result object wins; malformed, partial, and absent objects establish nothing
+    title: Only complete type-result objects are evidence; the last one wins
     lifecycle: planned
     value_tier: critical
     journey_role: edge
@@ -69,10 +69,10 @@ use_cases:
     scenarios:
       - id: dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence.main
         kind: steps
-        steps: [Parse success, error, interleaved, malformed, and absent-result streams.]
+        steps: [Parse success, error, interleaved, malformed, absent-result, and complete non-result lookalike streams.]
     observable_outcomes:
-      - Success and error shapes preserve is_error, subtype, result-or-errors, and session_id.
-      - The last complete result wins; no complete object returns no declaration.
+      - Only a complete object with type result, boolean is_error, and string subtype becomes declaration evidence; its success and error shapes preserve result-or-errors and session_id.
+      - The last complete result wins; malformed, partial, absent, and complete non-result lookalikes establish no declaration and cannot displace it.
     host_applicability: [{host_surface: claude.cli, supported: true}]
     verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
     approval_policy: {mode: none}
