@@ -76,9 +76,24 @@ public struct Capabilities: Sendable {
     }
 
     private let configuration: Configuration
+    private let probe: @Sendable (Provider, String?) async -> EndpointRelay.Received
 
     public init(configuration: Configuration) {
+        self.init(configuration: configuration) { provider, credential in
+            switch EndpointRelay.modelsRequest(to: provider, credential: credential) {
+            case let .request(request): await EndpointRelay.received(sending: request)
+            case .unbuildable: EndpointRelay.Received(status: nil, body: Data(),
+                                                     oversize: false, faultCode: nil)
+            }
+        }
+    }
+
+    /// The same, with the probe substituted — for tests that must prove an
+    /// endpoint was or was not consulted at all.
+    init(configuration: Configuration,
+         probe: @escaping @Sendable (Provider, String?) async -> EndpointRelay.Received) {
         self.configuration = configuration
+        self.probe = probe
     }
 
     // MARK: The answer
@@ -90,7 +105,8 @@ public struct Capabilities: Sendable {
     /// Rows are separated by a blank line and start at `backend-display`; the
     /// response-level `configuration-snapshot-revision` says which configuration snapshot both
     /// the admission facts and the frozen pathnames came from.
-    public func rendered(narrowedTo name: String? = nil) throws(Refused) -> String {
+    public func rendered(narrowedTo name: String? = nil,
+                         credentials: some Credentials) async throws(Refused) -> String {
         var rows = self.rows()
         if let name {
             guard rows.contains(where: { $0.backend == name }) else {

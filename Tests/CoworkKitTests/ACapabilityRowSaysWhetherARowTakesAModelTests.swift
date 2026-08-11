@@ -1,5 +1,5 @@
 //: @use-case:dispatch.model.capabilities_says_whether_a_row_takes_a_dispatch_time_model
-import CoworkKit
+@testable import CoworkKit
 import Foundation
 import Testing
 
@@ -81,13 +81,18 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
 
             [provider.elsewhere]
             base_url = "http://127.0.0.1:1/v1"
+            kind = "anthropic"
             """)
         }
     }
 
     /// The rows of one answer, keyed by the identifier each is about.
-    private func rows(of configuration: Configuration) throws -> [String: String] {
-        let rendered = try Capabilities(configuration: configuration).rendered()
+    private func rows(of configuration: Configuration) async throws -> [String: String] {
+        let rendered = try await Capabilities(configuration: configuration) { _, _ in
+            Issue.record("a structurally not-probed row consulted the probe seam")
+            return EndpointRelay.Received(status: nil, body: Data(),
+                                          oversize: false, faultCode: nil)
+        }.rendered(credentials: EnvironmentCredentials(environment: [:]))
         var rows: [String: String] = [:]
         for block in rendered.components(separatedBy: "\n\n") {
             for line in block.split(separator: "\n", omittingEmptySubsequences: false)
@@ -111,8 +116,8 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
 
     // MARK: What each shape of row says
 
-    @Test func `a row declaring a model mechanism says a model is required`() throws {
-        let rows = try rows(of: try snapshot)
+    @Test func `a row declaring a model mechanism says a model is required`() async throws {
+        let rows = try await rows(of: try snapshot)
         let zen = try #require(rows["zen"], "no row for the model-aware backend: \(rows.keys)")
 
         #expect(value(Self.key, in: zen) == Self.required, """
@@ -123,9 +128,9 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
     }
 
     @Test func `a row declaring none says so rather than leaving the caller to find out`()
-        throws
+        async throws
     {
-        let rows = try rows(of: try snapshot)
+        let rows = try await rows(of: try snapshot)
         let helper = try #require(rows["helper"], "no row for the plain backend: \(rows.keys)")
 
         #expect(value(Self.key, in: helper) == Self.notDeclared, """
@@ -135,13 +140,13 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
             """)
     }
 
-    @Test func `a row the reader refused declares nothing this build will act on`() throws {
+    @Test func `a row the reader refused declares nothing this build will act on`() async throws {
         // The same rule the session fields already keep: a row the reader would
         // not stand behind never became a descriptor, so whatever its
         // `model_args` said is not something this build is going to do. Reporting
         // `required` here would send a caller to name a model for a backend that
         // cannot run at all.
-        let rows = try rows(of: try snapshot)
+        let rows = try await rows(of: try snapshot)
         let broken = try #require(rows["broken"], "no row for the rejected backend: \(rows.keys)")
 
         #expect(value("configuration-admission", in: broken) == "rejected",
@@ -152,12 +157,12 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
             """)
     }
 
-    @Test func `every row answers, so an absent line is never an answer`() throws {
+    @Test func `every row answers, so an absent line is never an answer`() async throws {
         // The reason `interactive` and `resume` are on every row including
         // endpoints: a field present on some rows and absent on others makes
         // absence a value, and a caller then has to know which rows are allowed
         // to omit it.
-        let rows = try rows(of: try snapshot)
+        let rows = try await rows(of: try snapshot)
 
         #expect(rows.count == 4, "the snapshot lost a row: \(rows.keys.sorted())")
         for (name, row) in rows {
@@ -171,7 +176,7 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
     // MARK: The snapshot revision follows the declaration
 
     @Test func `the snapshot revision changes when a row gains or loses its model mechanism`()
-        throws
+        async throws
     {
         // A revision is what makes the facts in one answer checkable against
         // each other, and it already covers the selected session driver for
@@ -193,8 +198,11 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
         model_args = ["-m", "opencode/{model}"]
         """)
 
-        let before = try Capabilities(configuration: plain).rendered()
-        let after = try Capabilities(configuration: modelAware).rendered()
+        let credentials = EnvironmentCredentials(environment: [:])
+        let before = try await Capabilities(configuration: plain)
+            .rendered(credentials: credentials)
+        let after = try await Capabilities(configuration: modelAware)
+            .rendered(credentials: credentials)
 
         #expect(value("configuration-snapshot-revision", in: before)
             != value("configuration-snapshot-revision", in: after), """

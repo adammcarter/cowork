@@ -1114,7 +1114,7 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     }
 }
 
-func enumerated(_ arguments: [String: Value]) -> CallTool.Result {
+func enumerated(_ arguments: [String: Value]) async -> CallTool.Result {
     // A key nobody declared is a key nobody reads. Accepting one anyway would be
     // the silent degradation ADR 016 clause 4 forbids: a caller that asked for a
     // narrowing cowork does not offer would get the whole snapshot back and
@@ -1135,7 +1135,8 @@ func enumerated(_ arguments: [String: Value]) -> CallTool.Result {
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try capabilities.rendered(narrowedTo: backend))
+        return succeeded(try await capabilities.rendered(narrowedTo: backend,
+                                                         credentials: catalogueCredentials))
     } catch {
         return failed("refused", error.message)
     }
@@ -1280,7 +1281,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "dispatch": await dispatched(request.arguments ?? [:])
     case "status": reported(request.arguments ?? [:])
     case "list": listed(request.arguments ?? [:])
-    case "capabilities": enumerated(request.arguments ?? [:])
+    case "capabilities": await enumerated(request.arguments ?? [:])
     case "catalogue": await catalogued(request.arguments ?? [:])
     case "cancel": await cancelled(request.arguments ?? [:])
     case "wait": await waited(request.arguments ?? [:])
