@@ -567,7 +567,6 @@ public struct Dispatcher: Sendable {
         // run, wearing a declaration that looks honoured (ADR 027 clauses 3
         // and 4).
         let declaredTeardown = try judged(teardown, beside: workspace)
-        _ = declaredTeardown
         // BEFORE the branch that decides whether this is a worker or a model,
         // because neither refusal is about a file, a flag or a carrier. They
         // are facts about the prose itself, and a build that checked them on
@@ -750,7 +749,8 @@ public struct Dispatcher: Sendable {
                                 driver: driver, standing: prose, continuation: continuation,
                                 resuming: nil, route: route,
                                 id: provisioned?.workspace.id,
-                                rollbackProvisioned: provisioned)
+                                rollbackProvisioned: provisioned,
+                                teardown: declaredTeardown)
     }
 
     /// Judge a caller's teardown request, and answer with the declaration a
@@ -828,7 +828,8 @@ public struct Dispatcher: Sendable {
         resuming handle: String?,
         route: DispatchRoute,
         id dispatchID: DispatchID? = nil,
-        rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil
+        rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
+        teardown: TeardownDeclaration? = nil
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -909,7 +910,15 @@ public struct Dispatcher: Sendable {
                                // reason once more: re-splitting this record's
                                // `backend` afterwards is reconstruction, and
                                // reconstruction can disagree with what ran.
-                               route: route))
+                               route: route,
+                               // Whether COWORK created this directory, and the
+                               // teardown the caller declared over it — both
+                               // birth-frozen (ADR 027 clauses 1, 3 and 4). The
+                               // union case was `.provisioned` exactly when a
+                               // rollback pair was handed in, and a follow-up
+                               // inherits a workspace, never a teardown.
+                               provisioned: provisioned != nil,
+                               teardown: teardown))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

@@ -341,6 +341,10 @@ public struct DispatchRecord: Equatable, Sendable {
         guard state == .launching else { return self }
         var spawned = self
         spawned.state = .running
+        // The spawn fact rides the install this transition already pays for —
+        // zero extra IO (risk R3). It is what entitles a later startup to tell
+        // a stranded never-spawned directory from one whose worker ran.
+        spawned.everSpawned = true
         return spawned
     }
 

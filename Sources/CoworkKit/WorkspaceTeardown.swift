@@ -22,6 +22,15 @@ public struct TeardownDeclaration: Equatable, Sendable {
     /// other ending is a state a person may need to inspect.
     public static let defaultEndings: Set<DispatchState> = [.succeeded]
 
+    /// The store version whose records carry the teardown family of fields —
+    /// the birth-frozen declaration, `provisioned`, `everSpawned` and the
+    /// two-stage fact. Bumped in the same commit that added the fields, on the
+    /// rule `versionThatCarriesAModelRoute` states: a field added without
+    /// moving the version leaves nothing able to tell an old record from a
+    /// broken new one. Absence below this version is HISTORY and decodes to
+    /// the truthful defaults — undeclared, never provably spawned, no fact.
+    public static let versionThatCarriesATeardown = 6
+
     public init(argv: [String], endings: Set<DispatchState> = Self.defaultEndings) {
         self.argv = argv
         self.endings = endings

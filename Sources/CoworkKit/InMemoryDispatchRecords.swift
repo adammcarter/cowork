@@ -118,6 +118,25 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
         }
     }
 
+    /// Write down what happened about this dispatch's teardown, without
+    /// touching anything else the record says (ADR 027 clause 8).
+    ///
+    /// The same guards the durable store applies, so the two stores do not
+    /// disagree: a terminal record is exactly what this is for, and the
+    /// install goes through a transition that structurally cannot reach the
+    /// verdict, containment or settlement. Ownership is not kept here, as
+    /// nowhere else in this store.
+    @discardableResult
+    public func noteTeardown(_ id: DispatchID, _ fact: TeardownFact,
+                             owner: Epoch? = nil) throws -> Durability {
+        try lock.withLock {
+            guard let existing = byID[id.value] else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            return install(existing.notingTeardown(fact))
+        }
+    }
+
     /// Hold the record at its next generation, and say it is committed.
     ///
     /// `committed` rather than an uncertainty, because this store's promise is

@@ -333,6 +333,24 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Write down what HAPPENED about this dispatch's teardown, without
+    /// touching anything else the record says (ADR 027 clause 8).
+    ///
+    /// On the `settleCapture` pattern and for its reason: a TERMINAL record is
+    /// exactly what this is for — teardown only ever runs after the ending and
+    /// its evidence have committed — and `notingTeardown` structurally cannot
+    /// reach the verdict, containment or settlement fields.
+    @discardableResult
+    public func noteTeardown(_ id: DispatchID, _ fact: TeardownFact,
+                             owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            return try install(existing.notingTeardown(fact).owned(by: owner))
+        }
+    }
+
     /// Change the LIVE facts of a record — the conversation it is holding —
     /// under that record's own lock.
     ///
@@ -973,6 +991,27 @@ private struct Stored: Codable {
     let route: String?
     let routeRow: String?
     let routeModel: String?
+    /// Whether COWORK created this dispatch's directory (ADR 027 clause 1),
+    /// and whether a spawn was ever registered for it (risk R3). Both default
+    /// to `false` on absence, because absence is history and the truthful
+    /// reading of history is that neither was ever established.
+    let provisioned: Bool
+    let everSpawned: Bool
+    /// The teardown the caller declared, birth-frozen: the argv whole, and the
+    /// recorded ending set as raw-value strings. Flat, on this file's own
+    /// habit — a person reading `record.json` sees what would run and when
+    /// without parsing anything. Absent for the undeclared dispatch, which is
+    /// the opt-out and not a gap.
+    let teardownArgv: [String]?
+    let teardownEndings: [String]?
+    /// The two-stage fact (ADR 027 clause 8), flat. The hook stage is present
+    /// exactly when `teardownHookDeadlineExpired` or `teardownHookDiagnostics`
+    /// is — never keyed off the exit, which is legitimately absent for a hook
+    /// the deadline killed.
+    let teardownHookExit: Int32?
+    let teardownHookDeadlineExpired: Bool?
+    let teardownHookDiagnostics: String?
+    let teardownReclaim: String?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -992,7 +1031,14 @@ private struct Stored: Codable {
     /// field, because a field added without moving the version is exactly the
     /// mistake `versionThatDemandsACause` is a monument to: the stored version
     /// had not moved, so nothing could tell an old record from a broken new one.
-    static let currentVersion = DispatchRoute.versionThatCarriesAModelRoute
+    ///
+    /// And to 6 with the teardown family, in the same commit once more. The
+    /// route-absence damage rule below uses `>=`, so it keeps working
+    /// unchanged; the teardown fields themselves make no demand at any
+    /// version — their absence is always read as the truthful defaults,
+    /// because an old build reading a v6 record skews toward a silent leak and
+    /// never toward a wrong delete (the accepted R7).
+    static let currentVersion = TeardownDeclaration.versionThatCarriesATeardown
 
     init(_ record: DispatchRecord) {
         version = Self.currentVersion
@@ -1035,6 +1081,14 @@ private struct Stored: Codable {
         route = record.route.storedWord
         routeRow = record.route.storedRow
         routeModel = record.route.storedModel
+        provisioned = record.provisioned
+        everSpawned = record.everSpawned
+        teardownArgv = record.teardown?.argv
+        teardownEndings = record.teardown.map { $0.endings.map(\.rawValue).sorted() }
+        teardownHookExit = record.teardownFact?.hook?.exit
+        teardownHookDeadlineExpired = record.teardownFact?.hook?.deadlineExpired
+        teardownHookDiagnostics = record.teardownFact?.hook?.diagnostics
+        teardownReclaim = record.teardownFact?.reclaim?.rawValue
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1116,6 +1170,21 @@ private struct Stored: Codable {
         route = try stored.decodeIfPresent(String.self, forKey: .route)
         routeRow = try stored.decodeIfPresent(String.self, forKey: .routeRow)
         routeModel = try stored.decodeIfPresent(String.self, forKey: .routeModel)
+        // The teardown family, all `decodeIfPresent` with the truthful
+        // defaults: absence is HISTORY — a record from before this slice, or a
+        // dispatch that declared nothing — and history decodes to undeclared,
+        // never provably spawned, no fact. Never to a decode refusal and never
+        // to an invented declaration.
+        provisioned = try stored.decodeIfPresent(Bool.self, forKey: .provisioned) ?? false
+        everSpawned = try stored.decodeIfPresent(Bool.self, forKey: .everSpawned) ?? false
+        teardownArgv = try stored.decodeIfPresent([String].self, forKey: .teardownArgv)
+        teardownEndings = try stored.decodeIfPresent([String].self, forKey: .teardownEndings)
+        teardownHookExit = try stored.decodeIfPresent(Int32.self, forKey: .teardownHookExit)
+        teardownHookDeadlineExpired = try stored.decodeIfPresent(
+            Bool.self, forKey: .teardownHookDeadlineExpired)
+        teardownHookDiagnostics = try stored.decodeIfPresent(
+            String.self, forKey: .teardownHookDiagnostics)
+        teardownReclaim = try stored.decodeIfPresent(String.self, forKey: .teardownReclaim)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1128,7 +1197,9 @@ private struct Stored: Codable {
                                      identity: FileIdentity(device: device, inode: inode))
         }
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
-                                     task: task, workspace: workspace)
+                                     task: task, workspace: workspace,
+                                     provisioned: provisioned,
+                                     teardown: teardownDeclaration)
 
         // The cause, before anything else about the ending is believed. A
         // `timed_out` that does not say which bound and a `cancelled` that does
@@ -1253,6 +1324,7 @@ private struct Stored: Codable {
     private func restoring(_ record: DispatchRecord,
                            route: DispatchRoute) -> DispatchRecord {
         record.carrying(route: route)
+            .carrying(everSpawned: everSpawned, teardownFact: teardownFact)
             .carrying(generation: Generation(value: generation), containment: containment,
                       sawEOF: sawEOF, settlement: settlement,
                       owner: owner.map { Epoch(value: $0) })
@@ -1264,6 +1336,42 @@ private struct Stored: Codable {
             .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
             .carrying(standing: standingEvidence)
             .carrying(continuation: continuation)
+    }
+
+    /// The teardown these bytes declare, or `nil` for the dispatch that
+    /// declared none — which is the opt-out, not a gap.
+    ///
+    /// An ending word this build does not know is dropped rather than failing
+    /// the decode, the `standingOffered` precedent — and the drop narrows the
+    /// set, which is the accepted R7 skew: toward a directory kept, never
+    /// toward a wrong delete. An absent endings list beside a present argv is
+    /// read as the ADR 027 clause 4 default, the floor every declaration has.
+    private var teardownDeclaration: TeardownDeclaration? {
+        guard let teardownArgv else { return nil }
+        guard let teardownEndings else { return TeardownDeclaration(argv: teardownArgv) }
+        return TeardownDeclaration(
+            argv: teardownArgv,
+            endings: Set(teardownEndings.compactMap { DispatchState(rawValue: $0) }))
+    }
+
+    /// The two-stage fact these bytes record, or `nil` for a dispatch nothing
+    /// has happened about — a gate that held writes no fact.
+    ///
+    /// The hook stage is keyed off the two fields the writer ALWAYS stores
+    /// with one, never off the exit: a hook the deadline killed has no exit,
+    /// and reading that as "no hook ran" would lose the kill.
+    private var teardownFact: TeardownFact? {
+        let hook: TeardownFact.Hook?
+        if teardownHookDeadlineExpired != nil || teardownHookDiagnostics != nil {
+            hook = TeardownFact.Hook(exit: teardownHookExit,
+                                     deadlineExpired: teardownHookDeadlineExpired ?? false,
+                                     diagnostics: teardownHookDiagnostics ?? "")
+        } else {
+            hook = nil
+        }
+        let reclaim = teardownReclaim.flatMap { TeardownFact.Reclaim(rawValue: $0) }
+        guard hook != nil || reclaim != nil else { return nil }
+        return TeardownFact(hook: hook, reclaim: reclaim)
     }
 
     /// The standing prose these bytes describe, or `nil` for a dispatch nobody
