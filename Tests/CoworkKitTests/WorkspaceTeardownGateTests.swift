@@ -194,6 +194,36 @@ struct WorkspaceTeardownGateTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
+//: @use-case:dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
+    @Test(arguments: [(Containment.fault, "containment_fault"),
+                      (Containment.unchecked, "containment_unchecked")])
+    func `a suppressed teardown keeps its directory AND says which gate held it`(
+        containment: Containment, held: String
+    ) async throws {
+        // Both halves of the row, in one place and through the product path.
+        // They were proven in two different suites — the directory here, the
+        // account next door — and only one of them was named as the row's
+        // evidence, so the row claimed something no verifier of its own
+        // performed.
+        let (record, directory) = try provisionedDeclared(
+            argv: [try hook("quiet-suppressed", body: "exit 0"), "{workspace}"])
+
+        try await settle(record, as: Self.succeeded, containment: containment)
+        await registry.shutdown()
+
+        #expect(FileManager.default.fileExists(atPath: directory.path),
+                "cowork does not delete a directory it cannot prove is idle (clause 5)")
+        let rendered = try Status(records: store, owner: epoch).of(record.id).rendered
+        #expect(rendered.contains("teardown-held-by: \(held)"), """
+            and the dispatch's own account derives WHICH gate held it rather than \
+            leaving a caller to notice the directory on disk: \(rendered)
+            """)
+        #expect(!rendered.contains("teardown-hook"),
+                "nothing ran, so nothing about a hook is reported")
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+    }
+//: @use-case:end dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
+
     @Test func `an undeclared dispatch is never torn down`() async throws {
         // GUARD — green from the skeleton onward, and the opt-in ruling
         // itself: neither key declared means NO teardown, and the directory

@@ -116,6 +116,63 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
     }
 //: @use-case:end dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded
 
+//: @use-case:dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
+    @Test func `a widened cancelled tears down during the drain and cowork waits for it`()
+        throws {
+        // The recorded policy, read where it is hardest to honour: the client
+        // leaves while the worker is still running, so cowork claims
+        // `cancelled` on its way out — and `cancelled` is in THIS dispatch's
+        // recorded set, so the teardown is spawned BY the drain itself.
+        //
+        // The drain re-reads its tracked teardowns each turn for exactly this
+        // reason. A snapshot taken before the workers were stopped would hold
+        // nothing, cowork would exit while a hook was mid-run, and the fact —
+        // possibly a half-run reclaim with it — would go with the process.
+        // Every other test populates the teardowns before shutdown, so that
+        // regression would stay green everywhere else.
+        #expect(canaryIsAbsent)
+        let marker = stage.path("drain-marker")
+        let slow = try hook("slow-drain", body: """
+            sleep 0.5
+            echo "$1" > \(marker)
+            """)
+        let environment = try stage.configured(stage.backend(
+            "lingerer", running: try stage.script("lingerer", "sleep 30")))
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "keep going", "backend": "lingerer",
+                          "workspace": "provisioned",
+                          "teardown": ["command": [slow, "{workspace}"],
+                                       "on": ["succeeded", "cancelled"]]]) },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0)
+        let id = identifier(try #require(outcome.replies[2]))
+        let spoken = (try? String(contentsOfFile: marker, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(spoken?.hasSuffix(id) == true, """
+            the hook ran to completion before cowork left, on the directory it was \
+            handed — marker: \(spoken ?? "never written")
+            """)
+        #expect(!FileManager.default.fileExists(
+                    atPath: workspaces.appendingPathComponent(id).path),
+                "and the reclaim behind it ran too, rather than going with the process")
+
+        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                           environment: environment)
+        let status = try #require(read[2]).text
+        #expect(fact("state", in: status) == "cancelled", "\(status)")
+        #expect(status.contains("teardown-reclaim: removed"), """
+            the fact is durable before cowork exits, so a later reader is told what \
+            happened rather than finding a directory gone and no account of it: \(status)
+            """)
+        #expect(canaryIsAbsent)
+    }
+//: @use-case:end dispatch.workspace.teardown_uses_the_recorded_terminal_state_policy
+
 //: @use-case:dispatch.workspace.unresolved_evidence_holds_the_directory
     @Test func `a completed turn keeps the directory and only the committed settle releases it`()
         throws {
