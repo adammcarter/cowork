@@ -146,12 +146,13 @@ public struct FinalStatus: Equatable, Sendable {
 /// whatever process was given it next.
 ///
 /// **An actor alone does not achieve this.** Actors are re-entrant at their OWN
-/// suspension points, so a `terminate()` awaiting its grace period lets an exit
-/// notice — and every other caller — run underneath it and walk toward the same
-/// reap. What holds the invariant is the phase below: the transition into
-/// `reaped` happens in one turn with no suspension inside it, and whoever makes
-/// that transition is the only path that reaps. Everything else reads the phase
-/// and defers to what it finds.
+/// suspension points, so a `terminate()` awaiting its grace period — or a
+/// conclude suspended inside its survey — lets an exit notice and every other
+/// caller run underneath it and walk toward the same reap. What holds the
+/// invariant is the phase below: the group kill and the transition into
+/// `verifying` happen in one turn with no suspension between them, and whoever
+/// makes that transition is the only path that goes on to reap. Everything
+/// else reads the phase and defers to what it finds.
 ///
 /// One is built per dispatch, by the dispatcher, and handed to the registry the
 /// moment its worker is registered.
