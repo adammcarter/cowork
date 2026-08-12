@@ -5,9 +5,10 @@ import Testing
 /// The journey for
 /// `dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments`.
 ///
-/// **v2 serves nine tools and must now serve ten.** A tool nobody lists is a
+/// **v2 serves tools, and `follow_up` is among them.** A tool nobody lists is a
 /// tool no agent can find, and this one exists to be found by an agent that has
-/// just been told a dispatch finished.
+/// just been told a dispatch finished. The tool count below is a deliberate
+/// tripwire: when a twelfth tool lands, the number moves here too.
 ///
 /// The schema is the other half. Every tool in this build refuses a key nobody
 /// declared, by name, for the reason ADR 016 clause 4 gives: a caller who
@@ -55,14 +56,14 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         ], environment: environment)[2] ?? [:]
     }
 
-    @Test func `serves ten tools, with follow_up among them`() throws {
+    @Test func `serves twelve tools, with follow_up among them`() throws {
         let listed = try toolList(in: try world())
 
         #expect(listed.toolNames.contains("follow_up"),
                 "a tool nobody lists is a tool no agent can find: \(listed.toolNames)")
-        #expect(listed.toolNames.count == 11,
+        #expect(listed.toolNames.count == 12,
                 """
-                nine tools shipped and this is the tenth. The count is asserted so a tool \
+                twelve tools are served once `hands` lands. The count is asserted so a tool \
                 added or lost by accident is a failing test rather than a surprise: \
                 \(listed.toolNames.sorted())
                 """)

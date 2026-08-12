@@ -214,6 +214,13 @@ let capabilities = Capabilities(configuration: configuration)
 /// listing refused for a key must be refused for the same reason a dispatch
 /// would be, or the tools would disagree about the same file.
 let catalogue = Catalogue(configuration: configuration)
+/// The probe that runs a worker and reads a file back — the claim
+/// `capabilities` cannot make. Built from the same snapshot, dispatcher and
+/// registry every other tool uses, so a hands look and a dispatch agree about
+/// which configuration and which store they share.
+let hands = Hands(configuration: configuration,
+                  dispatcher: dispatcher,
+                  registry: registry)
 let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
 let server = Server(
@@ -511,6 +518,37 @@ await server.withMethodHandler(ListTools.self) { _ in
                      ]),
                  ]),
                  "required": .array([]),
+                 "additionalProperties": .bool(false),
+             ])),
+        Tool(name: "hands",
+             description: """
+             Whether one named backend can actually WRITE A FILE — proved by \
+             running a worker and reading the file back. Unlike `capabilities`, \
+             which only LOOKS and starts nothing, this tool RUNS: it dispatches \
+             a short probe, waits for the ending, and judges the path cowork \
+             named. Four words, each a different claim: `proven` means a file \
+             at that path carried the nonce cowork chose; `not_proven` means \
+             it ran and no such file came back — never a claim the backend \
+             cannot write, never upgraded to "cannot" or "absent"; \
+             `not_possible` is an endpoint (one HTTP request, no filesystem) \
+             answered without starting anything; `not_attempted` is a row the \
+             configuration already rejected. `backend` is REQUIRED — probing \
+             every row is a fleet operation that spends real time and real \
+             money, and is deliberately refused here.
+             """,
+             inputSchema: .object([
+                 "type": .string("object"),
+                 "properties": .object([
+                     "backend": .object([
+                         "type": .string("string"),
+                         "description": .string(
+                             "The one configured backend to probe, by name. "
+                             + "Required: this tool never probes every row. "
+                             + "A name outside the configuration snapshot is "
+                             + "refused rather than answered with nothing."),
+                     ]),
+                 ]),
+                 "required": .array([.string("backend")]),
                  "additionalProperties": .bool(false),
              ])),
         Tool(name: "wait",
@@ -1278,6 +1316,29 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
+func proven(_ arguments: [String: Value]) async -> CallTool.Result {
+    // Same refusal-by-name rule as `catalogue`. A stray key accepted and ignored
+    // would let a caller believe they narrowed a probe that never read the key.
+    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+        return failed("refused",
+                      "hands reads `backend` and nothing else; `\(stray)` is not "
+                      + "an argument it declares")
+    }
+    // REQUIRED — deliberate departure from capabilities/catalogue. Missing
+    // backend is not "all rows"; probing every row is a fleet operation.
+    guard case let .string(backend)? = arguments["backend"] else {
+        return failed("refused",
+                      "hands needs backend as a string — the one row to probe. "
+                      + "Probing every configured row is refused.")
+    }
+
+    do {
+        return succeeded(try await hands.rendered(for: backend))
+    } catch {
+        return failed("refused", error.message)
+    }
+}
+
 func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "cancel needs an id, as a string")
@@ -1394,6 +1455,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case "list": listed(request.arguments ?? [:])
     case "capabilities": await enumerated(request.arguments ?? [:])
     case "catalogue": await catalogued(request.arguments ?? [:])
+    case "hands": await proven(request.arguments ?? [:])
     case "cancel": await cancelled(request.arguments ?? [:])
     case "wait": await waited(request.arguments ?? [:])
     case "reply": await replied(request.arguments ?? [:])

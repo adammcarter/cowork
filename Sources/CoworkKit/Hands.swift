@@ -1,0 +1,298 @@
+import Foundation
+
+/// Whether a configured backend can actually WRITE A FILE — proved by running
+/// a worker and reading the file back.
+///
+/// `capabilities` says a row is reachable and admitted. That is not the same
+/// claim as "dispatching will produce work". Measured: a local CLI row can
+/// exit 0 having written nothing while cowork reports success. This type is
+/// the probe that closes that gap.
+///
+/// Four words, each a different claim:
+///
+/// ```
+///   proven         a file at the path cowork named came back carrying the
+///                  nonce cowork chose. basis: written_file.
+///   not_proven     it ran, and no such file came back. basis: dispatch.
+///                  NEVER upgraded to "cannot" or "absent" — one failure is
+///                  not a verdict; the attempt lines say what was tried.
+///   not_possible   an endpoint: one HTTP request, no process, no filesystem.
+///                  basis: transport. Nothing is started.
+///   not_attempted  the configuration rejected the row. basis:
+///                  configuration_rejected. Nothing is run.
+/// ```
+///
+/// Rendering matches `Capabilities` and `Catalogue`: `key: value` rows,
+/// `RenderedField` bounds on free strings, blank line between rows, response
+/// opens with `configuration-snapshot-revision:`. Attempt lines use the same
+/// `word(detail)` form as `launch-preflight: not_performed(configuration_rejected)`.
+///
+/// ## Task contract (what the worker is told)
+///
+/// Each attempt dispatches a task whose body CONTAINS these two lines
+/// (additional prose is fine; tests parse these keys):
+///
+/// ```
+/// hands-file: <absolute path to the proof file>
+/// hands-nonce: <nonce>
+/// ```
+///
+/// The absolute path MUST lie inside the probe directory that was granted as
+/// the dispatch workspace (`.granted(path:)`, NOT `.provisioned`). Proof is
+/// CONTAINMENT, not equality: a regular file at that path whose bytes contain
+/// the nonce counts, even if the writer appended a trailing newline.
+///
+/// ## Attempt grammar
+///
+/// `hands-attempt-<n>: <outcome>(<ending>)` with no space. Outcomes:
+/// `proof`, `no_file`, `wrong_content`, `not_run`. `<ending>` is the dispatch's
+/// terminal `DispatchState.rawValue`, or `not_run` when no worker started.
+/// Endpoint and rejected rows render `hands-attempts: 0` and no attempt lines.
+///
+/// ## Probe directory
+///
+/// Cowork creates its OWN directory for the probe, chooses a fresh nonce and
+/// filename per attempt, dispatches, waits, then judges the file. The directory
+/// is removed on EVERY exit path, including a thrown error. Default attempt
+/// bound is 2; stop at the first proof.
+public struct Hands: Sendable {
+
+    /// The caller asked about something that is not in the snapshot's
+    /// vocabulary, and nothing was answered. Same shape as
+    /// `Capabilities.Refused.unknownBackend`.
+    public enum Refused: Error, Equatable, Sendable {
+        case unknownBackend(named: String, configured: [String])
+
+        /// Refused BY NAME, so a caller can branch without reading English.
+        public var message: String {
+            switch self {
+            case let .unknownBackend(named, configured):
+                "unknownBackend: \(named) is not in this configuration snapshot. "
+                    + "Configured: \(configured.joined(separator: ", "))"
+            }
+        }
+    }
+
+    private enum Bound {
+        static let backendBytes = 256
+    }
+
+    /// How long one attempt may wait for the worker to finish. Shell probes
+    /// finish in milliseconds; this bound is only a ceiling so a stuck worker
+    /// cannot hold the tool forever.
+    private static let attemptWait: Duration = .seconds(60)
+
+    private let configuration: Configuration
+    private let dispatcher: Dispatcher
+    private let registry: Registry
+    private let maxAttempts: Int
+
+    /// - Parameters:
+    ///   - configuration: the snapshot the probe reports against.
+    ///   - dispatcher: the seam that starts each attempt (`dispatch`).
+    ///   - registry: the seam that waits for each attempt to end (`wait`).
+    ///   - maxAttempts: bounded tries, default 2; stop at the first proof.
+    public init(
+        configuration: Configuration,
+        dispatcher: Dispatcher,
+        registry: Registry,
+        maxAttempts: Int = 2
+    ) {
+        self.configuration = configuration
+        self.dispatcher = dispatcher
+        self.registry = registry
+        self.maxAttempts = maxAttempts
+    }
+
+    /// Probe one named backend and render the answer.
+    ///
+    /// Accepts the same spelling `dispatch` accepts: bare row name, or
+    /// `row/model` where the row is everything before the first slash and the
+    /// model portion stays whole. Vocabulary, endpoint, and
+    /// configuration-rejected checks use the row; dispatch and `backend-id`
+    /// keep the full asked-for name.
+    public func rendered(for name: String) async throws(Refused) -> String {
+        let configured = (
+            Array(configuration.backends.keys)
+                + Array(configuration.unrunnableBackends.keys)
+                + Array(configuration.providers.keys)
+        ).sorted()
+
+        // Same split as dispatch (`ModelBackend`): first slash separates the
+        // configured row from the model's own name (which may itself carry
+        // slashes). No slash → the whole name is the row.
+        let row = ModelBackend(name)?.provider ?? name
+
+        guard configured.contains(row) else {
+            throw .unknownBackend(named: name, configured: configured)
+        }
+
+        // Answer from the configuration alone. An endpoint is one HTTP request
+        // with no process and no filesystem — nothing is started or contacted.
+        if configuration.providers[row] != nil {
+            return render(
+                name: name,
+                transport: "endpoint",
+                hands: "not_possible",
+                basis: "transport",
+                attempts: [])
+        }
+
+        // The reader already rejected this row. Nothing is dispatched.
+        if configuration.unrunnableBackends[row] != nil {
+            return render(
+                name: name,
+                transport: "cli",
+                hands: "not_attempted",
+                basis: "configuration_rejected",
+                attempts: [])
+        }
+
+        // Accepted CLI row — run the probe with the full asked-for name so a
+        // model-bearing row reaches dispatch as `row/model`. Stop at first proof.
+        let attempts = await probeCLI(named: name)
+        let proven = attempts.contains { $0.outcome == .proof }
+        return render(
+            name: name,
+            transport: "cli",
+            hands: proven ? "proven" : "not_proven",
+            basis: proven ? "written_file" : "dispatch",
+            attempts: attempts)
+    }
+
+    // MARK: Probe
+
+    private struct Attempt: Sendable {
+        enum Outcome: String, Sendable {
+            case proof
+            case noFile = "no_file"
+            case wrongContent = "wrong_content"
+            case notRun = "not_run"
+        }
+
+        let outcome: Outcome
+        /// Terminal `DispatchState.rawValue`, or `not_run` when no worker started.
+        let ending: String
+
+        var line: String { "\(outcome.rawValue)(\(ending))" }
+    }
+
+    /// Up to `maxAttempts` dispatches against an accepted CLI row. Stops at the
+    /// first proof. Each attempt owns a fresh probe directory that is removed
+    /// on every exit path.
+    private func probeCLI(named name: String) async -> [Attempt] {
+        var attempts: [Attempt] = []
+        let bound = max(0, maxAttempts)
+        for _ in 0..<bound {
+            let attempt = await oneAttempt(backend: name)
+            attempts.append(attempt)
+            if attempt.outcome == .proof { break }
+        }
+        return attempts
+    }
+
+    private func oneAttempt(backend: String) async -> Attempt {
+        let probeRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cowork-hands-\(UUID().uuidString)", isDirectory: true)
+        // Teardown on EVERY path — including a throw while judging or waiting.
+        defer { try? FileManager.default.removeItem(at: probeRoot) }
+
+        do {
+            try FileManager.default.createDirectory(
+                at: probeRoot, withIntermediateDirectories: true)
+        } catch {
+            return Attempt(outcome: .notRun, ending: "not_run")
+        }
+
+        let nonce = UUID().uuidString
+        let proofName = "proof-\(UUID().uuidString).txt"
+        let proofPath = probeRoot.appendingPathComponent(proofName).path
+        // Contract lines first. Workers and the red set parse these keys with
+        // sed; leading prose before `hands-file:` would invent a third "task"
+        // when a log is split on that marker across two calls.
+        let task = """
+            hands-file: \(proofPath)
+            hands-nonce: \(nonce)
+            """
+
+        let id: DispatchID
+        do {
+            id = try await dispatcher.dispatch(
+                task: task,
+                backend: backend,
+                workspace: .granted(path: probeRoot.path))
+        } catch {
+            // Refused (or otherwise failed) before a worker started.
+            return Attempt(outcome: .notRun, ending: "not_run")
+        }
+
+        guard let record = await registry.wait(id, for: Self.attemptWait),
+              record.state.isTerminal
+        else {
+            // No terminal record — nothing reliable to judge the ending by.
+            return Attempt(outcome: .notRun, ending: "not_run")
+        }
+
+        return evaluateProof(at: proofPath, nonce: nonce, ending: record.state.rawValue)
+    }
+
+    // MARK: Proof evaluation
+
+    /// Decide `proof` / `wrong_content` / `no_file` from what is on disk at the
+    /// path cowork named. Containment, not equality: a writer that appends a
+    /// trailing newline still has hands.
+    private func evaluateProof(at path: String, nonce: String, ending: String) -> Attempt {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+              !isDirectory.boolValue
+        else {
+            return Attempt(outcome: .noFile, ending: ending)
+        }
+
+        // A symlink is not a hand. `attributesOfItem` does NOT follow one, but
+        // `Data(contentsOf:)` does — so without this guard a worker that could
+        // not write inside its own workspace could plant a link at the proof
+        // path aimed at a file it never wrote and be reported `proven`.
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        guard let type = attrs?[.type] as? FileAttributeType, type == .typeRegular else {
+            return Attempt(outcome: .noFile, ending: ending)
+        }
+
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            return Attempt(outcome: .noFile, ending: ending)
+        }
+
+        let nonceData = Data(nonce.utf8)
+        // CONTAINMENT, not equality. Measured: grok wrote 22 bytes for a
+        // 21-byte nonce because its write tool appends a newline.
+        if data.range(of: nonceData) != nil {
+            return Attempt(outcome: .proof, ending: ending)
+        }
+        return Attempt(outcome: .wrongContent, ending: ending)
+    }
+
+    // MARK: Rendering
+
+    private func render(
+        name: String,
+        transport: String,
+        hands: String,
+        basis: String,
+        attempts: [Attempt]
+    ) -> String {
+        var lines: [String] = [
+            RenderedField(name, within: Bound.backendBytes).displayLine("backend"),
+            "backend-id: \(name)",
+            "transport: \(transport)",
+            "hands: \(hands)",
+            "hands-basis: \(basis)",
+            "hands-attempts: \(attempts.count)",
+        ]
+        for (index, attempt) in attempts.enumerated() {
+            lines.append("hands-attempt-\(index + 1): \(attempt.line)")
+        }
+        let revision = Capabilities.snapshotRevision(of: configuration)
+        return (["configuration-snapshot-revision: \(revision)"] + [lines.joined(separator: "\n")])
+            .joined(separator: "\n\n")
+    }
+}

@@ -134,12 +134,13 @@ struct DispatchToolTests {
         // needs a tool of its own, because it is paged, per channel, and answers
         // about a generation rather than about a record.
         //
-        // `follow_up` is the tenth, and ten is the number ADR 016 clause 2
-        // fixes. It was the one member of that contract this build did not
-        // serve, and a tool named in the contract and absent from the surface is
-        // a caller reading the record and finding it cannot act on it.
+        // Twelve tools. The closed list is a deliberate tripwire: it moves only
+        // when a tool is consciously added or removed from the surface. `hands`
+        // is the twelfth — it proves whether a named backend can write a file,
+        // which `capabilities` cannot see. Sorted alphabetically so a rename or
+        // insertion is a one-line failure, not a silent reordering.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "follow_up", "list",
+            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "follow_up", "hands", "list",
                 "output", "reply", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))

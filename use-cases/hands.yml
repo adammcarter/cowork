@@ -1,0 +1,604 @@
+schema_version: 1
+# WHETHER A BACKEND CAN ACTUALLY WRITE A FILE.
+#
+# The twelfth tool, and the one that closes the lie `capabilities` cannot see.
+# `capabilities` says a row is reachable and admitted; a caller still cannot
+# know whether dispatching produces work or silence. Measured: a local CLI row
+# exits 0 having written nothing while cowork reports success. `hands` runs a
+# worker, reads a file back, and reports only what that attempt established.
+#
+# Four words, each a different claim:
+#
+#   proven         a file at the path cowork named carried the nonce cowork chose
+#   not_proven     it ran, and no such file came back — never "cannot" or "absent"
+#   not_possible   an endpoint: one HTTP request, no process, no filesystem
+#   not_attempted  the configuration rejected the row
+#
+# Proof is CONTAINMENT, not equality: a regular file whose bytes contain the
+# nonce counts, even if the writer appended a trailing newline. Measured:
+# grok wrote 22 bytes for a 21-byte nonce.
+feature:
+  id: hands
+  name: Proving whether a backend can write a file
+  summary: >-
+    A caller that has just been told a backend is admitted still cannot know
+    whether dispatching will produce work or silence. `hands` probes one named
+    backend by dispatching a task that names a path and a nonce, then reading
+    the file back. It never upgrades one failure into "cannot", never contacts
+    an endpoint, and never probes every row — ADR 016 clause 13 forbids fleet
+    tools, so `backend` is required.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: hands.is_served_with_backend_required
+    title: The twelfth tool is listed, and backend is required rather than optional
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, hands, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 13 — fleet tools are forbidden; probing every row for a written file is a fleet operation"}
+          - {kind: defect, ref: "capabilities and catalogue both leave backend optional so a caller can ask about every row; hands deliberately departs"}
+    actor: A caller — a person or an orchestrating model — choosing whether to trust a backend with real work
+    intent: Find the tool that proves a backend can write, and learn that it takes exactly one named row.
+    preconditions:
+      - A cowork process is serving its tool list.
+    trigger: A caller lists tools, or inspects the `hands` schema.
+    scenarios:
+      - id: hands.is_served_with_backend_required.main
+        kind: steps
+        steps:
+          - List tools and look for `hands`.
+          - Read the declared schema for `hands`.
+    observable_outcomes:
+      - The tool list contains `hands`, and the count is 12.
+      - "`backend` is declared and appears in `required`."
+      - "`additionalProperties` is false."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.missing_backend_is_refused
+    title: A call with no backend is refused rather than probing every row
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, hands, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 13 — fleet tools are forbidden"}
+          - {kind: measurement, ref: "probing every configured row spends real time and real money; one bad night against mlx and zen/qwen is enough evidence that fleet probes are not free"}
+    actor: A caller that has not yet chosen a backend
+    intent: Be told to name one row rather than have every row probed on their behalf.
+    preconditions:
+      - At least one backend is configured.
+    trigger: A caller invokes `hands` with no `backend` argument.
+    scenarios:
+      - id: hands.missing_backend_is_refused.main
+        kind: steps
+        steps:
+          - Call `hands` with an empty argument object.
+    observable_outcomes:
+      - The call is refused as an error.
+      - The refusal names `backend`, so a caller learns what to send.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.undeclared_argument_is_refused_by_name
+    title: A key hands does not declare is refused by name rather than passed over
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, hands, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — a key nobody declares is refused rather than silently dropped"}
+          - {kind: defect, ref: "catalogue already pins this rule; hands mirrors it so a transposed key cannot launch a probe under a different meaning"}
+    actor: A caller that misspelled the only argument or borrowed a key from `list`
+    intent: Learn the key was not read, rather than get an unacknowledged probe.
+    preconditions:
+      - A configured CLI row exists.
+    trigger: A caller sends `backend` plus a key the tool does not declare.
+    scenarios:
+      - id: hands.undeclared_argument_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Call `hands` with `backend` and a stray key such as `backends` or `cursor`.
+    observable_outcomes:
+      - The call is refused as an error.
+      - The refusal names the stray key.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.a_writer_is_proven_and_silence_is_not_proven
+    title: A worker that writes the named file is proven; exit 0 with no file is not_proven
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, hands]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-12: grok wrote the proof file — 22 bytes for a 21-byte nonce, a trailing newline its write tool appends. Byte-equality would have called a working backend handless; proof is CONTAINMENT, not equality"}
+          - {kind: measurement, ref: "2026-08-12: the local mlx row over opencode failed twice with an identical gateway error and an EMPTY workspace; the config records it reading a full brief and writing nothing three times while cowork reported success on exit 0"}
+          - {kind: defect, ref: "exit 0 and silence is success on the record and not_proven on the probe — never promoted to cannot or absent"}
+    actor: A caller deciding whether to trust a CLI backend with real work
+    intent: Know whether a dispatch against this row will produce a file, not only an exit status.
+    preconditions:
+      - The snapshot holds a CLI row whose script writes the proof file, and one that runs `exit 0` writing nothing.
+    trigger: A caller asks `hands` about each row by name.
+    scenarios:
+      - id: hands.a_writer_is_proven_and_silence_is_not_proven.main
+        kind: steps
+        steps:
+          - Configure a script that parses hands-file and hands-nonce from the task and writes the nonce into the path.
+          - Configure a script that only exits 0.
+          - Call hands for each backend through the real binary.
+    observable_outcomes:
+      - "The writer comes back `hands: proven` with `hands-basis: written_file` and an attempt line `proof(succeeded)`."
+      - "The silent row comes back `hands: not_proven` with `hands-basis: dispatch` and an attempt line `no_file(succeeded)`."
+      - The words cannot and absent appear nowhere in the not_proven answer — one failure is not a verdict.
+      - The answer opens with `configuration-snapshot-revision:`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.an_endpoint_is_not_possible_without_contact
+    title: An endpoint row is not_possible without the endpoint being contacted
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, hands]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "an endpoint is one HTTP request — no process, no filesystem — so hands cannot prove a written file there"}
+          - {kind: defect, ref: "pointing at a port nothing listens on is the proof: a build that contacted it would wait; not_possible must be prompt"}
+    actor: A caller holding an endpoint row in the snapshot
+    intent: Learn that hands does not apply, without paying for a network round-trip.
+    preconditions:
+      - The snapshot holds a provider row pointed at a port nothing listens on.
+    trigger: A caller asks `hands` about that endpoint by name.
+    scenarios:
+      - id: hands.an_endpoint_is_not_possible_without_contact.main
+        kind: steps
+        steps:
+          - Call hands against a provider whose base_url is http://127.0.0.1:1.
+          - Time the answer and read the hands word.
+    observable_outcomes:
+      - "The row reads `hands: not_possible` with `hands-basis: transport`."
+      - "`hands-attempts: 0` and no attempt lines."
+      - The answer returns in under one second — nothing waited on a host that never answers.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.capabilities_still_starts_nothing
+    title: Calling capabilities still starts no process and records no dispatch
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, hands, capabilities]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "the capabilities tool description promises no process is started, no dispatch is recorded — shipping hands must not break that promise"}
+          - {kind: measurement, ref: "a dispatch directory under the records root is the observable surface that a look became a run"}
+    actor: A caller that still only wants to LOOK before choosing
+    intent: Keep using capabilities as a look that never runs anything, after hands lands.
+    preconditions:
+      - A configuration holds a CLI row whose script would leave evidence if started, and an endpoint row.
+    trigger: A caller invokes `capabilities` after the hands tool is served.
+    scenarios:
+      - id: hands.capabilities_still_starts_nothing.main
+        kind: steps
+        steps:
+          - Read the capabilities tool description for the promise words.
+          - Call capabilities and count dispatch directories under the records root before and after.
+    observable_outcomes:
+      - The capabilities description still says no process is started and no dispatch is recorded.
+      - The records root gains no dispatch directory across the call.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.one_failure_is_never_a_permanent_verdict
+    title: A failed probe never becomes a permanent verdict on the next call
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, hands]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-12: zen/qwen/qwen3.8-max failed twice tonight with the same gateway error — the measured reason one failure must never become a permanent verdict"}
+          - {kind: measurement, ref: "2026-08-12: the local mlx row failed twice with an identical gateway error and an empty workspace"}
+    actor: A caller that saw not_proven once and asks again
+    intent: Get a fresh probe, not a cached label from a bad night.
+    preconditions:
+      - A CLI row that fails on its first run and writes the proof file on a later run.
+    trigger: A caller invokes hands twice against the same Hands instance.
+    scenarios:
+      - id: hands.one_failure_is_never_a_permanent_verdict.main
+        kind: steps
+        steps:
+          - Call hands with maxAttempts 1 so the first call ends not_proven.
+          - Call hands again on the same instance.
+    observable_outcomes:
+      - The first call is not_proven.
+      - The second call is proven with hands-basis written_file — nothing was cached from the failure.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.a_rejected_row_is_not_attempted
+    title: A configuration-rejected CLI row is not_attempted and nothing is run
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, hands]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "a rejected row was never given a chance to write; saying not_proven would claim a dispatch that never happened"}
+    actor: A caller asking about a row the configuration reader refused
+    intent: Tell a row that was never runnable from one that ran and left no file.
+    preconditions:
+      - The snapshot holds a CLI row the reader rejected.
+    trigger: A caller asks hands about that row.
+    scenarios:
+      - id: hands.a_rejected_row_is_not_attempted.main
+        kind: steps
+        steps:
+          - Call hands against an unrunnable CLI row.
+          - Count dispatch directories.
+    observable_outcomes:
+      - "The row reads hands: not_attempted with hands-basis: configuration_rejected."
+      - "hands-attempts: 0 and no attempt lines."
+      - No dispatch directory is written.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.a_symlink_at_the_proof_path_is_not_proven
+    title: A symlink at the proof path is not proven even when its target holds the nonce
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, hands]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "attributesOfItem does not follow a symlink; Data(contentsOf:) does. Without a regular-file guard a worker plants a link at the proof path aimed at a file it wrote outside the probe directory and is reported proven — a backend with no hands certified as having them"}
+          - {kind: measurement, ref: "2026-08-12: HandsProveABackendCanWriteAFile suite stayed green (12/12) after the regular-file guard was deleted — the outside-plain-file row never puts anything at the proof path"}
+    actor: A caller deciding whether a CLI backend can write inside its workspace
+    intent: Refuse a proof that is only a link to somewhere else, not a regular file at the path cowork named.
+    preconditions:
+      - A CLI row whose script writes the nonce outside the probe directory and creates a symlink at the proof path pointing at it.
+    trigger: A caller asks hands about that row.
+    scenarios:
+      - id: hands.a_symlink_at_the_proof_path_is_not_proven.main
+        kind: steps
+        steps:
+          - Configure a script that writes the nonce to a file outside the probe directory.
+          - Have the same script create a symlink at the hands-file path pointing at that outside file.
+          - Call hands for the backend.
+    observable_outcomes:
+      - "The row comes back hands: not_proven with hands-basis: dispatch."
+      - The attempt line is no_file(succeeded), never proof(succeeded).
+      - hands is never proven.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
+    title: A CLI row that declares model_args, probed as row/model, is proven when the worker writes
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, hands, model]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-12 real binary: hands refused opencode/<model> as unknownBackend; bare opencode returned not_run(not_run) because the dispatcher refuses a model-requiring row with no model. hands cannot probe the row the feature was built to judge"}
+          - {kind: measurement, ref: "dispatch accepts row/model with the first slash as the split (ModelBackend maxSplits:1); hands must accept the same spelling"}
+    actor: A caller deciding whether a model-bearing CLI row can write a file
+    intent: Probe the same name they would feed to dispatch and get a real written-file answer.
+    preconditions:
+      - The snapshot holds a [cli.*] row that declares model_args, whose script writes the nonce to hands-file.
+    trigger: A caller asks hands with backend set to row/model.
+    scenarios:
+      - id: hands.a_model_bearing_cli_row_probed_as_row_model_is_proven.main
+        kind: steps
+        steps:
+          - Configure a CLI row with model_args whose script parses hands-file and hands-nonce and writes the nonce.
+          - Call hands with backend equal to row/model through the real binary.
+    observable_outcomes:
+      - The call is not refused as unknownBackend.
+      - hands is proven with hands-basis written_file and attempt proof(succeeded).
+      - backend-id is the full row/model name the caller asked about.
+      - transport is cli.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.an_endpoint_probed_as_provider_model_is_not_possible
+    title: An endpoint probed as provider/model is not_possible with zero attempts
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, hands, model]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "qwen-sub answers not_possible; qwen-sub/qwen3.8-max — the spelling a caller actually dispatches — is refused as unknownBackend"}
+    actor: A caller holding an endpoint they dispatch as provider/model
+    intent: Get the same not_possible answer whether they name the bare provider or provider/model.
+    preconditions:
+      - The snapshot holds a provider row.
+    trigger: A caller asks hands about provider/model.
+    scenarios:
+      - id: hands.an_endpoint_probed_as_provider_model_is_not_possible.main
+        kind: steps
+        steps:
+          - Call hands against a provider as provider/model.
+          - Compare with the bare provider answer.
+    observable_outcomes:
+      - hands is not_possible with hands-basis transport and transport endpoint.
+      - hands-attempts is 0 and there are no attempt lines.
+      - The hands word and attempt count match the bare provider answer.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.backend_id_is_the_full_dispatch_name
+    title: backend-id is the full name the caller asked about, not the bare row
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, hands, model]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "backend-id must be the value a caller feeds straight back into dispatch; the bare row is not that value for a model-bearing probe"}
+    actor: A caller that will dispatch against the same name hands just answered
+    intent: Read backend-id and hand it to dispatch without re-deriving the model.
+    preconditions:
+      - A model-bearing CLI row is probed as row/model.
+    trigger: A caller reads backend-id from a hands answer about row/model.
+    scenarios:
+      - id: hands.backend_id_is_the_full_dispatch_name.main
+        kind: steps
+        steps:
+          - Call hands with backend set to row/model.
+          - Read backend-id from the answer.
+    observable_outcomes:
+      - backend-id equals the full name the caller asked about.
+      - backend-id is not the bare row name alone.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.an_unconfigured_first_segment_is_refused
+    title: A name whose first segment is not configured is refused as unknownBackend
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, hands, model]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "accepting row/model must not silently probe something when the first segment is absent — nosuchrow/some-model must throw, not invent a target"}
+    actor: A caller that mistyped the row name before the slash
+    intent: Be told the name is unknown rather than get a probe against nothing.
+    preconditions:
+      - The snapshot holds at least one known CLI row and does not hold nosuchrow.
+    trigger: A caller asks hands about nosuchrow/some-model.
+    scenarios:
+      - id: hands.an_unconfigured_first_segment_is_refused.main
+        kind: steps
+        steps:
+          - Call hands with backend nosuchrow/some-model.
+    observable_outcomes:
+      - The call is refused as unknownBackend naming nosuchrow/some-model.
+      - Nothing is probed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: hands.a_multi_slash_model_reaches_the_worker_whole
+    title: A multi-slash model name reaches the worker whole on -m and is proven
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, hands, model]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-12 mutation: ModelBackend last-slash split left all 17 hands tests green because every fixture had exactly one slash; real config documents opencode/omlx/Qwen3.6 35B A3B 8bit Coder and opencode/nvidia/deepseek-ai/..."}
+          - {kind: measurement, ref: "cowork splits a dispatch on the FIRST slash so the rest reaches -m intact — spaces and all; last-slash looks up a non-row and refuses a backend that exists"}
+    actor: A caller probing a model-bearing CLI row with a model id that itself contains slashes
+    intent: Get proven hands with the full multi-slash model handed to the worker as -m, not a truncated last segment or a refused first-segment invention.
+    preconditions:
+      - The snapshot holds a [cli.opencode]-shaped row that declares model_args.
+      - The worker logs the value after -m and writes the nonce to hands-file.
+    trigger: A caller asks hands with backend opencode/omlx/Qwen3.6 35B A3B 8bit Coder.
+    scenarios:
+      - id: hands.a_multi_slash_model_reaches_the_worker_whole.main
+        kind: steps
+        steps:
+          - Configure a CLI row with model_args whose script writes the nonce and logs the -m value.
+          - Call hands with a multi-slash backend name carrying a space in the model portion.
+          - Read the worker's logged -m value and the hands answer.
+    observable_outcomes:
+      - hands is proven with hands-basis written_file and attempt proof(succeeded).
+      - The worker's -m argument equals the full multi-slash model string after the first slash.
+      - backend-id is the full multi-slash name the caller asked about.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

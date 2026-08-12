@@ -522,7 +522,15 @@ public struct Capabilities: Sendable {
     /// Derived from the snapshot's own content rather than from a counter or a
     /// process identity, so two servers holding the same configuration say the
     /// same word and a changed file says a different one.
-    private var snapshotRevision: String {
+    /// Shared with `Hands` so both tools name the same snapshot with the same
+    /// word — a second derivation would be a second opinion, and two answers
+    /// from one configuration disagreeing on the revision would be a lie.
+    var snapshotRevision: String {
+        Self.snapshotRevision(of: configuration)
+    }
+
+    /// The one derivation. `Hands` reuses this rather than inventing another.
+    static func snapshotRevision(of configuration: Configuration) -> String {
         var canonical = ""
         for name in configuration.backends.keys.sorted() {
             let descriptor = configuration.backends[name]
@@ -569,7 +577,7 @@ public struct Capabilities: Sendable {
                 // whatever the default becomes and the second does not.
                 + "\(configuration.declaredProviderPaths[name] ?? "")\n"
         }
-        return "cw-snapshot-1-" + Self.digest(canonical)
+        return "cw-snapshot-1-" + digest(canonical)
     }
 
     /// FNV-1a, 64 bits, as sixteen hexadecimal digits.
@@ -579,7 +587,7 @@ public struct Capabilities: Sendable {
     /// which snapshot they hold, which is the one thing this word is for. It is
     /// not a security claim and is not called one — a revision only has to
     /// change when the snapshot does.
-    private static func digest(_ text: String) -> String {
+    static func digest(_ text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in text.utf8 {
             hash ^= UInt64(byte)
