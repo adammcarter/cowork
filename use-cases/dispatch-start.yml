@@ -304,6 +304,17 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. UNFALSIFIABLE AS WRITTEN.
+    # Two of its three outcomes are negative universals ('the worker may read and write
+    # anywhere the account can', 'there is no reach past exec') and the third states why
+    # the row exists. Nothing here can fail, so no verifier can prove it.
+    # The provable residue — a worker that chdirs leaves the RECORDED initial directory
+    # unchanged, and no caller-facing surface carries a confinement claim — is narrower,
+    # and its second half is already proved under
+    # dispatch.start.an_absent_workspace_is_recorded_as_unconfined.
+    # Rewrite to that narrower claim, or keep as an exclusion record with no verifier.
+    #
   - id: dispatch.start.cowork_does_not_establish_where_a_worker_is_after_exec
     title: Cowork establishes where the child was when `exec` began, and deliberately nothing after that — a directory is not a boundary
     lifecycle: planned
@@ -386,6 +397,14 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, but probably a DUPLICATE.
+    # `GuardianRunTests :: never reports success for a partly delivered task` proves it.
+    # But dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success is ALREADY
+    # bound to that same suite and states the same failed + task.delivery=fault claim in
+    # more detail; the test's own comment names the lifecycle row, not this one.
+    # Prefer retiring this row over binding it.
+    #
   - id: dispatch.start.a_partly_delivered_task_never_reports_success
     title: A worker that received half the task is never judged as one that received all of it
     lifecycle: planned
@@ -424,6 +443,14 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
+    # `GuardianRunTests :: fails only the dispatch whose oversized task went unread` runs
+    # two real 1 MiB dispatches and asserts only the ignoring one fails; a lost
+    # F_SETNOSIGPIPE would raise SIGPIPE and abort the test host, so the
+    # 'no signal propagates' half genuinely fails when broken.
+    # That suite carries NO @use-case markers at all — a marker pair must be added.
+    #
   - id: dispatch.start.a_large_task_to_a_dead_reader_kills_nothing
     title: A task too large for a worker that is not reading fails that dispatch and nothing else
     lifecycle: planned
@@ -504,6 +531,13 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
+    # `DispatcherTests :: stops before task disclosure when a credential is missing`
+    # asserts control.calls.isEmpty and records.isEmpty — nothing was told the task —
+    # which fails if the gate ever moves after the spawn.
+    # Outcome 2 (absence vs a REJECTED credential) is proved by a neighbour row, not here.
+    #
   - id: dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed
     title: A missing credential fails the dispatch before the task or any secret is disclosed
     lifecycle: planned
@@ -620,6 +654,13 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
+    # `AnEndpointAnswerBecomesTheTranscriptJourney` proves both halves against the built
+    # binary: 'nobody looked for a process, because there was never one to look for'
+    # (containment unchecked, explicitly not fault) and 'an endpoint dispatch is ordinary
+    # history like any other'. Needs a marker pair and a journeys.tsv line.
+    #
   - id: dispatch.start.an_endpoint_dispatch_is_a_relay_not_a_local_agent
     title: A dispatch against a provider-model endpoint starts a relay, with no local agent process
     lifecycle: planned
@@ -697,6 +738,17 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. NOT BUILT, AND CONTRADICTED BY SHIPPED BEHAVIOUR.
+    # Verified at Sources/Cowork/main.swift: `await registry.shutdown()` runs after the
+    # client's pipe closes, commented 'leaving without ending them would hand every live
+    # dispatch to nobody'. There is no daemon, socket or launchd agent in Sources/;
+    # cowork is a per-client stdio server.
+    # The VERIFIED row dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it says
+    # the opposite of this row. Both cannot be true of this build. ADR 029's resident
+    # station is unimplemented; DispatcherTests carries the only `unimplemented()` stub in
+    # the tree for it. RESOLVE THE CONTRADICTION before this row is ever bound.
+    #
   - id: dispatch.start.an_accepted_dispatch_outlives_its_caller
     title: An accepted dispatch belongs to the station and outlives the caller that started it
     lifecycle: planned

@@ -205,6 +205,16 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. THE PRODUCT DOES THE OPPOSITE.
+    # Verified at Sources/CoworkKit/Dispatcher.swift: on
+    # `.containBecauseRegistrationFailed(why)` cowork calls observedLaunchFailure and then
+    # `throw .fault(.spawn(why))` — the caller gets a launch-failure refusal, NOT the
+    # identifier this row promises.
+    # Only the directory half is real (`workerStarted` suppresses the rollback defer), and
+    # even that has no test. Binding anything here would launder a design disagreement as
+    # coverage. Needs a product decision or an honest rewrite to what the code does.
+    #
   - id: dispatch.workspace.a_post_spawn_bookkeeping_failure_keeps_the_identifier_and_directory
     title: A bookkeeping failure after spawn keeps the worker's identifier and provisioned directory
     lifecycle: planned
@@ -326,6 +336,15 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
+    # `WorkspaceProvisioningTests :: refuseCrossVolume` and `:: refuseNestedVolume` attach
+    # real disk images and assert .refusedBoundary with nothing copied and nothing deleted.
+    # TWO CAVEATS that must be stated whenever this row is verified: the suite carries no
+    # @use-case markers at all, and both tests call Test.cancel() when hdiutil cannot
+    # attach — so on a machine or CI runner without hdiutil the proof SKIPS rather than
+    # fails, and the row would read green having proved nothing.
+    #
   - id: dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back
     title: A reclaim blocked by a device boundary refuses and keeps the directory, and never copies to work around it
     lifecycle: planned

@@ -777,6 +777,14 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. NOT BUILT.
+    # Measured: `progressToken`, `ProgressNotification` and `Server.notify` appear ZERO
+    # times in Sources/. The heartbeat does not exist. The test harness was pre-built for
+    # it (StdioClient.swift collects notifications) but no journey uses it.
+    # Only the third outcome — `output` refuses a running dispatch — is real, and that is
+    # already bound to NothingIsReadableUntilTerminalJourney.
+    #
   - id: dispatch.output.a_live_glimpse_belongs_to_wait_and_never_to_output
     title: Watching a running worker is a progress heartbeat on wait that promises nothing
     lifecycle: planned

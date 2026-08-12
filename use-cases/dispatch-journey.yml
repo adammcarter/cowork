@@ -19,6 +19,14 @@ metadata:
   lifecycle: planned
 
 use_cases:
+    #
+    # UNBOUND — audited 2026-08-12. NO HERMETIC TEST IS POSSIBLE, by design.
+    # Nothing in Tests/ launches opencode; the harness deliberately declines to depend
+    # on an installed account. Every mechanical half (two-process record, verdict,
+    # containment) is already proved elsewhere against scripted workers.
+    # This is a LIVE-DEMO row: verify it as a performed demo, never bind it to a suite
+    # that would silently skip when opencode is absent.
+    #
   - id: dispatch.journey.a_real_agent_runs_and_the_call_says_it_worked
     title: An MCP client dispatches a real opencode job and is told it succeeded
     lifecycle: planned
@@ -65,6 +73,14 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
+    # `AnExitStatusBecomesAStateJourney` drives the built binary against a shell that
+    # really exits non-zero and asserts state/verdict/diagnostics separately. Binding
+    # needs a marker pair in that suite plus a journeys.tsv line.
+    # CAVEAT: that suite already proves dispatch.verdict.an_exit_status_becomes_a_state,
+    # so binding this row raises the verified count without raising coverage.
+    #
   - id: dispatch.journey.a_job_that_fails_says_so_without_cowork_claiming_to_be_broken
     title: A worker that fails is reported as a failed job, not as cowork failing
     lifecycle: planned
