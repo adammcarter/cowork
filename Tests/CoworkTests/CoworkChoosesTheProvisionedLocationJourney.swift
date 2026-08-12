@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 
@@ -395,6 +396,68 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         #expect(dispatchDirectories(under: records).map(\.lastPathComponent).sorted()
                 == ids.sorted(),
                 "each provisioned directory belongs to one durable dispatch record")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// A directory cowork provisioned belongs to the account cowork runs as,
+    /// and to nobody else.
+    ///
+    /// "Fresh and belongs to one dispatch" is a claim about who may reach into
+    /// it as much as about what is in it: a worker's whole working tree lives
+    /// here, and a mode that lets another account write in it hands a second
+    /// principal the directory the record says is one dispatch's.
+    ///
+    /// The path is read back off the durable record rather than rebuilt, so the
+    /// mode measured is the mode of the directory a caller was actually told
+    /// about; and the assertion is on the exact value the rule names rather
+    /// than on any particular wrong one, because what a too-wide `mkdirat`
+    /// leaves behind depends on the umask the server happened to inherit.
+    @Test func `a provisioned directory is reachable by cowork's own account alone`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "report the location", "backend": "location",
+                          "workspace": "provisioned"]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: try configured())
+
+        let accepted = try #require(replies[2])
+        try #require(!accepted.isError, """
+            the provisioned dispatch was refused, so there is no directory to measure: \
+            \(accepted.text)
+            """)
+        let record = try #require(replies[3]).text
+        try #require(fact("state", in: record) == "succeeded", "\(record)")
+        let provisioned = try #require(fact("workspace", in: record),
+                                       "the record named no workspace: \(record)")
+        try #require(provisioned
+                     == workspaces.appendingPathComponent(identifier(accepted)).path, """
+            the recorded path is not the one cowork provisioned, so the mode below would be \
+            some other directory's: \(provisioned)
+            """)
+
+        // `lstat` on the name cowork published, because that name is what
+        // anyone else on the machine would reach it by.
+        var attributes = stat()
+        try #require(lstat(provisioned, &attributes) == 0,
+                     "the provisioned directory could not be examined: \(provisioned)")
+        let mode = attributes.st_mode & 0o777
+        #expect(mode == 0o700, """
+            a provisioned directory must be exactly 0o700 — the owner's, whole, and nobody \
+            else's; this one is 0o\(String(mode, radix: 8))
+            """)
+        #expect(mode & 0o070 == 0, """
+            the GROUP half is open on a provisioned directory: every account in cowork's \
+            group may reach one dispatch's working tree (0o\(String(mode, radix: 8)))
+            """)
+        #expect(mode & 0o007 == 0, """
+            the OTHER half is open on a provisioned directory: every account on the machine \
+            may reach one dispatch's working tree (0o\(String(mode, radix: 8)))
+            """)
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 //: @use-case:end dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch

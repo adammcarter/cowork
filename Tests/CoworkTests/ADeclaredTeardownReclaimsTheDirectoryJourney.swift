@@ -118,6 +118,95 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
     }
 //: @use-case:end dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded
 
+    /// Both operands of the reclaim's name gate are symlink-resolved, so a
+    /// records root an operator spelled through a symlink still reclaims.
+    ///
+    /// The two spellings are made by the product, not by this journey.
+    /// `main.swift` reads `COWORK_RECORDS` raw, so `WorkspaceRoot` keeps the
+    /// operator's spelling of its own root; the path frozen into the durable
+    /// record came back through `FileSystemWorkspaces.resolve`, which resolves
+    /// symlinks. At teardown those two meet in one comparison, and resolution
+    /// on BOTH sides is the only thing that makes them the same directory. The
+    /// doc comment on `canonicalPath` records the leak this closed; nothing
+    /// until now would have noticed it coming back.
+    ///
+    /// The symlink is one this journey makes, and it is an INTERMEDIATE
+    /// component of the root for two independent reasons. `/var/folders` is
+    /// already a link to `/private/var/folders` and standardisation reconciles
+    /// that prefix by itself, so a temporary path proves nothing on its own —
+    /// and a root whose FINAL component is a link is refused by
+    /// `RecordsRootTrust` before a tool is served, which is exactly the case
+    /// its own comment says must stay allowed: intermediate links are ordinary.
+    @Test func `a records root spelled through a symlink still reclaims its directory`()
+        throws {
+        #expect(canaryIsAbsent)
+        // One directory, and a second name for the parent it sits in.
+        let realSide = URL(fileURLWithPath: stage.path("real-side"), isDirectory: true)
+        try FileManager.default.createDirectory(at: realSide, withIntermediateDirectories: true)
+        let link = URL(fileURLWithPath: stage.path("through-a-link"))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: realSide)
+        let asSpelled = link.appendingPathComponent("dispatches", isDirectory: true)
+        let underTheLink = realSide.appendingPathComponent("dispatches", isDirectory: true)
+            .appendingPathComponent("workspaces", isDirectory: true)
+
+        let marker = stage.path("symlinked-root-marker")
+        let probe = try hook("symlinked-root-probe", body: """
+            if [ -d "$1" ]; then echo dir-present > \(marker); else echo dir-absent > \(marker); fi
+            """)
+        var environment = try stage.configured("""
+        [cli.worker]
+        executable = "/bin/pwd"
+        args = []
+        task_delivery = "stdin_raw"
+        verdict = "exit_code"
+
+        """)
+        // The operator's spelling, and cowork is never told the other one.
+        environment["COWORK_RECORDS"] = asSpelled.path
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "report the location", "backend": "worker",
+                          "workspace": "provisioned",
+                          "teardown": ["command": [probe, "{workspace}"]]]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0,
+                "cowork serves from a records root reached through a symlink and exits cleanly")
+        let accepted = try #require(outcome.replies[2])
+        try #require(!accepted.isError, """
+            the dispatch never started, so nothing below is about a reclaim: \(accepted.text)
+            """)
+        let id = identifier(accepted)
+        let ended = try #require(outcome.replies[3]).text
+        #expect(fact("state", in: ended) == "succeeded", "\(ended)")
+
+        let spoken = (try? String(contentsOfFile: marker, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try #require(spoken == "dir-present", """
+            the hook never saw a directory, so the reclaim below had nothing to refuse — \
+            marker: \(spoken ?? "never written")
+            """)
+
+        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                           environment: environment)
+        let status = try #require(read[2]).text
+        #expect(status.contains("teardown-reclaim: removed"), """
+            the reclaim refused a directory that differed from its own root in nothing but \
+            the spelling of an intermediate symlink the operator named: \(status)
+            """)
+        #expect(!FileManager.default.fileExists(
+                    atPath: underTheLink.appendingPathComponent(id).path),
+                "the provisioned directory outlived the teardown that was to remove it")
+        #expect(try directories(in: underTheLink) == ["quarantine", "reclaiming"],
+                "the provisioned directory is gone from cowork's root")
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a widened cancelled tears down during the drain and cowork waits for it`()
         throws {
         // The recorded policy, read where it is hardest to honour: the client
@@ -255,6 +344,61 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         #expect(try directories(in: workspaces).isEmpty
                     || directories(in: workspaces) == ["quarantine", "reclaiming"],
                 "the refusal happens before anything is provisioned")
+        #expect(canaryIsAbsent)
+    }
+
+    /// `{workspace}` is substituted WHOLE-ELEMENT, so an argument that merely
+    /// CONTAINS the token reaches the hook verbatim.
+    ///
+    /// Driven at `TeardownRunner` rather than through a live `dispatch`, and
+    /// that is the honest layer rather than a convenient one. The declaration
+    /// gate refuses `--dir={workspace}` by name at the door, so no caller can
+    /// mint a record carrying it. What CAN carry it is the store: `tearDown`
+    /// treats a stored declaration as untrusted and re-asks exactly three
+    /// things of the bytes — something to run, an absolute image, no NUL — and
+    /// the entanglement rule is not among them. So a record spelled this way
+    /// reaches `runHook` in the shipped product, and `runHook` is where a
+    /// substring substitution would grow a real path inside an argument the
+    /// caller wrote. Same precedent as the resumed reclaim below: where the
+    /// rule is only reachable underneath, the journey goes there.
+    ///
+    /// The bare `{workspace}` beside it is the control. Without it a build that
+    /// stopped substituting altogether would satisfy the first assertion and
+    /// prove nothing.
+    @Test func `a stored teardown argument that merely contains the token reaches the hook whole`()
+        async throws {
+        #expect(canaryIsAbsent)
+        let root = try WorkspaceRoot(at: workspaces)
+        let id = DispatchID(value: "d_C15ENTANGLED")
+        let provisioned = try root.provision(for: id)
+        let marker = stage.path("argv-marker")
+        // Every argument as the hook itself received it, one per line, read
+        // from the hook's own argv rather than from anything cowork said.
+        let echo = try hook("argv-echo", body: """
+            printf '%s\\n' "$@" > \(marker)
+            """)
+
+        let torn = await TeardownRunner(control: RealProcessControl(), root: root)
+            .tearDown(DispatchRecord(
+                id: id, backend: "helper", task: "work",
+                workspace: ResolvedWorkspace(path: provisioned.path.path,
+                                             identity: provisioned.identity),
+                provisioned: true,
+                teardown: TeardownDeclaration(
+                    argv: [echo, "--dir={workspace}", "{workspace}"])))
+
+        try #require(torn.hook?.exit == 0, """
+            the hook did not run, so nothing below is about what it was handed: \
+            \(String(describing: torn.hook))
+            """)
+        let handed = try #require(try? String(contentsOfFile: marker, encoding: .utf8),
+                                  "the hook never wrote its argv down")
+            .split(separator: "\n").map(String.init)
+        #expect(handed == ["--dir={workspace}", provisioned.path.path], """
+            an argument that merely CONTAINS {workspace} was expanded instead of passed \
+            through, so a caller's own bytes can grow a real path inside them: \(handed)
+            """)
+        #expect(torn.reclaim == .removed, "\(String(describing: torn.reclaim))")
         #expect(canaryIsAbsent)
     }
 
