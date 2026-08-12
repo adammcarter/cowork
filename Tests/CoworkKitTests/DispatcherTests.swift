@@ -1126,7 +1126,16 @@ private final class RespondingEndpointListener: @unchecked Sendable {
         }
     }
 
-    func waitForRequest(number: Int, timeout: TimeInterval = 5) -> Bool {
+    /// Liveness, not latency. This bound exists so a wedged test fails instead
+    /// of hanging; it asserts NOTHING about how fast cowork relays. Five seconds
+    /// was the first choice and it flaked: under the parallel suite this process
+    /// is descheduled for six to fourteen seconds at a stretch — measured on the
+    /// GuardianRun deadline tests, which failed the same way and were repaired by
+    /// deleting their clocks. The relay itself takes twelve milliseconds when the
+    /// test runs alone. So the number is large enough that only a genuine hang
+    /// reaches it, and raising it weakens no claim, because the claim is that the
+    /// request ARRIVES rather than that it arrives quickly.
+    func waitForRequest(number: Int, timeout: TimeInterval = 120) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
         condition.lock()
         defer { condition.unlock() }
