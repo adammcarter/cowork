@@ -212,5 +212,64 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         #expect(before.snapshotRevision != after.snapshotRevision,
                 "a different configuration is a different snapshot, and the answer says so")
     }
+
+    // MARK: The reader's reason, carried across word for word
+
+    @Test func `carries each rejected row's own reason rather than a word invented here`()
+        throws
+    {
+        // `configuration-admission: rejected` is the easy half, and every arm
+        // above stops there. The half that costs somebody an afternoon is WHY,
+        // and the reason is the READER's: it names the spelling the person
+        // actually typed, which is the one thing they need to see to fix it.
+        //
+        // Three rows refused for three different reasons, in one answer, so the
+        // assertion is about DISTINCTNESS as much as content. A build that put
+        // its own constant here — anything computed at the rendering site
+        // rather than carried from the reader — collapses all three into one
+        // sentence and is caught by the pairwise check below, whichever
+        // sentence it happens to choose. Asserting a fixed English string
+        // instead would only catch the constants that differ from the one this
+        // build already writes.
+        let answer = try capabilityAnswer(from: try stage.configured("""
+        [cli.relative]
+        executable = "./agent-somewhere-relative"
+        args = ["{task}"]
+        task_delivery = "argv"
+
+        [cli.unsearchable]
+        executable = "a-command-no-reviewed-path-holds"
+        args = ["{task}"]
+        task_delivery = "argv"
+
+        [cli.blank]
+        executable = ""
+        args = ["{task}"]
+        task_delivery = "argv"
+        """))
+
+        var reasons: [String: String] = [:]
+        for name in ["relative", "unsearchable", "blank"] {
+            let row = try #require(answer.row(name), "\(answer.raw.prefix(800))")
+            #expect(row["configuration-admission"] == "rejected", "\(answer.raw.prefix(800))")
+            reasons[name] = try #require(row.display("configuration-rejection"), """
+            a rejected row carries no reason at all, so a caller is told the row is refused and \
+            never which of its lines did it: \(answer.raw.prefix(800))
+            """)
+        }
+
+        // Each one names what its own row spelled. That is the property a
+        // constant cannot have, and the property that makes the answer useful.
+        #expect(reasons["relative"]?.contains("./agent-somewhere-relative") == true,
+                "the relative row's reason does not name what was typed: \(reasons)")
+        #expect(reasons["unsearchable"]?.contains("a-command-no-reviewed-path-holds") == true,
+                "the unsearchable row's reason does not name what was typed: \(reasons)")
+        #expect(Set(reasons.values).count == 3, """
+        three rows refused for three different reasons carry \(Set(reasons.values).count) \
+        distinct sentence(s) between them. A reason computed at the rendering site says the same \
+        thing about every refusal and tells a caller nothing they did not already know from \
+        `rejected`: \(reasons)
+        """)
+    }
 }
 //: @use-case:end capabilities.a_row_never_contradicts_the_configuration_that_is_loaded

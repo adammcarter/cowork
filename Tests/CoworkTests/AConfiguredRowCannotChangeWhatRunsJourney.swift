@@ -1,4 +1,5 @@
 //: @use-case:dispatch.containment.a_row_cannot_change_what_runs_or_who_it_runs_as
+import CoworkKit
 import Foundation
 import Testing
 
@@ -107,6 +108,76 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
         #expect(given.contains("PATHOLOGY=a-word-that-is-not-PATH"))
         #expect(given.contains("LDAP_SERVER=not-a-loader-variable"))
         #expect(given.contains("COWORKING=not-cowork-s-own-namespace"))
+    }
+
+    // MARK: The second lock
+
+    /// THE ARMS ABOVE ALL PROVE THE FIRST LOCK, AND THERE ARE TWO.
+    ///
+    /// `Configuration` refuses a protected key when the file is read, and
+    /// `ChildEnvironment.built` filters it again when the environment is
+    /// assembled — `Invocation.overriding` names both in as many words:
+    /// *"refused at config load and filtered again at environment-build time"*.
+    /// Because the first lock refuses the file outright, no configuration
+    /// carrying such a key ever reaches the second, so every arm above is
+    /// satisfied whether the second lock is there or not. Deleting its filter
+    /// leaves this whole suite green.
+    ///
+    /// That is exactly the situation the second lock exists for. It is not
+    /// redundancy for its own sake: `built` is the ONE seam every spawn passes
+    /// through (`Guardian` calls it for the real launch), and its own comment
+    /// says it is there "so a route that skipped that check cannot arrive here
+    /// and quietly win". A test that can only reach it through the first lock
+    /// cannot say anything about it, so this arm calls it directly. There is no
+    /// product route to drive instead — that is the property being relied on,
+    /// and relying on it is the reason the lock has to hold on its own.
+    ///
+    /// `from:` is passed explicitly because the function offers it for this
+    /// reason: the rule is then about the code, not about the machine.
+    @Test(arguments: ["PATH", "HOME", "USER", "LANG",
+                      "DYLD_INSERT_LIBRARIES", "LD_PRELOAD",
+                      ChildEnvironment.dispatchMark, ChildEnvironment.rootMark])
+    func `a protected key a row declared never reaches the worker's environment`(key: String)
+        throws
+    {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let host = ["HOME": "/the/host/home", "USER": "the-host-user", "LANG": "en_GB.UTF-8"]
+
+        let environment = ChildEnvironment.built(declaring: [key: canary], from: host)
+
+        #expect(environment[key] != canary, """
+        a row declaring `\(key)` had it applied to the worker's environment. That is not \
+        configuration: it decides which program runs, whose account it runs as, or what is \
+        loaded into the process before its own code.
+        """)
+        // Naming what the value must be instead, so this cannot be satisfied by
+        // the key merely going missing along with everything else.
+        switch key {
+        case "PATH":
+            #expect(environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin",
+                    "cowork's reviewed PATH, not the host's and not the row's")
+        case "HOME", "USER", "LANG":
+            #expect(environment[key] == host[key],
+                    "the allow-listed host value survives a row trying to displace it")
+        default:
+            #expect(environment[key] == nil, """
+            `\(key)` is not on the allow-list and no row may introduce it, so it belongs \
+            nowhere in a worker's environment at all
+            """)
+        }
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    @Test func `an ordinary key still arrives when it sits beside a protected one`() throws {
+        // The other half of the filter, and the reason it is a filter rather
+        // than a refusal at this layer: one bad key must not cost the row its
+        // legitimate settings.
+        let environment = ChildEnvironment.built(
+            declaring: ["PATH": canary, "ANTHROPIC_MODEL": "a-model-somebody-chose"],
+            from: ["HOME": "/the/host/home", "USER": "the-host-user", "LANG": "en_GB.UTF-8"])
+
+        #expect(environment["ANTHROPIC_MODEL"] == "a-model-somebody-chose")
+        #expect(environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin")
     }
 }
 //: @use-case:end dispatch.containment.a_row_cannot_change_what_runs_or_who_it_runs_as

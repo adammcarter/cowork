@@ -145,4 +145,40 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         """)
         #expect(canaryIsAbsent)
     }
+
+    @Test func `counts what it rendered when the listing does not fit in one answer`() throws {
+        // The count and the lines under it can only DISAGREE past the byte
+        // bound. Every arm above serves three models, far inside it, where the
+        // number rendered and the number offered are necessarily the same — so
+        // a build that wrote the offered count above a truncated list would
+        // satisfy all of them. That is the whole rule this row is named for:
+        // `model-count` is written from what was SHOWN, and the comment at the
+        // rendering site says so, because a caller reading a complete-looking
+        // count stops paging and never learns what was cut.
+        #expect(canaryIsAbsent)
+        let offered = (0..<1500).map {
+            "vendor-\($0)/a-model-identifier-long-enough-to-reach-the-bound-\($0)"
+        }
+        let station = try station(serving: modelsResponse(rawIDs: offered), named: "overflowing")
+        defer { station.endpoint.stop() }
+
+        let answer = try catalogueAnswer(from: station.environment)
+
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+        #expect(row.listing == "catalogue", "\(row.raw.prefix(400))")
+        // The positive control. Without it this arm silently becomes another
+        // in-budget case the moment the bound moves or the ids get shorter, and
+        // would then prove exactly nothing while still passing.
+        #expect(row.modelIDs.count < offered.count, """
+        all \(offered.count) models were rendered whole, so this arm never reached the bound it \
+        exists to cross and proves nothing about a truncated answer. Offer more, or longer ids.
+        """)
+        #expect(!row.modelIDs.isEmpty, "a bounded answer still renders what fits: \(row.raw.prefix(400))")
+        #expect(row.modelCount == row.modelIDs.count, """
+        `model-count` is \(row.modelCount.map(String.init) ?? "absent") above \
+        \(row.modelIDs.count) rendered `model-id` lines. Past the bound that is a caller being \
+        told the page is complete when what they can see is not: \(row.raw.prefix(400))
+        """)
+        #expect(canaryIsAbsent)
+    }
 }

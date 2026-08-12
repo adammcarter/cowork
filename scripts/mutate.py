@@ -29,7 +29,16 @@ def sh(cmd, timeout=1800):
 
 
 def tree_clean():
-    _, out, _ = sh("git status --porcelain")
+    """No modification anywhere under Sources/.
+
+    Every mutation is planted in Sources/ and reverted with `git checkout`, so
+    this is the invariant that matters: the target must be pristine before the
+    plant or the revert restores something other than what was there, and
+    pristine after or something was left behind. Test files are deliberately
+    NOT covered — repairing a row edits Tests/, and that work is in flight while
+    the sweep runs.
+    """
+    _, out, _ = sh("git status --porcelain -- Sources/")
     return out.strip() == ""
 
 
@@ -133,10 +142,19 @@ if __name__ == "__main__":
             continue
         r = one(m)
         results.append(r)
-        print(json.dumps(r), flush=True)
         if out_path:
             with open(out_path, "a") as f:
                 f.write(json.dumps(r) + "\n")
+        # Compact on stdout, whole record to MUT_OUT. The failure NAMES are the
+        # evidence a red was the mutation and not a starved process, so one is
+        # always shown — but the full list runs to dozens of lines per
+        # parameterised arm and drowns the sweep it is meant to document.
+        witness = (r.get("mutant_failures") or ["-"])[0]
+        print(f"{r['result']:12} {str(r.get('id')):5} {r['row']}\n"
+              f"             base={r.get('baseline_exit')} mut={r.get('mutant_exit')} "
+              f"post={r.get('post_exit')} clean={r.get('clean_after_revert')} "
+              f"canary={r.get('canary_after')} {r.get('why','')}\n"
+              f"             red: {witness[:150]}", flush=True)
     caught = sum(1 for r in results if r["result"] == "CAUGHT")
     surv = sum(1 for r in results if r["result"] == "SURVIVED")
     other = [r for r in results if r["result"] not in ("CAUGHT", "SURVIVED")]

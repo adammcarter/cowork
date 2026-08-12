@@ -147,4 +147,41 @@ struct NarrowingACatalogueHappensBeforeTheNetworkJourney {
         #expect(named.isUp && neighbour.isUp, "a connection was opened for a refused name")
         #expect(canaryIsAbsent)
     }
+
+    @Test(arguments: ["backends", "Backend", "backend_id", "provider", "cursor"])
+    func `refuses a key it does not declare before contacting anything`(stray: String) throws {
+        // This row's fourth promise, and the only one whose cost is paid by
+        // somebody who did nothing wrong on purpose. The arms above all send a
+        // key the tool reads; this one sends a key it does not, spelled the way
+        // a caller MEANS `backend` — and sends no `backend` beside it, because
+        // that is what the mistake actually looks like.
+        //
+        // The refusal is only half of it. A build that passed silently over the
+        // stray key would not merely mislead: `backend` is then absent, the call
+        // is UNNARROWED, and every configured endpoint is contacted on behalf of
+        // a caller who was trying to narrow. So the two request logs are what
+        // distinguishes a key that was read from one that was dropped — the
+        // answer's text alone cannot tell those apart.
+        #expect(canaryIsAbsent)
+        bothListening()
+
+        let answer = try catalogueAnswer(from: try station(), arguments: [stray: "nvidia"])
+
+        #expect(answer.isError, """
+        `\(stray)` was passed over rather than refused, so a caller who asked to narrow the \
+        contact was answered about every configured endpoint instead: \(answer.raw.prefix(600))
+        """)
+        #expect(answer.raw.contains(stray), """
+        refused BY NAME, so a caller learns WHICH key was not read rather than only that \
+        something was wrong: \(answer.raw.prefix(600))
+        """)
+        #expect(answer.rows.isEmpty, "\(answer.raw.prefix(600))")
+        #expect(named.received.isEmpty && neighbour.received.isEmpty, """
+        an undeclared key cost outbound requests. A caller who misspelled the one argument this \
+        tool reads had every configured host told the question was asked: \
+        \(named.received.prefix(200)) / \(neighbour.received.prefix(200))
+        """)
+        #expect(named.isUp && neighbour.isUp, "a connection was opened for a refused call")
+        #expect(canaryIsAbsent)
+    }
 }
