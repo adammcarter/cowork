@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Plant one mutation, run only that row's verifier, revert, report.
+
+Serial by construction: one mutation in the tree at a time, a green control on
+BOTH sides, and the failure TEXT captured rather than only the exit code.
+
+The exit code alone cannot tell a real catch from a starved test process. Under
+load this suite has descheduled a test for six to fourteen seconds, and a
+timeout failure looks exactly like a caught mutation from the outside. So the
+red is only credited when the run names a failing test; a run that dies without
+naming one is INCONCLUSIVE and is never counted as a catch.
+"""
+import json
+import subprocess
+import sys
+import time
+import os
+import re
+
+REPO = "/Users/adamcarter/repos/cowork-v2-survivors"
+CANARY = "/tmp/cowork-must-not-exist"
+
+
+def sh(cmd, timeout=1800):
+    started = time.time()
+    p = subprocess.run(cmd, shell=True, cwd=REPO, capture_output=True,
+                       text=True, timeout=timeout)
+    return p.returncode, p.stdout + p.stderr, time.time() - started
+
+
+def tree_clean():
+    _, out, _ = sh("git status --porcelain")
+    return out.strip() == ""
+
+
+def failures(output):
+    """The named failing tests in a swift-testing run."""
+    names = set()
+    for m in re.finditer(r'Test (?:case )?[\'"]?([A-Za-z0-9_ ]+?)[\'"]? recorded an issue', output):
+        names.add(m.group(1).strip())
+    for m in re.finditer(r'✘ Test (.+?) failed', output):
+        names.add(m.group(1).strip())
+    return names
+
+
+def issue_count(output):
+    m = re.findall(r'with (\d+) issue', output)
+    return sum(int(x) for x in m) if m else 0
+
+
+def run_row(suite):
+    return sh(f'swift test --filter {suite!r}')
+
+
+def plant(path, find, replace):
+    full = os.path.join(REPO, path)
+    src = open(full).read()
+    if src.count(find) != 1:
+        return False, f"find-string appears {src.count(find)} times, need exactly 1"
+    open(full, "w").write(src.replace(find, replace))
+    return True, "planted"
+
+
+def revert(path):
+    sh(f"git checkout -- {path!r}")
+
+
+def one(mut, verbose=True):
+    row, path, suite = mut["row"], mut["file"], mut["suite"]
+    rec = {"id": mut.get("id"), "row": row, "suite": suite, "file": path}
+
+    if os.path.exists(CANARY):
+        rec["result"] = "ABORT"; rec["why"] = "canary present before"; return rec
+    if not tree_clean():
+        rec["result"] = "ABORT"; rec["why"] = "tree dirty before"; return rec
+
+    code, out, secs = run_row(suite)
+    rec["baseline_exit"] = code
+    rec["baseline_seconds"] = round(secs, 1)
+    if code != 0:
+        rec["result"] = "ABORT"; rec["why"] = "baseline not green"
+        rec["baseline_failures"] = sorted(failures(out))
+        return rec
+    if "No matching test cases were run" in out:
+        rec["result"] = "ABORT"; rec["why"] = f"filter {suite} matches nothing"
+        return rec
+
+    ok, why = plant(path, mut["find"], mut["replace"])
+    if not ok:
+        revert(path)
+        rec["result"] = "ABORT"; rec["why"] = why; return rec
+
+    code, out, secs = run_row(suite)
+    rec["mutant_exit"] = code
+    rec["mutant_seconds"] = round(secs, 1)
+    named = sorted(failures(out))
+    rec["mutant_failures"] = named
+    rec["mutant_issues"] = issue_count(out)
+    build_broke = "error:" in out and code != 0 and not named
+    rec["mutant_build_broke"] = build_broke
+
+    revert(path)
+
+    code2, out2, secs2 = run_row(suite)
+    rec["post_exit"] = code2
+    rec["clean_after_revert"] = tree_clean()
+    rec["canary_after"] = os.path.exists(CANARY)
+
+    if rec["mutant_exit"] == 0:
+        rec["result"] = "SURVIVED"
+    elif build_broke:
+        rec["result"] = "BUILD_BROKE"
+    elif not named:
+        rec["result"] = "INCONCLUSIVE"
+        rec["why"] = "red with no named failing test — cannot rule out starvation"
+    elif code2 != 0:
+        rec["result"] = "INCONCLUSIVE"
+        rec["why"] = "post-revert control not green"
+    else:
+        rec["result"] = "CAUGHT"
+    return rec
+
+
+if __name__ == "__main__":
+    muts = json.load(open(sys.argv[1]))
+    if isinstance(muts, dict):
+        muts = muts["mutations"]
+    only = sys.argv[2] if len(sys.argv) > 2 else None
+    out_path = os.environ.get("MUT_OUT")
+    results = []
+    for m in muts:
+        if only and m.get("id") != only and m.get("row") != only:
+            continue
+        r = one(m)
+        results.append(r)
+        print(json.dumps(r), flush=True)
+        if out_path:
+            with open(out_path, "a") as f:
+                f.write(json.dumps(r) + "\n")
+    caught = sum(1 for r in results if r["result"] == "CAUGHT")
+    surv = sum(1 for r in results if r["result"] == "SURVIVED")
+    other = [r for r in results if r["result"] not in ("CAUGHT", "SURVIVED")]
+    print(f"\n== planted {len(results)}  caught {caught}  survived {surv}  "
+          f"other {len(other)}", flush=True)
+    for r in other:
+        print(f"   {r['result']}: {r.get('id')} {r.get('why','')}", flush=True)
