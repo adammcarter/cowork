@@ -304,7 +304,95 @@ struct DispatcherTests {
         }
     }
 
-    @Test func `refuses interactive for a backend that cannot message`() { unimplemented() }
+    @Test func `refuses interactive for a backend that cannot message`() async throws {
+        // ADR 016 clause 4: an operation this build cannot perform is refused BY
+        // NAME. `helper` declares no `[cli.helper.session]`, so it selects no
+        // driver and holds no conversation — and what this refusal is defending
+        // against is not a crash. It is the silent degradation where a caller
+        // asks to talk, is handed an ordinary one-shot identifier, and waits for
+        // a turn that is never coming.
+        //
+        // Asserted by CASE and not by the sentence, because the sentence is the
+        // one part of a refusal that can be rewritten without changing what
+        // happened: `sessionDriverNotReviewed` sends the user to fix a driver
+        // name they never wrote, and a build that refused every interactive
+        // dispatch alike would still say the word "interactive". Both pass a
+        // prose check and neither is this rule.
+        //
+        // TWO ways to be unable to message and ONE rule, which is why they are
+        // one test. A row that selects no driver and a row that selects a driver
+        // nobody reviewed are both rows cowork cannot hold a conversation
+        // against; what differs is only what the caller must go and fix, and
+        // that is the entire reason the refusals are separate CASES rather than
+        // separate rules. `cowork-session-v2` is the shape that matters here —
+        // it is not a typo and it is not malformed, it is the plausible name a
+        // syntax check passes. The registry is CLOSED (Session.swift), so
+        // membership is what refuses it, and a build that admitted it would have
+        // configuration selecting an unreviewed protocol: exactly the framing,
+        // delimiter and success-string authorship the driver design exists to
+        // keep out of a file.
+        //
+        // The three dispatches after them are what make this a rule and not a
+        // blanket. Without the one-shot, a build that refused these rows
+        // altogether passes; without the conversational row, a build that
+        // refused interactive outright passes. Either one is cowork declining
+        // work it can demonstrably do, and a refusal nobody can act on is worse
+        // than the silence it replaced.
+        let conversational = Descriptor(executable: "/bin/cat", arguments: [],
+                                        taskDelivery: .stdinRaw,
+                                        session: SessionSelection(driver: "cowork-session-v1"))
+        let pretender = Descriptor(executable: "/bin/cat", arguments: [],
+                                   taskDelivery: .stdinRaw,
+                                   session: SessionSelection(driver: "cowork-session-v2"))
+        let configuration = Configuration(backends: ["helper": Self.helper,
+                                                     "talker": conversational,
+                                                     "pretender": pretender])
+        let dispatcher = Dispatcher(configuration: configuration, registry: registry,
+                                    control: control, events: { [events] in events },
+                                    workspaces: WorkspacesStub())
+
+        await #expect(throws: Dispatcher.Failure.refused(
+            .interactiveNotSupported(named: "helper"))) {
+            try await dispatcher.dispatch(task: "talk me through it", backend: "helper",
+                                          workspace: .unconfined, interactive: true)
+        }
+        await #expect(throws: Dispatcher.Failure.refused(
+            .sessionDriverNotReviewed(named: "pretender", driver: "cowork-session-v2",
+                                      reviewed: SessionDriver.reviewed.map(\.identifier)))) {
+            try await dispatcher.dispatch(task: "talk me through it", backend: "pretender",
+                                          workspace: .unconfined, interactive: true)
+        }
+
+        #expect(records.records.isEmpty,
+                "a refused conversation still got an identifier and a durable record")
+        #expect(control.calls.isEmpty, """
+        a refusal came after the process seam had been touched. An empty `list` is not enough \
+        to prove this: a build that spawned the worker, watched a session handshake fail and \
+        then refused has already run the user's agent.
+        """)
+
+        let oneShot = try await dispatcher.dispatch(task: "do it once", backend: "helper",
+                                                    workspace: .unconfined)
+        let quietly = try await dispatcher.dispatch(task: "do it once", backend: "talker",
+                                                    workspace: .unconfined)
+        let talking = try await dispatcher.dispatch(task: "talk me through it", backend: "talker",
+                                                    workspace: .unconfined, interactive: true)
+
+        #expect(control.spawns.count == 3,
+                "the refusal keys on messageability, not on these rows and not on the flag alone")
+        #expect(try await registry.record(talking)?.session?.driver == .coworkSessionV1, """
+        the accepted interactive dispatch froze no driver into its record, which is the same \
+        silent degradation one step later: a conversation was asked for, and what was started \
+        was a one-shot wearing its identifier.
+        """)
+        #expect(try await registry.record(quietly)?.session == nil, """
+        a row that CAN hold a conversation was given one nobody asked for. The flag decides \
+        this and the row never does — a promoted one-shot holds its worker's stdin open for a \
+        turn that is not coming, against a worker that was going to read to EOF and exit.
+        """)
+
+        await endEveryWorker([oneShot, quietly, talking])
+    }
 
     // `refuses standing instructions the backend cannot carry` was here, and it
     // has moved rather than gone: it is pinned by
