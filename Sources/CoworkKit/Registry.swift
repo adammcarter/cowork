@@ -1969,7 +1969,13 @@ public actor Registry {
         return RetainedOutput(
             standardOutput: Transcript(text: text,
                                        droppedBytes: run.standardOutput.droppedBytes,
-                                       isValidText: true),
+                                       isValidText: true,
+                                       // The replacement happened in the ring,
+                                       // so this extracted answer is already
+                                       // redacted — and the FACT of it travels
+                                       // with the count rather than being lost
+                                       // at the extraction (ADR 006 clause 7).
+                                       redactions: run.standardOutput.redactions),
             standardError: run.standardError)
     }
 

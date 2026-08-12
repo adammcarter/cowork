@@ -19,14 +19,46 @@ public struct Transcript: Equatable, Sendable, Codable {
     /// False when the bytes were not valid text and characters had to be
     /// replaced to render them. Marked rather than quietly substituted, because
     /// lossy replacement without a marker is what ADR 020 clause 9 forbids.
+    ///
+    /// **A different question from `redactions`, and it may never answer that
+    /// one.** This says whether bytes had to be mangled to render them as text;
+    /// that says whether a credential was taken out. A build that conflated the
+    /// two would leave a reader unable to tell a removed secret from a byte
+    /// that was never text.
     public let isValidText: Bool
+    /// How many occurrences of a credential COWORK ITSELF RESOLVED were
+    /// replaced in the bytes this text was derived from (ADR 006 clause 7,
+    /// which asks for the replacement AND for the fact of it).
+    ///
+    /// Carried through from `CapturedSource` rather than recomputed here: the
+    /// replacement happened before this text existed, and by now the marker is
+    /// ordinary output that nothing could count.
+    public let redactions: Int
 
     public var isComplete: Bool { droppedBytes == 0 }
 
-    public init(text: String, droppedBytes: Int = 0, isValidText: Bool = true) {
+    public init(text: String, droppedBytes: Int = 0, isValidText: Bool = true,
+                redactions: Int = 0) {
         self.text = text
         self.droppedBytes = droppedBytes
         self.isValidText = isValidText
+        self.redactions = redactions
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case text, droppedBytes, isValidText, redactions
+    }
+
+    /// ABSENT means a record written by a build that replaced nothing, and it
+    /// is read as zero because zero is what such a build did. Any other reading
+    /// would be cowork inventing a fact about evidence it never edited (ADR 001
+    /// clause 7).
+    public init(from decoder: any Decoder) throws {
+        let stored = try decoder.container(keyedBy: CodingKeys.self)
+        text = try stored.decode(String.self, forKey: .text)
+        droppedBytes = try stored.decode(Int.self, forKey: .droppedBytes)
+        isValidText = try stored.decode(Bool.self, forKey: .isValidText)
+        redactions = try stored.decodeIfPresent(Int.self, forKey: .redactions) ?? 0
     }
 
     /// Default retention budget, in bytes.

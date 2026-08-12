@@ -362,6 +362,16 @@ public actor Guardian {
     /// BEFORE this guardian was built. Zero means capture was not admitted,
     /// and the dispatch was told so rather than silently given less.
     private let ringBytes: Int
+    /// What COWORK ITSELF RESOLVED for this dispatch and put in the worker's
+    /// environment, so the rings can replace it on the way in (ADR 006 clause
+    /// 7). Empty for a dispatch that declared no credential, and empty is the
+    /// case that costs the capture path nothing at all.
+    ///
+    /// It travels with the LAUNCH rather than being read from configuration
+    /// here, for the reason the verdict rule and the output kind do: this
+    /// guardian judges the launch it was given, and a value re-resolved later
+    /// could be a different value from the one the worker was handed.
+    private let redacting: CredentialRedaction
     /// How long the reap waits for the task hand-over to settle before it
     /// answers `undetermined`.
     ///
@@ -410,9 +420,11 @@ public actor Guardian {
                 outputKind: Descriptor.Output = .raw,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
+                redacting: CredentialRedaction = .none,
                 handOverBound: Duration = Guardian.handOverBound) {
         self.handOverBound = handOverBound
         self.ringBytes = ringBytes
+        self.redacting = redacting
         self.invocation = invocation
         self.workspace = workspace
         self.bound = bound
@@ -591,8 +603,12 @@ public actor Guardian {
         // fills its output pipe before it reads its own stdin would otherwise
         // wedge both ends at once: the child blocked writing, cowork blocked
         // writing.
-        let collected = (output: CaptureRing(capacity: ringBytes),
-                         errors: CaptureRing(capacity: ringBytes))
+        // Both channels, and it is one parameter rather than two behaviours: a
+        // worker can echo its environment to either, and a build that redacted
+        // one branch of this expression would look correct in every test that
+        // used the other.
+        let collected = (output: CaptureRing(capacity: ringBytes, redacting: redacting),
+                         errors: CaptureRing(capacity: ringBytes, redacting: redacting))
         streams = collected
         if let liveDirectory {
             mirror = LiveMirror(directory: liveDirectory, bound: mirrorBytes,

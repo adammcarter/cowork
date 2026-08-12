@@ -157,6 +157,25 @@ public struct Descriptor: Equatable, Sendable {
     /// key and under no other observed surface (argv, record, diagnostics).
     public let credentialEnvironmentKey: String?
 
+    /// What cowork RESOLVED for this launch, or `nil` for a row declaring no
+    /// credential — the values ADR 006 clause 7 says cowork replaces at its own
+    /// output boundaries.
+    ///
+    /// Read back off the destination key rather than carried alongside it,
+    /// because that key is exactly where `Dispatcher.admittingCLICredential`
+    /// put the resolved value, and it refuses a half-declared pair outright —
+    /// so a row naming a destination has one value under it and cowork is what
+    /// put it there. Every other entry in this environment came out of the
+    /// configuration file, and a config file is not a place a secret may be
+    /// (ADR 006 clause 1), so nothing else here is a credential to redact.
+    ///
+    /// The narrowness IS the promise. It is what makes the claim "the values
+    /// cowork resolved are not echoed back" rather than "cowork recognises
+    /// secrets", which clause 8 says it does not.
+    var resolvedCredential: String? {
+        credentialEnvironmentKey.flatMap { environment[$0] }
+    }
+
     public init(
         executable: String,
         arguments: [String],

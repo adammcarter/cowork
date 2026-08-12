@@ -8,10 +8,17 @@ final class LiveMirror: @unchecked Sendable {
     private final class Channel: @unchecked Sendable {
         let name: String
         let ring: CaptureRing
+        /// How far this mirror has published, in the bytes the ring PRODUCES.
         var cursor: UInt64 = 0
         var gap: UInt64 = 0
         var generation = 0
         var bytes = 0
+        /// What the worker WROTE, raw, as the ring counted it off the
+        /// descriptor. Its own number rather than the cursor, because redaction
+        /// separates the two: the cursor is a position in what may be published
+        /// yet, and publishing it under this name would report a hold-back as
+        /// bytes that never arrived.
+        var bytesRead: UInt64 = 0
         init(_ name: String, _ ring: CaptureRing) { self.name = name; self.ring = ring }
     }
 
@@ -48,8 +55,14 @@ final class LiveMirror: @unchecked Sendable {
     private func flush() {
         for channel in channels {
             let read = channel.ring.read(since: channel.cursor)
-            guard read.cursor != channel.cursor || read.gap > 0 else { continue }
+            // Bytes that ARRIVED are news even when none of them may be
+            // published yet: a delivery held back in full so that a pattern
+            // spanning it can still be matched must still move the account, or
+            // the mirror would report the worker as having gone quiet.
+            guard read.cursor != channel.cursor || read.gap > 0
+                    || read.bytesRead != channel.bytesRead else { continue }
             channel.cursor = read.cursor
+            channel.bytesRead = read.bytesRead
             channel.gap += read.gap
             if !read.bytes.isEmpty { append(read.bytes, to: channel) }
             sequence &+= 1
@@ -76,7 +89,7 @@ final class LiveMirror: @unchecked Sendable {
     }
 
     private func publish(_ channel: Channel) {
-        let text = ["bytes-read: \(channel.cursor)", "mirror-bytes: \(channel.bytes)",
+        let text = ["bytes-read: \(channel.bytesRead)", "mirror-bytes: \(channel.bytes)",
                     "mirror-gap-bytes: \(channel.gap)", "mirror-generation: \(channel.generation)",
                     "flush-sequence: \(sequence)", "last-arrival-flush: \(sequence)",
                     "stream: live", ""].joined(separator: "\n")

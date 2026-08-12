@@ -78,8 +78,15 @@ final class EndpointRelay: Sendable {
     ///
     /// `ringBytes` is the retention ceiling for one channel. Zero is capture
     /// off, and it is the same zero the record already says out loud.
-    init(sending request: URLRequest, retaining ringBytes: Int) {
-        let receive = Receive(request: request, ringBytes: ringBytes)
+    ///
+    /// `redacting` carries what cowork resolved and PRESENTED to this provider.
+    /// A provider that says the key back is the ordinary case rather than an
+    /// exotic one — an authentication failure quoting the presented token, a
+    /// gateway reflecting its headers, a model asked to repeat its instructions
+    /// — and every one of those lands the value in a body cowork retains.
+    init(sending request: URLRequest, retaining ringBytes: Int,
+         redacting: CredentialRedaction = .none) {
+        let receive = Receive(request: request, ringBytes: ringBytes, redacting: redacting)
         self.receive = receive
         work = Task { await receive.perform() }
     }
@@ -257,6 +264,11 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private let lock = NSLock()
     private let request: URLRequest
     private let ringBytes: Int
+    /// What cowork resolved and presented to this provider, to be replaced in
+    /// whatever comes back (ADR 006 clause 7). It reaches the body through the
+    /// SAME rings a CLI worker's bytes do, so the rule is one mechanism rather
+    /// than a second copy written for this transport.
+    private let redacting: CredentialRedaction
 
     private var task: URLSessionTask?
     /// Set by `stop()`, including before the task exists — a cancellation can
@@ -283,9 +295,10 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var finished = false
     private var waiting: CheckedContinuation<Void, Never>?
 
-    init(request: URLRequest, ringBytes: Int) {
+    init(request: URLRequest, ringBytes: Int, redacting: CredentialRedaction = .none) {
         self.request = request
         self.ringBytes = max(0, ringBytes)
+        self.redacting = redacting
     }
 
     /// Send the request and receive the answer, WITHOUT judging it.
@@ -676,10 +689,15 @@ private final class Receive: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private func kept(standardOutput: Data, standardError: Data, cut: Bool,
                       _ verdict: Verdict, usage: UsageEvidence) -> EndpointRelay.Outcome {
         let ending: CaptureEnding = cut ? .forcedCutoff : .eof
-        let output = CaptureRing(capacity: ringBytes)
+        // Both channels redact, and `standardError` is the one that matters
+        // most here: a REFUSED body is retained verbatim by design, because it
+        // is the only thing that tells a quota from a bad request — and a
+        // provider's refusal is exactly where the presented token gets quoted
+        // back (ADR 006 clause 9).
+        let output = CaptureRing(capacity: ringBytes, redacting: redacting)
         output.append(standardOutput)
         output.finish(ending)
-        let errors = CaptureRing(capacity: ringBytes)
+        let errors = CaptureRing(capacity: ringBytes, redacting: redacting)
         errors.append(standardError)
         errors.finish(ending)
         let captured = CapturedOutput(standardOutput: output.freezeAndSnapshot(),

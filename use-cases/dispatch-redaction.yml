@@ -1,0 +1,596 @@
+schema_version: 1
+# THE VALUES COWORK RESOLVED ARE NOT ECHOED BACK.
+#
+# ADR 006 clause 7: before cowork persists a record, a diagnostic or a retained
+# transcript entry, it replaces an exact occurrence of a credential value IT
+# RESOLVED with an explicit redaction marker, and records that redaction
+# occurred. It never logs the value in order to prove redaction.
+#
+# MEASURED ON 2026-08-12, against the built binary, on this branch: it replaces
+# nothing. A `[cli.*]` row declaring `credential` and `credential_env` serves the
+# resolved value straight back through `status`, `wait`, `cancel`, both views of
+# `output`, `record.json`, the sealed generation on disk, and the plaintext live
+# mirror at `<records>/d_*/live/stdout`. The endpoint path leaks the same way
+# through a provider that echoes the key. `list` and the `dispatch` reply are
+# clean, and so is cowork's own standard error.
+#
+# THIS IS NOT A SECRET SCANNER, and clause 8 is as binding as clause 7. Cowork
+# does not claim to recognise an unrelated repository secret, an encoded or
+# transformed credential, a substring too short to redact safely, or secret
+# material a same-UID CLI read for itself. Two rows below exist only to hold
+# that line: a look-alike passes through untouched, and a three-byte value is
+# never used as a pattern.
+#
+# Written at RED, before the behaviour exists. Every row is `planned` until a
+# performed journey against the built executable verifies it.
+#
+# Provenance convention: see use-cases.yml.
+feature:
+  id: dispatch.redaction
+  name: Redacting the credentials cowork itself resolved
+  summary: >-
+    A credential value cowork resolved for a dispatch does not come back out of
+    any boundary cowork owns — not the transcript, not the durable record, not
+    the sealed bytes, not the plaintext mirror that exists only while the worker
+    runs. The replacement happens before the transcript is cut and before the
+    byte account is taken, so no half of a value survives and no loss is
+    invented. Cowork records that a redaction happened, and never claims one it
+    did not perform. Bytes that merely resemble a credential are somebody else's
+    evidence and travel untouched.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.redaction.a_resolved_credential_is_at_no_boundary_a_caller_can_read
+    title: A credential cowork resolved is absent from the transcript, both output views, the durable record and the sealed bytes
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, credentials, redaction, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — known credential bytes are redacted at cowork-owned output boundaries"}
+          - {kind: adr, ref: "ADR 006 clause 4 — secrets enter only reviewed sinks, and diagnostics are not one"}
+          - {kind: defect, ref: "measured 2026-08-12 against the built binary — a [cli.*] row with credential/credential_env served the resolved value back through status, both output views, record.json and the sealed generation, on both channels"}
+    actor: Anybody who reads a dispatch back — the caller, a later session, a colleague with the records root
+    intent: Read what a worker said without acquiring a durable copy of the key cowork gave it.
+    preconditions:
+      - A CLI row declaring `credential` and `credential_env` together.
+      - The reference resolves, so cowork holds the plaintext and places it in the child environment.
+    trigger: A worker echoes its own environment, on either channel, and the dispatch settles.
+    scenarios:
+      - id: dispatch.redaction.a_resolved_credential_is_at_no_boundary_a_caller_can_read.main
+        kind: steps
+        steps:
+          - Dispatch to a credited backend whose worker prints the credential surrounded by marker text.
+          - Read `wait`, `status`, `output` in view `text` and view `bytes`, then `record.json` and the sealed generation on disk.
+          - Repeat with the worker writing to standard error instead.
+    observable_outcomes:
+      - No boundary carries the resolved value, and none carries a RUN of it either — a marker that quotes the value's head discloses the head, which is what clause 7's last sentence forbids.
+      - The worker's surrounding bytes are still there at every boundary, on the channel it used. Redaction alters evidence; it does not delete it, and an empty transcript satisfies every absence for the wrong reason.
+      - The channel is a parameter and not a second behaviour — both are the same `CapturedSource` frozen twice, and a build that redacted one branch is caught without pretending two mechanisms exist.
+      - The base64 `content:` field of the bytes view is checked DECODED. A search of the page text finds nothing however plain the value is.
+      - "EVERY occurrence goes, including two that touch. Clause 7 is written in the singular and a build can read it as one replacement — which leaves the rest exactly where they were and looks correct in every single-occurrence test."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_cancelled_dispatchs_partial_transcript_is_redacted_too
+    title: A dispatch stopped mid-run keeps no credential in the partial transcript it kept
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-006, credentials, redaction, cancellation]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — the claim is about what cowork PERSISTS, and says nothing about how the run ended"}
+          - {kind: defect, ref: "measured 2026-08-12 — a dispatch cancelled one second into an eight-second worker kept the resolved credential in its cancel reply, its status and its record"}
+    actor: A caller who stopped work that was going wrong
+    intent: Stop a dispatch without the stopping being the thing that keeps the key.
+    preconditions:
+      - A credited CLI row whose worker speaks and then waits.
+    trigger: A caller cancels while the worker is still running, and reads the ending back.
+    scenarios:
+      - id: dispatch.redaction.a_cancelled_dispatchs_partial_transcript_is_redacted_too.main
+        kind: steps
+        steps:
+          - Dispatch, wait until the mirror proves the worker has spoken, then cancel.
+          - Read the `cancel` reply, the settled `wait` rendering, `record.json` and the sealed generation.
+    observable_outcomes:
+      - The `cancel` reply carries no run of the value — `cancel` and `wait` render the same record, so a caller who never waits reads the leak out of the cancellation itself.
+      - The state really is `cancelled` and the partial transcript really holds the worker's bytes, so the absence is a redaction rather than a dispatch that produced nothing.
+      - A cancelled dispatch still seals a generation, and that generation is redacted too.
+      - "This is a different code path, not a variant: `Guardian.relinquish` freezes the rings from a `defer`, with the ending defaulting to `forcedCutoff`. A fix placed on the clean end-of-file branch leaves this open."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.the_live_mirror_is_redacted_while_the_worker_runs
+    title: The plaintext mirror that exists only while a worker runs never holds a credential cowork resolved
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-020, credentials, redaction, live-mirror]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — a cowork-owned output boundary, and the mirror is one"}
+          - {kind: defect, ref: "measured 2026-08-12 — <records>/d_*/live/stdout held the resolved credential in plaintext within milliseconds of the worker printing it, and the directory is removed at seal so a post-mortem sweep never sees it"}
+    actor: Anything on the machine that can read the records root while a dispatch is live
+    intent: Not have a credential lying in an ordinary file for the length of a run.
+    preconditions:
+      - A credited CLI row whose worker speaks and then keeps running.
+    trigger: The mirror flushes while the worker is still alive.
+    scenarios:
+      - id: dispatch.redaction.the_live_mirror_is_redacted_while_the_worker_runs.main
+        kind: steps
+        steps:
+          - Dispatch, and sample `live/stdout` repeatedly while the worker is still running.
+          - Read `live/stdout.account` and compare its `bytes-read` against what the worker actually wrote.
+    observable_outcomes:
+      - No sample of the file ever holds a run of the resolved value. The file is deleted when the dispatch ends, so a leak here leaves no evidence that it was ever open.
+      - "The mirror reaches the ring through a SECOND door — `CaptureRing.read(since:)` rather than `freezeAndSnapshot` — so redacting at the freeze closes the record, the transcript and the sealed bytes and leaves this untouched."
+      - The mirror still publishes worker bytes while the worker runs. A build that held everything back until seal would satisfy the absence and destroy the only thing the mirror is for.
+      - "`bytes-read` in the account still equals what the worker wrote. It is the ring's own count of what arrived, and deriving it from redacted bytes would be a false loss claim."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_credential_split_across_live_flushes_never_lands_whole
+    title: A credential written in two pieces with a pause between them is never reassembled on disk
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, judgement, adr-006, credentials, redaction, live-mirror, adversarial]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — an exact occurrence, wherever it occurs"}
+          - {kind: defect, ref: "measured 2026-08-12 — a worker printing the value in two pieces 400ms apart produced a live/stdout holding the whole value"}
+          - {kind: review, ref: "the five traps — a redactor that matches within one 5ms flush and appends the result cannot see a value that straddles two of them"}
+    actor: Anything reading the live mirror, against a worker that pauses mid-value
+    intent: Have the mirror's chunking be an implementation detail rather than a way through the rule.
+    preconditions:
+      - A credited CLI row whose worker prints the value in two writes with a pause between them.
+    trigger: Two mirror flushes carry one value between them.
+    scenarios:
+      - id: dispatch.redaction.a_credential_split_across_live_flushes_never_lands_whole.main
+        kind: steps
+        steps:
+          - Dispatch a worker that prints the marker, pauses, prints ten bytes of the value, pauses, and prints the rest.
+          - Sample the mirror throughout and check every state the file passed through.
+    observable_outcomes:
+      - No sample holds a run of the value — not the first piece on its own, not the second. A flush boundary is not a place where a partial disclosure becomes acceptable.
+      - "The only implementation that satisfies this holds back a tail window at least as long as the pattern it is matching; the mirror is then a few bytes behind, and that is the accepted cost."
+      - The ring still accounts for every byte the worker wrote, so the hold-back is a publication delay and never a loss.
+      - The mirror still changed more than once, so the two writes really were seen as two and the row is not passing on a fixture that never staged the boundary.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.an_endpoint_credential_the_provider_echoed_is_redacted
+    title: A provider that says the key back does not thereby put it in cowork's record
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-006, credentials, redaction, endpoint]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — the boundary is cowork's, whatever produced the bytes"}
+          - {kind: adr, ref: "ADR 006 clause 9 — a provider's authentication rejection is preserved as an observation AFTER SAFE REDACTION"}
+          - {kind: defect, ref: "measured 2026-08-12 — a stub provider whose body carried the presented value put it into status, both output views, record.json and the sealed generation"}
+    actor: A caller relaying to an endpoint whose provider is chatty about its headers
+    intent: Keep a provider's habits from becoming cowork's durable evidence.
+    preconditions:
+      - A `[provider.*]` row naming a credential that resolves.
+      - The provider's response body contains the value cowork presented.
+    trigger: An endpoint dispatch settles and its body becomes the transcript.
+    scenarios:
+      - id: dispatch.redaction.an_endpoint_credential_the_provider_echoed_is_redacted.main
+        kind: steps
+        steps:
+          - Stand up an endpoint whose completion content carries the value, dispatch to it, and read every boundary back.
+    observable_outcomes:
+      - No boundary carries a run of the value, and the request log proves cowork really did resolve and present it — otherwise the absence is about a dispatch that never happened.
+      - "The endpoint path resolves elsewhere (`Dispatcher.swift:1572`) and freezes elsewhere (`EndpointRelay.swift:685`), so a fix confined to the process path leaves it open."
+      - An endpoint dispatch leaves no `live/` directory, so this path has four boundaries and not five. The journey asserts the absence, so a future build that grows a mirror here cannot acquire an unasserted boundary quietly.
+      - "A refused body is retained verbatim on standard error by design — it is the only thing that tells a quota from a bad request — so redaction has to reach it rather than being placed on the success path."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.redaction_happens_before_the_transcript_is_cut
+    title: A credential lying across the transcript's 2000-byte cut leaves no half behind
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-006, adr-020, credentials, redaction, ordering, adversarial]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — an EXACT occurrence, which a cut has already destroyed by the time a late redactor looks"}
+          - {kind: review, ref: "the five traps — `CapturedSource.summarised` keeps the last 2000 bytes (`OutputCapture.swift:84`, `Transcript.keeping`); redaction after the cut cannot match a value the cut has halved"}
+    actor: A caller reading a status for a worker that said a great deal
+    intent: Not have the size of a worker's output decide whether its key is protected.
+    preconditions:
+      - A credited CLI row whose worker writes 5034 bytes with the value spanning the retained boundary.
+    trigger: The transcript budget cuts inside the value.
+    scenarios:
+      - id: dispatch.redaction.redaction_happens_before_the_transcript_is_cut.main
+        kind: steps
+        steps:
+          - Emit a head marker, 3000 bytes of filler, the value, 1966 bytes of filler and a tail marker, and read the status back.
+    observable_outcomes:
+      - Neither the status nor the record carries a run of the value — in particular not the thirteen-byte tail that falls on the retained side of the cut.
+      - The head marker is gone and the tail marker is present, which is the proof the cut landed inside the value and not somewhere convenient.
+      - The status still admits its dropped bytes, so the ordering fix does not cost the loss report ADR 020 clause 5 requires.
+      - "Asserted on the transcript surfaces only. The sealed generation keeps all 5034 bytes and never meets this boundary; it belongs to the boundary row, and asserting it here would make a failure ambiguous between two rows."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_credential_straddling_the_ring_bound_leaves_no_partial
+    title: A value whose head the live ring overwrote leaves no tail behind in the sealed bytes
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, judgement, adr-006, adr-020, credentials, redaction, ordering, adversarial]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — an EXACT occurrence; a redactor looking after the window moved has no occurrence left to match"}
+          - {kind: review, ref: "planning round 2 — the proposed fix site was `CapturedSource.bytes` at the freeze. `CaptureRing` is a BOUNDED window whose oldest bytes are overwritten during the run, so the freeze can be handed a value's tail with its head already gone"}
+          - {kind: defect, ref: "measured 2026-08-12 with `live_bytes_per_source = 4096` — the sealed generation began with the last thirteen bytes of the resolved value"}
+    actor: Anyone reading back a worker that said more than the live ring holds
+    intent: Not have the length of a worker's output decide whether its key is protected.
+    preconditions:
+      - A credited CLI row and a `[retention]` table naming a small `live_bytes_per_source`.
+      - The worker writes past that bound with the value positioned so the retained window begins inside it.
+    trigger: The ring evicts, and the dispatch is sealed and read.
+    scenarios:
+      - id: dispatch.redaction.a_credential_straddling_the_ring_bound_leaves_no_partial.main
+        kind: steps
+        steps:
+          - Emit a head marker, filler, the value, `capacity - 13` bytes of filler and a tail marker; then read the sealed bytes and the output page.
+    observable_outcomes:
+      - Neither the sealed generation nor the served bytes carry a run of the value, in particular not the thirteen-byte tail the window begins with.
+      - The page reports a non-zero `bytes-evicted`, the head marker is gone from the retained bytes and the tail marker is present — which together prove the window really moved and really landed inside the value.
+      - "This boundary is BEFORE the freeze rather than after it, which is what makes it a different row from the transcript cut — and what makes redacting at the freeze insufficient on its own."
+      - "It is the same mechanism the split-flush row needs: replace on the way IN, holding back a tail window at least as long as the pattern, in the one place that serves both doors out of the ring."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.the_fact_of_redaction_is_recorded_and_never_claimed_falsely
+    title: Cowork says that a redaction happened, and says nothing when none did
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, judgement, adr-006, adr-001, adr-020, credentials, redaction, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — replaces the occurrence AND RECORDS THAT REDACTION OCCURRED"}
+          - {kind: adr, ref: "ADR 006 consequences — redaction modifies retained evidence VISIBLY instead of pretending the original bytes were preserved"}
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in; a claimed redaction that never happened is the same fault pointing the other way"}
+          - {kind: review, ref: "the five traps — `OutputPages.swift:213` already emits `replaced: true|false` as ADR 020 clause 9's UTF-8 accounting; it is NOT a redaction flag and may not be made into one"}
+    actor: Somebody comparing a transcript against what a worker really printed
+    intent: Tell a removal from a worker that simply said something else.
+    preconditions:
+      - A credited CLI row, dispatched twice — once with a worker that says the value and once with a worker that does not.
+    trigger: A record and an output page are rendered for each.
+    scenarios:
+      - id: dispatch.redaction.the_fact_of_redaction_is_recorded_and_never_claimed_falsely.main
+        kind: steps
+        steps:
+          - Dispatch a worker that echoes the credential; read the status line and both output views.
+          - Dispatch a worker on the same credited row that never says it; read the same places.
+    observable_outcomes:
+      - "The status carries `output-redactions: N` with N at least one, and both `output` views carry `redactions: N`. The spellings are RED's: clause 7 requires the fact and does not spell it, and the two names sit in the families each surface already speaks."
+      - "`replaced` still means what ADR 020 clause 9 made it mean and is still `false` on a page of plain ASCII. A build that overloaded it would leave a caller unable to tell a credential that was removed from a byte that was not text."
+      - The dispatch that never emitted its credential claims no redaction — neither the line nor a non-zero count. A fact derived from "this backend declares a credential" is a false statement about evidence.
+      - "The count is a count and never a sample: nothing about the value's bytes, head or length appears beside it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_redaction_never_inflates_the_byte_account
+    title: Replacing a value never makes cowork report bytes it never lost
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-020, credentials, redaction, accounting, adversarial]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 — loss is never silent, and a loss that did not happen is never reported"}
+          - {kind: review, ref: "the five traps — `bytesEvicted: read - UInt64(bytes.count)` at `OutputCapture.swift:291` derives the loss by subtraction, so a marker of a different length manufactures an eviction"}
+    actor: A caller deciding whether the tail they are holding is the whole answer
+    intent: Trust the loss report enough to act on it.
+    preconditions:
+      - A credited CLI row whose worker writes an exactly known number of bytes, far below the ring bound.
+    trigger: An output page is served for a channel whose bytes contained the credential.
+    scenarios:
+      - id: dispatch.redaction.a_redaction_never_inflates_the_byte_account.main
+        kind: steps
+        steps:
+          - Emit marker, value, marker with no trailing newline, and read the bytes view of the output page.
+    observable_outcomes:
+      - "`bytes-read` is what the worker WROTE and is unchanged by the redaction. It is the count taken off the descriptor, and taking it after replacement is a lie about the worker."
+      - "`bytes-evicted` is zero. Nothing was evicted; a redaction applied on the wrong side of the subtraction manufactures a loss that never happened."
+      - "`bytes-retained` equals the number of bytes the page actually hands over, so a caller paging the channel is walking a real length."
+      - The page also carries no run of the value, so this row cannot pass on a build that keeps a beautiful account of unredacted bytes.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_value_too_short_to_be_a_pattern_never_eats_ordinary_output
+    title: A three-byte resolved value is never used as a pattern, and ordinary output survives it
+    lifecycle: planned
+    value_tier: core
+    journey_role: negative
+    usage_frequency: rare
+    tags: [traced, decided, adr-006, credentials, redaction, limits]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 8 — a substring too short to redact safely is outside the claim"}
+          - {kind: review, ref: "the five traps — a resolved value of `a` would turn every worker's ordinary English into holes; redaction is a destructive edit of somebody else's evidence"}
+    actor: A worker whose backend's credential happens to be very short
+    intent: Not lose readable output to a protection nobody asked for.
+    preconditions:
+      - One station declaring two credited rows — one whose value is three bytes, one whose value is twenty-one.
+    trigger: Both are dispatched in one session.
+    scenarios:
+      - id: dispatch.redaction.a_value_too_short_to_be_a_pattern_never_eats_ordinary_output.main
+        kind: steps
+        steps:
+          - Dispatch the three-byte row against a worker speaking ordinary English dense in that substring.
+          - Dispatch the twenty-one-byte row against a worker that echoes its credential.
+    observable_outcomes:
+      - The ordinary transcript comes back byte for byte, unedited.
+      - The twenty-one-byte value is redacted in the same session, so the arm above cannot be satisfied by a build that redacts nothing at all.
+      - "This row does not pin the floor. It pins that three bytes is below any defensible floor and twenty-one is above it, so any build choosing in between satisfies both arms — a row that fixed the number at eight would be a row about an arbitrary constant."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.a_lookalike_cowork_never_resolved_passes_through_untouched
+    title: A string that merely looks like a key is somebody else's evidence and comes back byte for byte
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-002, credentials, redaction, limits]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 8 — cowork does not claim to recognise an unrelated repository secret, an encoded or transformed credential, or material a same-UID CLI read for itself"}
+          - {kind: adr, ref: "ADR 002 — that adversary boundary is owned elsewhere and is not reopened by a heuristic"}
+    actor: Somebody debugging a worker whose own logs are full of key-shaped strings
+    intent: Read the output that explains the failure, including the parts that look like secrets.
+    preconditions:
+      - A credited CLI row whose worker prints both its resolved credential and an unrelated look-alike in one line.
+    trigger: The dispatch settles and every boundary is read.
+    scenarios:
+      - id: dispatch.redaction.a_lookalike_cowork_never_resolved_passes_through_untouched.main
+        kind: steps
+        steps:
+          - Dispatch one worker that emits both values, and read the transcript, both output views, the record and the sealed bytes.
+    observable_outcomes:
+      - The look-alike is present, whole, at every boundary that carries the worker's bytes as plain text. Cowork never resolved it, so altering it is a claim about somebody else's secrets that it does not make.
+      - The resolved value is gone from every boundary, so the pass-through cannot be satisfied by a build that redacts nothing.
+      - "The promise stays narrow deliberately: a heuristic added alongside the exact-match redactor turns every `sk-`, every long hex run and every `Bearer …` in a worker's own logs into a hole, and the person reading is trying to debug the thing that was removed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.redaction.the_marker_is_the_same_whatever_the_secret_was
+    title: Two dispatches differing only in their credential leave two identical transcripts
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, judgement, adr-006, credentials, redaction, disclosure, adversarial]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — it never logs the value in order to prove redaction"}
+          - {kind: review, ref: "the five traps — a marker must not embed the secret or a prefix of it, and neither must the redaction accounting"}
+    actor: A worker that can choose what it prints and read what came back
+    intent: Not be able to measure a credential through the thing that hid it.
+    preconditions:
+      - Two stations, the same worker text byte for byte, and two credentials sharing no bytes and differing in length.
+    trigger: Both settle and both transcripts are compared.
+    scenarios:
+      - id: dispatch.redaction.the_marker_is_the_same_whatever_the_secret_was.main
+        kind: steps
+        steps:
+          - Dispatch the same worker against two stations whose only difference is the resolved value, and compare the retained transcripts.
+    observable_outcomes:
+      - The two transcripts are byte-identical. A marker that embeds any part of the value, or that varies its own length with the value's, makes them differ.
+      - "INVARIANCE is the observable, and it is the only one available: a test that read the marker's spelling would be checking a shape rather than what the shape discloses."
+      - Both dispatches really retained their worker's bytes, and both values really were redacted — two empty transcripts would compare equal and prove nothing.
+      - "The rule is stronger than clause 7 states on its face, and that is RED's judgement: a marker padded to the length of what it replaced is an oracle any worker can read."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  # ------------------------------------------------------------------------
+  # RECORDED EXCLUSION. Not a behaviour, and deliberately not verified: it is
+  # the written record of a decision, so that the gap is a decision rather than
+  # a silence. `verification_policy: mode: none` is what says so — the row asks
+  # for no evidence because there is no behaviour here to demonstrate.
+  #
+  # IT NEEDS A HUMAN DECISION before it becomes a behaviour. See the handback.
+  # ------------------------------------------------------------------------
+  - id: dispatch.redaction.caller_supplied_bytes_are_not_claimed_by_this_slice
+    title: NOT CLAIMED HERE — a credential a caller pasted into a task or into standing prose is out of this slice's scope
+    lifecycle: planned
+    value_tier: supporting
+    journey_role: negative
+    usage_frequency: rare
+    tags: [invented, judgement, adr-006, adr-025, credentials, redaction, out-of-scope]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — 'before cowork persists a RECORD' is arguably wider than the retained transcript, and the record also holds the task and the standing prose"}
+          - {kind: adr, ref: "ADR 025 clause 10 — the standing prose is retained with the dispatch UNDER THE SAME REDACTION as any other retained bytes"}
+          - {kind: existing-row, ref: "dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read — already rests on a mechanism that does not exist"}
+    actor: A caller who pasted a key into the task text or into standing prose
+    intent: Know exactly how far the promise reaches, rather than assuming it reaches here.
+    preconditions:
+      - The credential value cowork resolved also appears in caller-supplied bytes the record persists.
+    trigger: The record is written and read back.
+    scenarios:
+      - id: dispatch.redaction.caller_supplied_bytes_are_not_claimed_by_this_slice.main
+        kind: steps
+        steps:
+          - Nothing is performed. This row records a boundary of the claim, not a behaviour of the product.
+    observable_outcomes:
+      - "This slice redacts WORKER OUTPUT at cowork-owned boundaries. It makes no claim about a resolved value appearing in the task or in standing prose, and no journey here asserts one either way."
+      - "The exclusion is not obvious and is not free: `record.json` holds the task verbatim, `status` renders standing prose under `--- standing ---`, and ADR 025 clause 10 already says standing prose is retained 'under the same redaction as any other retained bytes'."
+      - "It is excluded because redacting the stored task changes what `list` can match. `dispatch.enumeration` compares exact and canonical-caseless task bytes, so redacting the task silently changes filtering semantics — that is a product decision and not a planner's."
+      - "Silence would have been the wrong answer. This row exists so the gap is a decision somebody made, with the collision written down, rather than an omission nobody noticed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: none
+    approval_policy:
+      mode: none

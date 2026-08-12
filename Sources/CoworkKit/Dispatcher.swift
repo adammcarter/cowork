@@ -1142,6 +1142,14 @@ public struct Dispatcher: Sendable {
                                 ringBytes: capturing ? ringBytes : 0,
                                 liveDirectory: liveDirectory,
                                 mirrorBytes: configuration.retention.liveMirrorBytesPerSource,
+                                // What cowork resolved and placed in the child's
+                                // environment a moment ago, travelling to the
+                                // one place bytes come back in (ADR 006 clause
+                                // 7). Taken off THIS descriptor, so a follow-up
+                                // and a first dispatch each redact the value
+                                // their own worker was handed.
+                                redacting: CredentialRedaction(
+                                    values: backend.resolvedCredential.map { [$0] } ?? []),
                                 handOverBound: handOverBound)
         do {
             try await guardian.start()
@@ -1654,7 +1662,14 @@ public struct Dispatcher: Sendable {
         // `running` a moment below. That is ADR 018 clause 14's ordering and
         // not a copy of it: the task is delivered BY the request, so the window
         // between authorising one and knowing it went out is a state of its own.
-        let relay = EndpointRelay(sending: request, retaining: capturing ? ringBytes : 0)
+        // The value cowork resolved a few lines up and put in the request's own
+        // Authorization header, travelling to the rings that will hold whatever
+        // comes back (ADR 006 clause 7). This path resolves elsewhere and
+        // freezes elsewhere than the process path, so it is redacted here
+        // rather than inheriting a fix made over there.
+        let relay = EndpointRelay(sending: request, retaining: capturing ? ringBytes : 0,
+                                  redacting: CredentialRedaction(
+                                      values: credential.map { [$0] } ?? []))
         await registry.attach(relay, to: id)
 
         switch await registry.registerSpawn(id, token: token) {

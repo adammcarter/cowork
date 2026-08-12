@@ -100,6 +100,21 @@ public enum OutputGeneration {
         /// FNV-1a over this source's extent alone, so a page can verify the
         /// bytes it is about to return rather than the whole file it came from.
         public let checksum: String
+        /// How many occurrences of a credential cowork itself resolved were
+        /// replaced in this source before these bytes were sealed (ADR 006
+        /// clause 7, which asks for the fact as well as the replacement).
+        ///
+        /// ABSENT means a generation sealed by a build that replaced nothing,
+        /// and it is read as zero because that is what such a build did.
+        ///
+        /// **Optional rather than a version bump, and the difference is what
+        /// the version MEANS here.** The version is the scope of the shape a
+        /// reader must understand to judge a generation at all — the sweep
+        /// refuses to act on any other — and a reader that has never heard of
+        /// this field still knows the extent, the ending and the loss exactly.
+        /// Bumping would have made every generation already on disk
+        /// unjudgeable, to record a count nobody had taken for them anyway.
+        public let redactions: Int?
 
         public var ending: CaptureEnding {
             CaptureEnding.named(end, errno: errno) ?? .forcedCutoff
@@ -267,7 +282,8 @@ public enum OutputGeneration {
         return SourceExtent(offset: offset, length: source.bytes.count,
                             end: source.ending.name, errno: errno,
                             bytesRead: source.bytesRead, bytesEvicted: source.bytesEvicted,
-                            checksum: String(checksum(source.bytes)))
+                            checksum: String(checksum(source.bytes)),
+                            redactions: source.redactions)
     }
 
     /// temp → write → fsync → rename → fsync(parent).

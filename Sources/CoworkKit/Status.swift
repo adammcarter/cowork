@@ -353,6 +353,21 @@ public extension DispatchStatus {
             if !output.standardOutput.isValidText || !output.standardError.isValidText {
                 lines.append("output-not-text: characters were replaced to render this")
             }
+            // What was TAKEN OUT, beside what was dropped and what was mangled,
+            // and before the bytes themselves for the same reason as both:
+            // evidence cowork altered must be known to be altered before it is
+            // read (ADR 006 clause 7, ADR 020 clause 5).
+            //
+            // **Said only when it happened.** A line on every dispatch that
+            // declares a credential would be a claim about evidence derived
+            // from configuration rather than from a replacement cowork made,
+            // and a claimed redaction that never happened is ADR 001 clause 7's
+            // fault pointing the other way. Both channels together, because the
+            // fact is about this dispatch's retained output.
+            let redactions = output.standardOutput.redactions + output.standardError.redactions
+            if redactions > 0 {
+                lines.append("output-redactions: \(redactions)")
+            }
             // Labelled and kept apart, because which channel said a thing is
             // part of what it means (ADR 020 clause 2).
             if !output.standardOutput.text.isEmpty {

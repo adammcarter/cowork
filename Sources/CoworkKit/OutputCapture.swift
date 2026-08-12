@@ -63,10 +63,38 @@ public struct CapturedSource: Equatable, Sendable {
     /// What the ring dropped to stay bounded. Exact at a successful seal — the
     /// ring counted both ends of it — and never a zero standing in for a number
     /// nobody took.
+    ///
+    /// Counted in the bytes the RING HELD, which after ADR 006 clause 7 are the
+    /// redacted ones: retained plus evicted is everything the ring produced.
+    /// `bytesRead` stays the raw count off the descriptor, so the two agree
+    /// exactly when nothing was replaced — which is the point. Subtracting a
+    /// redacted retained length from a raw read count would manufacture an
+    /// eviction that never happened, in the one field a reader uses to decide
+    /// whether the tail they hold is the whole answer (ADR 020).
     public let bytesEvicted: UInt64
+    /// How many occurrences of a credential COWORK ITSELF RESOLVED were
+    /// replaced in this channel (ADR 006 clause 7's second half: it records
+    /// THAT redaction occurred). A count and never a sample — nothing about the
+    /// value's bytes, its head or its length travels beside it.
+    ///
+    /// Zero is a statement rather than a silence: cowork held a pattern and
+    /// this channel never carried it.
+    public let redactions: Int
     public let ending: CaptureEnding
 
     public var bytesRetained: UInt64 { UInt64(bytes.count) }
+
+    /// Spelled out rather than memberwise so `redactions` can default. A caller
+    /// from before redaction existed then says "nothing was replaced" by
+    /// construction instead of by omission.
+    init(bytes: Data, bytesRead: UInt64, bytesEvicted: UInt64,
+         redactions: Int = 0, ending: CaptureEnding) {
+        self.bytes = bytes
+        self.bytesRead = bytesRead
+        self.bytesEvicted = bytesEvicted
+        self.redactions = redactions
+        self.ending = ending
+    }
 
     /// This channel as a DERIVED text view: the last two thousand bytes, and
     /// what it took to get there.
@@ -81,16 +109,25 @@ public struct CapturedSource: Equatable, Sendable {
     /// Here rather than beside its first caller, because a second worker kind
     /// now needs the same rule and this repo has already paid once for a
     /// retention rule that lived at three call sites.
+    ///
+    /// The replacement happened on the way INTO the ring, so by here there is
+    /// no value left to cut in half: a redactor placed after this budget could
+    /// only ever see what survived it, and a value lying across the boundary
+    /// would have its head dropped with the rest and its tail left sitting at
+    /// the front of the retained text with nothing to match it by.
     var summarised: Transcript {
         let kept = Transcript.keeping(bytes)
-        guard bytesEvicted > 0 else { return kept }
+        guard bytesEvicted > 0 else {
+            return Transcript(text: kept.text, droppedBytes: kept.droppedBytes,
+                              isValidText: kept.isValidText, redactions: redactions)
+        }
         // Clamped rather than converted. A count past `Int.max` is a worker
         // that emitted nine exabytes and is not going to happen — but an
         // unchecked conversion TRAPS, and a supervisor that crashes rendering a
         // summary would take every other dispatch it was holding with it.
         return Transcript(text: kept.text,
                           droppedBytes: kept.droppedBytes + Int(clamping: bytesEvicted),
-                          isValidText: kept.isValidText)
+                          isValidText: kept.isValidText, redactions: redactions)
     }
 }
 
@@ -138,10 +175,26 @@ final class CaptureRing: @unchecked Sendable {
     private var start = 0
     /// How many bytes are retained right now.
     private var held = 0
-    /// Every byte ever accepted. `UInt64`, because a long-lived session can
-    /// out-count an `Int32` and a counter that wrapped would report a loss
-    /// smaller than the truth.
+    /// Every byte ever accepted, RAW, as it came off the descriptor. `UInt64`,
+    /// because a long-lived session can out-count an `Int32` and a counter that
+    /// wrapped would report a loss smaller than the truth.
+    ///
+    /// It is the worker's own number and redaction does not touch it. A count
+    /// taken after replacement would be a statement about cowork's editing
+    /// wearing the worker's name.
     private var accepted: UInt64 = 0
+    /// Every byte this ring ever PRODUCED — what `accepted` became after
+    /// replacement, and the space every position in this ring is measured in.
+    ///
+    /// **Two counters and not one, deliberately.** The ring stores redacted
+    /// bytes, so `start`, `held` and a mirror's cursor are all coordinates in
+    /// redacted space; `bytes-read` and only `bytes-read` is raw. Letting one
+    /// number play both parts is how a mirror gaps or repeats itself, and how a
+    /// dispatch that lost nothing comes to report a loss.
+    ///
+    /// Equal to `accepted` byte for byte whenever nothing was replaced, which
+    /// is every dispatch that declared no credential.
+    private var emitted: UInt64 = 0
     /// True once a count overflowed and the exact account was lost. Nothing
     /// sets it today — `UInt64` does not overflow at any rate a pipe can
     /// sustain — and it exists so that if one ever does, the answer degrades to
@@ -149,10 +202,30 @@ final class CaptureRing: @unchecked Sendable {
     private var counted = true
     private var ending: CaptureEnding?
     private var frozen = false
+    /// The replacement, or `nil` when this dispatch resolved no credential.
+    ///
+    /// **On the way IN, and this is the finding that placed it here.** The
+    /// obvious site is the freeze, where one edit would close the transcript,
+    /// the record, the sealed bytes and both `output` views at once. But the
+    /// ring is a BOUNDED WINDOW whose oldest bytes are overwritten while the
+    /// worker is still running, and the window's first byte can land in the
+    /// middle of a credential — by the time the freeze looks there is no
+    /// occurrence left to match, only its tail sitting at the front of the
+    /// sealed bytes. Measured at `live_bytes_per_source = 4096`: the sealed
+    /// generation began with the last thirteen bytes of the resolved value.
+    ///
+    /// Here it is also the one mechanism serving BOTH doors out of this ring —
+    /// `freezeAndSnapshot` and `read(since:)` — so the live mirror is covered
+    /// by the same code rather than by a second copy of the rule.
+    private var redactor: CredentialRedactor?
+    /// How many occurrences this ring replaced. Read off the redactor at the
+    /// freeze, which is the only moment the answer is final.
+    private var redactions = 0
 
-    init(capacity: Int) {
+    init(capacity: Int, redacting: CredentialRedaction = .none) {
         self.capacity = max(0, capacity)
         storage = [UInt8](repeating: 0, count: max(0, capacity))
+        redactor = CredentialRedactor(redacting)
     }
 
     /// Bytes off the pipe, in the order the pipe produced them.
@@ -164,8 +237,22 @@ final class CaptureRing: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard !frozen else { return }
+        // The RAW count, before anything is replaced and whatever is held back.
         accepted &+= UInt64(bytes.count)
-        guard capacity > 0 else { return }
+        guard let redactor else { return retain(bytes) }
+        // Cheap by construction: one array lookup per byte where nothing
+        // matches, and no allocation beyond the produced chunk. Slow work here
+        // holds the lock the descriptor's read handler needs, which fills the
+        // kernel pipe and changes the worker being observed.
+        retain(redactor.consume(bytes))
+    }
+
+    /// Put produced bytes into the bounded window. Called with the lock held,
+    /// and with bytes that have already been through the redactor — nothing
+    /// unredacted is ever written into this storage.
+    private func retain(_ bytes: Data) {
+        emitted &+= UInt64(bytes.count)
+        guard capacity > 0, !bytes.isEmpty else { return }
 
         // A single callback larger than the whole ring keeps its SUFFIX
         // directly rather than being copied round the buffer capacity times.
@@ -233,13 +320,21 @@ final class CaptureRing: @unchecked Sendable {
     /// while the ring is locked, so an append is seen whole or not yet seen;
     /// returning a view into the backing store would let a later append change
     /// an answer that has already been handed to the mirror.
-    func read(since cursor: UInt64) -> (bytes: Data, gap: UInt64, cursor: UInt64) {
+    ///
+    /// **The cursor is in PRODUCED bytes and `bytesRead` is in raw ones**, and
+    /// they are handed back together because a mirror needs both and cannot
+    /// derive either from the other. The cursor has to be in the space this
+    /// ring stores or the arithmetic below gaps or repeats; the account a
+    /// mirror publishes has to be the worker's own number or it would report a
+    /// hold-back as bytes that never arrived.
+    func read(since cursor: UInt64)
+        -> (bytes: Data, gap: UInt64, cursor: UInt64, bytesRead: UInt64) {
         lock.withLock {
             // A frozen ring has become the sealer's immutable generation. It
             // cannot honestly advance a live reader after that boundary.
-            guard !frozen else { return (Data(), 0, cursor) }
+            guard !frozen else { return (Data(), 0, cursor, accepted) }
 
-            let oldest = accepted - UInt64(held)
+            let oldest = emitted - UInt64(held)
             let first = max(cursor, oldest)
             let gap = first - cursor
             let offset = Int(first - oldest)
@@ -255,7 +350,7 @@ final class CaptureRing: @unchecked Sendable {
                 }
             }
 
-            return (bytes, gap, accepted)
+            return (bytes, gap, emitted, accepted)
         }
     }
 
@@ -271,6 +366,14 @@ final class CaptureRing: @unchecked Sendable {
     /// claim it had.
     func freezeAndSnapshot() -> CapturedSource {
         lock.withLock {
+            // The held-back tail goes in FIRST. Nothing further can arrive to
+            // complete a pattern, so what was being held for that possibility
+            // is now decided and belongs in the transcript — a hold-back that
+            // was never released would be a real loss rather than a delay.
+            if let redactor {
+                retain(redactor.flush())
+                redactions = redactor.count
+            }
             frozen = true
             let how = ending ?? .forcedCutoff
             ending = how
@@ -287,8 +390,17 @@ final class CaptureRing: @unchecked Sendable {
             storage = []
             start = 0
             let read = counted ? accepted : 0
+            // Both ends of the eviction are the ring's OWN, in the ring's own
+            // space: everything it produced, less what it is still holding.
+            // Subtracting a retained count from the RAW read count is where the
+            // marker's length would turn into a loss nobody suffered — and,
+            // when a marker is longer than the value it replaced, into a
+            // `UInt64` that underflowed to a colossal number.
+            let produced = counted ? emitted : 0
             return CapturedSource(bytes: bytes, bytesRead: read,
-                                  bytesEvicted: read - UInt64(bytes.count), ending: how)
+                                  bytesEvicted: produced > UInt64(bytes.count)
+                                      ? produced - UInt64(bytes.count) : 0,
+                                  redactions: redactions, ending: how)
         }
     }
 }

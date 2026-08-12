@@ -202,6 +202,18 @@ public struct OutputPages: Sendable {
         fields.append(("bytes-read", "\(extent.bytesRead)"))
         fields.append(("bytes-retained", "\(extent.length)"))
         fields.append(("bytes-evicted", "\(extent.bytesEvicted)"))
+        // ADR 006 clause 7's second half, in BOTH views: the bytes served are
+        // redacted whichever view served them, so a caller reading either is
+        // owed the same fact. A count and never a sample — nothing about the
+        // value's bytes, its head or its length travels beside it, because
+        // logging the value to prove the redaction is what the clause ends by
+        // forbidding.
+        //
+        // The CHANNEL's count rather than this page's. The replacement happened
+        // before these bytes were sealed, so a page cannot tell which of them
+        // fell in its own slice — and a number that shrank as a caller paged
+        // backwards would be a different claim on every page.
+        fields.append(("redactions", "\(extent.redactions ?? 0)"))
 
         var text: String?
         if request.asText {
