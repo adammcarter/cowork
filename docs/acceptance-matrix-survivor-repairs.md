@@ -247,3 +247,11 @@ Still not to be trusted:
 **The single most useful next action** is `dispatch.workspace`: seven survivors
 in three files, all of them fences, and one of them says a caller may be handed
 cowork's own root.
+
+---
+
+**Done, later the same day.** All seven now redden under their exact mutation,
+and fifteen further rules around grants, provisioning and reclaim were planted
+behind them (4 caught, 11 survived, 0 inconclusive). The account, the shapes the
+seven shared, and what is still not to be trusted:
+`acceptance-matrix-workspace-fences.md`.
