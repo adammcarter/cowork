@@ -1029,7 +1029,17 @@ public struct Dispatcher: Sendable {
                                // inherits a workspace, never a teardown.
                                provisioned: provisioned != nil,
                                teardown: teardown,
-                               lineage: lineage))
+                               lineage: lineage,
+                               // WHICH SNAPSHOT ADMITTED THIS, frozen here at
+                               // admission (ADR 005 clause 8). Derived from the
+                               // immutable snapshot this whole dispatch was
+                               // built from, by the one derivation
+                               // `capabilities` and `hands` already serve —
+                               // asking again at read time would answer with
+                               // whatever the file says later, which is the
+                               // question nobody needs answered.
+                               configurationSnapshotRevision:
+                                   Capabilities.snapshotRevision(of: configuration)))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -1638,7 +1648,14 @@ public struct Dispatcher: Sendable {
                                // ran — the question round 5 showed today's
                                // configuration cannot honestly answer.
                                route: .provider(name: model.provider, model: model.model),
-                               lineage: lineage))
+                               lineage: lineage,
+                               // The same freeze an endpoint dispatch is
+                               // entitled to. A record that could not say what
+                               // admitted it is one no later reader can explain
+                               // (ADR 005 clause 8), and which transport ran
+                               // changes nothing about that.
+                               configurationSnapshotRevision:
+                                   Capabilities.snapshotRevision(of: configuration)))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

@@ -178,12 +178,35 @@ struct DispatcherTests {
         // so a crash mid-run leaves evidence rather than nothing.
         // DRIVER — the dispatcher record site. Full equality stays deliberate:
         // the write-ahead value and the child environment are separate wires.
+        //
+        // The snapshot revision is RE-DERIVED from this suite's own
+        // configuration rather than pasted in as a digest, on the rule
+        // `dispatcher.lineage` beside it already follows — and it is the
+        // stronger of the two, because that one reads a property off the object
+        // under test while this one recomputes from the test's own declared
+        // input. It still fails on `nil`, on a planted literal, and on the
+        // digest of any other configuration — which is every way this site can
+        // be wrong. What it cannot see is a defect INSIDE the derivation, since
+        // both sides call it; that is not this test's question, and it is asked
+        // by `gives two differently configured servers two different
+        // revisions` and by `TheSnapshotRevisionIdentifiesTheRowJourney`.
+        //
+        // A hard-coded `cw-snapshot-1-…` would answer that last one and buy it
+        // with a golden value: the canonical rendering has legitimately grown
+        // twice already, and every growth would fail this unrelated dispatch
+        // test with a message about a digest nobody changed on purpose. What
+        // gets pasted back in then is a ritual, not a check.
         #expect(records.writes == [DispatchRecord(
             id: id, backend: "helper", task: "work",
             workspace: ResolvedWorkspace(path: "/canonical/granted",
                                          identity: FileIdentity(device: 1, inode: 2)),
-            lineage: dispatcher.lineage)],
-            "the record names the identifier that was returned, and is born queued")
+            lineage: dispatcher.lineage,
+            configurationSnapshotRevision:
+                Capabilities.snapshotRevision(of: Self.configuration))],
+            """
+            the record names the identifier that was returned, the snapshot that authorised it, \
+            and is born queued
+            """)
         #expect(records.writes.first?.state == .queued,
                 "durable before work begins, and saying the work has not begun")
     }

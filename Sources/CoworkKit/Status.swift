@@ -54,6 +54,10 @@ public struct DispatchStatus: Equatable, Sendable {
     public let provisioned: Bool
     public let teardown: TeardownDeclaration?
     public let teardownFact: TeardownFact?
+    /// The configuration snapshot that ADMITTED this dispatch, read off the
+    /// record (ADR 005 clause 8). `nil` for a record whose writer had none,
+    /// which renders no line at all rather than a word claiming a snapshot.
+    public let configurationSnapshotRevision: String?
     /// Whether the run doing the READING is the run that owns this record —
     /// the one fact that tells a teardown which began and has not finished
     /// apart from one whose run is gone. False when either side has no epoch,
@@ -75,7 +79,9 @@ public struct DispatchStatus: Equatable, Sendable {
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
                 teardownFact: TeardownFact? = nil,
-                ownedByTheReadingRun: Bool = false) {
+                ownedByTheReadingRun: Bool = false,
+                configurationSnapshotRevision: String? = nil) {
+        self.configurationSnapshotRevision = configurationSnapshotRevision
         self.id = id
         self.backend = backend
         self.task = task
@@ -193,6 +199,36 @@ public extension DispatchStatus {
         // supplied.
         if let model {
             lines.append("model: \(HostileScalars.escaping(model))")
+        }
+        // WHICH SNAPSHOT ADMITTED THIS, under the same key `capabilities` and
+        // `hands` already open with, so a caller comparing a finished dispatch
+        // against the snapshot a server is holding now compares rather than
+        // translates (ADR 005 clause 8). Off the RECORD, frozen at admission:
+        // a line derived from today's configuration would agree with
+        // `capabilities` for ever and be wrong in exactly the case a caller
+        // asks the question for.
+        //
+        // ABOVE the task, deliberately, and that is the same rule `id`,
+        // `state` and `backend` are placed by: the task is somebody else's
+        // bytes rendered verbatim, so a task carrying a newline can write a
+        // line that looks like this one — and every reader here takes the
+        // FIRST statement of a key, which a forgery below can no longer be.
+        //
+        // No line at all for a record that names none, because a word here
+        // would be cowork stating a snapshot nobody wrote down.
+        //
+        // ESCAPED, where `capabilities` and `hands` render the same key raw,
+        // and the difference is real rather than an inconsistency: those two
+        // derive the value in the same breath they print it, and this one reads
+        // it off a file. Nothing validates the shape of a revision on the way
+        // back in, so a hand-edited or damaged `record.json` is a value that
+        // could otherwise write a whole line of cowork's — the same reason
+        // `backend:` stopped being interpolated bare. A well-formed digest has
+        // no character to escape and passes through byte-identical, so the
+        // three surfaces still compare without translating.
+        if let configurationSnapshotRevision {
+            lines.append("configuration-snapshot-revision: "
+                + "\(HostileScalars.escaping(configurationSnapshotRevision))")
         }
         // Said, not omitted: an absent line reads as a workspace nobody
         // recorded, and applying no directory action is a choice somebody made.
@@ -482,17 +518,12 @@ public extension DispatchStatus {
         var lines: [String] = []
         // The handle that came back to THIS dispatch, whoever it was for.
         //
-        // **Folded, and every handle below is, for the reason a declared reason
-        // is.** `Continuation` validates no character in what it reads back out
-        // of a worker's completion object, and these lines are rendered ABOVE
-        // the transcript fence — so an unfolded handle carrying a newline stops
-        // being a value and becomes a line of cowork's, `--- stdout ---`
-        // included. That does not lie to a reader, it BLINDS one: every reader
-        // here stops at the first banner, and a field hidden that way is
-        // indistinguishable from one cowork chose not to write.
-        //
-        // A handle is a token a successor hands straight back, so ordinary ones
-        // pass through byte-identical and nothing about continuing changes.
+        // Read here and rendered NOWHERE. A handle is a capability — whoever
+        // holds the bytes can resume that conversation against the user's own
+        // agent — and ADR 003 clause 8 and ADR 016 clause 2 both say it is
+        // never returned by `status` or `output`. It is used to derive the
+        // presence words and the verdict below, and cowork keeps the bytes for
+        // the launch `follow_up` builds from them.
         let returned = ContinuationHandle.read(continuation.field, from: output)
 
         if let attempt = continuation.attempt {
@@ -503,14 +534,20 @@ public extension DispatchStatus {
                 lines.append("predecessor-fingerprint: \(acknowledged.predecessorFingerprint)")
                 lines.append("current-fingerprint: \(acknowledged.currentFingerprint)")
             }
-            // The predecessor's worker wrote this one, one dispatch earlier, and
-            // it reaches the same region by the same route. A channel closed on
-            // two of its three fields is a channel a row would claim closed.
-            lines.append("continuation-handle-sent: \(Self.oneLine(attempt.handleSent))")
-            // "A different handle came back" and "no handle came back at all"
-            // are different facts and a caller acts differently on them, so the
-            // absence is SAID rather than left out.
-            lines.append("continuation-handle-returned: \(Self.oneLine(returned ?? "none"))")
+            // That a handle went out, and never which one. An attempt exists
+            // exactly when cowork sent the predecessor's handle back, so the
+            // fact is `present` whenever this line is stated at all — and it is
+            // stated only on a follow-up, because a dispatch that continued
+            // nothing sent nothing.
+            lines.append("continuation-handle-sent: \(HandlePresence.present)")
+            // "A handle came back" and "no handle came back at all" are
+            // different facts and a caller acts differently on them, so the
+            // absence is SAID rather than left out. WHICH handle came back is
+            // answered by the verdict on the next line — `present` beside
+            // `continued` is the one that went out, `present` beside
+            // `unwitnessed` is a different one — so every distinction the bytes
+            // carried survives without the bytes.
+            lines.append("continuation-handle-returned: \(HandlePresence.of(returned))")
             if let verdict = continuation.verdict(handleReturned: returned) {
                 lines.append("continuation: \(verdict.rawValue)")
             }
@@ -519,11 +556,33 @@ public extension DispatchStatus {
         // that handle may ever be witnessed. Beside each other because the
         // second is about the first: a run that issued nothing has neither, and
         // a witness marker over an absent handle would describe nothing.
-        if let returned {
-            lines.append("continuation-handle: \(Self.oneLine(returned))")
+        //
+        // The ABSENCE of the line is how "none was issued" is said here, rather
+        // than a word claiming a handle exists. A dispatch to a row that
+        // declares no continuation mechanism reaches none of this at all — the
+        // guard above returns — so `absent` is never said about a run that
+        // could never have continued.
+        if returned != nil {
+            lines.append("continuation-handle: \(HandlePresence.present)")
             lines.append("continuation-witness: \(continuation.witness.rawValue)")
         }
         return lines
+    }
+
+    /// The two words the three handle keys may carry, and no third.
+    ///
+    /// One vocabulary across all three, deliberately: a reader branching on
+    /// `present` should not have to know that its opposite is spelt differently
+    /// on a neighbouring line. `absent` rather than the `none` this file used
+    /// to write for exactly that reason.
+    private enum HandlePresence {
+        static let present = "present"
+        static let absent = "absent"
+
+        /// A handle stated as the fact a caller acts on, and never as bytes.
+        static func of(_ handle: String?) -> String {
+            handle == nil ? absent : present
+        }
     }
 }
 
@@ -753,7 +812,11 @@ public struct Status: Sendable {
             provisioned: record.provisioned,
             teardown: record.teardown,
             teardownFact: record.teardownFact,
-            ownedByTheReadingRun: owner != nil && record.owner == owner)
+            ownedByTheReadingRun: owner != nil && record.owner == owner,
+            // Off the record and never re-derived: the whole point of storing
+            // it is that a reader holding nothing but the file can say what
+            // authorised this dispatch after the file has changed.
+            configurationSnapshotRevision: record.configurationSnapshotRevision)
     }
 }
 

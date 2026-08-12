@@ -115,6 +115,37 @@ public struct DispatchRecord: Equatable, Sendable {
     /// `nil` until then — a gate that held the directory writes nothing,
     /// because nothing happened.
     public private(set) var teardownFact: TeardownFact?
+    /// The digest of the configuration snapshot that ADMITTED this dispatch
+    /// (ADR 005 clause 8), decided once at admission and never re-derived.
+    ///
+    /// The same word `capabilities` and `hands` already open with, from the one
+    /// derivation in `Capabilities.snapshotRevision(of:)` — two answers from
+    /// one configuration disagreeing about which snapshot it is would be a lie,
+    /// and a caller comparing a finished dispatch against the snapshot a server
+    /// is holding now has to be comparing like with like. Credential
+    /// REFERENCES only ever reach that derivation, never values.
+    ///
+    /// Birth-frozen beside the lineage and for the reason the continuation
+    /// fingerprint is: this is evidence about an admission that already
+    /// happened, not a report of what the server is holding. A build that
+    /// re-derived it at read time would answer *"was this admitted under the
+    /// file I am looking at?"* with *"yes"* for ever.
+    ///
+    /// `nil` is a record whose writer had none — every dispatch on every disk
+    /// from before this existed. Optional here and REQUIRED at the durable
+    /// layer above `versionThatCarriesASnapshotRevision`, which is where "each
+    /// record stores the digest" can actually be enforced against bytes.
+    public let configurationSnapshotRevision: String?
+
+    /// The store version whose records name the configuration snapshot that
+    /// authorised them. Bumped in the same commit that added the field, on the
+    /// rule `versionThatCarriesAModelRoute` and `versionThatCarriesATeardown`
+    /// both state: a field added without moving the version leaves nothing able
+    /// to tell an old record from a broken new one. Absence below this version
+    /// is HISTORY and reads as it always did; absence at or above it is DAMAGE
+    /// and is refused, because an invented revision is a claim about what
+    /// authorised a dispatch, made up by its reader.
+    public static let versionThatCarriesASnapshotRevision = 7
 
     /// A record is born QUEUED: it exists, and nothing has the task yet
     /// (ADR 018 clause 1). There is no way to construct one that has already
@@ -134,7 +165,9 @@ public struct DispatchRecord: Equatable, Sendable {
                 route: DispatchRoute = .exactCLI,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
-                lineage: Lineage? = nil) {
+                lineage: Lineage? = nil,
+                configurationSnapshotRevision: String? = nil) {
+        self.configurationSnapshotRevision = configurationSnapshotRevision
         self.route = route
         self.provisioned = provisioned
         self.teardown = teardown
