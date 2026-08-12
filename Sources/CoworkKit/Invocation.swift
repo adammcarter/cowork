@@ -9,6 +9,14 @@ public struct Invocation: Equatable, Sendable {
     /// invocation missing it is not one — nobody downstream can launch it, and
     /// nothing would notice it had gone.
     public let executable: String
+    /// Which file the snapshot admitted at `executable`, carried here so the
+    /// spawn seam can re-verify it without reaching back for a descriptor it
+    /// does not have (ADR 007 clause 10).
+    ///
+    /// `nil` means no identity was recorded, and the seam then has nothing to
+    /// compare — it still re-checks that the image is an executable regular
+    /// file, which is the half of the clause that needs no baseline.
+    public let executableIdentity: FileIdentity?
     public let arguments: [String]
     /// Written to the child's stdin, then closed. `nil` means nothing is
     /// written, which is the case for a backend taking its task as an argument.
@@ -21,12 +29,14 @@ public struct Invocation: Equatable, Sendable {
 
     public init(
         executable: String,
+        executableIdentity: FileIdentity? = nil,
         arguments: [String],
         stdin: Data? = nil,
         environment: [String: String] = [:],
         standingFile: String? = nil
     ) {
         self.executable = executable
+        self.executableIdentity = executableIdentity
         self.arguments = arguments
         self.stdin = stdin
         self.environment = environment
@@ -159,6 +169,7 @@ public struct Invocation: Equatable, Sendable {
 
         return Invocation(
             executable: descriptor.executable,
+            executableIdentity: descriptor.executableIdentity,
             arguments: arguments,
             stdin: stdin,
             environment: descriptor.environment,
@@ -206,7 +217,8 @@ public struct Invocation: Equatable, Sendable {
     /// the method goes or its comment does; the method still has a shipped test
     /// standing on it, so the comment went.
     public func overriding(_ base: [String: String]) -> Invocation {
-        Invocation(executable: executable, arguments: arguments, stdin: stdin,
+        Invocation(executable: executable, executableIdentity: executableIdentity,
+                   arguments: arguments, stdin: stdin,
                    environment: base.merging(environment) { _, backend in backend },
                    standingFile: standingFile)
     }

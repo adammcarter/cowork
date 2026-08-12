@@ -63,6 +63,17 @@ public struct Descriptor: Equatable, Sendable {
     }
 
     public let executable: String
+    /// WHICH FILE was at `executable` when the snapshot admitted this row —
+    /// ADR 007 clause 10's "records its canonical target and filesystem
+    /// identity". Dispatch re-verifies it immediately before the spawn, so a
+    /// file replaced at that path after admission is refused rather than
+    /// launched under a descriptor the operator reviewed.
+    ///
+    /// `nil` means nothing was at the path when the snapshot looked, which is
+    /// an admitted row whose capability preflight reports `unavailable(absent)`
+    /// rather than a rejected one. It is the one case with no recorded identity
+    /// to compare against.
+    public let executableIdentity: FileIdentity?
     public let arguments: [String]
     public let taskDelivery: TaskDelivery
     public let environment: [String: String]
@@ -178,6 +189,7 @@ public struct Descriptor: Equatable, Sendable {
 
     public init(
         executable: String,
+        executableIdentity: FileIdentity? = nil,
         arguments: [String],
         taskDelivery: TaskDelivery,
         environment: [String: String] = [:],
@@ -201,6 +213,7 @@ public struct Descriptor: Equatable, Sendable {
         self.credential = credential
         self.credentialEnvironmentKey = credentialEnvironmentKey
         self.executable = executable
+        self.executableIdentity = executableIdentity
         self.arguments = arguments
         self.taskDelivery = taskDelivery
         self.environment = environment
