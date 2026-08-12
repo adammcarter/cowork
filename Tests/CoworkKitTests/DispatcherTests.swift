@@ -458,7 +458,217 @@ struct DispatcherTests {
 
     // MARK: What the child is born with
 
-    @Test func `stops before task disclosure when a credential is missing`() { unimplemented() }
+    /// CLI half of ADR 006 clause 9: a missing credential stops before the
+    /// process seam is touched at all — no spawn, no record, no task disclosure.
+    @Test func `stops before task disclosure when a credential is missing`() async {
+        let reference = CredentialReference(form: .environment, name: "ABSENT_KEY")
+        let row = Descriptor(
+            executable: "/bin/cat",
+            arguments: [],
+            taskDelivery: .stdinRaw,
+            credential: reference,
+            credentialEnvironmentKey: "HELPER_TOKEN"
+        )
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": row]),
+            registry: registry,
+            control: control,
+            events: { [events] in events },
+            workspaces: WorkspacesStub(),
+            credentials: EnvironmentCredentials(environment: [:])
+        )
+
+        await #expect(throws: Dispatcher.Failure.refused(
+            .credentialUnresolvable(named: "helper", reference: reference)
+        )) {
+            try await dispatcher.dispatch(task: "work", backend: "helper",
+                                          workspace: .unconfined)
+        }
+        #expect(control.calls.isEmpty, "nothing was told the task")
+        #expect(records.records.isEmpty, "a refused dispatch leaves no record")
+    }
+
+    /// ADR 006 clause 9 / ADR 032: "you never set this" and "the key is there
+    /// and cowork could not use it" must stay different observations — they
+    /// have different fixes, and collapsing them is a false statement.
+    @Test func `reports a credential source fault rather than absence`() async {
+        let reference = CredentialReference(form: .environment, name: "FAULTY_KEY")
+        let fault = CredentialFault.unavailable("credential store unreadable")
+        let row = Descriptor(
+            executable: "/bin/cat",
+            arguments: [],
+            taskDelivery: .stdinRaw,
+            credential: reference,
+            credentialEnvironmentKey: "HELPER_TOKEN"
+        )
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": row]),
+            registry: registry,
+            control: control,
+            events: { [events] in events },
+            workspaces: WorkspacesStub(),
+            credentials: FaultingCredentials(fault: fault)
+        )
+
+        await #expect(throws: Dispatcher.Failure.refused(
+            .credentialSourceFaulted(named: "helper", reference: reference, fault: fault)
+        )) {
+            try await dispatcher.dispatch(task: "work", backend: "helper",
+                                          workspace: .unconfined)
+        }
+        #expect(control.calls.isEmpty, "nothing was told the task")
+        #expect(records.records.isEmpty, "a refused dispatch leaves no record")
+    }
+
+    /// The resolved value arrives under the declared destination key, and the
+    /// value itself is absent from every other observed surface of the
+    /// dispatch (argv, record, diagnostics) — ADR 006 clause 4.
+    @Test func `resolved credential reaches the child under the declared key and nowhere else`() async throws {
+        let sentinel = "s3nt1nel-not-a-real-secret"
+        let reference = CredentialReference(form: .environment, name: "PRESENT_KEY")
+        let row = Descriptor(
+            executable: "/bin/cat",
+            arguments: [],
+            taskDelivery: .stdinRaw,
+            credential: reference,
+            credentialEnvironmentKey: "HELPER_TOKEN"
+        )
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": row]),
+            registry: registry,
+            control: control,
+            events: { [events] in events },
+            workspaces: WorkspacesStub(),
+            credentials: EnvironmentCredentials(environment: ["PRESENT_KEY": sentinel])
+        )
+
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+
+        #expect(control.spawns.first?.environment["HELPER_TOKEN"] == sentinel,
+                "the secret must arrive under the declared destination key")
+
+        let spawn = try #require(control.spawns.first)
+        #expect(!spawn.invocation.executable.contains(sentinel),
+                "the secret must not leak into the executable path")
+        #expect(spawn.invocation.arguments.allSatisfy { !$0.contains(sentinel) },
+                "the secret must not leak into argv")
+        if let stdin = spawn.invocation.stdin,
+           let body = String(data: stdin, encoding: .utf8) {
+            #expect(!body.contains(sentinel), "the secret must not leak onto stdin")
+        }
+
+        let written = try #require(records.writes.first)
+        #expect(!written.task.contains(sentinel),
+                "the secret must not enter the record's task")
+        #expect(!"\(written)".contains(sentinel),
+                "the secret must not enter the record or its diagnostics")
+
+        await endEveryWorker([id])
+    }
+
+    /// Second lock on ADR 006 clause 6: a credential's *destination* key is a
+    /// child-env write. If that key is execution-sensitive (PATH, DYLD_*, LD_*,
+    /// COWORK_*, …), writing the secret would poison what code the child loads
+    /// and which program runs. Refuse — do not drop — so the cause is named
+    /// rather than leaving the worker running without the secret it was
+    /// configured to receive. `ChildEnvironment.isProtected` is the shared rule;
+    /// Configuration is the first lock, this is the dispatch-path lock.
+    @Test(arguments: [
+        "PATH",
+        "HOME",
+        "USER",
+        "LANG",
+        "LD_PRELOAD",
+        "DYLD_INSERT_LIBRARIES",
+        "COWORK_DISPATCH_ID",
+    ])
+    func `refuses a credential destined for a protected variable`(
+        destination: String
+    ) async {
+        let reference = CredentialReference(form: .environment, name: "PRESENT_KEY")
+        let row = Descriptor(
+            executable: "/bin/cat",
+            arguments: [],
+            taskDelivery: .stdinRaw,
+            credential: reference,
+            credentialEnvironmentKey: destination
+        )
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": row]),
+            registry: registry,
+            control: control,
+            events: { [events] in events },
+            workspaces: WorkspacesStub(),
+            credentials: EnvironmentCredentials(environment: ["PRESENT_KEY": "s3nt1nel-not-a-real-secret"])
+        )
+
+        do {
+            _ = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                              workspace: .unconfined)
+            Issue.record("dispatch succeeded with credential destined for protected \(destination)")
+            return
+        } catch let failure as Dispatcher.Failure {
+            #expect(failure.kind == "refused")
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+
+        #expect(control.calls.isEmpty,
+                "no child was born with a poisoned \(destination)")
+        #expect(records.records.isEmpty, "a refused dispatch leaves no record")
+    }
+
+    /// ADR 006 clause 3: a follow-up is a new dispatch and resolves its
+    /// credential afresh. Clause 9: a missing credential fails before launch.
+    /// The parent may have resolved fine; the follow-up must re-check and refuse
+    /// when the secret has gone, without spawning or writing a new record.
+    @Test func `resolves a follow up's credential afresh and refuses when it has gone`() async throws {
+        let reference = CredentialReference(form: .environment, name: "PRESENT_KEY")
+        let continuing = Descriptor(
+            executable: "/bin/cat",
+            arguments: [],
+            taskDelivery: .stdinRaw,
+            continuationField: "session_id",
+            resumeArguments: ["--resume", "{resume}"],
+            credential: reference,
+            credentialEnvironmentKey: "HELPER_TOKEN"
+        )
+        let credentials = CredentialThatDisappears(secret: "s3nt1nel-not-a-real-secret")
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": continuing]),
+            registry: registry,
+            control: control,
+            events: { [events] in events },
+            workspaces: WorkspacesStub(),
+            credentials: credentials
+        )
+
+        let parent = try await dispatcher.dispatch(task: "first", backend: "helper",
+                                                   workspace: .unconfined)
+        let standardOutput = try #require(events.armedDescriptors.first)
+        events.offer(Data(#"{"session_id":"H-CREDENTIAL-GONE"}"#.utf8), on: standardOutput)
+        control.markExited(control.lastSpawned, status: 0)
+        events.release()
+        _ = await registry.wait(parent, for: .seconds(5))
+
+        let spawnsBeforeFollowUp = control.spawns.count
+        let recordsBeforeFollowUp = records.records.count
+
+        // Exact case, not only kind == "refused": without the follow-up gate the
+        // launch would either succeed or fail later as a fingerprint change, and
+        // both of those are different observations than "credential gone".
+        await #expect(throws: Dispatcher.Failure.refused(
+            .credentialUnresolvable(named: "helper", reference: reference)
+        )) {
+            try await dispatcher.followUp(parent.value, task: "continue")
+        }
+
+        #expect(control.spawns.count == spawnsBeforeFollowUp,
+                "a follow-up that loses its credential must not launch")
+        #expect(records.records.count == recordsBeforeFollowUp,
+                "a refused follow-up leaves no new record")
+    }
 
     // MARK: Standing instructions, worktrees
 
@@ -707,4 +917,35 @@ struct DispatcherTests {
     }
 
     @Test func `derives lineage and ignores forged attribution`() { unimplemented() }
+}
+
+/// A credentials source that always faults. Absence is `nil`; a source fault is
+/// a throw — these must stay distinct observations (ADR 006 clause 9 / ADR 032).
+private struct FaultingCredentials: Credentials {
+    let fault: CredentialFault
+
+    func value(of reference: CredentialReference) throws(CredentialFault) -> String? {
+        throw fault
+    }
+}
+
+/// Test double: supplies a secret once, then absence. Lets a parent resolve
+/// while its follow-up sees the credential gone (ADR 006 clause 3).
+private final class CredentialThatDisappears: Credentials, @unchecked Sendable {
+    private let lock = NSLock()
+    private var remaining: Int
+    private let secret: String
+
+    init(secret: String, supplies: Int = 1) {
+        self.secret = secret
+        self.remaining = supplies
+    }
+
+    func value(of reference: CredentialReference) throws(CredentialFault) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard remaining > 0 else { return nil }
+        remaining -= 1
+        return secret
+    }
 }

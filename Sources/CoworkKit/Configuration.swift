@@ -274,6 +274,9 @@ public struct Configuration: Equatable, Sendable {
         // model-aware because it declares this and never because `{model}` was
         // sighted in `args`.
         "model_args",
+        // CLI credential pair: where to READ the secret, and which child-env
+        // KEY to write it under. Both are acted on at dispatch (ADR 006 clause 9).
+        "credential", "credential_env",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -747,6 +750,35 @@ public struct Configuration: Equatable, Sendable {
             modelArguments = arguments
         }
 
+        // Credential pair: reference + destination key. A half is refused
+        // rather than guessed; a protected destination is refused at load as
+        // the first lock (dispatch re-checks with `ChildEnvironment.isProtected`).
+        var credential: CredentialReference?
+        if let declared = table["credential"] {
+            guard let value = declared.string else {
+                throw .wrongType(table: source, key: "credential", wanted: "a string")
+            }
+            guard let reference = CredentialReference(configValue: value) else {
+                throw .credentialNotAReference(table: source)
+            }
+            credential = reference
+        }
+        var credentialEnvironmentKey: String?
+        if let declared = table["credential_env"] {
+            guard let key = declared.string else {
+                throw .wrongType(table: source, key: "credential_env", wanted: "a string")
+            }
+            guard !ChildEnvironment.isProtected(key) else {
+                throw .protectedEnvironmentKey(table: source, key: key)
+            }
+            credentialEnvironmentKey = key
+        }
+        if (credential == nil) != (credentialEnvironmentKey == nil) {
+            throw .missingKey(
+                table: source,
+                key: credential == nil ? "credential" : "credential_env")
+        }
+
         var isolation: Descriptor.Isolation?
         if let declared = table["isolate"] {
             guard let entries = declared.table else {
@@ -866,7 +898,9 @@ public struct Configuration: Equatable, Sendable {
                            bound: bound, session: session,
                            continuationField: continuationField,
                            resumeArguments: resumeArguments,
-                           modelArguments: modelArguments),
+                           modelArguments: modelArguments,
+                           credential: credential,
+                           credentialEnvironmentKey: credentialEnvironmentKey),
                 path,
                 unimplemented)
     }

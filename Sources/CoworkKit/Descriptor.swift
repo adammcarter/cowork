@@ -141,6 +141,21 @@ public struct Descriptor: Equatable, Sendable {
     /// Empty is a row that takes no dispatch-time model, and a model named
     /// against one is refused rather than dropped.
     public let modelArguments: [String]
+    /// Where cowork READS the secret for this CLI row (`credential = "env:NAME"`).
+    ///
+    /// BUILDER: surface only — red tests of ADR 006 clause 9 need the field so
+    /// a row can declare a reference. Wire resolution and refuse with the
+    /// existing `Dispatcher.Failure.Refusal.credentialUnresolvable` /
+    /// `credentialSourceFaulted` cases before any task disclosure. Do not
+    /// invent new Failure cases.
+    public let credential: CredentialReference?
+    /// The child-environment KEY the resolved secret is written under
+    /// (`credential_env = "FOO_TOKEN"`). Kept separate from the reference so
+    /// the source name and the destination name cannot be collapsed.
+    ///
+    /// BUILDER: surface only — red tests assert the secret arrives under this
+    /// key and under no other observed surface (argv, record, diagnostics).
+    public let credentialEnvironmentKey: String?
 
     public init(
         executable: String,
@@ -157,11 +172,15 @@ public struct Descriptor: Equatable, Sendable {
         session: SessionSelection? = nil,
         continuationField: String? = nil,
         resumeArguments: [String] = [],
-        modelArguments: [String] = []
+        modelArguments: [String] = [],
+        credential: CredentialReference? = nil,
+        credentialEnvironmentKey: String? = nil
     ) {
         self.continuationField = continuationField
         self.resumeArguments = resumeArguments
         self.modelArguments = modelArguments
+        self.credential = credential
+        self.credentialEnvironmentKey = credentialEnvironmentKey
         self.executable = executable
         self.arguments = arguments
         self.taskDelivery = taskDelivery

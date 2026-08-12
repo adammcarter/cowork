@@ -624,7 +624,7 @@ public struct Dispatcher: Sendable {
         // A CLI backend goes to the guardian; a model goes to the relay,
         // because a provider row has a host, a dialect and a pointer to a
         // credential, and no executable and no argv anywhere in it.
-        let backend: Descriptor
+        var backend: Descriptor
         let route: DispatchRoute
         switch BackendResolution.of(name, in: configuration) {
         case let .endpointWithoutModel(provider):
@@ -683,6 +683,12 @@ public struct Dispatcher: Sendable {
         case .absent:
             throw .refused(.noSuchBackend(named: name, configured: offered))
         }
+        // CLI credential gate: AFTER the backend is known (so `named:` is
+        // honest) and BEFORE every side effect — workspace, record, spawn, and
+        // any task disclosure. Order is not optional (ADR 006 clause 9):
+        // protected destination first (no credential interaction), then
+        // resolve, then place the secret in the child environment only.
+        backend = try admittingCLICredential(into: backend, named: name)
         // Beside the interactive refusal below and for the same reason: ahead
         // of every side effect. For a backend carrying its task in argv the
         // SPAWN is the disclosure, and no later refusal takes it back.
@@ -782,6 +788,71 @@ public struct Dispatcher: Sendable {
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown)
+    }
+
+    /// Resolve a CLI row's declared credential into the child environment, or
+    /// refuse before any side effect.
+    ///
+    /// ADR 006 clause 9 for the process path. Mirrors the endpoint path's
+    /// absence-vs-fault discrimination, and keeps the destination check ahead
+    /// of any credential source interaction so a protected key cannot become a
+    /// timing oracle for whether a secret exists.
+    private func admittingCLICredential(
+        into backend: Descriptor,
+        named name: String
+    ) throws(Failure) -> Descriptor {
+        switch (backend.credential, backend.credentialEnvironmentKey) {
+        case (nil, nil):
+            return backend
+        case (nil, _), (_, nil):
+            // A pair, never a half. Guessing a destination (or a source) is
+            // how a secret lands under the wrong name, or never arrives while
+            // the row looks configured.
+            throw .refused(.unusableConfiguration(
+                "cli.\(name) must declare credential and credential_env together"))
+        case let (reference?, destination?):
+            // 1. Destination first — before any credential interaction.
+            guard !ChildEnvironment.isProtected(destination) else {
+                throw .refused(.unusableConfiguration(
+                    "cli.\(name) cannot place a credential in protected environment key \(destination)"))
+            }
+            // 2. Resolve. `nil` is absence; a throw is a source fault. Collapsing
+            // them is the false statement ADR 032 exists to stop.
+            let resolved: String?
+            do {
+                resolved = try credentials.value(of: reference)
+            } catch {
+                throw .refused(.credentialSourceFaulted(
+                    named: name, reference: reference, fault: error))
+            }
+            guard let secret = resolved else {
+                throw .refused(.credentialUnresolvable(named: name, reference: reference))
+            }
+            // 3. Place under the declared key only. The secret stays out of the
+            // DispatchRecord because the record never sees this environment map
+            // (ADR 006 clause 4).
+            var environment = backend.environment
+            environment[destination] = secret
+            return Descriptor(
+                executable: backend.executable,
+                arguments: backend.arguments,
+                taskDelivery: backend.taskDelivery,
+                environment: environment,
+                workspaceArguments: backend.workspaceArguments,
+                standingFile: backend.standingFile,
+                standingArguments: backend.standingArguments,
+                isolation: backend.isolation,
+                output: backend.output,
+                verdict: backend.verdict,
+                bound: backend.bound,
+                session: backend.session,
+                continuationField: backend.continuationField,
+                resumeArguments: backend.resumeArguments,
+                modelArguments: backend.modelArguments,
+                credential: backend.credential,
+                credentialEnvironmentKey: backend.credentialEnvironmentKey
+            )
+        }
     }
 
     /// Judge a caller's teardown request, and answer with the declaration a
@@ -1315,9 +1386,14 @@ public struct Dispatcher: Sendable {
         // The row comes off the ROUTE, and the refusal names what the record
         // KEPT: a caller who dispatched `zen/big-pickle` is told about
         // `zen/big-pickle`, not about a row name they never typed.
-        guard let backend = configuration.backends[row], permitted else {
+        guard var backend = configuration.backends[row], permitted else {
             throw .refused(.backendNotVisibleNow(named: record.backend, visible: offered))
         }
+        // Same gate as a fresh dispatch: a follow-up reloads the row from
+        // today's file, so the secret is resolved here rather than trusted out
+        // of a predecessor, and a missing or protected destination still
+        // refuses before anything is launched.
+        backend = try admittingCLICredential(into: backend, named: record.backend)
 
         // Read out of the transcript the predecessor already settled, through
         // the field IT froze — never through today's row, which may have been
