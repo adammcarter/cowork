@@ -261,15 +261,26 @@ struct GuardianRunTests {
 
     // MARK: Stopping a worker civilly — ADR 022 clause 6
 
-    @Test func `asks a worker to stop before making it`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `asks a worker to stop before making it`() async throws {
         // ADR 022 clause 6: SIGTERM, a bounded grace, then SIGKILL. Cowork went
         // straight to SIGKILL, which no process can handle — so a worker was
         // never given the chance to flush a partial answer or stop the children
         // it had started. The evidence a report carries is worse for it.
+        //
+        // Without the harness timeLimit, a deadline that never fires leaves this
+        // worker looping for ever and the suite hangs rather than reporting —
+        // measured at 240s+ against a planted mutation that disabled the
+        // deadline. The three neighbours that already carry
+        // @Test(.timeLimit(.minutes(1))) failed cleanly under the same mutation.
+        // `$0` carries the marker so a leaked infinite-loop worker can be
+        // cleaned up if a run is aborted before stop lands.
+        let marker = "cowork-grace-stop-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
                        arguments: ["-c", "trap 'echo stopping-cleanly; exit 0' TERM; "
-                           + "echo working; while true; do sleep 0.05; done"]),
+                           + "echo working; while true; do sleep 0.05; done", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
         #expect(run.reachedDeadline)
