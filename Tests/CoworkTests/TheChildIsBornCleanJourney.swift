@@ -66,6 +66,8 @@ struct TheChildIsBornCleanJourney {
     }
 
     @Test func `the child's environment is exactly the one built for this dispatch`() throws {
+        // DRIVER — the real binary's CLI spawn. ADR 015 adds one named,
+        // reviewed variable; the whole-set assertion remains exact.
         // `env` itself, with no shell between it and the spawn. A shell adds
         // `PWD`, `SHLVL` and `_` of its own the moment it starts, and a journey
         // that read those would be measuring bash rather than cowork — which is
@@ -90,7 +92,8 @@ struct TheChildIsBornCleanJourney {
         // reviewed. The account values, cowork's reviewed path, the mark that
         // says whose worker this is, the one door in, and the row's own entry.
         #expect(keys == ["PATH", "HOME", "USER", "LANG",
-                         "COWORK_DISPATCH_ID", "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
+                         "COWORK_DISPATCH_ID", "COWORK_ROOT_ID",
+                         "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
                          "BACKEND_MODEL"])
     }
 

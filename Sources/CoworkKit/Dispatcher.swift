@@ -3,6 +3,9 @@ import Foundation
 /// The meaning of `dispatch`: start one dispatch against the explicitly named
 /// visible backend, or say honestly why not (ADR 016).
 public struct Dispatcher: Sendable {
+    /// This server instance's cooperative attribution, derived once at the
+    /// composition root and reused by every dispatch.
+    public let lineage: Lineage
 
     /// A dispatch that did not happen is either refused or faulted, and the
     /// difference matters: a refusal is the caller's to correct, a fault is
@@ -514,13 +517,14 @@ public struct Dispatcher: Sendable {
         credentials: any Credentials = EnvironmentCredentials(),
         workspaceRoot: WorkspaceRoot? = nil,
         discovery: (any ProcessDiscovery)? = nil,
-        handOverBound: Duration = Guardian.handOverBound
+        handOverBound: Duration = Guardian.handOverBound,
+        lineage: Lineage = .minted()
     ) {
         self.init(configuration: configuration, registry: registry, control: control,
                   events: events, workspaces: workspaces, credentials: credentials,
                   workspaceRoot: workspaceRoot, discovery: discovery,
                   handOverBound: handOverBound,
-                  makeDispatchID: { DispatchID() })
+                  makeDispatchID: { DispatchID() }, lineage: lineage)
     }
 
     init(
@@ -533,8 +537,12 @@ public struct Dispatcher: Sendable {
         workspaceRoot: WorkspaceRoot?,
         discovery: (any ProcessDiscovery)? = nil,
         handOverBound: Duration = Guardian.handOverBound,
-        makeDispatchID: @escaping @Sendable () -> DispatchID
+        makeDispatchID: @escaping @Sendable () -> DispatchID,
+        lineage: Lineage = .minted()
     ) {
+        // Frozen here so both record sites and the CLI guardian carry the
+        // single attribution this accepting server derived.
+        self.lineage = lineage
         self.configuration = configuration
         self.registry = registry
         self.control = control
@@ -1020,7 +1028,8 @@ public struct Dispatcher: Sendable {
                                // rollback pair was handed in, and a follow-up
                                // inherits a workspace, never a teardown.
                                provisioned: provisioned != nil,
-                               teardown: teardown))
+                               teardown: teardown,
+                               lineage: lineage))
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -1118,7 +1127,7 @@ public struct Dispatcher: Sendable {
         }
         let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
-                                channel: channel, control: control, events: events(),
+                                root: lineage.root, channel: channel, control: control, events: events(),
                                 discovery: discovery,
                                 conversation: conversation,
                                 // The rule and the answer shape travel with the
@@ -1620,7 +1629,8 @@ public struct Dispatcher: Sendable {
                                // to ask today's configuration which transport
                                // ran — the question round 5 showed today's
                                // configuration cannot honestly answer.
-                               route: .provider(name: model.provider, model: model.model)))
+                               route: .provider(name: model.provider, model: model.model),
+                               lineage: lineage))
         } catch {
             throw .fault(.persistence("\(error)"))
         }

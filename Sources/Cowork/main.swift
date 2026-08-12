@@ -111,6 +111,11 @@ do {
     exit(73)   // EX_CANTCREAT
 }
 
+/// Derived once for this accepting server, before it can admit any dispatch.
+/// A caller's request never supplies attribution; only the process that is
+/// about to serve it can carry forward the host marks it actually received.
+let lineage = Lineage.derived(from: ProcessInfo.processInfo.environment)
+
 /// Reconciliation runs BEFORE the first tool is served, and serving waits for
 /// it. A dispatch admitted while a dead owner's records were still unswept
 /// could be answered from a store that is about to change underneath it — and a
@@ -193,7 +198,8 @@ let dispatcher = Dispatcher(
     // The real survey eyes, explicitly and only here: this is the one
     // dispatcher whose control is the real one, so the pids its guardians
     // hold are real processes the discovery may truthfully identify and end.
-    discovery: RealProcessDiscovery())
+    discovery: RealProcessDiscovery(),
+    lineage: lineage)
 /// Both readers are handed THIS RUN'S epoch, and both stay read-only: the epoch
 /// is compared against a record's owner and never written anywhere. It is what
 /// tells a teardown this run began and has not finished apart from one a run

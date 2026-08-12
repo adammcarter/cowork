@@ -929,6 +929,11 @@ private struct Stored: Codable {
     /// value, because it has to be readable by a person deciding which process
     /// to look for.
     let owner: String?
+    /// The immediate accepting dispatch and original server root that were
+    /// recorded at admission. Both are optional because a record written before
+    /// ADR 015 carries neither; absence is history, never permission to infer.
+    let parent: String?
+    let root: String?
     /// The cause a `timed_out` or `cancelled` record carries. Three fields
     /// rather than one nested object, because the rule that validates them is
     /// about the COMBINATION and reads better against the flat spellings a
@@ -1095,6 +1100,8 @@ private struct Stored: Codable {
         sawEOF = record.sawEOF
         settlement = record.settlement
         owner = record.owner?.value
+        parent = record.lineage?.parent
+        root = record.lineage?.root
         let cause = record.verdict?.cause?.stored
         timeoutLimit = cause?.timeoutLimit
         timeoutPhase = cause?.timeoutPhase
@@ -1171,6 +1178,10 @@ private struct Stored: Codable {
         settlement = try stored.decodeIfPresent(Settlement.self, forKey: .settlement)
             ?? (state.isTerminal ? .complete : .pending)
         owner = try stored.decodeIfPresent(String.self, forKey: .owner)
+        // A lineage absent from history remains absent. Deriving here would
+        // turn a later reader into the author of attribution it never saw.
+        parent = try stored.decodeIfPresent(String.self, forKey: .parent)
+        root = try stored.decodeIfPresent(String.self, forKey: .root)
         // Read as STRINGS and validated in `record()`, never decoded straight
         // into their enums. A spelling outside the vocabulary has to be
         // refusable as the damage it is, with the word quoted back; a decode
@@ -1252,7 +1263,8 @@ private struct Stored: Codable {
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace,
                                      provisioned: provisioned,
-                                     teardown: teardownDeclaration)
+                                     teardown: teardownDeclaration,
+                                     lineage: lineage)
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A
@@ -1396,6 +1408,14 @@ private struct Stored: Codable {
             .carrying(usage: usage)
             .carrying(standing: standingEvidence)
             .carrying(continuation: continuation)
+    }
+
+    /// A durable lineage exists only when the writer recorded both of its
+    /// facts. A partial or absent pair is not a license for a later process to
+    /// reconstruct an identity it did not observe.
+    private var lineage: Lineage? {
+        guard let parent, let root else { return nil }
+        return Lineage(parent: parent, root: root)
     }
 
     /// Usage these bytes declare, or `nil` when no observation was recorded.

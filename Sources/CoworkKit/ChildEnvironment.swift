@@ -37,6 +37,9 @@ public enum ChildEnvironment {
     /// out at each use, because a search for cowork's descendants and the spawn
     /// that marks them have to agree exactly or the search finds nothing.
     public static let dispatchMark = "COWORK_DISPATCH_ID"
+    /// The server root follows a worker into a nested accepting server, beside
+    /// the dispatch mark in the final, non-displaceable block below.
+    public static let rootMark = "COWORK_ROOT_ID"
     static let protectedPrefixes = ["COWORK_", "DYLD_", "LD_"]
 
     public static func isProtected(_ key: String) -> Bool {
@@ -52,6 +55,8 @@ public enum ChildEnvironment {
     /// identifies a process as this dispatch's when the process group no longer
     /// does — a vendor CLI may put a helper in another group, or let launchd
     /// adopt it, and group membership then says nothing.
+    /// `rooted` is the original server root that follows a nested worker. Like
+    /// the dispatch mark, it is cowork's value and no row may displace it.
     ///
     /// `holdingAConversation` adds the turn channel and NOTHING else, and only
     /// when it is true. The shipped exact set stays exactly true for a one-shot
@@ -59,6 +64,7 @@ public enum ChildEnvironment {
     public static func built(
         declaring declared: [String: String],
         marking dispatch: DispatchID? = nil,
+        rooted root: String? = nil,
         offering channel: DeclarationChannel? = nil,
         holdingAConversation interactive: Bool = false,
         from host: [String: String] = ProcessInfo.processInfo.environment
@@ -82,6 +88,9 @@ public enum ChildEnvironment {
         // reserved and never set — half a mechanism.
         if let dispatch {
             environment[dispatchMark] = dispatch.value
+        }
+        if let root {
+            environment[rootMark] = root
         }
         // The one door in, and only for the dispatch it was made for. Also
         // last: a row that could set these could point a worker at another

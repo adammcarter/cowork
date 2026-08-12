@@ -134,6 +134,8 @@ struct InteractiveNeedsAReviewedDriverJourney {
     // MARK: What the interactive child is born holding
 
     @Test func `an interactive child is born with exactly one variable more`() throws {
+        // DRIVER — the real binary's interactive spawn. The derived root is a
+        // named baseline field; the turn channel remains the one extra field.
         // The SIBLING of `TheChildIsBornCleanJourney`'s exact-set test, and that
         // test is not to be moved. Its comment says why the set is named one by
         // one rather than checked for absences: *"nothing leaked" is satisfied
@@ -175,7 +177,8 @@ struct InteractiveNeedsAReviewedDriverJourney {
             $0.split(separator: "=", maxSplits: 1).first.map(String.init)
         })
         #expect(keys == ["PATH", "HOME", "USER", "LANG",
-                         "COWORK_DISPATCH_ID", "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
+                         "COWORK_DISPATCH_ID", "COWORK_ROOT_ID",
+                         "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
                          "COWORK_TURN_PATH"], """
         the shipped set for a row that declares no env of its own, plus the turn \
         channel, and nothing else: \(said)

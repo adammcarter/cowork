@@ -176,10 +176,13 @@ struct DispatcherTests {
         // What was put down BEFORE the work began, not what the store holds
         // now. The durable claim is that the dispatch was written down first,
         // so a crash mid-run leaves evidence rather than nothing.
+        // DRIVER — the dispatcher record site. Full equality stays deliberate:
+        // the write-ahead value and the child environment are separate wires.
         #expect(records.writes == [DispatchRecord(
             id: id, backend: "helper", task: "work",
             workspace: ResolvedWorkspace(path: "/canonical/granted",
-                                         identity: FileIdentity(device: 1, inode: 2)))],
+                                         identity: FileIdentity(device: 1, inode: 2)),
+            lineage: dispatcher.lineage)],
             "the record names the identifier that was returned, and is born queued")
         #expect(records.writes.first?.state == .queued,
                 "durable before work begins, and saying the work has not begun")
@@ -1064,7 +1067,40 @@ struct DispatcherTests {
                 "and the record shows exactly the stranded state the message warns about")
     }
 
-    @Test func `derives lineage and ignores forged attribution`() { unimplemented() }
+    @Test func `derives lineage and ignores forged attribution`() async throws {
+        // DRIVER — Dispatcher, where a configured row and the accepting
+        // server's derived lineage meet. Testing ChildEnvironment alone would
+        // miss either record-site wiring or Guardian wiring.
+        let derived = Lineage.derived(from: [
+            "COWORK_DISPATCH_ID": "d_parent", "COWORK_ROOT_ID": "s_root",
+        ])
+        let forged = Descriptor(
+            executable: "/bin/cat", arguments: [], taskDelivery: .stdinRaw,
+            environment: ["COWORK_DISPATCH_ID": "d_forged",
+                          "COWORK_ROOT_ID": "s_forged"])
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": forged]), registry: registry,
+            control: control, events: { [events] in events }, workspaces: WorkspacesStub(),
+            lineage: derived)
+
+        let id = try await dispatcher.dispatch(task: "work", backend: "helper",
+                                               workspace: .unconfined)
+        let record = try #require(records.writes.first)
+        let environment = try #require(control.spawns.first?.environment)
+
+        #expect(record.lineage == Lineage(parent: "d_parent", root: "s_root"),
+                "the record accepted attribution other than the host-derived pair")
+        #expect(environment[ChildEnvironment.dispatchMark] == id.value,
+                "the child does not carry its own dispatch identifier")
+        #expect(environment[ChildEnvironment.rootMark] == "s_root",
+                "the child does not carry the derived root")
+        #expect(![record.lineage?.parent, record.lineage?.root].contains("d_forged")
+                    && ![record.lineage?.parent, record.lineage?.root].contains("s_forged"),
+                "forged attribution reached the durable record")
+        #expect(!environment.values.contains("d_forged")
+                    && !environment.values.contains("s_forged"),
+                "forged attribution reached the spawned environment")
+    }
 }
 
 /// A real loopback HTTP endpoint whose replies are released by the test.

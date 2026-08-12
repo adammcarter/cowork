@@ -738,7 +738,7 @@ use_cases:
 
   - id: dispatch.start.lineage_is_derived_and_cannot_be_forged
     title: A dispatch records the orchestrator that started it, a nested child keeps the original root, and forged attribution changes nothing
-    lifecycle: planned
+    lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional

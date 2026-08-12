@@ -105,4 +105,30 @@ struct ChildEnvironmentTests {
         #expect(built["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin")
         #expect(Set(built.keys) == ["PATH", "HOME", "USER", "LANG", "EDITOR"])
     }
+
+    @Test func `adds the dispatch and root marks as an exact protected pair`() {
+        // DRIVER — ChildEnvironment.built. Named one by one: this must still
+        // fail if a later change quietly adds any third COWORK variable.
+        let built = ChildEnvironment.built(
+            declaring: [:], marking: DispatchID(value: "d_child"), rooted: "s_root", from: host)
+
+        #expect(Set(built.keys) == ["PATH", "HOME", "USER", "LANG",
+                                    "COWORK_DISPATCH_ID", "COWORK_ROOT_ID"],
+                "the reviewed baseline plus exactly the two lineage marks")
+        #expect(built[ChildEnvironment.dispatchMark] == "d_child")
+        #expect(built[ChildEnvironment.rootMark] == "s_root")
+    }
+
+    @Test func `a declared root cannot displace the root cowork derived`() {
+        // DRIVER — ChildEnvironment.built's last-write block. Prefix protection
+        // is the first lock; applying cowork's value last is the second.
+        let built = ChildEnvironment.built(
+            declaring: ["COWORK_ROOT_ID": "s_forged"],
+            marking: DispatchID(value: "d_child"), rooted: "s_derived", from: host)
+
+        #expect(built[ChildEnvironment.rootMark] == "s_derived",
+                "the row displaced cowork's derived root: \(String(describing: built[ChildEnvironment.rootMark]))")
+        #expect(!built.values.contains("s_forged"),
+                "the forged attribution reached the child's environment")
+    }
 }

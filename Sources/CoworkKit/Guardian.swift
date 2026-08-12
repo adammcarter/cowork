@@ -267,6 +267,7 @@ public actor Guardian {
     private let workspace: ResolvedWorkspace?
     private let bound: ExecutionBound
     private let mark: DispatchID?
+    private let root: String?
     private let channel: DeclarationChannel?
     private let control: any ProcessControl
     private let events: any ProcessEventSource
@@ -401,7 +402,7 @@ public actor Guardian {
     private typealias Ticket = UInt64
 
     public init(invocation: Invocation, workspace: ResolvedWorkspace?, bound: ExecutionBound,
-                mark: DispatchID?, channel: DeclarationChannel?,
+                mark: DispatchID?, root: String? = nil, channel: DeclarationChannel?,
                 control: any ProcessControl, events: any ProcessEventSource,
                 discovery: (any ProcessDiscovery)? = nil,
                 conversation: Conversation? = nil,
@@ -416,6 +417,7 @@ public actor Guardian {
         self.workspace = workspace
         self.bound = bound
         self.mark = mark
+        self.root = root
         self.channel = channel
         self.control = control
         self.events = events
@@ -540,7 +542,7 @@ public actor Guardian {
 
         let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let environment = ChildEnvironment.built(declaring: invocation.environment,
-                                                 marking: mark, offering: channel,
+                                                 marking: mark, rooted: root, offering: channel,
                                                  holdingAConversation: conversation != nil)
         let pid = try control.spawn(invocation, in: workspace, environment: environment,
                                     stdio: handles)

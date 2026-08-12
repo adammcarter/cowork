@@ -42,6 +42,12 @@ public struct DispatchRecord: Equatable, Sendable {
     /// licence to guess who wrote it, because the process that did may still be
     /// running the worker.
     public private(set) var owner: Epoch?
+    /// The parent and root cowork derived when this dispatch was admitted
+    /// (ADR 015), frozen for the record's whole life.
+    ///
+    /// `nil` means the record was written before lineage existed. It is never
+    /// a licence to reconstruct or guess attribution after the fact.
+    public let lineage: Lineage?
     /// The conversation this dispatch is holding, if it is holding one. `nil`
     /// for every one-shot dispatch, which has no turns to report — a build that
     /// gave each of them a turn number would be inventing a conversation nobody
@@ -127,7 +133,8 @@ public struct DispatchRecord: Equatable, Sendable {
                 continuation: ContinuationEvidence? = nil,
                 route: DispatchRoute = .exactCLI,
                 provisioned: Bool = false,
-                teardown: TeardownDeclaration? = nil) {
+                teardown: TeardownDeclaration? = nil,
+                lineage: Lineage? = nil) {
         self.route = route
         self.provisioned = provisioned
         self.teardown = teardown
@@ -159,6 +166,9 @@ public struct DispatchRecord: Equatable, Sendable {
         // owner nobody granted would be reconcilable by whoever guessed the
         // epoch, which is the whole of what the lease refuses.
         self.owner = nil
+        // Birth-frozen here: durable encoding and both admission sites carry
+        // the attribution the accepting server actually derived.
+        self.lineage = lineage
         self.session = session
     }
 
