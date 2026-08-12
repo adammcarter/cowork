@@ -4,8 +4,6 @@
 //: @use-case:end hands.a_rejected_row_is_not_attempted
 //: @use-case:hands.a_symlink_at_the_proof_path_is_not_proven
 //: @use-case:end hands.a_symlink_at_the_proof_path_is_not_proven
-//: @use-case:hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
-//: @use-case:end hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
 //: @use-case:hands.an_endpoint_probed_as_provider_model_is_not_possible
 //: @use-case:end hands.an_endpoint_probed_as_provider_model_is_not_possible
 //: @use-case:hands.backend_id_is_the_full_dispatch_name
