@@ -17,7 +17,11 @@ import time
 import os
 import re
 
-REPO = "/Users/adamcarter/repos/cowork-v2-survivors"
+# The worktree being measured. A hardcoded path measured the tree the harness
+# was WRITTEN in rather than the one the caller is repairing — silently, and
+# with every number still looking plausible. `MUT_REPO` names it; the default
+# is only a default.
+REPO = os.environ.get("MUT_REPO", "/Users/adamcarter/repos/cowork-v2-survivors")
 CANARY = "/tmp/cowork-must-not-exist"
 
 
