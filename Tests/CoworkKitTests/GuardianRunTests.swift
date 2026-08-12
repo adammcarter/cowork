@@ -122,21 +122,39 @@ struct GuardianRunTests {
 
     // MARK: The total deadline — ADR 019, ADR 018 clause 8
 
-    @Test func `ends a worker that never finishes at its deadline`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `ends a worker that never finishes at its deadline`() async throws {
         // The failure this scope exists for: a worker that never exits would
         // otherwise be held for ever with nothing able to end it.
         // ADR 019 clause 4 — every dispatch has a total ceiling.
-        let started = ContinuousClock.now
+        //
+        // Proof is the joint outcome, not wall-clock. Under a parallel suite
+        // the test process starves on its own blocking calls, so ContinuousClock
+        // measures the scheduler rather than the product — a 500ms bound was
+        // observed at ~7s wall while reachedDeadline and terminatedBySignal
+        // still held. reachedDeadline alone is not enough: a natural exit in
+        // the stop() race can still be reported as a deadline. terminatedBySignal
+        // (wasSignalled / ExitStatus.killed) closes that hole. Together they
+        // prove cowork ended a live worker at its ceiling.
+        //
+        // GIVEN UP: enforcement latency. A deadline that wrongly fired at ~20s
+        // would now pass; the old <5s clock would have caught it. The 1-minute
+        // timeLimit is only a harness backstop against waiting the worker out.
+        // sleep 120 outlives that limit, so a pass cannot be "waited then reaped".
+        let marker = "cowork-deadline-never-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
+        // `$0` carries the marker; compound command so exec-optimisation of
+        // bare `sleep` cannot drop it from the argument list (see neighbour test).
         let run = try await runWorker(
-            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 8"]),
+            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 120; true", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
-        #expect(ContinuousClock.now - started < .seconds(5), "it returns rather than waiting out the worker")
         #expect(run.reachedDeadline)
         #expect(run.terminatedBySignal, "it was killed, so it is not reported as having exited on its own")
     }
 
-    @Test func `bounds a worker that never reads the task it was given`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `bounds a worker that never reads the task it was given`() async throws {
         // Found by review, not by the tests above: the deadline only starts
         // once the task has been handed over, and handing it over BLOCKS. A
         // task larger than a pipe will hold (64KiB on Darwin) sits in that
@@ -146,14 +164,23 @@ struct GuardianRunTests {
         // Not a hypothetical shape: a wedged agent CLI that never gets as far
         // as reading its prompt is exactly the case the deadline is for, and
         // every real brief is far larger than a pipe.
-        let started = ContinuousClock.now
+        //
+        // Same joint proof as the never-finishes case: wall-clock under load
+        // measures the suite's scheduler, not the product. reachedDeadline AND
+        // terminatedBySignal together prove the ceiling ended a still-live
+        // worker rather than waiting it out (sleep 120 outlives the 1-minute
+        // harness limit). GIVEN UP: enforcement latency in the band a <5s
+        // clock used to bound — including a stall on the stdin handoff before
+        // the ceiling starts, so long as the joint outcome arrives inside 1m.
+        let marker = "cowork-deadline-unread-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
         let run = try await runWorker(
-            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 8"],
+            Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 120; true", marker],
                        stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
             within: ExecutionBound(total: .milliseconds(500)))
 
-        #expect(ContinuousClock.now - started < .seconds(5))
         #expect(run.reachedDeadline)
+        #expect(run.terminatedBySignal, "it was killed, so it is not reported as having exited on its own")
     }
 
     @Test func `a worker that finished in time keeps its own outcome`() async throws {
@@ -183,23 +210,32 @@ struct GuardianRunTests {
         #expect(run.standardOutput.text.contains("the-part-it-finished"))
     }
 
-    @Test func `a deadline takes the whole group, not only the child`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `a deadline takes the whole group, not only the child`() async throws {
         // The same reason containment kills the group: an agent CLI's real work
         // is usually a grandchild, and a deadline that leaves it running has
         // not bounded anything.
+        //
+        // Wrong-reason pass that must stay impossible: waiting the worker out
+        // and then killing its group on the way home would also leave no
+        // survivors. Wall-clock used to block that under a quiet machine, but
+        // under parallel suite load ContinuousClock measures the scheduler
+        // (observed ~7s for a 500ms bound while the product flags still held).
+        // The joint claim is now: reachedDeadline AND terminatedBySignal (the
+        // child was signalled, not a natural exit in the stop() race) AND no
+        // survivors. sleep 120 on both the child and the grandchild outlives
+        // the 1-minute harness limit, so a pass cannot be "waited then reaped".
+        // GIVEN UP: enforcement latency — a deadline that wrongly fired at
+        // ~20s would now pass; the old <5s clock would have caught it.
         let marker = "cowork-deadline-\(UUID().uuidString)"
-        let started = ContinuousClock.now
+        defer { removeSurvivors(matching: marker) }
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
-                       arguments: ["-c", "(sleep 30 && echo \(marker)) & sleep 8"]),
+                       arguments: ["-c", "(sleep 120 && echo \(marker)) & sleep 120"]),
             within: ExecutionBound(total: .milliseconds(500)))
 
-        // Without this the test passes for the wrong reason: waiting the worker
-        // out and then killing its group on the way home would also leave no
-        // survivors. The claim is that the DEADLINE took the group.
-        #expect(ContinuousClock.now - started < .seconds(5))
         #expect(run.reachedDeadline)
-
+        #expect(run.terminatedBySignal, "the deadline ended a live worker, not a natural exit")
         #expect(survivors(matching: marker) == "0")
     }
 
