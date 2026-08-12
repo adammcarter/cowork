@@ -838,9 +838,157 @@ struct DispatcherTests {
 
     // MARK: Transports, snapshot, station, lineage
 
-    @Test func `relays an endpoint dispatch with no local agent process`() { unimplemented() }
+    @Test func `relays an endpoint dispatch with no local agent process`() async throws {
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        let endpoint = try RespondingEndpointListener()
+        defer {
+            endpoint.close()
+            #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        }
+        let configuration = Configuration(
+            backends: ["helper": Self.helper],
+            providers: ["omlx": Provider(baseURL: "http://127.0.0.1:\(endpoint.port)")])
+        let dispatcher = Dispatcher(configuration: configuration, registry: registry,
+                                    control: control, events: { [events] in events },
+                                    workspaces: WorkspacesStub())
 
-    @Test func `serves every dispatch from the snapshot it was born with`() { unimplemented() }
+        let id = try await dispatcher.dispatch(task: "name the smallest prime",
+                                               backend: "omlx/qwen",
+                                               workspace: .unconfined)
+        guard endpoint.waitForRequest(number: 1) else {
+            Issue.record("the endpoint relay did not send its one request to the provider")
+            return
+        }
+        endpoint.respondToNextRequest()
+        let terminal = try #require(await registry.wait(id, for: .seconds(5)),
+                                    "the endpoint dispatch never reached an ending")
+        let admitted = try #require(try records.record(id),
+                                    "the returned endpoint identifier has no dispatch record")
+
+        #expect(control.calls.isEmpty, """
+        a model backend reached the process seam. There is no process image in a provider row.
+        """)
+        #expect(admitted.id == id, """
+        the identifier returned for the endpoint dispatch does not name a stored record.
+        """)
+        #expect(admitted.route == .provider(name: "omlx", model: "qwen"), """
+        the endpoint record lost the provider and model route that actually served it: \
+        \(admitted.route)
+        """)
+        #expect(terminal.state == .succeeded
+                && terminal.verdict == Verdict(state: .succeeded,
+                                               diagnostics: ["endpoint.finish=stop"],
+                                               strength: .finishReasonOnly), """
+        the endpoint answered with finish_reason=stop, but the dispatch did not carry that \
+        observed ending as its succeeded verdict: state=\(terminal.state), \
+        verdict=\(String(describing: terminal.verdict))
+        """)
+    }
+
+    @Test func `serves every dispatch from the snapshot it was born with`() async throws {
+        #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        let configurationFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dispatcher-snapshot-\(UUID().uuidString).toml")
+        defer {
+            do {
+                try FileManager.default.removeItem(at: configurationFile)
+            } catch {
+                Issue.record("snapshot fixture cleanup failed: \(error)")
+            }
+            #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+        }
+        let endpoint = try RespondingEndpointListener()
+        defer { endpoint.close() }
+
+        let original = """
+        [cli.helper]
+        executable = "/bin/cat"
+        args = []
+        task_delivery = "stdin_raw"
+
+        [provider.omlx]
+        base_url = "http://127.0.0.1:\(endpoint.port)"
+        """
+        let changed = """
+        [cli.helper]
+        executable = "/bin/cat"
+        args = []
+        task_delivery = "stdin_raw"
+        """
+        try original.write(to: configurationFile, atomically: true, encoding: .utf8)
+
+        let bornConfiguration = try Configuration.read(contentsOf: configurationFile.path)
+        let bornRecords = DispatchRecordsSpy()
+        let bornRegistry = Registry(records: bornRecords, owner: Epoch.minted())
+        let bornControl = RecordingProcessControl()
+        let bornEvents = RecordingProcessEventSource()
+        let bornDispatcher = Dispatcher(
+            configuration: bornConfiguration, registry: bornRegistry, control: bornControl,
+            events: { [bornEvents] in bornEvents }, workspaces: WorkspacesStub())
+
+        let first = try await bornDispatcher.dispatch(task: "first request",
+                                                      backend: "omlx/qwen",
+                                                      workspace: .unconfined)
+        guard endpoint.waitForRequest(number: 1) else {
+            Issue.record("the first endpoint dispatch never became observably in flight")
+            return
+        }
+        let inFlight = try #require(try bornRecords.record(first),
+                                    "the in-flight endpoint dispatch has no record")
+        #expect(inFlight.state == .running, """
+        the provider has received the first request, but the dispatch is not recorded as running.
+        """)
+
+        try changed.write(to: configurationFile, atomically: true, encoding: .utf8)
+
+        let changedConfiguration = try Configuration.read(contentsOf: configurationFile.path)
+        let changedRecords = DispatchRecordsSpy()
+        let changedRegistry = Registry(records: changedRecords, owner: Epoch.minted())
+        let changedControl = RecordingProcessControl()
+        let changedEvents = RecordingProcessEventSource()
+        let changedDispatcher = Dispatcher(
+            configuration: changedConfiguration, registry: changedRegistry,
+            control: changedControl, events: { [changedEvents] in changedEvents },
+            workspaces: WorkspacesStub())
+        await #expect(throws: Dispatcher.Failure.refused(
+            .noSuchBackend(named: "omlx/qwen", configured: ["helper"])
+        )) {
+            try await changedDispatcher.dispatch(task: "control request",
+                                                 backend: "omlx/qwen",
+                                                 workspace: .unconfined)
+        }
+        await changedRegistry.shutdown()
+
+        endpoint.respondToNextRequest()
+        let firstEnding = try #require(await bornRegistry.wait(first, for: .seconds(5)),
+                                       "the in-flight dispatch did not finish from its birth snapshot")
+        #expect(firstEnding.state == .succeeded
+                && firstEnding.verdict?.diagnostics == ["endpoint.finish=stop"], """
+        rewriting the source file disturbed a dispatch already in flight against the original \
+        provider: state=\(firstEnding.state), verdict=\(String(describing: firstEnding.verdict))
+        """)
+
+        let second = try await bornDispatcher.dispatch(task: "second request",
+                                                       backend: "omlx/qwen",
+                                                       workspace: .unconfined)
+        guard endpoint.waitForRequest(number: 2) else {
+            Issue.record("""
+            the dispatcher born from config A did not send a second request after config B \
+            removed its provider
+            """)
+            return
+        }
+        endpoint.respondToNextRequest()
+        let secondEnding = try #require(await bornRegistry.wait(second, for: .seconds(5)), """
+        the same live dispatcher stopped serving the provider after its source file changed
+        """)
+        #expect(secondEnding.state == .succeeded
+                && secondEnding.verdict?.diagnostics == ["endpoint.finish=stop"], """
+        a second dispatch on the same live dispatcher did not resolve the provider from the \
+        snapshot that dispatcher was born with: state=\(secondEnding.state), \
+        verdict=\(String(describing: secondEnding.verdict))
+        """)
+    }
 
     @Test func `keeps a dispatch alive after its caller exits`() { unimplemented() }
 
@@ -917,6 +1065,199 @@ struct DispatcherTests {
     }
 
     @Test func `derives lineage and ignores forged attribution`() { unimplemented() }
+}
+
+/// A real loopback HTTP endpoint whose replies are released by the test.
+///
+/// Receiving the complete request is the deterministic in-flight boundary: a
+/// test may change something after the request is on the wire, then let the
+/// provider answer without racing a timer or a scheduler.
+private final class RespondingEndpointListener: @unchecked Sendable {
+    let port: Int
+
+    private let listening: Int32
+    private let condition = NSCondition()
+    private let serving = DispatchGroup()
+    private var activeConnection: Int32?
+    private var requestsReceived = 0
+    private var responsesAllowed = 0
+    private var isClosed = false
+
+    init() throws {
+        let opened = socket(AF_INET, SOCK_STREAM, 0)
+        guard opened >= 0 else { throw Fault.noSocket }
+        listening = opened
+
+        var reuse: Int32 = 1
+        setsockopt(opened, SOL_SOCKET, SO_REUSEADDR, &reuse,
+                   socklen_t(MemoryLayout<Int32>.size))
+        var wanted = sockaddr_in()
+        wanted.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        wanted.sin_family = sa_family_t(AF_INET)
+        wanted.sin_port = 0
+        wanted.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &wanted) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(opened, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0, listen(opened, 8) == 0 else {
+            _ = Darwin.close(opened)
+            throw Fault.noSocket
+        }
+
+        var given = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &given) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(opened, $0, &length)
+            }
+        }
+        guard named == 0 else {
+            _ = Darwin.close(opened)
+            throw Fault.noSocket
+        }
+        port = Int(UInt16(bigEndian: given.sin_port))
+
+        serving.enter()
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            serve()
+            serving.leave()
+        }
+    }
+
+    func waitForRequest(number: Int, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        condition.lock()
+        defer { condition.unlock() }
+        while requestsReceived < number, !isClosed {
+            guard condition.wait(until: deadline) else { break }
+        }
+        return requestsReceived >= number
+    }
+
+    func respondToNextRequest() {
+        condition.lock()
+        responsesAllowed += 1
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func close() {
+        condition.lock()
+        guard !isClosed else {
+            condition.unlock()
+            return
+        }
+        isClosed = true
+        if let activeConnection {
+            _ = Darwin.shutdown(activeConnection, SHUT_RDWR)
+        }
+        _ = Darwin.shutdown(listening, SHUT_RDWR)
+        condition.broadcast()
+        condition.unlock()
+
+        _ = Darwin.close(listening)
+        serving.wait()
+    }
+
+    private func serve() {
+        while true {
+            let connection = accept(listening, nil, nil)
+            guard connection >= 0 else { return }
+
+            var noBrokenPipe: Int32 = 1
+            setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &noBrokenPipe,
+                       socklen_t(MemoryLayout<Int32>.size))
+            condition.lock()
+            if isClosed {
+                condition.unlock()
+                _ = Darwin.close(connection)
+                return
+            }
+            activeConnection = connection
+            condition.unlock()
+
+            serve(connection)
+
+            condition.lock()
+            activeConnection = nil
+            let done = isClosed
+            condition.unlock()
+            _ = Darwin.close(connection)
+            if done { return }
+        }
+    }
+
+    private func serve(_ connection: Int32) {
+        guard readCompleteRequest(from: connection) else { return }
+
+        condition.lock()
+        requestsReceived += 1
+        condition.broadcast()
+        while responsesAllowed == 0, !isClosed {
+            condition.wait()
+        }
+        guard !isClosed else {
+            condition.unlock()
+            return
+        }
+        responsesAllowed -= 1
+        condition.unlock()
+
+        sendAll(Self.response, to: connection)
+    }
+
+    private func readCompleteRequest(from connection: Int32) -> Bool {
+        let separator = Data("\r\n\r\n".utf8)
+        var request = Data()
+        var expectedBytes: Int?
+        var buffer = [UInt8](repeating: 0, count: 4096)
+
+        while expectedBytes.map({ request.count < $0 }) ?? true {
+            let received = buffer.withUnsafeMutableBytes {
+                Darwin.recv(connection, $0.baseAddress, $0.count, 0)
+            }
+            guard received > 0 else { return false }
+            request.append(contentsOf: buffer.prefix(received))
+
+            if expectedBytes == nil, let end = request.range(of: separator) {
+                let headers = String(decoding: request[..<end.lowerBound], as: UTF8.self)
+                let contentLength = headers.components(separatedBy: "\r\n")
+                    .first { $0.lowercased().hasPrefix("content-length:") }
+                    .flatMap { Int($0.dropFirst("content-length:".count)
+                        .trimmingCharacters(in: .whitespaces)) } ?? 0
+                expectedBytes = end.upperBound + contentLength
+            }
+        }
+        return true
+    }
+
+    private func sendAll(_ response: Data, to connection: Int32) {
+        response.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return }
+            var sent = 0
+            while sent < bytes.count {
+                let written = Darwin.send(connection, start.advanced(by: sent),
+                                          bytes.count - sent, 0)
+                guard written > 0 else { return }
+                sent += written
+            }
+        }
+    }
+
+    private static let response: Data = {
+        let body = Data(#"{"choices":[{"message":{"role":"assistant","content":"two"},"finish_reason":"stop"}]}"#.utf8)
+        let headers = "HTTP/1.1 200 OK\r\n"
+            + "Content-Type: application/json\r\n"
+            + "Content-Length: \(body.count)\r\n"
+            + "Connection: close\r\n\r\n"
+        var response = Data(headers.utf8)
+        response.append(body)
+        return response
+    }()
+
+    enum Fault: Error { case noSocket }
 }
 
 /// A credentials source that always faults. Absence is `nil`; a source fault is
