@@ -62,10 +62,23 @@ struct TheWitnessIsHandleEqualityAndNothingElseJourney {
         let run = try chain("resumes",
                             ContinuationWorkers.echoing(issued, saying: followUpPayload(subject)))
 
-        #expect(fact(Continuation.sent, in: run.followUp) == issued,
+        #expect(fact(Continuation.sent, in: run.followUp) == Continuation.present,
                 "cowork sent the predecessor's own handle: \(run.followUp)")
-        #expect(fact(Continuation.returned, in: run.followUp) == issued,
-                "and the same one came back — that IS the witness: \(run.followUp)")
+        #expect(fact(Continuation.returned, in: run.followUp) == Continuation.present,
+                "and something came back: \(run.followUp)")
+        // The EQUALITY, read off the worker rather than off cowork's field.
+        // This fixture echoes back whatever handle it was given, so its own
+        // transcript naming `issued` proves cowork sent exactly those bytes and
+        // exactly those came back — the claim the old `== issued` assertion
+        // made, at a layer that discloses nothing, because a worker's own words
+        // are already the worker's to publish. Cowork's fields say `present`
+        // and `continued`; ADR 003 clause 8 says the bytes are never returned.
+        #expect(spokenOnStdout(run.followUp).contains(issued),
+                """
+                the fixture landed: the resumed run really was handed this handle and really \
+                did hand it back. Without this the pair below is satisfied by a build that sent \
+                nothing and called it a witness: \(run.followUp)
+                """)
         #expect(fact(Continuation.verdict, in: run.followUp) == Continuation.continued,
                 """
                 so the verdict is `continued`, and this is the ONLY shape that earns it: an \
@@ -82,13 +95,21 @@ struct TheWitnessIsHandleEqualityAndNothingElseJourney {
                                 issued, thenIssuing: substituted,
                                 saying: followUpPayload(subject)))
 
-        #expect(fact(Continuation.sent, in: run.followUp) == issued,
+        #expect(fact(Continuation.sent, in: run.followUp) == Continuation.present,
                 "cowork sent the predecessor's own handle: \(run.followUp)")
-        #expect(fact(Continuation.returned, in: run.followUp) == substituted,
+        #expect(fact(Continuation.returned, in: run.followUp) == Continuation.present,
                 """
-                the handle that DID come back is recorded beside the verdict, not discarded: \
-                a worker that started a new conversation has told the caller which one, and \
-                that is the thing they need to follow up next: \(run.followUp)
+                and a handle DID come back — said, rather than left out. `present` beside \
+                `unwitnessed` is exactly "something arrived and it was not ours", which is the \
+                whole of what a caller acts on: \(run.followUp)
+                """)
+        #expect(spokenOnStdout(run.followUp).contains(substituted),
+                """
+                the fixture landed: the worker really did start a new conversation and name it. \
+                The bytes are the WORKER's to publish and not cowork's — the caller never needs \
+                them, because `follow_up` takes an id and cowork keeps the handle itself. That \
+                the substituted handle is KEPT, and used to launch the next turn, is proved in \
+                `AHandleIsPrivateStateAndStatusServesItsPresenceJourney`: \(run.followUp)
                 """)
         #expect(fact(Continuation.verdict, in: run.followUp) == Continuation.unwitnessed,
                 """
@@ -113,8 +134,13 @@ struct TheWitnessIsHandleEqualityAndNothingElseJourney {
                 handle can never earn `continued`, however cleanly it exits — `unwitnessed` \
                 is the honest word and the one a caller branches on: \(run.followUp)
                 """)
-        #expect(fact(Continuation.returned, in: run.followUp) == "none",
-                "nothing came back, said as nothing rather than left out: \(run.followUp)")
+        #expect(fact(Continuation.returned, in: run.followUp) == Continuation.absent,
+                """
+                nothing came back, said as nothing rather than left out — and `absent` rather \
+                than the earlier `none`, so one key never carries words from two vocabularies: \
+                its other value is `present`, and a reader branching on one should not have to \
+                know the other is spelled differently: \(run.followUp)
+                """)
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 

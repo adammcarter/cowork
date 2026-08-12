@@ -66,8 +66,18 @@ struct AFailedResumeReturnsNothingJourney {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         let run = try predecessorThenFollowUp()
 
-        #expect(fact(Continuation.issued, in: run.predecessor) == handle,
-                "the predecessor left a real handle behind, or there is nothing to kill here")
+        #expect(fact(Continuation.issued, in: run.predecessor) == Continuation.present,
+                """
+                the predecessor left a real handle behind, or there is nothing to kill here. \
+                Presence rather than the bytes: a handle is a capability, and ADR 003 clause 8 \
+                says `status` never returns one: \(run.predecessor)
+                """)
+        #expect(spokenOnStdout(run.predecessor).contains(handle),
+                """
+                and it is THIS fixture's handle — read off the worker's own completion object, \
+                which is the worker's to publish. Without it, `present` alone would be satisfied \
+                by a build that recorded some other handle entirely: \(run.predecessor)
+                """)
         #expect(fact(Continuation.verdict, in: run.followUp) == Continuation.unwitnessed,
                 """
                 a failed resume returns no completion object, so there is nothing that could \
@@ -83,15 +93,28 @@ struct AFailedResumeReturnsNothingJourney {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         let run = try predecessorThenFollowUp()
 
-        #expect(fact(Continuation.sent, in: run.followUp) == handle,
+        #expect(fact(Continuation.sent, in: run.followUp) == Continuation.present,
                 """
-                the handle cowork SENT is on the record, so a reader can see what was tried \
+                the record says a handle WAS sent, so a reader can see that something was tried \
                 rather than only that it did not work: \(run.followUp)
                 """)
-        #expect(fact(Continuation.returned, in: run.followUp) == "none",
+        // WHICH handle, read off the worker's own refusal rather than off
+        // cowork's field. This fixture prints the handle it was resumed with,
+        // so its stderr naming `handle` proves cowork sent exactly those bytes —
+        // the claim the old `== handle` assertion made, at the layer where a
+        // handle is legitimately allowed to be, and disclosing nothing cowork
+        // chose to disclose.
+        #expect(run.followUp.contains("No conversation found with session ID: \(handle)"),
                 """
-                "a different handle came back" and "no handle came back at all" are different \
-                facts and a caller acts differently on them: \(run.followUp)
+                the predecessor's own handle was not the thing cowork sent. Presence says a \
+                handle went out; the worker saying which one back is what makes that checkable \
+                without `status` handing anybody a capability: \(run.followUp)
+                """)
+        #expect(fact(Continuation.returned, in: run.followUp) == Continuation.absent,
+                """
+                "a handle came back" and "no handle came back at all" are different facts and a \
+                caller acts differently on them — and WHICH handle came back is answered by the \
+                verdict beside this line, never by bytes: \(run.followUp)
                 """)
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }

@@ -109,9 +109,14 @@ enum NextCall {
     static let expiredAfter = "wait-expired-after"
     static let waitsExpired = "waits-expired"
 
-    /// The handle a dispatch issued, as the record reports it. Somebody else's
-    /// bytes, arriving through a channel nobody had counted.
-    static let continuationHandle = "continuation-handle"
+    // The fourth channel — a continuation handle — used to be READ BACK here,
+    // because the record rendered somebody else's bytes under
+    // `continuation-handle:`. It no longer does: the handle is private state and
+    // `status` serves only its presence, so the channel is closed rather than
+    // defended and there is nothing here to read a foreign string out of. The
+    // key itself lives in `Continuation.issued`, where the vocabulary is written
+    // down once; a second spelling here would be a second answer to one
+    // question.
 }
 
 /// One call, ready to make.
@@ -319,8 +324,9 @@ enum NextCallWorkers {
     /// The handle travels as a `%s` ARGUMENT rather than inside the format, and
     /// printf performs no escape processing on arguments — so `\\n` reaches the
     /// JSON intact and decodes to a newline in the handle's value. `Continuation`
-    /// performs no character validation on what it reads back, and the record
-    /// renders it under `continuation-handle:`.
+    /// performs no character validation on what it reads back, which is why the
+    /// question of what the RENDERING then does with it had to be answered: the
+    /// answer is that it renders none of it.
     static func issuingTheHandle(_ handle: String, saying what: String) -> String {
         """
         printf '{"session_id":"%s","text":"%s"}\\n' '\(handle)' '\(what)'

@@ -79,11 +79,19 @@ struct AnAcknowledgedChangeForfeitsTheWitnessForEverJourney {
 
         #expect(!approved.child.isError,
                 "the acknowledgement bought the launch: \(approved.child.text)")
-        #expect(fact(Continuation.returned, in: approved.status) == handle,
+        #expect(fact(Continuation.returned, in: approved.status) == Continuation.present,
+                "and a handle came back at all: \(approved.status)")
+        // The EQUALITY, read off B rather than off cowork's field. Every worker
+        // here echoes back whatever handle it is given, so B's own transcript
+        // naming `handle` is proof that the very handle went out and the very
+        // handle came back — which is what makes this the interesting case
+        // rather than an ordinary miss. Cowork says `present`, because a handle
+        // is a capability and ADR 003 clause 8 says `status` never returns one.
+        #expect(spokenOnStdout(approved.status).contains(handle),
                 """
-                and B really did hand the very handle back — the equality holds, which is \
-                what makes this the interesting case rather than an ordinary miss: \
-                \(approved.status)
+                B did not hand the very handle back, so the equality this case turns on never \
+                held and the forfeit below would be indistinguishable from an ordinary failed \
+                comparison: \(approved.status)
                 """)
         #expect(fact(Continuation.verdict, in: approved.status) == Continuation.forfeited,
                 """

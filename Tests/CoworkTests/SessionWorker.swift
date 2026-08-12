@@ -360,7 +360,15 @@ func openingASession(task: String, backend: String)
 /// well-formed line could still forge one. No fixture here puts an unvalidated
 /// payload in a task; the payloads a test cannot control the shape of are the
 /// REPLIES, and those come back through stdout, which this cut removes.
-private func spokenByCowork(_ text: String) -> Substring {
+///
+/// **Internal rather than private, because a journey now asserts on the REGION
+/// and not only on a key inside it.** "Cowork never writes a continuation
+/// handle down" is a claim about everything cowork authored, so it cannot be
+/// made one key at a time — a build that moved the bytes to a key nobody named
+/// would satisfy every per-key assertion there is. The cut itself stays in one
+/// place: two spellings of "where cowork stops speaking" would be two journeys
+/// able to disagree about what they read.
+func spokenByCowork(_ text: String) -> Substring {
     let banners = ["\n--- stdout ---", "\n--- stderr ---"]
     let cut = banners.compactMap { text.range(of: $0)?.lowerBound }.min()
     return text[text.startIndex..<(cut ?? text.endIndex)]

@@ -108,8 +108,8 @@ use_cases:
           - Follow up against a worker that answers cleanly and declares no handle at all.
     observable_outcomes:
       - "The comparison is mechanical: the handle that came back either equals the one cowork sent or it does not, and cowork judges nothing further."
-      - A different handle is `unwitnessed`, and the handle that DID come back is recorded beside the verdict rather than discarded.
-      - No handle at all is `unwitnessed` with the returned handle recorded as `none` — a backend that returns nothing can never earn `continued`, however cleanly it exits.
+      - "A different handle is `unwitnessed`, with `continuation-handle-returned: present` beside it saying a handle DID arrive. The handle itself is kept by cowork for the next turn and never published — it is a capability against a conversation the caller never asked for."
+      - "No handle at all is `unwitnessed` with `continuation-handle-returned: absent` — a backend that returns nothing can never earn `continued`, however cleanly it exits."
       - The dispatch's own ending and its continuation verdict stay separate fields; a `succeeded` process never stands in for a witnessed continuation.
     host_applicability:
       - host_surface: claude.cli
@@ -151,8 +151,8 @@ use_cases:
           - Try to build a third dispatch on the failed one.
     observable_outcomes:
       - "The failed resume produces zero bytes of stdout and a non-zero exit, so there is nothing that could carry a handle back: the verdict is `unwitnessed`."
-      - The handle cowork SENT is on the record, so a reader can see what was tried rather than only that it did not work.
-      - The handle that came back is recorded as `none`, distinct from a different handle having come back.
+      - "The record says a handle WAS sent (`continuation-handle-sent: present`), so a reader can see that something was tried rather than only that it did not work. Which handle is visible where a handle is legitimately allowed to be — the argv of the launch, and the worker's own refusal quoting it back."
+      - "`continuation-handle-returned: absent` — nothing came back, which is a different fact from a different handle having come back, and neither is stated in bytes."
       - The dispatch ends `failed` on its own worker's exit, and the worker's own reason survives on stderr where the caller can read it.
       - The failed dispatch issues no handle of its own, so no chain continues past a resume that demonstrably did not happen.
       - None of this is a refusal — the follow-up was admitted, launched and ended honestly.
@@ -561,6 +561,57 @@ use_cases:
       - Handing back a fresh request under a lineage pointer is the silent degradation ADR 016 clause 4 forbids, and the answer would even look right.
       - "The refusal admits no dispatch and contacts nothing: for a relay the request is the disclosure, exactly as the spawn is for an argv backend."
       - The refusal is about the predecessor's transport and nothing else — a provider row sitting in the same configuration changes nothing for a CLI follow-up.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_handle_is_private_state_and_status_serves_only_its_presence
+    title: A continuation handle is private state — status says a handle exists and never what it is, and cowork sends it back itself
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-003, adr-016, continuation, disclosure]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 003 clause 8 — continuation handles are opaque private state, stored in protected dispatch data, never returned by status or output, and never written to shared status records or diagnostic history"}
+          - {kind: adr, ref: "ADR 016 clause 2, the output row — private continuation handles are never returned"}
+          - {kind: defect, ref: "Status.swift continuationLines renders the handle bytes on three lines: continuation-handle-sent, continuation-handle-returned and continuation-handle. Folding via oneLine stops a handle forging a field and hands the capability over unchanged"}
+    actor: An orchestrating agent reading a finished dispatch it may want to continue
+    intent: Learn whether this dispatch can be continued, without being handed a capability it has no use for.
+    preconditions:
+      - A CLI backend whose row declares both `continuation_field` and `resume_args`.
+      - A worker that issues a handle on a fresh run.
+    trigger: The agent calls `status`, then `follow_up`.
+    scenarios:
+      - id: dispatch.continuation.a_handle_is_private_state_and_status_serves_only_its_presence.main
+        kind: steps
+        steps:
+          - Read a settled dispatch whose worker issued a handle.
+          - Follow it up, and read the argv the successor was actually launched with.
+          - Follow up a worker that answers cleanly and declares no handle at all.
+          - Follow up a worker that quietly starts over and issues a different handle, then continue from there.
+          - Read a dispatch against a row that declares no continuation mechanism at all.
+    observable_outcomes:
+      - "Nothing cowork itself wrote — no line anywhere above the `--- stdout ---` fence — carries the handle's bytes, under any key."
+      - "`continuation-handle: present` says a handle was issued and a successor is possible; the key is absent entirely when none was."
+      - "`continuation-handle-sent: present` says a handle went out, and `continuation-handle-returned:` is `present` or `absent` — never bytes, and never the earlier `none`."
+      - "Which handle came back is answered by the verdict beside it: `present` plus `continued` is the same one, `present` plus `unwitnessed` is a different one, `absent` is nothing at all."
+      - Cowork still HOLDS the handle it stopped serving — a follow-up is admitted and the successor's argv carries the exact bytes under the resume flag, which the caller never supplies and never sees.
+      - A handle a worker substituted is kept too, so the chain carries on from where the worker actually is, without the substituted bytes ever being published.
+      - A dispatch against a row with no continuation mechanism states none of the three keys, so `absent` is never said about a run that could never have continued.
+      - "OUT OF SCOPE, stated rather than implied: a worker that prints its own handle on its own stdout has that transcript echoed back. Removing bytes from a transcript is ADR 006 clause 7's output redactor, which is not built, and is tracked as its own violation."
     host_applicability:
       - host_surface: claude.cli
         supported: true
