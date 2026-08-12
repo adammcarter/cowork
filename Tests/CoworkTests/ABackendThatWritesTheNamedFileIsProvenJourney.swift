@@ -1,3 +1,5 @@
+//: @use-case:hands.a_rejected_row_is_not_attempted
+//: @use-case:end hands.a_rejected_row_is_not_attempted
 //: @use-case:hands.a_writer_is_proven_and_silence_is_not_proven
 //: @use-case:end hands.a_writer_is_proven_and_silence_is_not_proven
 //: @use-case:hands.an_endpoint_is_not_possible_without_contact
@@ -245,6 +247,71 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(after.isEmpty, """
         a capabilities call wrote a dispatch directory, so it was not a look: \
+        \(after.map(\.lastPathComponent))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    // MARK: A rejected row, asked about BOTH ways it can be spelled
+
+    @Test(arguments: ["broken", "broken/some-model", "broken/vendor/some-model"])
+    func `a configuration-rejected row is not attempted however it is named`(asked: String)
+        throws
+    {
+        // `not_attempted` is a claim that NOTHING RAN, and the spelling decides
+        // whether it holds. `hands` splits the asked-for name at the first
+        // slash: the part before it is the configured row, and that is what the
+        // rejection is recorded against. A build that looked the WHOLE name up
+        // in the rejected map finds nothing for `broken/some-model`, falls
+        // through, and dispatches a row the reader already refused — the one
+        // thing this row promises will not happen.
+        //
+        // The bare name cannot see that, because with no slash the row and the
+        // asked-for name are the same string and both lookups agree. So the
+        // slashed spellings are the whole point, and the second of them carries
+        // a model that itself contains a slash, because the split is on the
+        // FIRST one and a last-slash split would silently pass the bare case.
+        #expect(canaryIsAbsent)
+        let records = URL(fileURLWithPath: stage.path("dispatches"))
+        let environment = try stage.configured("""
+            [cli.broken]
+            executable = "./an-image-with-no-stable-base"
+            args = ["{task}"]
+            task_delivery = "argv"
+            """)
+
+        let before = dispatchDirectories(under: records)
+        let answer = try handsAnswer(from: environment, backend: asked)
+        let after = dispatchDirectories(under: records)
+
+        #expect(!answer.isError, """
+        a configured — if rejected — row was refused rather than answered about: \
+        \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["backend-id"] == asked, """
+        backend-id is the name the caller asked about, so it can be handed straight back: \
+        \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands"] == "not_attempted", """
+        a row the reader refused was reported as `\(answer.fields["hands"] ?? "nothing")`. \
+        Anything but `not_attempted` claims an attempt that never happened — and `not_proven` \
+        in particular says it ran and left no file, which is a different and untrue statement: \
+        \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands-basis"] == "configuration_rejected", "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands-attempts"] == "0", """
+        a rejected row was attempted \(answer.fields["hands-attempts"] ?? "?") times: \
+        \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands-attempt-1"] == nil, """
+        no attempt lines when nothing ran: \(answer.raw.prefix(400))
+        """)
+        // The independent witness. The fields above are what cowork SAYS; a
+        // dispatch directory is what it DID, and only the second can settle
+        // whether a probe was really withheld.
+        #expect(after.count == before.count, """
+        asking about a rejected row wrote \(after.count - before.count) dispatch \
+        director(ies), so the row the reader would not stand behind was run anyway: \
         \(after.map(\.lastPathComponent))
         """)
         #expect(canaryIsAbsent)

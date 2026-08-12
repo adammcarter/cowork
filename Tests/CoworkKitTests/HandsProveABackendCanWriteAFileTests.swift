@@ -1,7 +1,5 @@
 //: @use-case:hands.one_failure_is_never_a_permanent_verdict
 //: @use-case:end hands.one_failure_is_never_a_permanent_verdict
-//: @use-case:hands.a_rejected_row_is_not_attempted
-//: @use-case:end hands.a_rejected_row_is_not_attempted
 //: @use-case:hands.a_symlink_at_the_proof_path_is_not_proven
 //: @use-case:end hands.a_symlink_at_the_proof_path_is_not_proven
 //: @use-case:hands.an_endpoint_probed_as_provider_model_is_not_possible

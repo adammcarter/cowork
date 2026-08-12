@@ -65,6 +65,22 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         """
     }
 
+    /// The same question asked of a `[cli.*]` row.
+    ///
+    /// Every arm above varies a PROVIDER, and a provider row cannot express the
+    /// one thing that decides whether a name is dispatchable at all — so a whole
+    /// half of the snapshot's contract was going unasked about.
+    private func cliRevision(_ body: String) throws -> String? {
+        try capabilityAnswer(from: try stage.configured("""
+        [cli.agent]
+        executable = "/bin/sh"
+        args = ["{task}"]
+        task_delivery = "argv"
+        \(body)
+
+        """)).snapshotRevision
+    }
+
     @Test(arguments: [
         ("the credential it will send",
          #"credential = "env:COWORK_RED_KEY_ONE""#,
@@ -140,6 +156,48 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         one `\(one ?? "nothing")`, another `\(another ?? "nothing")`. The reference is part of \
         the contract; the secret behind it is not, and a revision that carries it leaks whether \
         it is set.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    // MARK: The half of the snapshot a provider row cannot express
+
+    @Test(arguments: [
+        // The one that changes which NAMES exist. A row with no `model_args` is
+        // dispatched as `agent`, and `agent/some-model` is refused; declaring
+        // them inverts that. Two files disagreeing here do not merely send a
+        // different request — they disagree about what a caller is allowed to
+        // ask for, which is the sharpest form of "a different contract".
+        ("whether the row takes a model at dispatch time",
+         "", #"model_args = ["-m", "{model}"]"#),
+        ("which flag carries the model to the worker",
+         #"model_args = ["-m", "{model}"]"#, #"model_args = ["--model", "{model}"]"#),
+        ("how the model is spelled into the argument",
+         #"model_args = ["-m", "{model}"]"#, #"model_args = ["-m", "openrouter/{model}"]"#),
+    ])
+    func `changes when a CLI row changes how it takes a model`(what: String,
+                                                               before: String,
+                                                               after: String) throws {
+        // Every arm above this varies a `[provider.*]` row, and `model_args` is
+        // a `[cli.*]` key — so the digest's CLI half was asserted on by nothing
+        // here at all, and dropping the model mechanism from it left this row
+        // green. The rendering was identical because the only thing that
+        // changed was a field no fixture in this suite ever set.
+        #expect(canaryIsAbsent)
+
+        let first = try cliRevision(before)
+        let second = try cliRevision(after)
+
+        let one = try #require(first, """
+        \(what): no revision came back for `\(before.isEmpty ? "no model_args" : before)`, so \
+        the configuration was refused before anything was served and nothing below is about \
+        identity.
+        """)
+        let other = try #require(second, "\(what): no revision came back for `\(after)`.")
+        #expect(one != other, """
+        two configurations differing in \(what) claim to be the same snapshot, `\(one)`. A \
+        caller holding this word to decide whether their facts are still current is told \
+        nothing changed, while the set of dispatchable names underneath it did.
         """)
         #expect(canaryIsAbsent)
     }

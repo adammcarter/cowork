@@ -74,8 +74,24 @@ def revert(path):
     sh(f"git checkout -- {path!r}")
 
 
+def verifier_for(row):
+    """The suite `uc verify --row` would actually run, read from journeys.tsv.
+
+    Never the `suite` recorded in a mutation file: repairing a row can UPGRADE
+    its verifier from a unit suite to a journey, and a sweep that kept running
+    the old suite would be measuring a verifier the gate no longer consults.
+    """
+    tsv = os.path.join(REPO, "use-cases/verifiers/journeys.tsv")
+    for line in open(tsv):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) == 2 and parts[0] == row:
+            return parts[1]
+    return None
+
+
 def one(mut, verbose=True):
-    row, path, suite = mut["row"], mut["file"], mut["suite"]
+    row, path = mut["row"], mut["file"]
+    suite = verifier_for(row) or mut["suite"]
     rec = {"id": mut.get("id"), "row": row, "suite": suite, "file": path}
 
     if os.path.exists(CANARY):

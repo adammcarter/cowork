@@ -61,6 +61,72 @@ struct ProfileTests {
         #expect(try visible(.selecting([])).isEmpty)
     }
 
+    /// THE SAME CLAIM, ASKED OF THE LAYER A CALLER ACTUALLY REACHES.
+    ///
+    /// The arm above calls `ProfileResolution.visibleBackends` directly, and
+    /// that function is not where this rule can be lost. Between a caller and
+    /// it sits `Configuration.resolvedVisibility()`, a gate deciding whether
+    /// the resolver is consulted AT ALL — and `nil` from that gate does not
+    /// mean "nothing is visible", it means "no selection was made, so
+    /// everything is". The two answers a project can receive are `Set()` and
+    /// `nil`, and they are opposites.
+    ///
+    /// So the legacy defect has a second home. Reinstating it as
+    /// `guard case .selecting(let names) = selection, !names.isEmpty` makes an
+    /// explicitly empty selection indistinguishable from no selection, and the
+    /// arm above cannot see it: the resolver it calls is still perfectly
+    /// correct and is simply never asked.
+    ///
+    /// **This is a unit proof and cannot yet be a journey, which is a fact
+    /// about the product rather than about the test.** Nothing in `Sources/`
+    /// ever constructs a `Configuration` with a selection other than `.absent`
+    /// — the project-file reading that would set one is an unimplemented gap.
+    /// Until it lands, no tool call can put a running server into this state.
+    /// It is still worth pinning: this gate is what that reader will switch on
+    /// the day it is written, and the defect it guards is one this project has
+    /// already shipped once.
+    @Test func `an explicit empty selection exposes nothing through the gate a caller reaches`()
+        throws
+    {
+        let asked = Configuration(backends: ["opencode": Self.admitted,
+                                             "claude": Self.admitted],
+                                  providers: ["omlx": Provider(baseURL: "http://127.0.0.1:8062")],
+                                  profiles: [local, hosted],
+                                  selection: .selecting([]))
+
+        let cli = try asked.visibleCLIBackends()
+
+        #expect(cli != nil, """
+        an explicitly empty selection answered `nil`, which is the word for NO SELECTION AT \
+        ALL — so a project that asked for nothing is told it may name everything the user \
+        configured. That is the legacy defect exactly, one layer above the resolver that \
+        refuses it correctly.
+        """)
+        #expect(cli == Set<String>(), """
+        a project asking for nothing receives nothing: \(cli.map { "\($0)" } ?? "nil")
+        """)
+        #expect(try asked.visibleModels() == Set<String>(), "and no models either")
+
+        // The control, and it is what stops the assertions above being
+        // satisfied by a build that answers `Set()` to everything: saying
+        // nothing is a different question with a different answer.
+        let silent = Configuration(backends: ["opencode": Self.admitted,
+                                              "claude": Self.admitted],
+                                   providers: ["omlx": Provider(baseURL: "http://127.0.0.1:8062")],
+                                   profiles: [local, hosted],
+                                   selection: .absent)
+        #expect(try silent.visibleCLIBackends() == nil, """
+        a project that made no selection must be told `nil` — every configured row is nameable. \
+        Collapsing that into an empty set would hide rows nobody asked to hide.
+        """)
+    }
+
+    /// A minimal admitted row: this suite is about which backends are VISIBLE,
+    /// and nothing here reads anything else off a descriptor.
+    private static let admitted = Descriptor(executable: "/bin/sh",
+                                             arguments: ["{task}"],
+                                             taskDelivery: .argv)
+
     @Test func `selecting a profile narrows the set and never widens it`() throws {
         let narrowed = try visible(.selecting(["hosted"]))
 
