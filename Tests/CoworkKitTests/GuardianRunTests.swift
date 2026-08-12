@@ -197,16 +197,36 @@ struct GuardianRunTests {
         #expect(run.standardOutput.text.contains("done"))
     }
 
-    @Test func `keeps what the worker said before its deadline`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `keeps what the worker said before its deadline`() async throws {
         // ADR 020 clause 6 — cowork does not discard a transcript because the
         // run ended badly. A worker that produced most of an answer and then
         // wedged is exactly the case where the caller most needs to see it.
+        //
+        // Proof that the run ended by deadline is the joint outcome, not a
+        // short sleep the suite can out-starve. Under parallel load the test
+        // process was descheduled for >8s, so `sleep 8` finished on its own
+        // and stop() returned reachedDeadline: false — a scheduling race that
+        // looked like a product defect. sleep 120 outlives the 1-minute
+        // harness limit, so a pass cannot be "waited then reaped".
+        // reachedDeadline alone is not enough: a natural exit in the stop()
+        // race can still be reported as a deadline. terminatedBySignal closes
+        // that hole. The echo before the sleep is the point of this test and
+        // must still be observable on the transcript.
+        //
+        // GIVEN UP: enforcement latency. A deadline that wrongly fired at ~20s
+        // would now pass; wall-clock no longer bounds that band here.
+        let marker = "cowork-deadline-partial-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
+        // `$0` carries the marker; compound command so exec-optimisation of
+        // bare `sleep` cannot drop it from the argument list (see neighbour test).
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
-                       arguments: ["-c", "echo the-part-it-finished; sleep 8"]),
+                       arguments: ["-c", "echo the-part-it-finished; sleep 120; true", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
         #expect(run.reachedDeadline)
+        #expect(run.terminatedBySignal, "it was killed, so it is not reported as having exited on its own")
         #expect(run.standardOutput.text.contains("the-part-it-finished"))
     }
 
@@ -257,18 +277,34 @@ struct GuardianRunTests {
                 "the worker was asked, and had time to answer")
     }
 
-    @Test func `makes a worker that ignores the asking`() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `makes a worker that ignores the asking`() async throws {
         // The other half, and why the grace is bounded: a worker that traps
         // SIGTERM and does nothing must not thereby become unkillable. The
         // ceiling would mean nothing if declining to stop were an option.
-        let started = ContinuousClock.now
+        //
+        // Proof is the joint outcome, not wall-clock. The worker already
+        // ignores SIGTERM and loops forever, so the only way the run can end
+        // is SIGKILL after the bounded grace — reachedDeadline AND
+        // terminatedBySignal together prove that path. If the grace were
+        // unbounded the test would hang, and the 1-minute timeLimit reports
+        // that loudly. Under parallel suite load ContinuousClock measured the
+        // scheduler rather than the product (observed failures past 10s while
+        // the product flags still held).
+        //
+        // GIVEN UP: enforcement latency. A grace that wrongly stretched to
+        // ~20s would now pass; the old <10s clock would have caught it.
+        let marker = "cowork-grace-ignore-\(UUID().uuidString)"
+        defer { removeSurvivors(matching: marker) }
+        // `$0` carries the marker so a leaked infinite-loop worker can be
+        // cleaned up if a run is aborted before SIGKILL lands.
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
-                       arguments: ["-c", "trap '' TERM; while true; do sleep 0.05; done"]),
+                       arguments: ["-c", "trap '' TERM; while true; do sleep 0.05; done", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
         #expect(run.reachedDeadline)
-        #expect(ContinuousClock.now - started < .seconds(10), "the grace is bounded, not indefinite")
+        #expect(run.terminatedBySignal, "SIGKILL after the bounded grace — not an exit of its own")
     }
 
     // MARK: The mark a worker carries — ADR 022 clause 7

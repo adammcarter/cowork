@@ -90,17 +90,25 @@ struct LiveMirrorJourney {
     private func waitForAccount(
         at file: URL,
         bytesRead: Int? = nil,
+        mirrorGenerationAtLeast: Int? = nil,
         for seconds: TimeInterval = 2
     ) -> String? {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
-            if let text = try? String(contentsOf: file, encoding: .utf8) {
-                if let bytesRead {
-                    let fields = accountFields(text)
-                    if fields["bytes-read"]?.last == String(bytesRead) { return text }
-                } else if !text.isEmpty {
-                    return text
+            if let text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty {
+                let fields = accountFields(text)
+                if let bytesRead, fields["bytes-read"]?.last != String(bytesRead) {
+                    usleep(5_000)
+                    continue
                 }
+                if let minimum = mirrorGenerationAtLeast {
+                    let generation = Int(fields["mirror-generation"]?.last ?? "") ?? 0
+                    if generation < minimum {
+                        usleep(5_000)
+                        continue
+                    }
+                }
+                return text
             }
             usleep(5_000)
         }
@@ -248,8 +256,15 @@ struct LiveMirrorJourney {
             _ = waitForData(at: rotated)
             old = fileSample(rotated)
             fresh = fileSample(live("stdout", id: id, records: records))
+            // stdout.0 is created at LiveMirror.swift:73; the account that
+            // describes it is published only after append returns (flush →
+            // publish at lines 56/78). Seeing the rotated file on disk does
+            // not entitle a reader to mirror-generation >= 1 yet, so wait for
+            // that account condition rather than sampling the first account
+            // that happens to exist.
             account = waitForAccount(
-                at: live("stdout.account", id: id, records: records))
+                at: live("stdout.account", id: id, records: records),
+                mirrorGenerationAtLeast: 1)
         }
 
         let total = (old?.size ?? 0) + (fresh?.size ?? 0)
