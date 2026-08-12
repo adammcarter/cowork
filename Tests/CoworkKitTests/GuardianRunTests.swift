@@ -268,19 +268,24 @@ struct GuardianRunTests {
         // never given the chance to flush a partial answer or stop the children
         // it had started. The evidence a report carries is worse for it.
         //
-        // Without the harness timeLimit, a deadline that never fires leaves this
-        // worker looping for ever and the suite hangs rather than reporting —
-        // measured at 240s+ against a planted mutation that disabled the
-        // deadline. The three neighbours that already carry
-        // @Test(.timeLimit(.minutes(1))) failed cleanly under the same mutation.
-        // `$0` carries the marker so a leaked infinite-loop worker can be
-        // cleaned up if a run is aborted before stop lands.
+        // The harness timeLimit does NOT bound a non-cancellable suspension —
+        // measured: a never-resumed withCheckedContinuation hung past 240s
+        // under @Test(.timeLimit(.minutes(1))), while a cancellable
+        // Task.sleep of 90s was reported and terminated at 60s. Guardian's
+        // settled() waits in withCheckedContinuation (waitForChange), so the
+        // trait only names a breach; it cannot end these tests. What actually
+        // bounds them is the worker's own mortality: sleep 120 & wait exits
+        // on its own if no signal ever arrives, and when TERM does arrive
+        // wait is interrupted so the trap can echo stopping-cleanly and exit 0
+        // promptly — that promptness is the behaviour under test.
+        // `$0` carries the marker so a leaked long-lived worker can be cleaned
+        // up if a run is aborted before stop lands.
         let marker = "cowork-grace-stop-\(UUID().uuidString)"
         defer { removeSurvivors(matching: marker) }
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
                        arguments: ["-c", "trap 'echo stopping-cleanly; exit 0' TERM; "
-                           + "echo working; while true; do sleep 0.05; done", marker]),
+                           + "echo working; sleep 120 & wait", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
         #expect(run.reachedDeadline)
@@ -294,24 +299,27 @@ struct GuardianRunTests {
         // SIGTERM and does nothing must not thereby become unkillable. The
         // ceiling would mean nothing if declining to stop were an option.
         //
-        // Proof is the joint outcome, not wall-clock. The worker already
-        // ignores SIGTERM and loops forever, so the only way the run can end
-        // is SIGKILL after the bounded grace — reachedDeadline AND
-        // terminatedBySignal together prove that path. If the grace were
-        // unbounded the test would hang, and the 1-minute timeLimit reports
-        // that loudly. Under parallel suite load ContinuousClock measured the
-        // scheduler rather than the product (observed failures past 10s while
-        // the product flags still held).
+        // Proof is the joint outcome, not wall-clock. The worker ignores
+        // SIGTERM (trap '' TERM) so only SIGKILL can end it before its own
+        // mortality — reachedDeadline AND terminatedBySignal together prove
+        // that path. The harness timeLimit does NOT bound a non-cancellable
+        // suspension — measured: a never-resumed withCheckedContinuation hung
+        // past 240s under @Test(.timeLimit(.minutes(1))). Guardian's
+        // settled() waits that way, so the trait only reports; what actually
+        // bounds this test is the worker's own mortality (sleep 120 & wait).
+        // Under parallel suite load ContinuousClock measured the scheduler
+        // rather than the product (observed failures past 10s while the
+        // product flags still held).
         //
         // GIVEN UP: enforcement latency. A grace that wrongly stretched to
         // ~20s would now pass; the old <10s clock would have caught it.
         let marker = "cowork-grace-ignore-\(UUID().uuidString)"
         defer { removeSurvivors(matching: marker) }
-        // `$0` carries the marker so a leaked infinite-loop worker can be
+        // `$0` carries the marker so a leaked long-lived worker can be
         // cleaned up if a run is aborted before SIGKILL lands.
         let run = try await runWorker(
             Invocation(executable: "/bin/sh",
-                       arguments: ["-c", "trap '' TERM; while true; do sleep 0.05; done", marker]),
+                       arguments: ["-c", "trap '' TERM; sleep 120 & wait", marker]),
             within: ExecutionBound(total: .milliseconds(500)))
 
         #expect(run.reachedDeadline)
