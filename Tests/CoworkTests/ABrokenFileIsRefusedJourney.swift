@@ -135,6 +135,40 @@ struct ABrokenFileIsRefusedJourney {
         task_delivery = "argv"
 
         """),
+        // THE SAME FAULT WEARING THE TOKEN'S CLOTHES, and the case above cannot
+        // see it. Substitution is exact: `arguments.map { $0 == taskToken ? task
+        // : $0 }` replaces an argument that IS `{task}` and never one that
+        // merely contains it. So every row below has nowhere to put the task
+        // exactly as `["-c", "true"]` does — the difference is only that a
+        // reader checking for the token as a SUBSTRING would be satisfied, load
+        // the row, and launch a worker whose command line carries the literal
+        // characters `{task}` and no task at all.
+        //
+        // This is the spelling a person actually writes, which is what makes it
+        // worth refusing rather than merely possible to refuse: `--prompt={task}`
+        // is how most CLIs take a flag value, and getting it wrong here produces
+        // a worker that runs, exits 0, and answers a question nobody asked.
+        ("the token inside a flag rather than as its own argument", """
+        [cli.one]
+        executable = "/bin/sh"
+        args = ["-c", "--prompt={task}"]
+        task_delivery = "argv"
+
+        """),
+        ("the token with something appended to it", """
+        [cli.one]
+        executable = "/bin/sh"
+        args = ["{task}-and-then-some"]
+        task_delivery = "argv"
+
+        """),
+        ("the token with something in front of it", """
+        [cli.one]
+        executable = "/bin/sh"
+        args = ["please-run:{task}"]
+        task_delivery = "argv"
+
+        """),
     ])
     func `a file cowork cannot read stops it serving anything`(
         fault: String, configuration: String

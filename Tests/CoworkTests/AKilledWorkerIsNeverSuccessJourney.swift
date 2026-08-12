@@ -1,4 +1,5 @@
 //: @use-case:dispatch.verdict.a_killed_worker_never_reads_as_success
+import CoworkKit
 import Foundation
 import Testing
 
@@ -88,6 +89,46 @@ struct AKilledWorkerIsNeverSuccessJourney {
         // measurements instead of diagnoses.
         #expect(killed.contains("state: failed"))
         #expect(exited.contains("state: failed"))
+    }
+
+    // MARK: The rule is UNCONDITIONAL, and that is separately worth pinning
+
+    /// A note on why this arm exists, because it looks redundant and is not.
+    ///
+    /// The two arms above drive real signals through the real binary and are
+    /// the strong evidence here — they catch the historical defect this row was
+    /// written for, which is a wait status decoded at the wrong byte.
+    ///
+    /// What they cannot reach is the shape of the rule itself. Today a
+    /// signalled ending ALWAYS carries a non-zero number, because `ExitStatus`
+    /// only ever becomes `.killed(by:)` when the signal bits are set, and both
+    /// halves of the evidence are projected from that one value. So a build
+    /// that quietly narrowed the rule to "signalled AND non-zero" would behave
+    /// identically on every ending the product can currently construct, and
+    /// every arm above would stay green.
+    ///
+    /// That narrowing is worth refusing anyway. The rule is that being killed
+    /// OUTRANKS the exit status — not that it usually coincides with a non-zero
+    /// one — and the coincidence is a property of one enum today, not a
+    /// guarantee. Any new source of ending evidence that does not derive both
+    /// halves from the same `ExitStatus` would make the narrowed rule report a
+    /// killed worker as a success, which is the one answer this row exists to
+    /// forbid. So the rule is pinned where it is decided.
+    @Test(arguments: [Int32(0), 9, 15, 143])
+    func `a signalled ending is failed whatever number it carries`(status: Int32) throws {
+        let verdict = Verdict.of(ProcessEndingEvidence(exitStatus: status,
+                                                       terminatedBySignal: true),
+                                 declaring: nil)
+
+        #expect(verdict.state == .failed, """
+        a worker that was KILLED read as \(verdict.state) because its status was \(status). \
+        Being killed outranks the number beside it; a rule that consults the number first \
+        reports a stopped worker as having finished.
+        """)
+        #expect(verdict.diagnostics.contains("cli.signal"), "\(verdict.diagnostics)")
+        #expect(!verdict.diagnostics.contains("cli.exit"), """
+        nothing here observed an exit code, so nothing may report one: \(verdict.diagnostics)
+        """)
     }
 }
 //: @use-case:end dispatch.verdict.a_killed_worker_never_reads_as_success
