@@ -52,6 +52,75 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
+    /// What cowork says when a caller's grant resolves to a place cowork owns.
+    ///
+    /// Written out whole, and naming the path the CALLER spelled rather than the
+    /// one cowork resolved: a refusal that echoed the canonical form would leave
+    /// a caller who typed a symlink unable to find the string they are being
+    /// told about.
+    private func grantIsUnderCoworkRoot(naming path: String) -> String {
+        """
+        refused: dispatch.workspace_under_cowork_root: \(path) resolves inside cowork's own \
+        workspace root, which cowork provisions and reclaims. A caller grant in there is either \
+        a collision with a name cowork owns or a directory a reclaim may remove; grant a \
+        directory outside cowork's root, or dispatch with workspace "provisioned" and let cowork \
+        make one. Nothing was started.
+        """
+    }
+
+    /// What cowork says when a model dispatch is handed any directory at all.
+    private let endpointStartsNoWorker = """
+        refused: a workspace is the directory a WORKER is started in, and omlx/qwen starts \
+        none: a model dispatch is one request to a configured host. Dispatch it with a null \
+        workspace, which is what applying no directory action already means.
+        """
+
+    /// One spelling of a directory cowork owns, as a caller would have to type
+    /// it. An enum rather than a list of paths because a parameterised test's
+    /// arguments are evaluated with no `self` to ask, and every one of these is
+    /// a fact about THIS stage's records root.
+    enum GrantCoworkOwns: String, CaseIterable, Sendable {
+        /// The boundary itself. Cowork provisions inside this directory and
+        /// reclaims inside it, so a caller who is handed it is handed the root
+        /// of everything cowork deletes.
+        case theWorkspaceRootItself
+        /// One below the boundary, in the two names the reclaim protocol owns.
+        case theQuarantineNamespace
+        case theReclaimingNamespace
+        /// One below the boundary, in a leaf cowork could mint for a dispatch.
+        case aLeafCoworkCouldMint
+        /// The boundary again, reached by a name the caller made. Cowork's
+        /// comparison resolves symlinks on both sides, so this is the root
+        /// however it is spelled.
+        case theRootThroughASymlink
+        /// The boundary again, spelled with a dot segment that standardisation
+        /// removes.
+        case theRootThroughADotDotSegment
+    }
+
+    /// The path for one arm, plus whatever that arm has to put on disk first.
+    private func grant(for arm: GrantCoworkOwns) throws -> String {
+        switch arm {
+        case .theWorkspaceRootItself:
+            return workspaces.path
+        case .theQuarantineNamespace:
+            return workspaces.appendingPathComponent("quarantine", isDirectory: true).path
+        case .theReclaimingNamespace:
+            return workspaces.appendingPathComponent("reclaiming", isDirectory: true).path
+        case .aLeafCoworkCouldMint:
+            return workspaces.appendingPathComponent("d_one-cowork-could-mint",
+                                                     isDirectory: true).path
+        case .theRootThroughASymlink:
+            // Dangling when it is made and whole by the time cowork reads it:
+            // the root itself is created by the server at startup.
+            let link = URL(fileURLWithPath: stage.path("another-name-for-coworks-root"))
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: workspaces)
+            return link.path
+        case .theRootThroughADotDotSegment:
+            return workspaces.path + "/../workspaces"
+        }
+    }
+
 //: @use-case:dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
     @Test func `a non-absolute string cannot name a workspace`() throws {
         #expect(!FileManager.default.fileExists(atPath: canary))
@@ -75,6 +144,87 @@ struct CoworkChoosesTheProvisionedLocationJourney {
                 "the refusal happens before an identifier or record is minted")
         #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
                 "only the workspace protocol's own empty bookkeeping directories exist")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// The fence around cowork's OWN root, exercised at the value and one below
+    /// it — including the root itself, which is the arm the class was missing.
+    ///
+    /// A caller handed the root is handed the directory cowork provisions inside
+    /// and reclaims inside, so an admitted grant there is a caller working in a
+    /// tree cowork may one day remove out from under them. The refusal is
+    /// asserted through the served tool rather than against the dispatcher,
+    /// because "nothing was started" is a claim about the whole path from the
+    /// argument to the filesystem.
+    @Test(arguments: GrantCoworkOwns.allCases)
+    func `a caller grant that resolves inside cowork's own root is refused whole`(
+        _ arm: GrantCoworkOwns
+    ) throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let named = try grant(for: arm)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "work", "backend": "location",
+                          "workspace": named]) },
+        ], environment: try configured())
+
+        let refusal = try #require(replies[2])
+        #expect(refusal.isError, """
+            a grant inside cowork's own workspace root was admitted for \(arm.rawValue): \
+            \(refusal.text)
+            """)
+        #expect(refusal.text == grantIsUnderCoworkRoot(naming: named), """
+            the refusal is not the one this fence exists to give for \(arm.rawValue): \
+            \(refusal.text)
+            """)
+        #expect(dispatchDirectories(under: records).isEmpty,
+                "the refusal happens before an identifier or record is minted")
+        #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
+                "nothing was created inside the root the caller tried to name")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// The near miss, and it must be ADMITTED.
+    ///
+    /// `workspaces-sibling` is the root's own path with a suffix and no
+    /// separator, so a fence written as "begins with the root" swallows it. The
+    /// worker runs and reports its own directory, which is what makes this an
+    /// admission rather than the absence of a refusal.
+    @Test func `a directory whose name merely begins with cowork's root is admitted`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let sibling = records.appendingPathComponent("workspaces-sibling", isDirectory: true)
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "report the granted location", "backend": "location",
+                          "workspace": sibling.path]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: try configured())
+
+        let accepted = try #require(replies[2])
+        #expect(!accepted.isError, """
+            a directory OUTSIDE cowork's root was refused because its name starts with the \
+            root's: \(accepted.text)
+            """)
+        let ending = try #require(replies[3])
+        #expect(!ending.isError)
+        let record = ending.text
+        #expect(record.contains("state: succeeded"),
+                "the worker ran in the directory the caller granted: \(record)")
+        #expect(record.contains("workspace: \(real(sibling.path))"),
+                "the record names the directory the caller granted: \(record)")
+        let workerPath = spokenOnStdout(record).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(real(workerPath) == real(sibling.path),
+                "the worker's own pwd is the granted directory, not one cowork chose")
+        #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
+                "a granted directory provisions nothing inside cowork's root")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 //: @use-case:end dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
@@ -102,6 +252,82 @@ struct CoworkChoosesTheProvisionedLocationJourney {
                 "the endpoint refusal happens before an identifier or record is minted")
         #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
                 "the endpoint refusal creates no provisioned directory")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// The other two branches of the workspace union against the same endpoint.
+    ///
+    /// `provisioned` is above; this is the caller-granted path, which is the
+    /// branch the gate's own wording ("a workspace is the directory a WORKER is
+    /// started in") refuses for exactly the same reason and which nothing was
+    /// asking for. An endpoint that accepted it would record `workspace: null`
+    /// and the caller's directory would be dropped in silence.
+    @Test func `an endpoint refuses a caller-granted directory by the same name`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let granted = URL(fileURLWithPath: stage.path("a-directory-a-worker-could-have-used"))
+        try FileManager.default.createDirectory(at: granted, withIntermediateDirectories: true)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "work", "backend": "omlx/qwen",
+                          "workspace": granted.path]) },
+        ], environment: try configured())
+
+        let refusal = try #require(replies[2])
+        #expect(refusal.isError,
+                "an endpoint accepted a directory it can do nothing with: \(refusal.text)")
+        #expect(refusal.text == endpointStartsNoWorker, """
+            a granted directory is refused by a DIFFERENT name from `provisioned`, or not by \
+            this gate at all: \(refusal.text)
+            """)
+        #expect(dispatchDirectories(under: records).isEmpty,
+                "the endpoint refusal happens before an identifier or record is minted")
+        #expect(try entries(in: workspaces) == ["quarantine", "reclaiming"],
+                "the endpoint refusal creates no provisioned directory")
+        #expect(try entries(in: granted).isEmpty,
+                "nothing was put in the directory the caller named")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// The control, and it is what stops the two arms above being satisfied by a
+    /// build that refuses everything.
+    ///
+    /// A null workspace is the one branch of the union a model dispatch can
+    /// honour, so it must pass this gate — and this endpoint points at a port
+    /// nothing serves, so what it goes on to do is fail on the wire. Both facts
+    /// are asserted: the gate did not fire, and the dispatch got far enough to
+    /// be recorded and to end for a reason that is about the endpoint.
+    @Test func `an endpoint dispatch with a null workspace passes this gate`() throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "work", "backend": "omlx/qwen",
+                          "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: try configured())
+
+        let accepted = try #require(replies[2])
+        #expect(!accepted.text.contains("a workspace is the directory a WORKER is started in"), """
+            the workspace gate refused the one workspace a model dispatch can honour: \
+            \(accepted.text)
+            """)
+        #expect(!accepted.isError,
+                "a null workspace was refused by something: \(accepted.text)")
+        #expect(identifier(accepted).hasPrefix("d_"),
+                "the dispatch was admitted and given an identifier: \(accepted.text)")
+
+        let ending = try #require(replies[3])
+        let record = ending.text
+        #expect(record.contains("state: failed"),
+                "the dispatch ended on the endpoint, not on the workspace gate: \(record)")
+        #expect(record.contains("workspace: none"),
+                "no directory action was applied, and the record says so: \(record)")
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 //: @use-case:end dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created

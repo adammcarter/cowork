@@ -1,3 +1,5 @@
+import CoworkKit
+import Darwin
 import Foundation
 import Testing
 
@@ -279,6 +281,196 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         #expect(refused.isError)
         #expect(refused.text.contains("`teardown` is not an argument it declares"),
                 "the stray key stops at the declared-keys gate: \(refused.text)")
+        #expect(canaryIsAbsent)
+    }
+
+    // MARK: What a condemnation record already on disk authorises
+
+    private enum StagingFault: Error { case cannotIdentify(String) }
+
+    private func entries(in directory: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+    }
+
+    /// What the reclaim protocol means by a directory's identity, read the way
+    /// the protocol itself reads it — `lstat`, and the device narrowed through
+    /// `UInt32` exactly as `WorkspaceRoot` narrows it.
+    ///
+    /// Taken off a real directory rather than invented, so the arm that stages a
+    /// FOREIGN identity stages one a filesystem could actually have issued, and
+    /// differs from the true one in the inode alone.
+    private func identity(of path: URL) throws -> (device: UInt64, inode: UInt64) {
+        var attributes = stat()
+        guard lstat(path.path, &attributes) == 0 else {
+            throw StagingFault.cannotIdentify(path.path)
+        }
+        return (UInt64(UInt32(bitPattern: attributes.st_dev)), UInt64(attributes.st_ino))
+    }
+
+    /// The durable authority to delete a tree, hand-written the way a crashed
+    /// reclaim leaves it: a record FILE keyed by the detached entry's own name,
+    /// carrying the `leaf` it is authority over and the identity that leaf must
+    /// have.
+    ///
+    /// Filename, leaf and identity are three independent statements here on
+    /// purpose. The filename is only how the record is FOUND; what decides is
+    /// whether the leaf and identity inside it are the ones the reclaim now
+    /// resuming would itself have written.
+    private func condemn(_ entry: String, naming leaf: String, identifying tree: URL) throws {
+        let (device, inode) = try identity(of: tree)
+        let record: [String: Any] = ["leaf": leaf,
+                                     "identity": ["device": device, "inode": inode]]
+        try JSONSerialization.data(withJSONObject: record)
+            .write(to: workspaces.appendingPathComponent(".workspace-condemn.\(entry)"))
+    }
+
+    /// The condemnation record the resuming sweep finds ALREADY sitting beside
+    /// the tree it is about to condemn.
+    ///
+    /// Finding one there is not by itself news, and must not be treated as
+    /// news: the protocol writes the record and then renames, so a crash in
+    /// between leaves exactly this state and resuming means finishing that same
+    /// operation. What decides is whether the record found IS the authority
+    /// this sweep would write — same leaf, same filesystem identity. Anything
+    /// else was written about some other operation, or by nobody entitled to,
+    /// and it is not a licence to delete this tree.
+    enum ThePreExistingAuthority: String, CaseIterable, Sendable {
+        /// The crash the record exists for: exactly the authority this sweep is
+        /// about to write. The positive control, and the arm that stops the rule
+        /// collapsing into "refuse whenever a record is already there" — without
+        /// it, a build that never resumed anything would satisfy the other
+        /// three.
+        case theSameAuthorityAgain
+        /// The value's neighbour on one side: the right leaf, the identity of a
+        /// different directory. What is left behind when the tree a record was
+        /// written about has since been replaced under that name.
+        case aDifferentDirectorysIdentity
+        /// Its neighbour on the other: this tree's real identity, under a leaf
+        /// that names a different tree. Authority over something else.
+        case anotherTreesLeaf
+        /// No record at all — the ordinary, uncrashed path, and the second
+        /// control: it is what makes the two refusals above attributable to the
+        /// record's CONTENT rather than to the sweep never reaching this tree.
+        case noRecordAtAll
+
+        var authorisesRemoval: Bool {
+            self == .theSameAuthorityAgain || self == .noRecordAtAll
+        }
+    }
+
+    /// A stranded tree is deleted only where a condemnation record already on
+    /// disk is the same authority the reclaim resuming over it would write.
+    ///
+    /// The record is the durable licence to delete, and the only legitimate way
+    /// to meet one already written is to be resuming the identical operation
+    /// after a crash between the write and the rename. A build that accepted any
+    /// record found at that name would take a stale one — naming a tree since
+    /// replaced — or a planted one as authority over whatever now stands there,
+    /// which is a delete cowork never decided on.
+    ///
+    /// Driven through the built binary, because that is where the rule is
+    /// reachable and where its consequence is: the startup sweep walks
+    /// `quarantine/`, and the entry name it finds there is a name a previous
+    /// run's crash could genuinely have left a record under. The dispatch-time
+    /// `reclaim` mints a fresh UUID for every detach, so no record can honestly
+    /// be waiting at that name; this route is the one a test can stage without
+    /// racing the code it is testing. The composition root discards the sweep's
+    /// outcome list, so the difference is read where a caller could read it —
+    /// off the filesystem, after cowork has served and gone.
+    @Test(arguments: ThePreExistingAuthority.allCases)
+    func `a resumed reclaim deletes only where the record already there is its own`(
+        _ arm: ThePreExistingAuthority
+    ) throws {
+        #expect(canaryIsAbsent)
+        let environment = try stage.configured("""
+        [cli.worker]
+        executable = "/bin/pwd"
+        args = []
+        task_delivery = "stdin_raw"
+        verdict = "exit_code"
+
+        """)
+        let root = try WorkspaceRoot(at: workspaces)
+        let quarantine = workspaces.appendingPathComponent("quarantine", isDirectory: true)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+
+        // Provisioned for real, so the provision record carries the identity the
+        // sweep will judge the tree by, then stranded in `quarantine/` under a
+        // detached name — the state a crash between the detach and the delete
+        // leaves, and the state that puts the sweep on the road to condemning
+        // it.
+        let provisioned = try root.provision(for: DispatchID(value: "d_C06RESUME"))
+        let kept = "only the authority this tree was condemned under may remove it"
+        try kept.write(to: provisioned.path.appendingPathComponent("keepsake"),
+                       atomically: true, encoding: .utf8)
+        let entry = "\(provisioned.id.value)-crash"
+        let stranded = quarantine.appendingPathComponent(entry, isDirectory: true)
+        try FileManager.default.moveItem(at: provisioned.path, to: stranded)
+
+        // A live directory belonging to another dispatch, sharing no name prefix
+        // with the stranded one. Nothing staged here is authority over it.
+        let bystander = try root.provision(for: DispatchID(value: "d_C06LIVE"))
+        let live = "a live directory, never any record's to condemn"
+        try live.write(to: bystander.path.appendingPathComponent("keepsake"),
+                       atomically: true, encoding: .utf8)
+
+        // Somewhere real to take a foreign identity from, so the arm that stages
+        // the wrong one is wrong about the inode and about nothing else.
+        let elsewhere = URL(fileURLWithPath: stage.path("another-directory-entirely"),
+                            isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+
+        switch arm {
+        case .theSameAuthorityAgain:
+            try condemn(entry, naming: entry, identifying: stranded)
+        case .aDifferentDirectorysIdentity:
+            try condemn(entry, naming: entry, identifying: elsewhere)
+        case .anotherTreesLeaf:
+            try condemn(entry, naming: "\(bystander.id.value)-crash", identifying: stranded)
+        case .noRecordAtAll:
+            break
+        }
+        let keepsake = stranded.appendingPathComponent("keepsake")
+        try #require(FileManager.default.fileExists(atPath: keepsake.path), """
+            the tree was not stranded with its keepsake, so this arm asserts on a world it \
+            never staged
+            """)
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0, "cowork serves, sweeps, and exits cleanly")
+        if arm.authorisesRemoval {
+            #expect(!FileManager.default.fileExists(atPath: stranded.path), """
+                a condemnation record that is this reclaim's own did not let it finish, so the \
+                refusals below are satisfied by a sweep that condemns nothing at all
+                """)
+            #expect(try entries(in: quarantine).isEmpty,
+                    "the resumed reclaim finishes rather than leaving the tree detached")
+        } else {
+            #expect((try? String(contentsOf: keepsake, encoding: .utf8)) == kept, """
+                the sweep deleted a tree on the authority of a condemnation record that carried \
+                \(arm.rawValue) — a record already at the name is not the same thing as the \
+                record this reclaim would have written
+                """)
+            #expect(try entries(in: quarantine) == [entry], """
+                the tree a mismatched record could not authorise was moved on anyway rather than \
+                left detached where it stood
+                """)
+        }
+        #expect(try entries(in: reclaiming).isEmpty, """
+            the sweep left a reclaim in flight for a tree whose pre-existing record carried \
+            \(arm.rawValue)
+            """)
+        #expect((try? String(contentsOf: bystander.path.appendingPathComponent("keepsake"),
+                             encoding: .utf8)) == live,
+                "a live directory the sweep had no record about was disturbed")
+        #expect(try directories(in: workspaces)
+                == [bystander.id.value, "quarantine", "reclaiming"].sorted(),
+                "the live workspace namespace gained or lost a directory during the sweep")
         #expect(canaryIsAbsent)
     }
 }

@@ -44,7 +44,7 @@ metadata:
 
 use_cases:
   - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused
-    title: A provisioned directory lives under cowork's own root, and a non-absolute workspace string is refused
+    title: A provisioned directory lives under cowork's own root, and a caller-named path that is non-absolute or inside that root is refused
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -60,16 +60,25 @@ use_cases:
     intent: Get an isolated working directory without a caller-controlled string being mistaken for a location cowork owns.
     preconditions:
       - cowork is running with a configured backend.
-    trigger: "A dispatch passes `workspace: \"provisioned\"`, then passes a non-absolute workspace string."
+    trigger: "A dispatch passes `workspace: \"provisioned\"`, then a non-absolute workspace string, then an absolute path that resolves inside cowork's own workspace root."
     scenarios:
       - id: dispatch.workspace.cowork_chooses_the_location_and_a_caller_named_path_is_refused.main
         kind: steps
         steps:
           - "Dispatch with `workspace: \"provisioned\"`, and read the path cowork returns."
           - Pass a non-absolute string as workspace, and read the union refusal.
+          - Pass cowork's own workspace root ITSELF, then a name below it, then that same root spelled through a symlink and through a dot segment, and read each refusal.
+          - Pass a directory whose path merely begins with the root's own path, and watch a worker actually run in it.
     observable_outcomes:
       - The provisioned directory is under cowork's own root, and the caller learns the path only after it exists.
       - A non-absolute string is refused before anything is opened, recorded, created, or spawned; relative and `~` paths are never expanded.
+      # Added 2026-08-12. The exact-match half of this fence was undefended: a
+      # mutation sweep deleted it and every row stayed green, which would have
+      # handed a caller cowork's own workspace root — the directory cowork
+      # provisions inside and reclaims inside. The row is widened because the
+      # rule was always there; only the promise was missing.
+      - A grant resolving to cowork's own workspace root — the root ITSELF as much as anything below it, under any spelling that names it — is refused before the directory is opened, and nothing is opened, recorded, created, or spawned.
+      - "A directory outside that root is admitted and a worker runs in it, including one whose path merely begins with the root's own path — the fence is a directory boundary, never a string prefix."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -127,7 +136,7 @@ use_cases:
       mode: none
 
   - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created
-    title: An endpoint dispatch refuses provisioning because it starts no local worker and has no working directory
+    title: An endpoint dispatch refuses ANY workspace grant because it starts no local worker and has no working directory
     lifecycle: active
     value_tier: core
     journey_role: negative
@@ -144,16 +153,24 @@ use_cases:
     intent: Learn that the request cannot be honoured before cowork creates anything.
     preconditions:
       - cowork is running with a configured endpoint provider.
-    trigger: "A dispatch to `provider/model` passes `workspace: \"provisioned\"`."
+    trigger: "A dispatch to `provider/model` passes `workspace: \"provisioned\"`, then an absolute caller-granted path, then `null`."
     scenarios:
       - id: dispatch.workspace.an_endpoint_refuses_provisioning_before_anything_is_created.main
         kind: steps
         steps:
           - "Ask an endpoint-backed model for `workspace: \"provisioned\"` and read the refusal."
+          - Ask the same model for an absolute caller-granted directory, and read that refusal.
+          - "Ask it with `workspace: null` and watch the dispatch be admitted and end on the endpoint instead."
           - Inspect cowork's records and workspace root.
     observable_outcomes:
-      - The dispatch is refused by name because a model endpoint has no local working directory to provision.
-      - No identifier or record is created, and cowork's workspace root is unchanged.
+      # Widened 2026-08-12. The gate is `guard case .unconfined`, but this row
+      # promised only the `provisioned` branch — so narrowing the gate to
+      # `provisioned` alone satisfied the row AS WRITTEN while admitting a
+      # caller-granted directory a model can do nothing with. The row now names
+      # the rule the code actually holds.
+      - Every workspace branch other than `null` is refused by the same name, because a model endpoint starts no local worker to put anywhere — a caller-granted path as much as `"provisioned"`.
+      - A `null` workspace passes this gate, is admitted, and is recorded as no directory action; the refusal is about the grant, not about endpoints.
+      - No identifier or record is created for a refused grant, and cowork's workspace root is unchanged.
     host_applicability:
       - host_surface: claude.cli
         supported: true
