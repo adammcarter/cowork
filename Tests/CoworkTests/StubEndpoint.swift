@@ -69,10 +69,15 @@ final class StubEndpoint {
         // second connection ADDS to what the first recorded rather than
         // replacing it. A truncating redirect inside the loop would hide the
         // very retry the loop exists to catch.
+        // `before` is the log's size as it stands when this serving begins, taken
+        // in the PARENT shell strictly before the pipeline exists, so a producer
+        // that gates on the request can tell its own arrival from what earlier
+        // connections left behind. The producer subshell inherits it.
         script = try stage.script("\(name)-endpoint", """
         : > "\(log)"
         served=0
         while [ $served -lt \(connections) ] && [ ! -f "\(halt)" ]; do
+          before=$(wc -c < "\(log)")
           \(producer) | nc -l 127.0.0.1 \(port) >> "\(log)"
           served=$((served+1))
         done
@@ -93,7 +98,24 @@ final class StubEndpoint {
     ///
     /// It reads as cowork failing to send the task. It is the fixture answering
     /// a question it had not been asked. The same gate the delayed variant uses
-    /// fixes it: wait for the request log to be non-empty, then reply.
+    /// fixes it: wait for the request log to GROW, then reply.
+    ///
+    /// Growth, not emptiness. The log accumulates across connections on purpose
+    /// — a truncating redirect would hide the very retry the loop exists to
+    /// catch — so `[ -s "$log" ]` is already satisfied when the second serving
+    /// starts, and every connection after the first answers before its client
+    /// has sent a byte. Measured on a faithful reproduction: connection one's
+    /// first response byte at 2.04s against a request sent at 2.01s, connection
+    /// two's at 0.02s against a request not yet sent. The reply is then no
+    /// evidence that the request was recorded, and a journey reading the
+    /// accumulated capture races `nc`'s append to it — the LAST connection's
+    /// being the one exposed, because the shell waits for the whole pipeline
+    /// before it relists.
+    ///
+    /// Gating on growth past `before` restores, for every connection, the
+    /// property this comment already claimed. It is a happens-before through
+    /// the filesystem rather than a poll or a clock: shape *k*'s response
+    /// cannot be written until shape *k*'s bytes are in the log.
     ///
     /// **The gate is bounded and interruptible, and both halves were paid for.**
     /// The first spelling was `until …; do sleep 0.02; done` with no ceiling,
@@ -113,7 +135,7 @@ final class StubEndpoint {
         try self.init(stage, named: name, producing: """
         { trap 'exit 0' TERM INT
           n=0
-          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          until [ $(wc -c < "\(requestLog)") -gt $before ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
           cat "\(body)"; }
         """, servingUpTo: connections)
     }
@@ -144,7 +166,7 @@ final class StubEndpoint {
         try self.init(stage, named: name, producing: """
         { trap 'exit 0' TERM INT
           n=0
-          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
+          until [ $(wc -c < "\(requestLog)") -gt $before ] || [ -f "\(haltFile)" ] || [ $n -ge 600 ]; do sleep 0.1; n=$((n+1)); done
           sleep \(delay); cat "\(body)"; }
         """)
     }
@@ -164,7 +186,7 @@ final class StubEndpoint {
         try self.init(stage, named: name, producing: """
         { trap 'exit 0' TERM INT
           n=0
-          until [ -s "\(requestLog)" ] || [ -f "\(haltFile)" ] || [ $n -ge 50 ]; do sleep 0.1; n=$((n+1)); done
+          until [ $(wc -c < "\(requestLog)") -gt $before ] || [ -f "\(haltFile)" ] || [ $n -ge 50 ]; do sleep 0.1; n=$((n+1)); done
           n=0
           while [ ! -f "\(haltFile)" ] && [ $n -lt \(ticks) ]; do sleep 0.1; n=$((n+1)); done; }
         """)
