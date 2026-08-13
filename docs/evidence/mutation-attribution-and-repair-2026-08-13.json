@@ -680,7 +680,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "real_rule_no_seam",
+   "verdict_reason_2026_08_13_verifiers": "NEW. F_FULLFSYNC forces the DRIVE to flush its write cache; fsync only pushes as far as the drive. Both return 0 in normal operation and differ only after power loss, so there is no in-process seam and no test can distinguish them. FileSystemDispatchRecords.swift:852 `flush` is private and takes no injectable syncing strategy. The docstring at :850 already names the mutation exactly - 'the weaker guarantee, still called durable, with nobody told'. Same class as C11 and end02."
   },
   {
    "id": "dur08",
@@ -709,7 +711,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "real_hole_wrong_direction",
+   "verdict_reason_2026_08_13_verifiers": "NEW. Do NOT credit the six incidental catchers: none of them asserts mutual exclusion, they merely broke when a shared lock corrupted concurrent record writes. Crediting them would be laundering. The suite that looks purpose-built, RecordExclusionTests, cannot catch this mutation either, and the reason is instructive: its ForeignHolder spawns a PYTHON process that takes LOCK_EX on the lock file, and a held LOCK_EX blocks a LOCK_SH request just as it blocks LOCK_EX, so cowork still waits and the test still passes. The suite proves cowork RESPECTS a foreign exclusive lock; it never proves cowork TAKES one. Its own docstring at :31-33 explains it avoided two in-process claimants deliberately, which is exactly the scenario that would discriminate. The missing test is two COWORK claimants contending, where LOCK_SH grants both."
   },
   {
    "id": "dur12",
