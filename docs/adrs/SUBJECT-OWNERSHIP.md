@@ -50,7 +50,7 @@ Every architectural question below has one canonical ADR. Other records may depe
 - **Lifecycle versus clocks:** ADR 019 defines measurements and diagnostics. ADR 018 decides which ending wins.
 - **Output versus lifecycle:** ADR 020 decides what evidence is retained and whether it is complete. ADR 018 decides the worker's lifecycle; output loss does not rewrite it.
 - **Persistence versus containment:** ADR 021 owns records and recovery ownership. ADR 022 owns which processes are searched, signalled, and verified.
-- **No daemon:** ADR 021 excludes a persistent service. ADRs 017 and 022 use short-lived per-dispatch supervisors; those are dispatch-owned processes, not a daemon.
+- **The resident service:** ADR 029 owns it, and it supersedes the no-daemon decision in ADR 021 clause 1. A resident per-user station is now accepted; ADRs 017 and 022 still use short-lived per-dispatch supervisors beneath it, and those remain dispatch-owned processes rather than services of their own.
 - **Workspace authority versus workspace lifetime:** ADR 014 decides what a workspace grant permits. ADR 027 alone decides whether cowork creates the directory and when it removes it. Provisioning never widens authority.
 - **Standing prose versus the wire that carries it:** ADR 025 owns delivery and refusal. ADRs 007 and 009 only name the mechanism their transport offers.
 - **Declared states versus the race that settles them:** ADR 026 owns what `needs_input` and `blocked` mean and how they are declared. ADR 018 still decides which terminal claim wins.

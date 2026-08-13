@@ -36,6 +36,17 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def slug(title: str) -> str:
+    """A title as the set spells it in a filename.
+
+    Apostrophes are DROPPED rather than hyphenated, which is the convention the
+    set already follows: ADR 001 is `define-coworks-evidence-and-truth-model`,
+    not `define-cowork-s-...`. Every other run of non-alphanumerics becomes one
+    hyphen.
+    """
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['’]", "", title.lower())).strip("-")
+
+
 def relative_links(text: str) -> list[str]:
     return [
         target.split("#", 1)[0]
@@ -76,6 +87,19 @@ def main() -> int:
             if title_match.group(1) != number:
                 errors.append(f"{path.name}: title number does not match filename")
             titles.append(title_match.group(2))
+            # The filename SAYS SOMETHING, and it is the first thing a reader
+            # of `ls adrs/` reads. ADR 021's title and purpose were rewritten
+            # when ADR 029 reversed its premise; its filename kept asserting
+            # `...-without-a-daemon` for another thirteen records, so the
+            # directory listing stated the opposite of the decision. Nothing
+            # here noticed, because nothing here was looking — the same shape
+            # as this validator itself sitting unrun on four errors.
+            expected = f"{number}-{slug(title_match.group(2))}.md"
+            if path.name != expected:
+                errors.append(
+                    f"{path.name}: filename does not match its title "
+                    f"(expected {expected!r})"
+                )
 
         headings = re.findall(r"^## (.+)$", text, re.M)
         if headings != REQUIRED_SECTIONS:

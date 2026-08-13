@@ -34,7 +34,7 @@ Provisioning also fails. A dispatch that is refused before it starts must not le
 
 8. **Teardown failure is reported, never swallowed.** A non-zero teardown is recorded as its own settlement fact with its diagnostics. It does not change the worker's outcome, and it is not collapsed into success.
 
-9. **Teardown is not allowed to erase unresolved evidence.** Retained output, an unreadable ending, or an unsettled containment result each hold the directory, consistent with [ADR 020](020-capture-and-retain-worker-output-without-silent-loss.md) and [ADR 021](021-persist-dispatch-state-on-the-filesystem-without-a-daemon.md).
+9. **Teardown is not allowed to erase unresolved evidence.** Retained output, an unreadable ending, or an unsettled containment result each hold the directory, consistent with [ADR 020](020-capture-and-retain-worker-output-without-silent-loss.md) and [ADR 021](021-persist-dispatch-state-durably-on-the-filesystem.md).
 
 10. **Provisioning and teardown are dispatch arguments, not public tools.** The ten core tools of [ADR 016](016-fix-the-orchestrator-facing-mcp-tool-contract.md) are unchanged.
 

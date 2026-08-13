@@ -207,7 +207,7 @@ Nobody had looked at this. Four real conflicts, and one apparent conflict that r
    behaviour are exact opposites.**
 
 3. **ADR 021's filename vs. its own content.** The file is
-   `021-persist-dispatch-state-on-the-filesystem-without-a-daemon.md`, while ADR 029 — which the
+   `021-persist-dispatch-state-durably-on-the-filesystem.md`, while ADR 029 — which the
    record now cites throughout — installs precisely the resident daemon the filename refuses. The
    title inside the file has already been changed to *"Persist dispatch state durably on the
    filesystem"*; the filename was left behind and still states a decision the set has reversed.

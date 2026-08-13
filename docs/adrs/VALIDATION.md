@@ -58,7 +58,7 @@ python3 tools/validate_adrs.py
 | Which ending wins under races | [ADR 018](adrs/018-define-the-dispatch-lifecycle-and-ending-races.md) gives terminal ownership and compare-and-commit precedence one owner while keeping containment, output, and persistence orthogonal. |
 | What a timeout proves | [ADR 019](adrs/019-bound-execution-with-separate-measured-limits.md) names separate measured limits and refuses semantic diagnoses such as “hung” or “making progress”. |
 | How long output remains inspectable without silent loss | [ADR 020](adrs/020-capture-and-retain-worker-output-without-silent-loss.md) defines bounded per-dispatch retention, paging, explicit loss, binary handling, and output settlement. |
-| How no-daemon processes share and recover state | [ADR 021](adrs/021-persist-dispatch-state-on-the-filesystem-without-a-daemon.md) defines durable generations, mutation ownership, recovery leases, and conservative ambiguity handling. |
+| How dispatch state survives a crash and is recovered | [ADR 021](adrs/021-persist-dispatch-state-durably-on-the-filesystem.md) defines durable generations, mutation ownership, startup reconciliation, and conservative ambiguity handling. It no longer arbitrates between competing writers: [ADR 029](adrs/029-run-one-resident-cowork-station-per-user.md) made one resident station the sole authority, and removed the leases. |
 | What process containment actually guarantees | [ADR 022](adrs/022-bind-local-worker-processes-to-the-orchestrator-lifetime.md) retains the combined discovery mechanisms but narrows `clean` to a completed search by those mechanisms; it does not claim proof that an invisible helper cannot survive. |
 | Whether remote cancellation proves provider termination | [ADRs 002](adrs/002-define-the-local-single-user-threat-model.md), [009](adrs/009-relay-endpoint-protocols-faithfully.md), and [022](adrs/022-bind-local-worker-processes-to-the-orchestrator-lifetime.md) consistently limit the claim to stopping cowork's local relay and making a best-effort remote request. |
 
@@ -77,17 +77,17 @@ The set accepts all supplied features:
 - project-selected backend profiles; and
 - timeout mechanics.
 
-The set deliberately does not accept standing-instruction injection, worker-declared `needs_input` or `blocked` states, worktree lifecycle, fleets, workflow state, automatic ranking or fallback, machine-wide backend concurrency, public `watch` or `timeline` readers, detached jobs, hostile same-UID sandboxing, or a persistent daemon. [`V1-SCOPE.md`](V1-SCOPE.md) is the binding scope record for the recut.
+The set deliberately does not accept standing-instruction injection, worker-declared `needs_input` or `blocked` states, worktree lifecycle, fleets, workflow state, automatic ranking or fallback, machine-wide backend concurrency, public `watch` or `timeline` readers, or hostile same-UID sandboxing. [`V1-SCOPE.md`](V1-SCOPE.md) is the binding scope record for the recut.
+
+Two entries left that list with [ADR 029](adrs/029-run-one-resident-cowork-station-per-user.md), deliberately rather than by drift: **detached jobs** and **a persistent daemon**. Cowork now installs a resident per-user service and a dispatch outliving the client that started it is ordinary behaviour, because coordinating several unaware servers through a filesystem cost more than running one. [`V1-SCOPE.md`](V1-SCOPE.md) and [ADR 000](adrs/000-define-cowork-v1-as-truthful-dispatch.md) clause 6 both already recorded that; this page did not, and said the opposite for thirteen records.
 
 ## Source coverage and integrity
 
 Every original ADR is mapped in [`SOURCE-MAP.md`](SOURCE-MAP.md). [`ORIGINAL-SOURCE-MANIFEST.tsv`](ORIGINAL-SOURCE-MANIFEST.tsv) records the SHA-256 digest of the supplied archive and each of its eleven source records without placing the obsolete records beside the new source of truth.
 
-[`MANIFEST.tsv`](MANIFEST.tsv) inventories the final package. [`SHA256SUMS`](SHA256SUMS) covers every packaged file except itself and can be checked from the package root with:
+This set once also carried `MANIFEST.tsv` and `SHA256SUMS`, hashing the records themselves. Both were removed on 2026-08-13, and the reason is worth keeping: they hashed files that live **in this repository**, where git already hashes every one of them and shows any change as a diff. Two integrity mechanisms over the same bytes are one mechanism and one thing to forget to update — and this one was forgotten. Measured the day they were removed, the documented `shasum -a 256 -c SHA256SUMS` reported **9 FAILED, 1 missing, 43 OK**, and it named neither ADR 033 nor ADR 034 because both were written after it. A documented integrity check that has been quietly failing is worse than no check at all, which is the lesson [`tools/validate_adrs.py`](tools/validate_adrs.py) taught when it was found sitting unrun on four errors.
 
-```sh
-shasum -a 256 -c SHA256SUMS
-```
+`ORIGINAL-SOURCE-MANIFEST.tsv` stays, and the difference is the whole point: it hashes the **supplied archive**, which is not in this repository. Git can vouch for nothing there, so those digests are the only provenance that exists.
 
 ## Limits of this validation
 

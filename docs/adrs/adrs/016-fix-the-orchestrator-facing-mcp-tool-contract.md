@@ -47,7 +47,7 @@ The public MCP surface is the contract callers depend on. It must expose the v1 
 
 9. **`dispatch`, `send`, and `follow_up` are not exactly-once across a lost MCP response.** V1 has no caller idempotency token. A caller that loses the response must treat retry as ambiguous, inspect `list` for the current lineage, and must not blindly issue the same write again expecting deduplication.
 
-10. **A tool response is returned only after its accepted state change meets [ADR 021](021-persist-dispatch-state-on-the-filesystem-without-a-daemon.md)'s durability contract.** `dispatch` never returns an ID for work that began before its record existed. A persistence or control fault is returned as a fault, not an acknowledgement.
+10. **A tool response is returned only after its accepted state change meets [ADR 021](021-persist-dispatch-state-durably-on-the-filesystem.md)'s durability contract.** `dispatch` never returns an ID for work that began before its record existed. A persistence or control fault is returned as a fault, not an acknowledgement.
 
 11. **Exact JSON schemas are versioned reference artefacts generated from the implementation.** This ADR owns tool names and semantic boundaries; the schema reference owns field-level syntax. Breaking a core tool name or meaning requires a superseding ADR and protocol-version change.
 
