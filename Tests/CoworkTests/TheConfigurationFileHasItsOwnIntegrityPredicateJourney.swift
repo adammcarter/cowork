@@ -172,5 +172,113 @@ struct TheConfigurationFileHasItsOwnIntegrityPredicateJourney {
         """)
         #expect(canaryIsAbsent)
     }
+
+    /// A `config.toml` THIS ACCOUNT DOES NOT OWN, staged without root.
+    ///
+    /// A hard link to a root-owned file already on the machine. macOS applies no
+    /// protected-hardlinks restriction, so an unprivileged account can give an
+    /// inode it does not own a second name in a directory it does — which is the
+    /// only way to stage foreign ownership here without `sudo`. `.env`'s own
+    /// ownership arm next door is staged exactly this way.
+    ///
+    /// WORLD-READABLE on purpose, and that is what makes the arm about
+    /// OWNERSHIP. A mode-0600 root-owned file is refused at the `open`, before
+    /// ownership is ever compared, so an arm resting on one would pass against a
+    /// build that had no ownership rule here at all.
+    private func linkAConfigurationOwnedByRoot(to destination: URL) throws -> String {
+        // Shipped, root-owned, world-readable, group- and other-unwritable, and
+        // holding nothing sensitive. Several of them because a machine may be
+        // missing any one — never a key file, and never `/etc/master.passwd`.
+        let candidates = ["/etc/hosts", "/etc/services", "/etc/shells"]
+        for source in candidates {
+            var facts = stat()
+            guard lstat(source, &facts) == 0,
+                  (facts.st_mode & S_IFMT) == S_IFREG,
+                  facts.st_uid == 0, facts.st_uid != geteuid(),
+                  facts.st_mode & S_IROTH != 0,
+                  facts.st_mode & (S_IWGRP | S_IWOTH) == 0 else { continue }
+            try? FileManager.default.removeItem(at: destination)
+            guard link(source, destination.path) == 0 else { continue }
+            return source
+        }
+        throw CredentialStagingFault.cannotStageForeignOwnership(
+            "none of \(candidates) is a root-owned, world-readable, group- and "
+                + "other-unwritable regular file this account can hard-link, so a configuration "
+                + "owned by another account cannot be staged on this machine without root")
+    }
+
+    @Test func `a configuration owned by another account is refused for its ownership`() throws {
+        // THE ASYMMETRY THIS FILE DECIDES TWICE, at the one object where its two
+        // halves disagree. A root-owned ANCESTOR is admitted — `establish` takes
+        // `st_uid == 0 || st_uid == geteuid()`, because nobody in ADR 002's
+        // threat model can rename a root-owned directory's entries — and so is a
+        // root-owned symlink COMPONENT, for that same reason. The
+        // configuration's own BYTES are held to effective-UID ownership ALONE,
+        // and in the strict form that is a decision rather than an omission: a
+        // file this account cannot rewrite, and cannot recover by restoring
+        // trusted contents into a fresh inode, still decides which backends
+        // exist and which credentials are referenced before any tool is served.
+        //
+        // Admitting uid 0 here erases that decision silently. The file loads,
+        // the server starts, and nothing anywhere says cowork is serving a
+        // configuration its own account can neither correct nor replace.
+        #expect(canaryIsAbsent)
+        let station = stage.root.appendingPathComponent("owned-by-root")
+        try FileManager.default.createDirectory(at: station, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
+        let working = stage.root.appendingPathComponent("cwd")
+        try FileManager.default.createDirectory(at: working, withIntermediateDirectories: true)
+        let configuration = station.appendingPathComponent("config.toml")
+        let source = try linkAConfigurationOwnedByRoot(to: configuration)
+
+        // ANTI-VACUITY, three ways, because each of them is a way this arm could
+        // pass while establishing nothing. The object really is owned by another
+        // account; this account really can open it, so the walk reaches the
+        // ownership question at all; and the DIRECTORY holding it is this
+        // account's own, so the refusal cannot be the walk's `mutableAncestor`
+        // arriving first wearing this one's clothes.
+        var planted = stat()
+        #expect(lstat(configuration.path, &planted) == 0 && planted.st_uid == 0, """
+        \(configuration.path), hard-linked from \(source), is not owned by uid 0 on this \
+        machine, so this arm is about a different question entirely.
+        """)
+        #expect(FileManager.default.isReadableFile(atPath: configuration.path), """
+        this account cannot read \(configuration.path), so cowork refuses it at the open and \
+        this arm would pass against a build that never compares ownership at all.
+        """)
+        var holder = stat()
+        #expect(lstat(station.path, &holder) == 0 && holder.st_uid == geteuid(), """
+        the directory holding the configuration is not owned by this account, so the walk \
+        refuses it before the file's own ownership is ever asked about.
+        """)
+
+        let outcome = try conversing(in: working.path, [{ _ in .initialize }],
+                                     environment: ["COWORK_CONFIG": configuration.path,
+                                                   "COWORK_RECORDS": stage.path("dispatches")])
+
+        #expect(outcome.replies[1] == nil, """
+        cowork served on a configuration owned by uid 0. This account cannot rewrite that file \
+        and cannot restore trusted contents into a fresh inode at that name, and the file \
+        decides which backends exist and which credentials are referenced before any tool is \
+        served.
+        """)
+        // THE REASON, and not merely the refusal — the distinction is the whole
+        // arm. A build that admits a root-owned configuration goes on to read
+        // the linked file and refuses it a step later for not being TOML: same
+        // exit, same silence from a client, and an assertion that only said "it
+        // did not serve" would be green against exactly the change this exists
+        // to catch.
+        #expect(outcome.standardError.contains(
+            "owned by uid 0 rather than by the account cowork runs as"), """
+        cowork refused, and not for its OWNERSHIP. It said: \
+        \(outcome.standardError.prefix(500))
+        """)
+        #expect(outcome.exitStatus == 78, """
+        a configuration refusal is `EX_CONFIG`, so an operator's fix is in the same place \
+        whatever was wrong with the file. This one ended \
+        \(String(describing: outcome.exitStatus)).
+        """)
+        #expect(canaryIsAbsent)
+    }
 }
 //: @use-case:end credential.source.the_configuration_file_has_its_own_integrity_predicate
