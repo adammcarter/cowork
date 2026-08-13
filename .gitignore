@@ -13,7 +13,11 @@
 # use-cases: transient showcase run output (not durable evidence).
 showcase-runs/
 # use-cases: transient local verification results (the verify -> prove handoff).
-.use-cases/verification-results.jsonl
+# .use-cases/verification-results.jsonl — NO LONGER IGNORED.
+# Acceptance evidence that lives only on the machine that produced it is
+# not evidence: a fresh clone read 0 of 290 while this machine read 275.
+# The file holds hashes and metadata only — stdout_sha256, stderr_sha256,
+# row and span digests — never captured output, so it cannot carry a secret.
 
 # Local runner state: LAN address + shared key, machine-specific.
 .runner/
