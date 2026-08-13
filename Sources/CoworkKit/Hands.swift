@@ -62,6 +62,14 @@ public struct Hands: Sendable {
     /// `Capabilities.Refused.unknownBackend`.
     public enum Refused: Error, Equatable, Sendable {
         case unknownBackend(named: String, configured: [String])
+        /// Configured globally, hidden from this project by its profile
+        /// selection. Named separately from `unknownBackend` because they have
+        /// different fixes: one is a typo, the other is a decision somebody
+        /// made about this project.
+        case maskedBackend(named: String, visible: [String])
+        /// The project's profile selection cannot be resolved, so nothing was
+        /// probed — serving the whole snapshot would quietly widen reach.
+        case unusableConfiguration(String)
 
         /// Refused BY NAME, so a caller can branch without reading English.
         public var message: String {
@@ -69,6 +77,11 @@ public struct Hands: Sendable {
             case let .unknownBackend(named, configured):
                 "unknownBackend: \(named) is not in this configuration snapshot. "
                     + "Configured: \(configured.joined(separator: ", "))"
+            case let .maskedBackend(named, visible):
+                "maskedBackend: \(named) is configured but not visible to this project. "
+                    + "Visible: \(visible.joined(separator: ", "))"
+            case let .unusableConfiguration(detail):
+                "unusableConfiguration: \(detail)"
             }
         }
     }
@@ -112,18 +125,47 @@ public struct Hands: Sendable {
     /// configuration-rejected checks use the row; dispatch and `backend-id`
     /// keep the full asked-for name.
     public func rendered(for name: String) async throws(Refused) -> String {
-        let configured = (
-            Array(configuration.backends.keys)
-                + Array(configuration.unrunnableBackends.keys)
-                + Array(configuration.providers.keys)
-        ).sorted()
+        // Profile filtering BEFORE the vocabulary check (ADR 011 clause 10).
+        // Same funnel as `Dispatcher`; unrunnable keys are included because a
+        // rejected row is still inside the maskable vocabulary. A masked name
+        // must not be probed and must not come back as `not_proven`.
+        let visible: Set<String>?
+        let visibleModels: Set<String>?
+        do {
+            visible = try configuration.visibleCLIBackends()
+            visibleModels = try configuration.visibleModels()
+        } catch {
+            throw .unusableConfiguration("\(error)")
+        }
+        let cli = Set(configuration.backends.keys.filter { visible?.contains($0) ?? true })
+        let rejected = Set(configuration.unrunnableBackends.keys
+            .filter { visible?.contains($0) ?? true })
+        let offeredProviders = Set(configuration.providers.keys.filter { provider in
+            guard let visibleModels else { return true }
+            return visibleModels.contains { ModelBackend($0)?.provider == provider }
+        })
+        let configured = (Array(cli) + Array(rejected) + Array(offeredProviders)).sorted()
+
+        // An explicit empty selection names nothing. `hands` never enumerates,
+        // but a row here would be the same leak an extra identifier is on the
+        // other two tools — so the answer carries no backend at all.
+        if configured.isEmpty {
+            let revision = Capabilities.snapshotRevision(of: configuration)
+            return "configuration-snapshot-revision: \(revision)"
+        }
 
         // Same split as dispatch (`ModelBackend`): first slash separates the
         // configured row from the model's own name (which may itself carry
         // slashes). No slash → the whole name is the row.
         let row = ModelBackend(name)?.provider ?? name
 
-        guard configured.contains(row) else {
+        if configured.contains(row) {
+            // Visible — answer it.
+        } else if configuration.backends[row] != nil
+            || configuration.unrunnableBackends[row] != nil
+            || configuration.providers[row] != nil {
+            throw .maskedBackend(named: name, visible: configured)
+        } else {
             throw .unknownBackend(named: name, configured: configured)
         }
 

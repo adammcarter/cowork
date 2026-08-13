@@ -51,6 +51,14 @@ public struct Capabilities: Sendable {
         /// and a name outside it can only mean the caller asked about something
         /// that does not exist. An empty answer would conceal the typo.
         case unknownBackend(named: String, configured: [String])
+        /// Configured globally, hidden from this project by its profile
+        /// selection. Named separately from `unknownBackend` because they have
+        /// different fixes: one is a typo, the other is a decision somebody
+        /// made about this project.
+        case maskedBackend(named: String, visible: [String])
+        /// The project's profile selection cannot be resolved, so nothing was
+        /// enumerated — serving the whole snapshot would quietly widen reach.
+        case unusableConfiguration(String)
 
         /// Refused BY NAME, so a caller can branch without reading English.
         public var message: String {
@@ -58,6 +66,11 @@ public struct Capabilities: Sendable {
             case let .unknownBackend(named, configured):
                 "unknownBackend: \(named) is not in this configuration snapshot. "
                     + "Configured: \(configured.joined(separator: ", "))"
+            case let .maskedBackend(named, visible):
+                "maskedBackend: \(named) is configured but not visible to this project. "
+                    + "Visible: \(visible.joined(separator: ", "))"
+            case let .unusableConfiguration(detail):
+                "unusableConfiguration: \(detail)"
             }
         }
     }
@@ -111,14 +124,35 @@ public struct Capabilities: Sendable {
     /// the admission facts and the frozen pathnames came from.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
-        let cli = configuration.backends.keys
-        let rejected = configuration.unrunnableBackends.keys
-        let providers = configuration.providers
+        // Profile filtering BEFORE enumeration (ADR 011 clause 10). A masked
+        // name never reaches `configured:` and no masked provider is prepared
+        // or probed. Same funnel as `Dispatcher`; unrunnable keys are included
+        // because a rejected row is still inside the maskable vocabulary.
+        let visible: Set<String>?
+        let visibleModels: Set<String>?
+        do {
+            visible = try configuration.visibleCLIBackends()
+            visibleModels = try configuration.visibleModels()
+        } catch {
+            throw .unusableConfiguration("\(error)")
+        }
+        let cli = Set(configuration.backends.keys.filter { visible?.contains($0) ?? true })
+        let rejected = Set(configuration.unrunnableBackends.keys
+            .filter { visible?.contains($0) ?? true })
+        let providers = configuration.providers.filter { provider, _ in
+            guard let visibleModels else { return true }
+            return visibleModels.contains { ModelBackend($0)?.provider == provider }
+        }
+        let configured = (Array(cli) + Array(rejected) + Array(providers.keys)).sorted()
         if let name {
-            guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {
-                throw .unknownBackend(
-                    named: name,
-                    configured: (Array(cli) + Array(rejected) + Array(providers.keys)).sorted())
+            if cli.contains(name) || rejected.contains(name) || providers[name] != nil {
+                // Visible — render it.
+            } else if configuration.backends[name] != nil
+                || configuration.unrunnableBackends[name] != nil
+                || configuration.providers[name] != nil {
+                throw .maskedBackend(named: name, visible: configured)
+            } else {
+                throw .unknownBackend(named: name, configured: configured)
             }
         }
 

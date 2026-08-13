@@ -277,3 +277,48 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: catalogue.a_masked_backend_is_neither_listed_nor_offered
+    title: A backend the selected profiles mask gets no listing row, is never asked, and is never offered as an alternative
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-011, adr-012, catalogue, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 011 clause 10 — profile filtering is applied before enumeration; a masked backend does not appear as an alternative in that project"}
+          - {kind: defect, ref: "measured 2026-08-13: Catalogue.rendered(narrowedTo:credentials:) reads backends.keys, unrunnableBackends.keys and providers and applies no visibility funnel at all"}
+          - {kind: defect, ref: "catalogue is the heavier leak of the two enumerating tools: it does not merely observe that a host answered, it sends this project's credential and reads a whole model listing back from an endpoint the project may not name"}
+    actor: A project that selected a profile narrower than the machine's whole configuration
+    intent: See what the endpoints this project may use are serving, without a masked endpoint being contacted on its behalf.
+    preconditions:
+      - The global file holds a masked and a visible row of every shape, and the project selects a profile naming the visible ones.
+    trigger: A caller asks for a catalogue, narrows to one name, or mistypes a name.
+    scenarios:
+      - id: catalogue.a_masked_backend_is_neither_listed_nor_offered.main
+        kind: steps
+        steps:
+          - Ask for the catalogue over the whole snapshot and read which rows came back.
+          - Count the connections opened at every configured endpoint stub, and the credential references resolved.
+          - Narrow to each masked and each visible name in turn, and to a name nobody configured.
+    observable_outcomes:
+      - A row masked by the selected profiles gets no listing row of any kind, accepted CLI, reader-refused CLI or endpoint alike.
+      - A masked endpoint is never asked for its listing and its credential reference is never resolved, so no request is made on behalf of a project that may not name it.
+      - Narrowing to a masked name is refused as MASKED rather than as an unknown name.
+      - The alternatives the refusal carries name only backends this project may use.
+      - A project selecting no profiles still gets every configured row, so masking never narrows the common case.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

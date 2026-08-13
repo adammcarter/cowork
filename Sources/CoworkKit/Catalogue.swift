@@ -161,14 +161,35 @@ public struct Catalogue: Sendable {
     /// about a different one. `capabilities` keeps the same guard-first order.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
-        let cli = configuration.backends.keys
-        let rejected = configuration.unrunnableBackends.keys
-        let providers = configuration.providers
+        // Profile filtering BEFORE enumeration (ADR 011 clause 10). A masked
+        // name never reaches `configured:` and no masked provider is asked.
+        // Same funnel as `Dispatcher`; unrunnable keys are included because a
+        // rejected row is still inside the maskable vocabulary.
+        let visible: Set<String>?
+        let visibleModels: Set<String>?
+        do {
+            visible = try configuration.visibleCLIBackends()
+            visibleModels = try configuration.visibleModels()
+        } catch {
+            throw .unusableConfiguration("\(error)")
+        }
+        let cli = Set(configuration.backends.keys.filter { visible?.contains($0) ?? true })
+        let rejected = Set(configuration.unrunnableBackends.keys
+            .filter { visible?.contains($0) ?? true })
+        let providers = configuration.providers.filter { provider, _ in
+            guard let visibleModels else { return true }
+            return visibleModels.contains { ModelBackend($0)?.provider == provider }
+        }
+        let configured = (Array(cli) + Array(rejected) + Array(providers.keys)).sorted()
         if let name {
-            guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {
-                throw .unknownBackend(named: name,
-                                      configured: (Array(cli) + Array(rejected)
-                                          + Array(providers.keys)).sorted())
+            if cli.contains(name) || rejected.contains(name) || providers[name] != nil {
+                // Visible — list it.
+            } else if configuration.backends[name] != nil
+                || configuration.unrunnableBackends[name] != nil
+                || configuration.providers[name] != nil {
+                throw .maskedBackend(named: name, visible: configured)
+            } else {
+                throw .unknownBackend(named: name, configured: configured)
             }
         }
         var rows: [Row] = []
@@ -302,6 +323,14 @@ public struct Catalogue: Sendable {
     /// Why a call was refused outright, rather than answered with rows.
     public enum Refused: Error, Equatable, Sendable {
         case unknownBackend(named: String, configured: [String])
+        /// Configured globally, hidden from this project by its profile
+        /// selection. Named separately from `unknownBackend` because they have
+        /// different fixes: one is a typo, the other is a decision somebody
+        /// made about this project.
+        case maskedBackend(named: String, visible: [String])
+        /// The project's profile selection cannot be resolved, so nothing was
+        /// listed — serving the whole snapshot would quietly widen reach.
+        case unusableConfiguration(String)
 
         public var text: String {
             switch self {
@@ -309,6 +338,11 @@ public struct Catalogue: Sendable {
                 "no such backend: \(named). Configured backends: "
                     + configured.joined(separator: ", ")
                     + " — unknownBackend refused this call"
+            case let .maskedBackend(named, visible):
+                "maskedBackend: \(named) is configured but not visible to this project. "
+                    + "Visible: \(visible.joined(separator: ", "))"
+            case let .unusableConfiguration(detail):
+                "unusableConfiguration: \(detail)"
             }
         }
     }

@@ -204,3 +204,90 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.profiles.the_running_server_actually_applies_the_projects_selection
+    title: The server reads the project's own selection and serves every tool through it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-004, adr-012, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 004 clause 2 — the project's own ./cowork.toml is untrusted and carries exactly one thing this build reads: its profile selection"}
+          - {kind: adr, ref: "ADR 012 clause 1 — a project selects profiles and never declares them"}
+          - {kind: defect, ref: "measured 2026-08-13 by reading the composition root: nothing under Sources/ mentions ProfileSelection outside Configuration.swift and Profile.swift. main.swift reads only the global file, Configuration.selection(in:) is called from tests and from nowhere else, and configuration.selection is therefore .absent in every shipped process — so every profile rule in the build, including the masking Dispatcher already implements, is unreachable from the product"}
+    actor: A user who wrote a profile and a project that selects it
+    intent: Have the selection they wrote actually narrow what the running server will do for that project.
+    preconditions:
+      - A global configuration declares profiles, and the project directory holds a cowork.toml selecting one.
+    trigger: The server starts in that project and any tool is called.
+    scenarios:
+      - id: dispatch.profiles.the_running_server_actually_applies_the_projects_selection.main
+        kind: steps
+        steps:
+          - Start the server in a project whose cowork.toml selects one profile, and dispatch to a backend that profile does not name.
+          - Ask the same server for capabilities, for a catalogue, and for hands.
+          - Start it in a directory with no cowork.toml at all and repeat.
+    observable_outcomes:
+      - A dispatch to a masked backend is refused as masked by the running binary, not merely by the library in a test.
+      - Every enumerating tool served by that process answers through the same selection, so one project sees one backend set from all of them.
+      - A project directory with no cowork.toml still sees everything the user authorised.
+      - A cowork.toml carrying any key other than profiles is refused by name rather than passed over.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves
+    title: A profile naming a whole provider grants that provider's models, rather than granting nothing at all
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, adr-012, profiles, diagnosability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: adr, ref: "ADR 012 clause 2 — a profile member may be a whole endpoint provider, meaning every model currently discovered from it"}
+          - {kind: defect, ref: "measured 2026-08-13: Configuration.resolvedVisibility() builds its BackendCatalogue with no `discovered` map at all, so ProfileResolution.expand(.provider) returns the empty set. A profile writing `providers = [\"omlx\"]` therefore makes NOTHING nameable, and every omlx model is refused as masked — the selector loads, validates, and grants nothing"}
+          - {kind: defect, ref: "DELIBERATELY NOT COVERED by the 2026-08-13 enumeration-masking red set. That slice mirrors what Dispatcher already does, and Dispatcher has this same hole; closing it here without closing it there would make the two disagree about what a project may name"}
+    actor: A user who wrote `providers = ["omlx"]` in a profile
+    intent: Grant a project every model that provider serves without listing them one at a time.
+    preconditions:
+      - A provider is declared and is serving models, and a profile names the provider rather than its models.
+    trigger: The project dispatches to one of that provider's models, or asks any enumerating tool about it.
+    scenarios:
+      - id: dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves.main
+        kind: steps
+        steps:
+          - Select a profile naming a whole provider and dispatch to one of its models.
+          - Ask capabilities and catalogue about the same provider under that selection.
+          - Compare against a profile naming the same model explicitly.
+    observable_outcomes:
+      - A profile naming a provider makes that provider's models nameable, so the selector is not a grant that quietly grants nothing.
+      - Dispatch and every enumerating tool agree about what the selector granted; one cannot admit what the other masks.
+      - Naming a provider is still not naming a CLI row of the same name, and a model the provider is not serving is reported rather than dropped.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

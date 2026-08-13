@@ -606,3 +606,49 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: hands.a_masked_backend_is_refused_rather_than_probed
+    title: A backend the selected profiles mask is refused as masked, never probed, and never offered as an alternative
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-011, adr-012, hands, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 011 clause 10 — a backend masked by the selected profiles is not dispatchable and does not appear as an alternative in that project"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused BY NAME rather than silently degraded into an answer that looks like the real one"}
+          - {kind: defect, ref: "measured 2026-08-13: Hands.rendered(for:) builds `configured` from backends.keys, unrunnableBackends.keys and providers and applies no visibility funnel. A masked accepted CLI row does not run a worker — Dispatcher already masks — so the refusal is swallowed as a failed attempt and the row comes back `hands: not_proven` with `hands-attempt-1: not_run(not_run)`, which states that a backend was dispatched to and produced nothing when it was never dispatched to at all"}
+          - {kind: existing-row, ref: "hands.an_unconfigured_first_segment_is_refused — the closed-vocabulary refusal this one sits beside, and must stay distinct from"}
+    actor: A project that selected a profile narrower than the machine's whole configuration
+    intent: Be told a backend is not this project's to probe, rather than being told it was probed and does not work.
+    preconditions:
+      - The global file holds a masked and a visible row of every shape, and the project selects a profile naming the visible ones.
+    trigger: A caller asks hands about a masked name, a visible name, or a name nobody configured.
+    scenarios:
+      - id: hands.a_masked_backend_is_refused_rather_than_probed.main
+        kind: steps
+        steps:
+          - Ask hands about each masked name and read both the answer and whether anything was dispatched.
+          - Ask about each visible name and read the answer.
+          - Ask about a name nobody configured and read the alternatives the refusal carries.
+    observable_outcomes:
+      - A masked row is never reported not_proven. That word means "it ran, and no such file came back", and saying it about a row this project merely may not use reads as a broken backend and sends somebody to fix a worker that works.
+      - A masked accepted CLI row starts no dispatch, and a masked reader-refused row and a masked endpoint are refused rather than answered not_attempted or not_possible.
+      - The refusal says MASKED and not unknown, because the row is spelled correctly and the decision was somebody's, not a typo.
+      - A visible row is still answered normally, and a visible accepted CLI row still starts its probe.
+      - The alternatives carried by the unknown-name refusal name only backends this project may use.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
