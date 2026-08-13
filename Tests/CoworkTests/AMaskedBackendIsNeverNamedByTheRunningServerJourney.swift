@@ -500,10 +500,28 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
 
         let masked = try #require(outcome.replies[2], "hands answered nothing about the masked row")
         #expect(masked.isError, """
-            hands answered about `hushed` for a project that cannot see it. `not_proven` here \
-            would read "it ran and no file came back" about a backend that was never dispatched \
-            to at all: \(masked.text.prefix(900))
+            hands answered about `hushed` for a project that cannot see it: \
+            \(masked.text.prefix(900))
             """)
+        // THE LIE, named separately, because it is what an unmasked `hands`
+        // actually produces rather than what one might imagine it produces.
+        // Measured here by removing this tool's own filter: nothing ran, because
+        // `Dispatcher` masks too — and the answer came back `hands: not_proven`
+        // with `hands-attempt-1: not_run(not_run)`. `not_proven` is documented as
+        // "it ran, and no such file came back", so a project merely forbidden a
+        // row is told the backend is broken and sent to fix a worker that is
+        // working perfectly well for everybody else. That is the silent
+        // degradation ADR 016 clause 4 forbids, wearing an attempt line.
+        #expect(!masked.text.contains("hands: not_proven"), """
+            hands reported `not_proven` for `hushed`, which this project may not name. Nothing \
+            was dispatched, so the attempt lines describe a run that never happened and the row \
+            reads as a broken backend rather than as a decision somebody made about this \
+            project: \(masked.text.prefix(900))
+            """)
+        // Two witnesses to the spawn itself. Neither fires on this tool's own
+        // filter alone — `Dispatcher` masks as well, so removing only the filter
+        // above leaves both green — and they are here because they are the only
+        // things that can see a build where BOTH layers went.
         #expect(!maskedWorkerRan, """
             hands RAN the masked backend. It is a tool that dispatches, so a refusal arriving \
             after the probe is no refusal at all. What reached the worker: \
