@@ -886,7 +886,8 @@ await server.withMethodHandler(ListTools.self) { _ in
              Start a NEW dispatch that ATTEMPTS to continue a finished one, \
              using the continuation handle its predecessor left behind and \
              inheriting that dispatch's backend and workspace. The task is \
-             yours and is not inherited; neither is `standing` prose. Whether \
+             yours and is not inherited; neither is `standing` prose, which \
+             you send again here or leave out. Whether \
              it did continue is established AFTER the run and read from \
              `status`: `continuation: continued` only where the handle that \
              came back is the one cowork sent, and `unwitnessed` otherwise. \
@@ -910,6 +911,13 @@ await server.withMethodHandler(ListTools.self) { _ in
                              "The NEW work. It is never inherited: a follow-up that repeated "
                              + "the predecessor's task would be asking for the work twice."),
                      ]),
+                     // DECLARED, and optional — ADR 025 clause 8 names this
+                     // tool (as `follow_up`, its name before ADR 031 clause 2)
+                     // beside `dispatch` and the role tools. It is SUPPLIED
+                     // rather than inherited: the predecessor's rules do not
+                     // cross the boundary on their own, because a rule that
+                     // survived a dispatch silently is a rule nobody chose.
+                     "standing": standingProperty,
                      // DECLARED, so resuming across a change the caller has
                      // looked at is something they can do rather than a key
                      // that is silently dropped — and an OBJECT rather than a
@@ -1055,6 +1063,34 @@ enum Chosen {
     case refused(CallTool.Result)
 }
 
+/// The caller's standing prose, or the refusal that says how it was sent wrong.
+enum StandingRead {
+    case prose(String?)
+    case refused(CallTool.Result)
+}
+
+/// `standing`, read the SAME way on every road that takes it (ADR 025 clause 8:
+/// `dispatch`, `resume` — `follow_up` under its earlier name — and role tools).
+///
+/// Its own function rather than three copies, for the reason `chosen` exists:
+/// a second reader is a second opinion about what an absent key means, and this
+/// is the one argument where absence and emptiness are deliberately different
+/// answers.
+///
+/// Present as a string, or absent. Absent and empty are NOT the same: saying
+/// nothing is a dispatch with no standing rules, and an empty string is prose
+/// that instructs nothing — which CoworkKit refuses by name. Reading one as the
+/// other here would decide, in the transport, that a caller who sent nothing
+/// meant to send something.
+func standingProse(in arguments: [String: Value], for tool: String) -> StandingRead {
+    switch arguments["standing"] {
+    case let .string(prose)?: .prose(prose)
+    case .none: .prose(nil)
+    default:
+        .refused(failed("refused", "\(tool) needs standing as a string, or not at all"))
+    }
+}
+
 func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
     guard case let .string(backend)? = arguments["backend"] else {
         return .refused(failed("refused", "\(tool) needs a backend, as a string"))
@@ -1087,17 +1123,10 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
                                "\(tool) needs interactive as a boolean, or not at all"))
     }
 
-    // Present as a string, or absent. Absent and empty are NOT the same: saying
-    // nothing is a dispatch with no standing rules, and an empty string is
-    // prose that instructs nothing — which CoworkKit refuses by name. Reading
-    // one as the other here would decide, in the transport, that a caller who
-    // sent nothing meant to send something.
     let standing: String?
-    switch arguments["standing"] {
-    case let .string(prose)?: standing = prose
-    case .none: standing = nil
-    default:
-        return .refused(failed("refused", "\(tool) needs standing as a string, or not at all"))
+    switch standingProse(in: arguments, for: tool) {
+    case let .prose(read): standing = read
+    case let .refused(result): return .refused(result)
     }
 
     // Present as an object carrying a `command` array of strings, or absent.
@@ -1270,10 +1299,11 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     // point: a caller who transposes the override into `acknowledge_backend_
     // changed` must learn that rather than get an unacknowledged launch under a
     // different meaning.
-    let declared: Set<String> = ["id", "task", "acknowledge_changed_backend"]
+    let declared: Set<String> = ["id", "task", "standing", "acknowledge_changed_backend"]
     if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "resume reads `id`, `task` and `acknowledge_changed_backend`; "
+                      "resume reads `id`, `task`, `standing` and "
+                      + "`acknowledge_changed_backend`; "
                       + "`\(stray)` is not an argument it declares")
     }
     guard case let .string(id)? = arguments["id"] else {
@@ -1281,6 +1311,15 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     }
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "resume needs a task, as a string")
+    }
+
+    // Read by the SAME function `dispatch` and every role tool read it with, so
+    // the three roads cannot come to hold three opinions about what an absent
+    // key means.
+    let standing: String?
+    switch standingProse(in: arguments, for: "resume") {
+    case let .prose(read): standing = read
+    case let .refused(result): return result
     }
 
     // Present as the whole transition, or absent. A BOOLEAN is refused rather
@@ -1314,6 +1353,7 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
 
     do {
         return succeeded(minted(try await dispatcher.followUp(id, task: task,
+                                                              standing: standing,
                                                               acknowledging: acknowledgement)))
     } catch {
         return failed(error.kind, error.message)

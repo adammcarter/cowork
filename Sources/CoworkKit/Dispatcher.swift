@@ -1295,6 +1295,10 @@ public struct Dispatcher: Sendable {
     ///
     /// ```
     ///   an empty task                        the refusal every dispatch makes
+    ///   unusable standing prose              likewise: empty, or over the
+    ///                                        ceiling, refused not trimmed
+    ///   a row with no standing mechanism     `cli.standing-not-wired`, when
+    ///                                        this call supplied prose
     ///   a model dispatch                     one bounded request; it keeps no
     ///                                        provider continuation handle
     ///   the predecessor is not terminal      it has no handle to give yet
@@ -1308,10 +1312,15 @@ public struct Dispatcher: Sendable {
     ///
     /// **Inherited**: the backend and the workspace. **Not inherited**: the
     /// task, which is the caller's new one, and `standing` prose, because rules
-    /// that silently survived a dispatch boundary are rules nobody chose.
+    /// that silently survived a dispatch boundary are rules nobody chose. The
+    /// caller SUPPLIES standing prose here or does without it — ADR 025 clause 8
+    /// names this tool beside `dispatch` and the role tools, under the name it
+    /// had before [ADR 031](../../docs/adrs/adrs/031-name-the-conversation-tools-for-liveness.md)
+    /// clause 2 renamed it.
     public func followUp(
         _ predecessor: String,
         task: String,
+        standing: String? = nil,
         acknowledging acknowledgement: ContinuationTransition? = nil
     ) async throws(Failure) -> DispatchID {
         // The same two the ordinary dispatch makes, by the same route and in
@@ -1322,6 +1331,20 @@ public struct Dispatcher: Sendable {
         }
         guard !task.isEmpty else {
             throw .refused(.emptyTask)
+        }
+        // A fact about the PROSE ITSELF, so it is decided here — beside the
+        // other argument-shape refusals and ahead of every side effect, exactly
+        // where the ordinary dispatch decides it. Nothing about the predecessor,
+        // the row or today's configuration can change the answer, and a build
+        // that asked later would have read a record before refusing a call that
+        // was never admissible.
+        var prose: String?
+        if let standing {
+            do {
+                prose = try StandingProse.admitting(standing)
+            } catch {
+                throw .refused(.standingUnusable(error))
+            }
         }
 
         let id = DispatchID(value: predecessor)
@@ -1445,6 +1468,17 @@ public struct Dispatcher: Sendable {
         // of a predecessor, and a missing or protected destination still
         // refuses before anything is launched.
         backend = try admittingCLICredential(into: backend, named: record.backend)
+        // The same gate the ordinary dispatch makes, in the same position:
+        // after the row is known and the credential admitted, and before any
+        // side effect. ADR 025 clause 2 is the whole of it — a backend whose
+        // declared mechanism cannot carry the supplied text refuses BY NAME
+        // before the worker starts, because for an argv backend the spawn is
+        // the disclosure and no later refusal takes it back. The row is read
+        // from today's file, exactly as the credential above is: a mechanism
+        // the predecessor's row declared is not one this row still has.
+        if prose != nil, !backend.carriesStanding {
+            throw .refused(.standingNotWired(named: record.backend))
+        }
 
         // Read out of the transcript the predecessor already settled, through
         // the field IT froze — never through today's row, which may have been
@@ -1547,8 +1581,10 @@ public struct Dispatcher: Sendable {
             // One-shot. A conversation is a different mechanism with a different
             // driver, and clause 8 puts interactive out of this bite entirely.
             driver: nil,
-            // Not inherited, and the caller supplies it again or omits it.
-            standing: nil,
+            // Not inherited, and the caller supplied it again or omitted it.
+            // `prose` is this call's own argument, admitted at the top beside
+            // the empty-task refusal — never anything read off the predecessor.
+            standing: prose,
             continuation: ContinuationEvidence(
                 fingerprint: current,
                 attempt: ContinuationEvidence.Attempt(predecessor: predecessor,
