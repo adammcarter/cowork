@@ -1376,6 +1376,19 @@ func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
 }
 
 func waited(_ arguments: [String: Value]) async -> CallTool.Result {
+    // A key nobody declared is a key nobody reads, and on THIS tool the silence
+    // is at its most expensive. A caller that spells the limit `seconds` and is
+    // answered anyway believes it held for one second when it held for the
+    // standing sixty; the reply is a well-formed record either way, so nothing
+    // in it separates "honoured" from "dropped" — the silent degradation ADR 016
+    // clause 4 forbids. The limit is the one thing this call is FOR, which is
+    // why the refusal names the spelling that would have worked.
+    let declared: Set<String> = ["id", "timeout_seconds"]
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "wait reads `id` and `timeout_seconds`; "
+                      + "`\(stray)` is not an argument it declares")
+    }
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "wait needs an id, as a string")
     }

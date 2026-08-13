@@ -108,4 +108,36 @@ struct WaitingForAnEndingJourney {
         #expect(Date().timeIntervalSince(started) < 30,
                 "refused at once, rather than held for a limit against nothing")
     }
+
+    @Test func `a limit spelt as a key wait does not declare is refused, never dropped`() throws {
+        // `seconds` is the spelling a caller reaches for; cowork reads
+        // `timeout_seconds`. Accepting the call and quietly applying the
+        // standing limit instead is the silent degradation ADR 016 clause 4
+        // forbids, and it is the worst shape of it: the answer is well formed,
+        // so the caller is told their limit was honoured when it was dropped.
+        // An agent caller cannot tell "honoured" from "ignored" from the reply,
+        // which is why the refusal has to come from the tool rather than from a
+        // reader noticing later.
+        let environment = try stage.configured(
+            stage.backend("prompt", running: try stage.script("prompt", "printf 'at once'")))
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "no rush", "backend": "prompt", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "seconds": 1]) },
+        ], environment: environment)
+
+        let refused = try #require(replies[3])
+        #expect(refused.isError,
+                "an undeclared limit was accepted and silently dropped: \(refused.text)")
+        #expect(refused.text.hasPrefix("refused"),
+                "an undeclared key is a refusal, never a fault: \(refused.text)")
+        #expect(refused.text.contains("`seconds` is not an argument it declares"),
+                "the refusal did not name the key the caller got wrong: \(refused.text)")
+        #expect(refused.text.contains("timeout_seconds"),
+                "and it did not say the spelling that would have worked: \(refused.text)")
+    }
 }
