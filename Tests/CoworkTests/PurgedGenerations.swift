@@ -106,6 +106,18 @@ func sealedBytesOnDisk(under records: URL) -> Int {
     sealedGenerations(under: records).reduce(0) { $0 + $1.bytes }
 }
 
+/// What ONE dispatch's generations occupy, in bytes.
+///
+/// A journey arranging a ceiling has to be able to say what one transcript
+/// weighs, not only what the root does: a total measured before a seal plus the
+/// generation that seal published is the usage the sealer itself faced, and no
+/// later reading of the root can recover it once a rule has deleted something.
+func sealedBytes(of id: String, under records: URL) -> Int {
+    sealedGenerations(under: records)
+        .filter { $0.dispatch == id }
+        .reduce(0) { $0 + $1.bytes }
+}
+
 /// The same, written out so a failed assertion says which dispatch is holding
 /// what rather than only that the total is wrong.
 func sealedBytesBreakdown(under records: URL) -> String {

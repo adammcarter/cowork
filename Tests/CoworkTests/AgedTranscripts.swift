@@ -65,17 +65,41 @@ func agedWorker(lines: Int) -> String {
 /// rather than about which one happened to finish first. One session
 /// throughout, ended by closing the pipe, so every seal is committed by the
 /// process that owned the worker before anything is read back.
+///
+/// `beforeTheLast` is handed the identifier of the second-to-last run, once that
+/// run has been waited out and before the last one is dispatched. It is the only
+/// way to plant something onto a transcript and still have the NEXT SEAL in this
+/// same session be what judges it.
+///
+/// **A journey that planted between two sessions would be judging nothing, and
+/// that is measured rather than feared.** Cowork sweeps on age at STARTUP as
+/// well as at seal, and the startup sweep is not the one most of these journeys
+/// mean to observe. A root holding three 77,249-byte generations was planted
+/// with one day-old seal time and then handed to a second session: the handshake
+/// alone took the root to 154,498 bytes, so the seal that followed measured
+/// three generations where the fixture had arranged four, and a ceiling only
+/// four could breach was never approached. Every assertion downstream still
+/// passed, on a root the rule under test had never had to decide anything about.
 func ranAged(_ count: Int, to backend: String, in environment: [String: String],
-             labelled label: String = "fill the root") throws -> [String] {
+             labelled label: String = "fill the root",
+             beforeTheLast planting: ((String) throws -> Void)? = nil) throws -> [String] {
     var steps: [([Int: [String: Any]]) -> Message] = [
         { _ in .initialize }, { _ in .initialized },
     ]
+    // A step cannot throw, so a plant that failed is carried out of the session
+    // and raised after it. Swallowed here it would be a journey asserting on an
+    // arrangement it never made.
+    var plantingFault: Error?
     for index in 0..<count {
         let call = 10 + index * 2
-        steps.append { _ in
-            .call(id: call, "dispatch",
-                  ["task": "TTL JOURNEY: \(label), run \(index)",
-                   "backend": backend, "workspace": NSNull()])
+        steps.append { replies in
+            if index == count - 1, index > 0, let planting {
+                do { try planting(identifier(replies[10 + (index - 1) * 2])) }
+                catch { plantingFault = plantingFault ?? error }
+            }
+            return .call(id: call, "dispatch",
+                         ["task": "TTL JOURNEY: \(label), run \(index)",
+                          "backend": backend, "workspace": NSNull()])
         }
         steps.append { replies in
             .call(id: call + 1, "wait",
@@ -83,6 +107,7 @@ func ranAged(_ count: Int, to backend: String, in environment: [String: String],
         }
     }
     let ran = try drain(steps, environment: environment)
+    if let plantingFault { throw plantingFault }
     let identifiers = (0..<count).map { identifier(ran.replies[10 + $0 * 2]) }
     // A fixture that produced no dispatch has nothing to say about an age rule,
     // and it must not report that as one. The ordinary cause is the whole
