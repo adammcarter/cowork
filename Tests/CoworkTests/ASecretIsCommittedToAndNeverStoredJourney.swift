@@ -68,10 +68,12 @@ struct ASecretIsCommittedToAndNeverStoredJourney {
                 the value really did reach the child, or this journey proves only that an \
                 absent thing is absent: \(first.status)
                 """)
-        #expect(fact(Continuation.issued, in: first.status) == handle,
+        #expect(fact(Continuation.issued, in: first.status) == Continuation.present,
                 """
                 and the dispatch recorded a handle, so there IS a fingerprint beside it to \
-                have committed the credential into: \(first.status)
+                have committed the credential into. Presence is exactly what this arm needs — \
+                the question here is whether continuation evidence exists at all, and the \
+                handle's own bytes are private state (ADR 003 clause 8): \(first.status)
                 """)
         #expect(!first.status.contains(value),
                 "a status is one of the sinks a secret may not enter: \(first.status)")

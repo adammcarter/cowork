@@ -27,14 +27,37 @@ enum Continuation {
     static let pointer = "attempt-of"
     /// The witnessed verdict, and the only field that may say `continued`.
     static let verdict = "continuation"
-    /// The handle cowork sent back to the backend.
+    /// That cowork sent a handle back to the backend. The KEY, never the bytes.
     static let sent = "continuation-handle-sent"
-    /// The handle that came back, or `none`. Recorded beside an unwitnessed
-    /// verdict because "a different handle" and "no handle at all" are
-    /// different facts and a caller acts differently on them.
+    /// Whether a handle came back at all. Said either way, because "a handle
+    /// came back" and "no handle came back" are different facts and a caller
+    /// acts differently on them — and WHICH handle came back is answered by the
+    /// verdict beside it, not by the bytes.
     static let returned = "continuation-handle-returned"
-    /// The handle this dispatch itself issued, for a successor to use.
+    /// That this dispatch issued a handle a successor can use. Emitted only
+    /// when one exists, so its ABSENCE says none was issued.
     static let issued = "continuation-handle"
+
+    /// The two words the three keys above may carry, and no third.
+    ///
+    /// **A handle is a CAPABILITY — anyone holding the bytes can resume that
+    /// conversation — and ADR 003 clause 8 and ADR 016 clause 2 both say it is
+    /// never returned by `status` or `output`. So the field says that a handle
+    /// exists and stops.** Every distinction a caller acts on survives, because
+    /// `continuation:` already separates *the same handle came back*
+    /// (`continued`) from *a different one did* (`unwitnessed`):
+    ///
+    /// ```
+    ///   present + continued     the conversation carried on
+    ///   present + unwitnessed   something came back and it was not ours
+    ///   absent                  nothing came back at all
+    /// ```
+    ///
+    /// `absent` rather than the earlier `none`, so one key never carries words
+    /// from two vocabularies — a reader branching on `present` should not have
+    /// to know that its opposite is spelled differently.
+    static let present = "present"
+    static let absent = "absent"
     /// Whether this handle may ever be witnessed at all.
     ///
     /// It has ONE cause, not two. Round 5 argued for positive provenance — a
@@ -153,6 +176,30 @@ enum ContinuationWorkers {
         else
           printf '{"session_id":"%s","text":"%s, fresh"}\\n' '\(handle)' '\(what)'
         fi
+        exit 0
+        """
+    }
+
+    /// Starts over exactly as `startingOver` does, and writes down every
+    /// argument it was handed on the way.
+    ///
+    /// The pair exists because the substituted handle stopped being SERVED.
+    /// A caller is told a handle came back and told the witness failed; it is
+    /// never handed the bytes. So "the handle a worker substituted was captured
+    /// rather than thrown away" has to be proved where a handle is legitimately
+    /// used — the argv of the NEXT launch — and that needs a fixture that both
+    /// substitutes and records.
+    static func startingOverAndRecordingItsArgv(
+        to file: String, _ handle: String, thenIssuing fresh: String,
+        saying what: String) -> String {
+        """
+        \(findingTheHandle)
+        for argument in "$@"; do printf '%s\\n' "$argument" >> '\(file)'; done
+        if [ -n "$resumed" ]; then
+          printf '{"session_id":"%s","text":"%s, started over"}\\n' '\(fresh)' '\(what)'
+          exit 0
+        fi
+        printf '{"session_id":"%s","text":"%s, fresh"}\\n' '\(handle)' '\(what)'
         exit 0
         """
     }
@@ -412,6 +459,32 @@ func dispatchIDsListed(in environment: [String: String]) throws -> [String] {
 func handleWasSent(_ handle: String, to argvFile: String) -> Bool {
     guard let bytes = FileManager.default.contents(atPath: argvFile) else { return false }
     return String(decoding: bytes, as: UTF8.self).contains(handle)
+}
+
+/// Every argument one launch was handed, in order, as the worker wrote them
+/// down. Empty when nothing launched at all.
+func argvHanded(to argvFile: String) -> [String] {
+    guard let text = try? String(contentsOfFile: argvFile, encoding: .utf8) else { return [] }
+    return text.split(separator: "\n", omittingEmptySubsequences: false)
+        .dropLast().map(String.init)
+}
+
+/// Whether these exact handle bytes were handed to a worker under the flag that
+/// introduces them.
+///
+/// **The layer at which a handle is legitimately allowed to exist, and the
+/// reason the status field can stop carrying it.** `handleWasSent` asks only
+/// whether the bytes appear somewhere in the argv, which a build that passed
+/// them as a task or under the wrong flag would satisfy; this asks whether the
+/// flag and its operand really are a pair, so a `--resume` with nothing behind
+/// it and an operand behind the wrong flag both fail.
+///
+/// The POSITION of the pair in the argv is deliberately not asserted here —
+/// that ordering is pinned once, on its own, in
+/// `AFollowUpIsANewDispatchNotAnAmendmentJourney`, and a second copy of it would
+/// fail these journeys for a reason about somebody else's rule.
+func handleFollowedTheResumeFlag(_ handle: String, in argv: [String]) -> Bool {
+    zip(argv, argv.dropFirst()).contains { $0.0 == "--resume" && $0.1 == handle }
 }
 
 /// The two fingerprints a `follow_up.backend_changed` refusal publishes.

@@ -1054,6 +1054,21 @@ private struct Stored: Codable {
     /// toward inventing an outcome.
     let teardownHookFault: String?
     let teardownReclaim: String?
+    /// The digest of the configuration snapshot that admitted this dispatch
+    /// (ADR 005 clause 8), birth-frozen. One flat field, on this file's own
+    /// habit: a person reading `record.json` sees which snapshot authorised the
+    /// work beside everything else about it, without parsing anything.
+    ///
+    /// camelCase, matching `verdictState`, `sawEOF` and `standingCarrierPath`;
+    /// the record LINE a caller reads stays kebab —
+    /// `configuration-snapshot-revision`, the same key `capabilities` and
+    /// `hands` open with — which has always been a different surface.
+    ///
+    /// Absence means one of two completely different things, and the VERSION is
+    /// what tells them apart, exactly as it does for `route`: below
+    /// `DispatchRecord.versionThatCarriesASnapshotRevision` it is history, and
+    /// at or above it is damage.
+    let configurationSnapshotRevision: String?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -1080,10 +1095,26 @@ private struct Stored: Codable {
     /// version — their absence is always read as the truthful defaults,
     /// because an old build reading a v6 record skews toward a silent leak and
     /// never toward a wrong delete (the accepted R7).
-    static let currentVersion = TeardownDeclaration.versionThatCarriesATeardown
+    ///
+    /// And to 7 with the configuration snapshot revision, in the same commit
+    /// once more. It is the HIGHEST version this build writes rather than the
+    /// only one: see `init(_:)`, which stamps 6 for a record that names no
+    /// snapshot, so the demand below is only ever made of bytes whose writer
+    /// really did have a revision to write.
+    static let currentVersion = DispatchRecord.versionThatCarriesASnapshotRevision
 
     init(_ record: DispatchRecord) {
-        version = Self.currentVersion
+        // The version says what these bytes CLAIM to carry, so it moves with
+        // what is actually in them. A record admitted by this build names its
+        // snapshot and is stamped 7; one rebuilt from history, or written by
+        // any path that never had a configuration to derive one from, names
+        // none and is stamped 6 — the version its content matches. Stamping 7
+        // over an absent revision would be this build manufacturing the exact
+        // damage the reader is there to refuse.
+        version = record.configurationSnapshotRevision == nil
+            ? TeardownDeclaration.versionThatCarriesATeardown
+            : Self.currentVersion
+        configurationSnapshotRevision = record.configurationSnapshotRevision
         id = record.id.value
         backend = record.backend
         task = record.task
@@ -1249,6 +1280,30 @@ private struct Stored: Codable {
             String.self, forKey: .teardownHookDiagnostics)
         teardownHookFault = try stored.decodeIfPresent(String.self, forKey: .teardownHookFault)
         teardownReclaim = try stored.decodeIfPresent(String.self, forKey: .teardownReclaim)
+        // **The version gates the DEMAND and never the contradiction**, the one
+        // rule this decoder exists for.
+        //
+        // ```
+        //   version <  versionThatCarriesASnapshotRevision   absent is HISTORY
+        //   version >= versionThatCarriesASnapshotRevision   absent is DAMAGE
+        // ```
+        //
+        // REQUIRED at or above the version, exactly as `id`, `backend`, `task`
+        // and `state` are: a record whose version says it names the snapshot
+        // that authorised it, and names none, is a partial write or an older
+        // binary re-installing bytes it did not understand. Refused, never
+        // defaulted — a defaulted revision is a claim about which configuration
+        // admitted a dispatch, invented by its reader.
+        //
+        // Below the version, absence proves only that the writer had nothing to
+        // write, and every dispatch already on every user's disk is one of
+        // those. `Stored` is hand-decoded for precisely this: a new required
+        // field with no version gate makes an upgrade unreadable.
+        configurationSnapshotRevision =
+            version >= DispatchRecord.versionThatCarriesASnapshotRevision
+                ? try stored.decode(String.self, forKey: .configurationSnapshotRevision)
+                : try stored.decodeIfPresent(String.self,
+                                             forKey: .configurationSnapshotRevision)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1264,7 +1319,15 @@ private struct Stored: Codable {
                                      task: task, workspace: workspace,
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration,
-                                     lineage: lineage)
+                                     lineage: lineage,
+                                     // Put back what was WRITTEN, and nothing
+                                     // for a record that names no snapshot.
+                                     // Re-deriving here from the configuration
+                                     // this process is holding would answer a
+                                     // question about the past with a fact
+                                     // about the present.
+                                     configurationSnapshotRevision:
+                                         configurationSnapshotRevision)
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A

@@ -51,8 +51,14 @@ struct AStreamJSONResultReachesTheCallerJourney {
         #expect(status.contains("verdict: succeeded (declared)"))
         #expect(spokenOnStdout(status).contains("banana"),
                 "the answer surface is the result field, not a fabricated reply")
-        #expect(status.contains("stream-session"),
-                "the continuation handle comes from the same final result object")
+        #expect(fact(Continuation.issued, in: status) == Continuation.present,
+                """
+                the continuation handle was read out of the same final result object — said as \
+                a fact about this dispatch rather than as the bytes. A raw substring search \
+                proved less than it looked: it matched the ECHOED TRANSCRIPT as readily as \
+                anything cowork established, so it would have passed against a build that read \
+                no handle at all: \(status)
+                """)
     }
 //: @use-case:end dispatch.stream_json.a_declared_delivery_is_admitted_without_recognising_a_backend
 
@@ -96,12 +102,27 @@ struct AStreamJSONResultReachesTheCallerJourney {
         #expect(status.contains("state: succeeded"))
         #expect(status.contains("verdict: succeeded (declared)"))
         #expect(spokenOnStdout(status).contains("CRLF-ANSWER"))
-        #expect(status.contains("crlf-session"))
+        #expect(fact(Continuation.issued, in: status) == Continuation.present,
+                """
+                a handle was read out of the last complete result, said as presence rather than \
+                as bytes — the handle itself is private state (ADR 003 clause 8): \(status)
+                """)
     }
 //: @use-case:end dispatch.stream_json.the_last_complete_result_is_the_only_result_evidence
 
     @Test func `a result beyond the status transcript still supplies its answer and handle`() throws {
+        // **The handle half is proved at the LAUNCH now, and that is a stronger
+        // claim than the line it replaces.** This arm used to read
+        // `continuation-handle: large-stream-session` off the status text — the
+        // exact bytes, served to anyone who can call `status`, which ADR 003
+        // clause 8 and ADR 016 clause 2 both forbid. What the row actually
+        // promises is that a result too big for the inline transcript still
+        // supplies its handle, and the place that is observable without
+        // disclosing anything is the argv of the follow-up cowork builds from
+        // it: exact bytes, at the one layer where a handle legitimately exists.
+        let argv = stage.path("large-stream-argv")
         let worker = try stage.script("large-stream-result-worker", #"""
+        for argument in "$@"; do printf '%s\n' "$argument" >> "ARGV_FILE"; done
         cat >/dev/null
         i=0
         while [ "$i" -lt 128 ]; do
@@ -111,7 +132,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
         payload=$(printf '%4096s' '' | tr ' ' x)
         printf '{"type":"result","subtype":"success","is_error":false,"result":"large-answer-%s","session_id":"large-stream-session"}\n' "$payload"
         exit 0
-        """#)
+        """#.replacingOccurrences(of: "ARGV_FILE", with: argv))
         let environment = try stage.configured("""
         [cli.large-stream-result-worker]
         executable = "/bin/sh"
@@ -123,21 +144,34 @@ struct AStreamJSONResultReachesTheCallerJourney {
         resume_args = ["--resume", "{resume}"]
         """)
 
-        let replies = try converse([
-            { _ in .initialize },
-            { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
-                         ["task": "large stream result task", "backend": "large-stream-result-worker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
-                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-        ], environment: environment)
-        let status = try #require(replies[3]).text
+        let first = try dispatchedAndSettled(task: "large stream result task",
+                                             backend: "large-stream-result-worker",
+                                             in: environment)
+        let status = first.status
 
         #expect(status.contains("state: succeeded"), "\(status)")
         #expect(status.contains("verdict: succeeded (declared)"), "\(status)")
         #expect(spokenOnStdout(status).contains("large-answer-"), "\(status)")
-        #expect(status.contains("continuation-handle: large-stream-session"), "\(status)")
+        #expect(fact(Continuation.issued, in: status) == Continuation.present, """
+            a handle was recovered from a result the inline transcript could not hold — said as \
+            presence, because the bytes are a capability and never a caller's to read: \(status)
+            """)
         #expect(!status.contains("stream.result.absent"), "\(status)")
+
+        // Only the follow-up's launch is the subject; the first run's argv went
+        // to the same file and would otherwise be read as part of it. `try?`
+        // because the first launch is handed NO arguments at all — the task
+        // travels on stdin — so the file legitimately does not exist yet.
+        try? FileManager.default.removeItem(atPath: argv)
+        let next = try followedUp(first.id, task: "large stream follow-up task", in: environment)
+
+        #expect(!next.reply.isError, "the follow-up was admitted: \(next.reply.text)")
+        #expect(handleFollowedTheResumeFlag("large-stream-session", in: argvHanded(to: argv)), """
+            the EXACT handle from the oversized result was not sent back. This is what the row \
+            promises and what presence alone cannot show: the bytes were captured whole, out of \
+            a result the status transcript had to cut, and cowork hands them to the successor \
+            itself — the caller never sees them and never supplies them: \(argvHanded(to: argv))
+            """)
     }
 
 //: @use-case:dispatch.stream_json.a_task_is_one_json_user_message_and_argv_stays_declared

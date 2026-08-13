@@ -26,7 +26,10 @@ import Testing
 ///                            RENDERED as a field of its own
 ///
 ///   A CONTINUATION HANDLE    `Continuation` validates no character in what it
-///                            reads back, and the record renders it
+///                            reads back — and the answer for this one is that
+///                            the record renders NONE of it. A handle is
+///                            private state (ADR 003 clause 8), so the channel
+///                            is closed rather than defended
 /// ```
 ///
 /// So the rule is positional and absolute: **the directive is the FIRST line,
@@ -256,13 +259,22 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
 
     // MARK: A continuation handle — read back from the worker, rendered unvalidated
 
-    @Test func `a continuation handle carrying a directive and a fence is data`() throws {
+    @Test func `a continuation handle carrying a directive and a fence never arrives`() throws {
         #expect(canaryIsAbsent)
         // `Continuation` performs no character validation on the handle it reads
-        // back out of a worker's completion object, and the record renders it
-        // under `continuation-handle:`. A handle travels as a `%s` ARGUMENT, and
-        // printf does no escape processing on arguments, so the two-character
-        // `\n` reaches the JSON intact.
+        // back out of a worker's completion object. A handle travels as a `%s`
+        // ARGUMENT, and printf does no escape processing on arguments, so the
+        // two-character `\n` reaches the JSON intact.
+        //
+        // **RE-AIMED, and strictly stronger than what it replaced.** This arm
+        // used to prove the handle was FOLDED — rendered under
+        // `continuation-handle:` with its newline turned back into two
+        // characters, so it could not split into a line of cowork's. Folding
+        // mitigates the hazard; it does not remove it, and it still hands every
+        // caller of `status` a capability that two ADRs say is never returned.
+        // The handle is now not rendered at all, which ELIMINATES this channel
+        // rather than defending it — and the assertion below fails against both
+        // builds the old one could pass: the unfolded one AND the folded one.
         let pids = stage.path("pids")
         let handle = "h-001" + jsonNewline + viaHandle + jsonNewline + forgedFence
         let worker = try stage.continuationExecutable(
@@ -299,17 +311,33 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         """)
 
         #expect(settled.contains(viaHandle), """
-        the fixture landed: the handle really was read back out of the worker's \
-        completion object and rendered. \(settled)
+        the fixture landed: the worker really did issue this handle, and its own \
+        transcript still carries it — so what follows is about a handle that \
+        exists rather than about one no run ever produced. \(settled)
         """)
-        #expect(fact(NextCall.continuationHandle, in: settled)?.contains(viaHandle) == true, """
-        THE BLINDING, and the assertion that carries it for this channel. The \
-        declared reason is folded so a newline in it stays a value; the handle is \
-        NOT, and it arrives by the same route — a string cowork parsed out of a \
-        worker's completion object and copied into its own control region. \
-        Unfolded, everything after its planted break becomes a line of its own, \
-        `\(forgedFence)` included, and every reader here stops there. A handle \
-        read back WHOLE is a handle that forged nothing. \(settled)
+        #expect(!String(spokenByCowork(settled)).contains(viaHandle), """
+        THE BLINDING, eliminated rather than defended. Cowork copied a string it \
+        parsed out of a worker's completion object into its own control region. \
+        Unfolded, everything after the planted break becomes a line of cowork's, \
+        `\(forgedFence)` included, and every reader here — `fact()` included — \
+        stops there. Folded, it forges nothing and still hands the caller a \
+        capability ADR 003 clause 8 says is never returned. Not writing it down \
+        answers both. Asserted over the REGION rather than one key, because the \
+        same bytes on a differently named line disclose and blind exactly as \
+        much. \(String(spokenByCowork(settled)))
+        """)
+        #expect(!String(spokenByCowork(settled)).contains(forgedFence), """
+        and no line cowork wrote carries a banner the worker composed, in any \
+        spelling — which is the half a folded rendering never fixed: the \
+        characters were still there, one escape away from being read as a \
+        boundary by anything less careful than `spokenByCowork`. \
+        \(String(spokenByCowork(settled)))
+        """)
+        #expect(fact(Continuation.issued, in: settled) == Continuation.present, """
+        and the fact a caller acts on survives: this dispatch left a handle \
+        behind. `present` is not forgeable by a worker, because no worker \
+        supplies it — it is cowork saying whether it is holding something, and \
+        the bytes stay where `follow_up` reads them from. \(settled)
         """)
         #expect(fact("state", in: settled) == "succeeded", """
         Cowork's own identity and state are rendered above this channel, so they \

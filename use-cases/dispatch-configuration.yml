@@ -156,3 +156,53 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.configuration.a_dispatch_names_the_snapshot_that_authorised_it
+    title: Each record stores the digest of the configuration snapshot that admitted it, frozen at birth and served under the key capabilities already uses
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-005, configuration, provenance, durability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 8 — dispatches retain the snapshot evidence needed for later explanation; each record stores the snapshot digest"}
+          - {kind: adr, ref: "ADR 005 clause 8 — credential values are never part of a digest or persisted snapshot"}
+          - {kind: defect, ref: "DispatchRecord has no snapshot field at all, while Capabilities.snapshotRevision(of:) already derives the digest and both capabilities and hands already serve it"}
+          - {kind: existing-row, ref: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about}
+    actor: An agent or a person explaining a finished dispatch after the configuration has moved on
+    intent: Know which configuration authorised this work, rather than which one is loaded now.
+    preconditions:
+      - A configuration cowork accepted, and a dispatch admitted under it.
+    trigger: The agent calls `status`, and compares it with `capabilities`.
+    scenarios:
+      - id: dispatch.configuration.a_dispatch_names_the_snapshot_that_authorised_it.main
+        kind: steps
+        steps:
+          - Dispatch, then read the record back and ask the same server for its capabilities.
+          - Do the same against a second, differently configured server.
+          - Edit the configuration file, then read the earlier dispatch again.
+          - Take a stored record whose version says it names a snapshot, remove the name, and read it back.
+    observable_outcomes:
+      - "`status` carries `configuration-snapshot-revision: <digest>` — the SAME key `capabilities` and `hands` already open with, so a caller compares rather than translates."
+      - The value equals what the same server serves on `capabilities`, because there is one derivation and a second opinion would be a lie.
+      - Two servers holding different configurations put different revisions on their records, and each names its own rather than the other's.
+      - The value is frozen at admission — editing the file afterwards moves what `capabilities` serves and never moves what the record says.
+      - The record STORES the digest, so a later reader holding nothing but the file has the answer without re-deriving it from a configuration that has since changed.
+      - A stored record at the version that carries a revision, holding none, is refused as damage rather than defaulted — an invented revision is a claim about what authorised a dispatch, made by its reader.
+      - A record written before this existed is history and still reads, because the version gates the demand and never the contradiction.
+      - No credential value is part of the digest — only the reference — so the revision never moves because a secret was set, rotated or unset.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
