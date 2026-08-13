@@ -117,6 +117,39 @@ struct ARoleIsDataAndItsSlotsAreClosedTests {
         }
     }
 
+    /// The other half of clause 1, and the half the front matter's closed schema
+    /// cannot reach: a role may not carry a `standing` KEY, and it may not
+    /// declare a SLOT called `standing` either.
+    ///
+    /// ```
+    ///   standing = "..."          refused — role.unknown-key
+    ///   [[slot]] name="standing"  refused — role.slot-is-a-dispatch-choice
+    /// ```
+    ///
+    /// A slot by one of these names would put a choice the CALLER makes into the
+    /// template's own schema, where the role's author decides what it means —
+    /// and clause 3's whole point is that the orchestrator still chooses the
+    /// backend and the workspace. The role tool serves all five of these names
+    /// itself (ADR 016 clause 12), so a role declaring one would also be
+    /// shadowing an argument that is already there.
+    ///
+    /// **Written out rather than parameterised over `Role.dispatchChoices`.**
+    /// Driving this from the set under test is a test that cannot fail: remove
+    /// `standing` from the set and the loop simply stops asking about it,
+    /// reporting green for the case it no longer covers. The list is spelled
+    /// here so shrinking the product's set reddens this test rather than
+    /// shrinking it.
+    @Test(arguments: ["backend", "workspace", "interactive", "standing", "teardown"])
+    func `refuses a slot named after a dispatch choice the caller makes`(name: String) throws {
+        let text = Self.wellFormed.replacingOccurrences(
+            of: "name = \"brief\"", with: "name = \"\(name)\"")
+            .replacingOccurrences(of: "{brief}", with: "{\(name)}")
+
+        #expect(throws: Role.Refused.slotNameIsADispatchChoice(name)) {
+            try Role.parse(text, origin: .global)
+        }
+    }
+
     @Test(arguments: ["kind", "type", "extra"])
     func `refuses a slot key it does not declare`(key: String) throws {
         let text = Self.wellFormed.replacingOccurrences(
