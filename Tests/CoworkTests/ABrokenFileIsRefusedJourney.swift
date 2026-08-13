@@ -126,6 +126,27 @@ struct ABrokenFileIsRefusedJourney {
         credential = "sk-journey-literal-secret-value"
 
         """),
+        // THE SAME RULE, THROUGH THE OTHER DOOR. The arm above and the two
+        // below carry the identical secret in the identical table, and until
+        // now only the first of the three stopped the load — `base_url` was
+        // checked for presence and string-ness and nothing else, so a key
+        // written into the URL was stored and then put on every request.
+        //
+        // ADR 008 clause 6 names both shapes: "User-info components and
+        // credential query parameters are refused." The reason is `credential`'s
+        // reason unchanged — a config file is copied, diffed, pasted into
+        // issues and committed — and that reason never asked which key the
+        // secret was written under.
+        ("a base_url carrying the secret in its userinfo", """
+        [provider.local]
+        base_url = "https://user:sk-journey-literal-secret-value@api.example.com/v1"
+
+        """),
+        ("a base_url carrying the secret in a query parameter", """
+        [provider.local]
+        base_url = "https://api.example.com/v1?api_key=sk-journey-literal-secret-value"
+
+        """),
         // A row that would launch a worker with no task at all, and then report
         // whatever it printed as the answer to work it was never given.
         ("a row with nowhere to put the task", """

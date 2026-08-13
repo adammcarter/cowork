@@ -65,6 +65,11 @@ public struct Configuration: Equatable, Sendable {
         case unknownVerdictRule(table: String, named: String)
         case unknownDialect(table: String, named: String)
         case credentialNotAReference(table: String)
+        /// A `[provider.*]` URL carried userinfo or a credential-shaped query
+        /// parameter. Distinct from `credentialNotAReference`: that names the
+        /// `credential` key, this names the URL key the secret was written under.
+        /// The table and key travel; the offending bytes never do.
+        case urlCarriesASecret(table: String, key: String)
         /// A row tried to set something that decides what runs, who it runs as,
         /// or what is loaded before its own code (ADR 006 clause 6).
         case protectedEnvironmentKey(table: String, key: String)
@@ -932,6 +937,59 @@ public struct Configuration: Equatable, Sendable {
         return (read["turn_seconds"], read["input_wait_seconds"], read["total_seconds"])
     }
 
+    /// Query names that ARE a credential once lowercased and stripped of
+    /// `-`, `_` and `.`. Whole-name equality only: `max_tokens` contains
+    /// `token` and `api-version` prefixes `api-`, and both must keep loading.
+    private static let credentialShapedQueryNames: Set<String> = [
+        "key", "apikey", "xapikey", "accesskey", "secretkey", "subscriptionkey",
+        "token", "accesstoken", "refreshtoken", "idtoken", "authtoken",
+        "sastoken", "securitytoken", "xamzsecuritytoken",
+        "auth", "authorization",
+        "secret", "clientsecret", "password", "passwd", "pwd",
+        "credential", "credentials", "xamzcredential",
+        "sig", "signature", "xamzsignature",
+    ]
+
+    /// ADR 008 clause 6: a URL is not a place to keep a secret. Userinfo
+    /// and credential-shaped query names are refused at load; the table and
+    /// key travel, the offending bytes never do.
+    private static func refuseIfURLCarriesASecret(
+        _ value: String, table: String, key: String
+    ) throws(Invalid) {
+        if urlCarriesASecret(value) {
+            throw .urlCarriesASecret(table: table, key: key)
+        }
+    }
+
+    private static func urlCarriesASecret(_ value: String) -> Bool {
+        if let components = URLComponents(string: value) {
+            if components.user != nil || components.password != nil {
+                return true
+            }
+            return (components.queryItems ?? []).contains { item in
+                credentialShapedQueryNames.contains(normalizedQueryName(item.name))
+            }
+        }
+        // Fail-closed: `URLComponents` answers nil for some userinfo URLs
+        // (a space in the host is one). Giving up on nil would load the secret.
+        // An unparseable URL with no `@` in its authority still loads.
+        return rfc3986Authority(of: value)?.contains("@") == true
+    }
+
+    private static func normalizedQueryName(_ name: String) -> String {
+        name.lowercased().filter { $0 != "-" && $0 != "_" && $0 != "." }
+    }
+
+    /// The text between `://` and the first `/`, `?` or `#`. Nil when the
+    /// value has no scheme separator, so a relative path with `@` in it is
+    /// not treated as an authority.
+    private static func rfc3986Authority(of value: String) -> Substring? {
+        guard let scheme = value.range(of: "://") else { return nil }
+        let rest = value[scheme.upperBound...]
+        let end = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" }
+        return end.map { rest[..<$0] } ?? rest
+    }
+
     private static func provider(
         named name: String,
         from table: [String: CoworkTOML.Value]
@@ -947,6 +1005,7 @@ public struct Configuration: Equatable, Sendable {
         guard let baseURL = declared.string else {
             throw .wrongType(table: source, key: "base_url", wanted: "a string")
         }
+        try refuseIfURLCarriesASecret(baseURL, table: source, key: "base_url")
 
         var dialect = Provider.Dialect.openAICompatible
         if let declared = table["kind"] {
@@ -964,6 +1023,7 @@ public struct Configuration: Equatable, Sendable {
             guard let path = declared.string else {
                 throw .wrongType(table: source, key: "chat_path", wanted: "a string")
             }
+            try refuseIfURLCarriesASecret(path, table: source, key: "chat_path")
             chatPath = path
         }
 
@@ -972,6 +1032,7 @@ public struct Configuration: Equatable, Sendable {
             guard let path = declared.string else {
                 throw .wrongType(table: source, key: "models_path", wanted: "a string")
             }
+            try refuseIfURLCarriesASecret(path, table: source, key: "models_path")
             modelsPath = path
         }
 

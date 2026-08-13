@@ -216,3 +216,69 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.providers.a_url_that_carries_a_secret_is_refused_at_load
+    title: A URL smuggling a secret is refused where it was written, and the refusal never repeats it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-008, adr-006, providers, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 008 clause 6 — URLs contain no secrets; user-info components and credential query parameters are refused"}
+          - {kind: adr, ref: "ADR 006 clause 1 — literal secrets in configuration are refused rather than used"}
+          - {kind: adr, ref: "ADR 006 clause 4 — a diagnostic is a sink a secret may not enter"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a configuration error refuses service rather than being met on the first request"}
+          - {kind: adr, ref: "ADR 008 clause 5 — cowork never upgrades, downgrades or rewrites the URL"}
+          - {kind: defect, ref: "verified 2026-08-13: base_url was checked for presence and string-ness only, so https://user:sk-…@host/v1 loaded cleanly and rode every request while the same secret in `credential` was refused"}
+          - {kind: defect, ref: "Capabilities.redacted(_:) already defends the DISPLAY of this URL and nothing guarded what was stored and sent — redaction guards the transcript, not the configuration"}
+    actor: A user who got a gateway working with `curl -u` and pasted the whole URL into their config
+    intent: Have cowork tell them their key is in a committable file, rather than quietly using it.
+    preconditions:
+      - A provider row names a `base_url`, and may name a `chat_path` or a `models_path`.
+    trigger: The row is read at configuration load.
+    scenarios:
+      - id: dispatch.providers.a_url_that_carries_a_secret_is_refused_at_load.main
+        kind: steps
+        steps:
+          - Load rows whose `base_url` carries a user-info component — `user:secret@`, a bare `secret@`, an empty one, an uppercased one, a percent-encoded one, and one hidden behind a port and an ordinary query.
+          - Load rows whose `base_url` carries a credential-shaped query parameter, in every spelling of it, in any position in the query, percent-encoded, and with no value at all.
+          - Load the ordinary shapes that must survive — a bare host, a port, a path, a trailing slash, `?version=`, `?api-version=`, `?max_tokens=`, `?keyword=`, `?author=`, `?SignatureVersion=`, and an `@` in the path, the query value and the fragment.
+          - Read what a refusal says, and compare it with the refusal a literal `credential` produces in the same table.
+          - Load a file holding one good provider and one poisoned one, and start the built executable against it.
+      - id: dispatch.providers.a_url_that_carries_a_secret_is_refused_at_load.adjacent_door
+        kind: steps
+        steps:
+          - Load rows whose `chat_path` or `models_path` carries a credential-shaped query parameter, since both are joined to the base URL as text and sent.
+          - Load ordinary paths, including Azure's `?api-version=`, and read them back unchanged.
+    observable_outcomes:
+      - A `base_url` carrying user-info is refused at load, whether or not the row also names a perfectly good `env:` credential reference.
+      - A credential-shaped query parameter is refused on the parameter's NAME rather than on whether its value looks secret enough — `?TOKEN=` with nothing after it is refused too.
+      - The vocabulary matches on the WHOLE name after lowercasing and dropping `-`, `_` and `.`, never as a substring — so `api-version`, `max_tokens`, `tokenizer`, `keyword`, `author` and `signal` all still load.
+      - A credential-shaped parameter is found wherever it sits in the query, because writing one harmless parameter in front of it costs an attacker a single character.
+      - A parameter name written in percent-encoding is refused on what it DECODES to, which is what the server receiving it sees.
+      - An identity in the query — `?user=`, `?account=` — is not an authority and still loads; a `user@` in the AUTHORITY is refused, because RFC 3986 user-info is an authentication component by definition.
+      - Every ordinary URL loads and is stored byte for byte as written; a fix that strips or normalises is its own defect.
+      - The refusal names the table and the key, so a user with several providers knows which line to open.
+      - The refusal is a different value from the one a literal `credential` produces, because the two are different mistakes in different keys.
+      - Neither the secret nor the whole URL containing it appears anywhere in the refusal's own message.
+      - One poisoned row refuses the entire file — unlike an unrunnable `[cli.*]` row, it is not dropped and served around, because a dropped provider is a secret still sitting in a file the user believes cowork accepted.
+      - "NOT CLAIMED, decided rather than overlooked — a semicolon-separated query (`?a=1;token=…`): `URLComponents` reads the whole run as one parameter name, and splitting on `;` to catch it is a bespoke parser answering a separator deprecated since HTML 4. Named here so the residual is a decision."
+      - "NOT CLAIMED — a secret in the FRAGMENT (`#key=…`). A fragment is never put on the wire, and ADR 008 clause 6 names user-info and query parameters only. The `@` in a fragment is nonetheless pinned as something that must still LOAD, so no rule may treat a fragment as an authority."
+      - "NOT CLAIMED — a scheme-less or protocol-relative `base_url` (`//user:…@host/v1`). It is refused for free by a user-info check, and cowork makes no promise about a string that is not a URL with a scheme."
+      - "NOT CLAIMED — any judgement about the VALUE. Cowork never asks whether a value looks like a key; the rule is entirely on the shape of the URL, so no provider's key format can ever be one cowork failed to recognise."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
