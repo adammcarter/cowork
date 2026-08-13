@@ -170,7 +170,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "equivalent_mutant",
+   "verdict_reason_2026_08_13_verifiers": "Probe order Bool-then-Int vs Int-then-Bool is a no-op in BOTH directions. Direction (a): the vendored decoder throws on the Int probe for a boolean. Direction (b) needs no spike - the shipped code is Bool-first and decodes integers correctly today, which is only possible if the Bool probe already throws on an integer. No test can distinguish the orders."
   },
   {
    "id": "B01",
@@ -192,7 +194,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "equivalent_mutant",
+   "verdict_reason_2026_08_13_verifiers": "NEW. SealedOutputQuota.swift:200 `guard usage > ceiling else { return usage }` is a fast-path duplicate of the loop guard at :202 `guard usage > ceiling else { break }`. Under the mutation (`>=`) and usage == ceiling exactly, control enters the loop and breaks on the first iteration before any unlink, returning the same usage. Observationally identical. This is why the repair written for B01 survived: its premise, that == ceiling would delete, does not hold."
   },
   {
    "id": "B02",
@@ -376,7 +380,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "real_rule_no_seam",
+   "verdict_reason_2026_08_13_verifiers": "NEW. The rule (read identity from the held descriptor, never by re-resolving the name) is genuine and the fd version is strictly safer, but it is unreachable from any test. Workspaces.swift opens at :57 and fstats at :73 - adjacent statements inside one synchronous function, with no state transition between them for a test to interpose on. WorkspaceGrantJourney's `a directory replaced after resolution does not redirect the worker` swaps the directory at the `queued` state, which is entirely downstream of this function returning, so at fstat time the path still resolves to the original directory and stat and fstat agree. Same class as end02: a product/testability gap, not a coverage gap."
   },
   {
    "id": "D01",
@@ -508,7 +514,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "CAUGHT",
-   "repair_named_test_on_5959c31": "\"a needle that folds to exactly the folded bound is still answered\""
+   "repair_named_test_on_5959c31": "\"a needle that folds to exactly the folded bound is still answered\"",
+   "verdict_2026_08_13_verifiers": "dead_code",
+   "verdict_reason_2026_08_13_verifiers": "CONFIRMED and stronger than stated. ListFilter.swift:221 bounds the task to 2048 UTF-8 BYTES; :228 bounds the folded result to `foldedTaskBytes = taskBytes * 3` = 6144 CHARACTERS (String.count is graphemes). A 2048-byte string holds at most 2048 characters, and characters that expand under full case folding cost 2-3 bytes each, so the real maximum folded count is about 2048 against a limit of 6144. `Refusal.taskOversizedAfterFolding` is unreachable - the bound conflates bytes with characters."
   },
   {
    "id": "D07",
@@ -574,7 +582,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "proxy_test_inert_fixture",
+   "verdict_reason_2026_08_13_verifiers": "NEW, proved by diagnostic. TheAgeSweepRunsBeforeTheQuotaJourney is carefully written and documents its discriminator (generation A survives iff age ran first), but the fixture never reaches the overflow state it is built around. Planting a diagnostic that DISABLES the quota entirely (guard usage > ceiling, ceiling < 0) left the journey GREEN: base=0 mut=0, clean revert, canary absent. If the quota deletes nothing, the order between it and the age sweep is unobservable and A survives in all three worlds. Cause: a one-sided fixture guard - lines 51-55 assert that THREE generations fit under the ceiling, and nothing asserts that FOUR exceed it. The repair is a fixture guard, not a new assertion."
   },
   {
    "id": "ctn06",
@@ -747,7 +757,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "product_gap",
+   "verdict_reason_2026_08_13_verifiers": "CONFIRMED. Registry.swift:828 `try? await Task.sleep(for: ExecutionBound.default.total)` with ExecutionBound.default = .seconds(3600), hardcoded and not injectable, and `relayOverran` is a private static at :2076. Observing this terminal state costs one hour of wall clock. Report as a product gap; do not write a test that pretends otherwise."
   },
   {
    "id": "end09",
@@ -993,7 +1005,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "verdict_2026_08_13_verifiers": "equivalent_mutant",
+   "verdict_reason_2026_08_13_verifiers": "NEW. `SealedOutputQuota.reclaim(under:ceiling:) -> Int` has exactly one call site, OutputGeneration.swift:229, a bare statement inside a closure returning `sealed`. The result is discarded and no test calls reclaim directly. Mutating `return usage` to `return ceiling` changes a value nothing reads. Unobservable by construction."
   },
   {
    "id": "prg11",
