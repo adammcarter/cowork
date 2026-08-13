@@ -81,18 +81,54 @@ struct CapabilitiesLooksAndDoesNotRunJourney {
         args = ["-c", "true"]
         task_delivery = "stdin_json_stream_user"
 
+        [cli.refused]
+        executable = "./agent-somewhere-relative"
+        args = ["{task}"]
+        task_delivery = "argv"
+
         \(provider)
         """)
     }
 
+    /// Every backend name the fixture above configures, accepted and rejected
+    /// alike — the vocabulary the answer is measured against.
+    private let configuredBackends = ["absent", "bare", "omlx", "present", "refused", "unbuildable"]
+
     // MARK: What comes back
 
     @Test func `answers one row for every backend the snapshot holds`() throws {
+        // PRESENCE, not shape. Every other test here reaches for a row by name
+        // and asserts what is IN it, and every one of them passes on an answer
+        // that quietly dropped some other row — which is exactly how a build
+        // that deleted every configuration-rejected backend from this tool went
+        // unnoticed. The rule the row promises is that the vocabulary is the
+        // WHOLE snapshot, so the assertion has to be about which rows exist.
         let answer = try capabilityAnswer(from: try configured())
 
         #expect(!answer.isError, "the tool is not served: \(answer.raw)")
-        #expect(answer.backends.sorted() == ["absent", "bare", "omlx", "present", "unbuildable"],
+        #expect(answer.backends.sorted() == configuredBackends,
                 "the vocabulary is the whole snapshot — accepted AND rejected: \(answer.raw)")
+        // And the count, so a build that answered one row TWICE could not make
+        // the set match while the answer is still wrong.
+        #expect(answer.rows.count == configuredBackends.count, """
+            \(configuredBackends.count) backends are configured and the answer carries \
+            \(answer.rows.count) rows: \(answer.raw)
+            """)
+
+        // The rejected row is named on its own rather than left to the set
+        // comparison, because it is the one a build has a reason to drop: it is
+        // the row whose launch pathname was never frozen, and the loop that
+        // renders it is separate from the one that renders the accepted rows.
+        let refused = try #require(answer.row("refused"), """
+            no row for the configuration-rejected backend. A caller reading this tool to find \
+            out what it can dispatch to is told `refused` does not exist, rather than that it \
+            exists and will not run — and the typo that caused the rejection is invisible: \
+            \(answer.raw)
+            """)
+        #expect(refused["configuration-admission"] == "rejected", """
+            the fixture's rejected backend came back accepted, so this test no longer measures \
+            the rejected-row path at all: \(refused.fields)
+            """)
     }
 
     @Test func `keeps the spelling somebody wrote beside the pathname it was frozen to`()

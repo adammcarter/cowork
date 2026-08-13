@@ -61,6 +61,11 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         args = ["-c", "true"]
         task_delivery = "stdin_json_stream_user"
 
+        [cli.refused]
+        executable = "./agent-somewhere-relative"
+        args = ["{task}"]
+        task_delivery = "argv"
+
         [provider.omlx]
         base_url = "http://127.0.0.1:1"
         kind = "anthropic"
@@ -114,6 +119,15 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let answer = try capabilityAnswer(from: try configured())
         #expect(!answer.rows.isEmpty, "\(answer.raw)")
 
+        // Which arms this run actually entered. `!rows.isEmpty` is not enough
+        // and was the hole: a build that deleted every rejected backend from
+        // the answer left the accepted rows alone satisfying the check, the
+        // loop never reached the rejected arms, and the matrix passed while
+        // saying nothing. The test's own name admits the limit — it constrains
+        // every row it ANSWERS — so which rows must BE answered is asserted
+        // separately, below.
+        var exercised: Set<String> = []
+
         for row in answer.rows {
             let transport = row["transport"] ?? "missing"
             let configuration = row["configuration-admission"] ?? "missing"
@@ -124,6 +138,7 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
                 \(preflight)/\(reachability)
                 """
 
+            exercised.insert("\(transport)/\(configuration)")
             switch (transport, configuration) {
             case ("cli", "accepted"):
                 #expect(preflight == "candidate"
@@ -148,6 +163,41 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
                 Issue.record("a row outside the state matrix: \(shape)")
             }
         }
+
+        // The arms this fixture exists to exercise were reached. Without this,
+        // every assertion above is conditional on a row being present, and the
+        // one way to make the whole test vacuous — drop the rejected rows — is
+        // the one thing it would not report.
+        #expect(exercised.contains("cli/accepted"), "no accepted CLI row was measured: \(exercised)")
+        #expect(exercised.contains("cli/rejected"), """
+            no configuration-rejected CLI row reached the matrix, so every rejected-row rule \
+            above passed without being read. The fixture configures one; the answer carried \
+            \(answer.backends.sorted()): \(answer.raw)
+            """)
+        #expect(exercised.contains("endpoint/accepted"),
+                "no endpoint row was measured: \(exercised)")
+    }
+
+    @Test func `a rejected row is never given a filesystem verdict`() throws {
+        // The second opinion ADR 005 exists to forbid, at the layer it lives:
+        // `rejectedCLI` writes one constant, and a build that looked at the
+        // filesystem here would be letting a good `stat` speak about a row the
+        // reader refused. The matrix arm above pins the same constant; this
+        // states it as its own promise so the reason survives the fixture.
+        let answer = try capabilityAnswer(from: try configured())
+
+        let row = try #require(answer.row("refused"), "\(answer.raw)")
+        #expect(row["configuration-admission"] == "rejected", "\(row.fields)")
+        #expect(row["launch-preflight"] == "not_performed(configuration_rejected)", """
+            a configuration-rejected row carries a filesystem word. Whatever it says, it is a \
+            fresh look overruling the reader's refusal on a row this server would not serve \
+            from: \(row.fields)
+            """)
+        // And no basis line, because there was no look to have a basis.
+        #expect(row["launch-preflight-basis"] == nil, """
+            a rejected row claims an evidence basis for a look that was never performed: \
+            \(row.fields)
+            """)
     }
 
     // MARK: Snapshot-relative, in both directions

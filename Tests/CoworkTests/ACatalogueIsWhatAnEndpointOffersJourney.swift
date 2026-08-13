@@ -146,6 +146,115 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         #expect(canaryIsAbsent)
     }
 
+    // MARK: Whole, or not a catalogue at all
+
+    // The three ways a listing stops being whole. Every arm above serves a body
+    // the parser reads completely, so all of them pass against a build that
+    // renders a PARTIAL listing under the word `catalogue` — which is the one
+    // failure this row is named to prevent. Each arm below serves a body that
+    // is not whole and asserts the consequence a caller can see: no `catalogue`
+    // word, and no model lines to mistake for the endpoint's full offering.
+
+    @Test func `a member it cannot read fails the listing rather than leaving a hole in it`()
+        throws
+    {
+        // Two readable ids around one member with no `id` at all. A build that
+        // skipped the member it could not read would render a two-model
+        // `catalogue` — complete-looking, silently missing a third of what the
+        // endpoint sent, and indistinguishable from an endpoint that offers two
+        // models. That is a list with a hole in it called a catalogue.
+        #expect(canaryIsAbsent)
+        let station = try station(
+            serving: httpResponse(200, "OK", body: """
+            {"data":[{"id":"vendor/readable-one"},{"object":"model"},{"id":"vendor/readable-two"}]}
+            """),
+            named: "holed")
+        defer { station.endpoint.stop() }
+
+        let answer = try catalogueAnswer(from: station.environment)
+
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+        #expect(row.listing != "catalogue", """
+        a body with an unreadable member came back as a catalogue. Whatever it rendered, a \
+        caller now believes it has seen everything this endpoint offers: \(row.raw.prefix(400))
+        """)
+        #expect(row.fault == "malformed_body", """
+        the listing failed for `\(row.fault ?? "no reason at all")`. A member cowork cannot read \
+        is a body it cannot read: \(row.raw.prefix(400))
+        """)
+        #expect(row.modelIDs.isEmpty, """
+        \(row.modelIDs.count) model line(s) survived a listing that failed. The readable members \
+        of an unreadable body are exactly the hole this rule exists to refuse — they look like a \
+        complete answer and are a subset of one: \(row.modelIDs)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `a body that says there are more pages is not rendered as the whole listing`()
+        throws
+    {
+        // `has_more` is the endpoint stating, in its own body, that what it
+        // sent is not all of it. This build does not follow pages, so the only
+        // honest answers are "refuse it" or "follow it" — and rendering the
+        // first page under `catalogue` is neither.
+        #expect(canaryIsAbsent)
+        let station = try station(
+            serving: httpResponse(200, "OK", body: """
+            {"data":[{"id":"vendor/first-page-model"}],"has_more":true}
+            """),
+            named: "paged")
+        defer { station.endpoint.stop() }
+
+        let answer = try catalogueAnswer(from: station.environment)
+
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+        #expect(row.listing != "catalogue", """
+        a first page was rendered as the catalogue. The body itself said there is more, and a \
+        caller reading this row will never ask for it: \(row.raw.prefix(400))
+        """)
+        #expect(row.fault == "incomplete_listing", """
+        the reason is `\(row.fault ?? "absent")`. A page cowork chose not to follow is its own \
+        answer, and not the same as a body it could not read: \(row.raw.prefix(400))
+        """)
+        #expect(row.modelIDs.isEmpty, """
+        the first page's models were rendered anyway, which is the complete-looking subset again: \
+        \(row.modelIDs)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `a repeated pagination key cannot talk the listing into looking whole`() throws {
+        // The same rule, reached the way an attacker would rather than the way
+        // a bug would. Foundation keeps the LAST of a repeated key, so a decode
+        // alone reads `has_more: false` here and calls a body complete that
+        // opens by saying it is not. The scan that refuses the duplicate runs
+        // BEFORE the object exists, which is the only place it could work — and
+        // nothing that sends a well-formed body can tell whether it is there.
+        #expect(canaryIsAbsent)
+        let station = try station(
+            serving: httpResponse(200, "OK", body: """
+            {"data":[{"id":"vendor/one-of-many"}],"has_more":true,"has_more":false}
+            """),
+            named: "double-keyed")
+        defer { station.endpoint.stop() }
+
+        let answer = try catalogueAnswer(from: station.environment)
+
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+        #expect(row.listing != "catalogue", """
+        a body carrying `has_more` twice — true, then false — was rendered as a complete \
+        catalogue. The second occurrence decided it, so anyone who can shape the response can \
+        turn a partial listing into one cowork vouches for: \(row.raw.prefix(400))
+        """)
+        #expect(row.fault == "malformed_body", """
+        the reason is `\(row.fault ?? "absent")`. A body that says two different things about \
+        its own completeness is one cowork cannot read, rather than one it disagrees with: \
+        \(row.raw.prefix(400))
+        """)
+        #expect(row.modelIDs.isEmpty, "\(row.modelIDs)")
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `counts what it rendered when the listing does not fit in one answer`() throws {
         // The count and the lines under it can only DISAGREE past the byte
         // bound. Every arm above serves three models, far inside it, where the

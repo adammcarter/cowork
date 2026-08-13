@@ -276,4 +276,92 @@ struct ACatalogueSaysWhyItCouldNotAnswerJourney {
         """)
         #expect(canaryIsAbsent)
     }
+
+    // MARK: Which stop it reached, when it never reached the endpoint at all
+
+    @Test func `a refused connection and an unresolvable host are two different words`() throws {
+        // The row's promise is that the fault is a word a caller can BRANCH on,
+        // and the transport arm is where that is easiest to lose: all of these
+        // end with no response, so collapsing them into `transport_fault` costs
+        // nothing a test looking only for "it failed" would notice. They are
+        // different fixes — check the port, check the name — and a caller told
+        // `transport_fault` has to try all of them.
+        //
+        // Asserted as a PAIR as well as individually, so a build that renamed
+        // the vocabulary consistently still has to keep the two distinct.
+        #expect(canaryIsAbsent)
+        // A port reserved and never listened on: the kernel refuses rather than
+        // dropping, which is the arm `connection_refused` is the word for.
+        let closed = try StubEndpoint(stage, named: "closed-port",
+                                      replying: modelsResponse(rawIDs: Self.ids))
+        let refusedPort = closed.port
+
+        let refused = try catalogueAnswer(from: try stage.catalogueConfigured(
+            stage.providerRow("served", port: refusedPort)))
+        let unresolvable = try catalogueAnswer(from: try stage.catalogueConfigured(
+            // `.invalid` is reserved by RFC 2606 and resolves nowhere, on any
+            // network this suite could run on.
+            stage.providerRow("served", baseURL: "http://cowork-no-such-host.invalid")))
+
+        let refusedRow = try #require(refused.row("served"), "\(refused.raw.prefix(600))")
+        let unresolvedRow = try #require(unresolvable.row("served"),
+                                         "\(unresolvable.raw.prefix(600))")
+        #expect(refusedRow.listing == "unavailable", "\(refusedRow.raw)")
+        #expect(unresolvedRow.listing == "unavailable", "\(unresolvedRow.raw)")
+
+        #expect(refusedRow.fault == CatalogueFault.connectionRefused, """
+        nothing was listening on \(refusedPort) and the row says \
+        `\(refusedRow.fault ?? "nothing")`. A caller reading that cannot tell a server that is \
+        down from a name that does not resolve: \(refusedRow.raw)
+        """)
+        #expect(unresolvedRow.fault == CatalogueFault.hostNotFound, """
+        a host that resolves nowhere says `\(unresolvedRow.fault ?? "nothing")`: \
+        \(unresolvedRow.raw)
+        """)
+        #expect(refusedRow.fault != unresolvedRow.fault, """
+        two transport stops needing two different fixes came back as the same word \
+        `\(refusedRow.fault ?? "nothing")`, which is the collapse this vocabulary exists to prevent
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `crossing cowork's own ingress bound is reported as cowork's limit`() throws {
+        // The ORDER is the rule, and the source comment records that this once
+        // had it backwards. Cowork cancels its own receive at the ingress bound,
+        // and that cancellation arrives looking exactly like a transport fault.
+        // Read the fault first and cowork reports its own limit as something the
+        // provider did — sending whoever is on call to a healthy endpoint.
+        //
+        // The observable difference is one word, and it decides who is at fault.
+        #expect(canaryIsAbsent)
+        // A body that would be a perfectly good listing if it were not far past
+        // the 8 MiB bound, so this arm proves the BOUND was reached rather than
+        // that a malformed body was refused for some other reason.
+        let endpoint = try StubEndpoint(stage, named: "flooding", producing: """
+        {
+          printf 'HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n'
+          printf '{"object":"list","data":['
+          awk 'BEGIN{for(i=0;i<400000;i++) printf "%s{\\"id\\":\\"vendor/model-number-%d\\"}", (i?",":""), i}'
+          printf ']}'
+        }
+        """)
+        try endpoint.start()
+        defer { endpoint.stop() }
+
+        let answer = try catalogueAnswer(from: try stage.catalogueConfigured(
+            stage.providerRow("served", port: endpoint.port)))
+
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+        #expect(row.listing == "unavailable", "\(row.raw.prefix(400))")
+        #expect(row.fault == CatalogueFault.responseTooLarge, """
+        a response past cowork's own ingress bound is reported as \
+        `\(row.fault ?? "nothing")`. That is cowork's limit described as the provider's fault, \
+        and it sends somebody to debug an endpoint that did nothing wrong: \(row.raw.prefix(400))
+        """)
+        #expect(row.modelIDs.isEmpty, """
+        models were rendered from a response cowork stopped reading part-way through: \
+        \(row.modelIDs.count) line(s)
+        """)
+        #expect(canaryIsAbsent)
+    }
 }
