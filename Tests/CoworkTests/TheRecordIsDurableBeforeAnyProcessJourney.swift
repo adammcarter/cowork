@@ -100,6 +100,128 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
         #expect(answer.text.contains("the dispatch could not be recorded"))
     }
 
+    /// One observation taken from inside the conversation, carried out to the
+    /// assertion — a fact about a moment cannot be re-read once the moment has
+    /// gone.
+    private final class Box<Value>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: Value?
+        var value: Value? {
+            get { lock.withLock { held } }
+            set { lock.withLock { held = newValue } }
+        }
+    }
+
+    /// Every dispatch identifier the records root currently points at through a
+    /// live-mirror monitor token, and whether that identifier names a record.
+    ///
+    /// The token file is named by a digest and CONTAINS the identifier, so this
+    /// reads the identifier out rather than off the filename — which is also
+    /// what the monitor itself does when it resolves one.
+    private func monitored() throws -> [String: Bool] {
+        let root = URL(fileURLWithPath: records)
+        let monitors = root.appendingPathComponent(".monitors")
+        guard FileManager.default.fileExists(atPath: monitors.path) else { return [:] }
+        var named: [String: Bool] = [:]
+        for entry in try FileManager.default.contentsOfDirectory(atPath: monitors.path) {
+            let id = try String(contentsOf: monitors.appendingPathComponent(entry),
+                                encoding: .utf8)
+            named[id] = FileManager.default.fileExists(
+                atPath: root.appendingPathComponent(id)
+                    .appendingPathComponent("record.json").path)
+        }
+        return named
+    }
+
+    /// **A dispatch that could not be recorded leaves nothing behind that names
+    /// it.**
+    ///
+    /// The caller-visible half of this rule is delivered twice — the catch
+    /// around `admit`, and `authorizeLaunch` answering `persistenceFault` for a
+    /// record nobody wrote — and both render through the same one prefix, so the
+    /// arm above passes whether or not the first gate throws. What the FIRST
+    /// gate uniquely prevents is a side effect: with it cut, cowork mints a
+    /// fresh identifier for the dispatch it just failed to record and prepares
+    /// that identifier's live mirror, planting a monitor token in cowork's own
+    /// root for a dispatch no reader can ever find. The second gate stops the
+    /// launch a moment later and never takes the token back.
+    ///
+    /// A monitor token is a durable instruction to a later process: `status`
+    /// renders one for any dispatch that has not ended, and running it resolves
+    /// the token to an identifier. One naming a dispatch that was never admitted
+    /// is litter nothing can attribute and nothing will ever clean up, because
+    /// the sweep that removes it runs off the record that does not exist.
+    ///
+    /// The live dispatch above it is the control. Without it, "no token was
+    /// added" is satisfied by a build that writes no tokens at all, and this
+    /// would assert on an empty world.
+    @Test func `a dispatch that could not be recorded leaves nothing behind that names it`()
+        throws
+    {
+        let alive = stage.path("the-live-one")
+        let environment = try stage.configured(
+            stage.backend("patient", running: try stage.script("patient", """
+            echo $$ > '\(alive)'
+            sleep 30
+            """))
+            + stage.backend("helper", running: try stage.script("helper", "echo ran")))
+
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                                       ofItemAtPath: records) }
+
+        let whileLive = Box<[String: Bool]>()
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            // A dispatch that IS recorded, and whose worker is still running —
+            // so its own monitor token is on disk and has not been swept.
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "stay up", "backend": "patient", "workspace": NSNull()]) },
+            { [self] _ in
+                whileLive.value = try? monitored()
+                // Made unwritable only now, for the reason the arm above gives:
+                // a store cowork could not make at all is a different refusal.
+                // `.monitors` already exists and keeps its own mode, so the
+                // write this arm is about is one the filesystem still permits.
+                try? FileManager.default.setAttributes([.posixPermissions: 0o500],
+                                                       ofItemAtPath: self.records)
+                return .call(id: 3, "dispatch",
+                             ["task": "record me", "backend": "helper",
+                              "workspace": NSNull()])
+            },
+        ], environment: environment)
+
+        let orphans = processesRecorded(in: alive)
+        defer { for pid in orphans { kill(pid, SIGKILL) } }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700],
+                                              ofItemAtPath: records)
+
+        let live = try #require(whileLive.value, "the records root could not be read at all")
+        let running = identifier(replies[2])
+        try #require(live == [running: true], """
+            the live dispatch left no monitor token naming its own record, so this build writes \
+            none at all and the assertion below would pass on an empty world: \(live)
+            """)
+
+        let refused = try #require(replies[3])
+        try #require(refused.isError, "the dispatch that could not be written down was accepted")
+        try #require(refused.text.contains("the dispatch could not be recorded"), """
+            the second dispatch failed for something other than persistence, so nothing here is \
+            about a record that could not be written: \(refused.text)
+            """)
+
+        let after = try monitored()
+        #expect(after.filter { !$0.value }.isEmpty, """
+            a dispatch cowork refused because it could not be recorded left an instruction in \
+            cowork's own root naming a dispatch that does not exist. An identifier was minted on \
+            the strength of a write that did not happen, and acted on: \(after)
+            """)
+        #expect(after == live, """
+            the refused dispatch changed what the records root points at: \(after) where the \
+            live dispatch alone had left \(live)
+            """)
+    }
+
     @Test func `a record whose owner never came back is settled rather than left running`()
         throws
     {

@@ -97,6 +97,7 @@ use_cases:
     observable_outcomes:
       - The durable record exists before the identifier is returned and before anything is spawned.
       - A persistence fault is returned as a fault, never as an acknowledgement.
+      - A dispatch refused because it could not be recorded leaves nothing behind that names it — no identifier is minted on the strength of a write that did not happen, and nothing in cowork's own root is prepared for a dispatch no reader can ever find.
       - "Durable means the DEVICE has it, not merely the operating system: the flush is the one that makes the drive promise, and a filesystem that cannot offer that reports so rather than quietly taking the weaker call and keeping the stronger word."
       - A record that is visible but whose flush did not complete starts nothing. Being readable is not the same as being kept, and only the second is enough to disclose a task on.
       - A record whose process never came to exist is settled honestly at reconciliation, never lost and never reported as running.
