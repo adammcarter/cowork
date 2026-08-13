@@ -84,6 +84,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
 
     // MARK: The tool exists, and it is additive
 
+//: @use-case:roles.a_role_is_served_as_its_own_additive_tool
     @Test func `serves a role as its own tool, on top of the core contract`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -101,10 +102,12 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_role_is_served_as_its_own_additive_tool
 
     /// ADR 016's own confirmation clause, and ADR 013 clause 2's: "deleting
     /// every role leaves exactly these core tools". Asserted by having no role
     /// directory at all, which is what every user starts with.
+//: @use-case:roles.deleting_every_role_leaves_the_core_contract
     @Test func `leaves exactly the core tools when there are no roles at all`() throws {
         #expect(canaryIsAbsent)
         let listed = try toolList(try station().environment)
@@ -114,7 +117,9 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.deleting_every_role_leaves_the_core_contract
 
+//: @use-case:roles.the_tool_declares_its_slots_beside_the_dispatch_choices
     @Test func `declares its slots beside the dispatch choices, and closes the schema`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -138,10 +143,12 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.the_tool_declares_its_slots_beside_the_dispatch_choices
 
     /// Clause 8: the origin appears in the description, so a caller can tell a
     /// template their user installed from one that arrived with a repository
     /// BEFORE they invoke it.
+//: @use-case:roles.the_description_names_the_roles_origin
     @Test func `names the role's origin and its digest in the description`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -155,9 +162,11 @@ struct ARoleIsServedAsItsOwnToolJourney {
         #expect(described.contains("sha256:"), "the digest is not disclosed: \(described)")
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.the_description_names_the_roles_origin
 
     // MARK: The golden arm — what the WORKER received
 
+//: @use-case:roles.a_role_composes_one_dispatch_and_shows_the_task_it_sent
     @Test func `composes the task, starts one dispatch, and sends exactly what it showed`()
         throws {
         #expect(canaryIsAbsent)
@@ -219,10 +228,12 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_role_composes_one_dispatch_and_shows_the_task_it_sent
 
     /// An optional slot nobody filled renders as nothing, and the dispatch
     /// still happens — the template's author wrote the surrounding prose
     /// knowing the value might be absent.
+//: @use-case:roles.an_optional_slot_nobody_filled_renders_as_nothing
     @Test func `dispatches with an optional slot left unfilled`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -245,9 +256,11 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.an_optional_slot_nobody_filled_renders_as_nothing
 
     // MARK: What a role tool refuses
 
+//: @use-case:roles.an_undeclared_argument_is_refused_by_name
     @Test(arguments: ["extra_instructions", "Brief", "task", "notes"])
     func `refuses an argument it does not declare, by name`(stray: String) throws {
         #expect(canaryIsAbsent)
@@ -267,7 +280,9 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.an_undeclared_argument_is_refused_by_name
 
+//: @use-case:roles.a_required_slot_nobody_filled_is_refused
     @Test func `refuses an invocation that leaves a required slot empty`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -285,7 +300,9 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_required_slot_nobody_filled_is_refused
 
+//: @use-case:roles.a_role_never_chooses_the_backend
     @Test func `refuses a role call that names no backend, rather than choosing one`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -301,12 +318,14 @@ struct ARoleIsServedAsItsOwnToolJourney {
         #expect(answer.text.contains("backend"), "\(answer.text.prefix(400))")
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_role_never_chooses_the_backend
 
     // MARK: Failing closed, on the wire
 
     /// Clause 10 from outside: a role cowork cannot fully validate is not
     /// exposed at all, one bad file does not cost the user the others, and
     /// nothing about the core contract moves.
+//: @use-case:roles.a_role_that_cannot_be_validated_is_not_served
     @Test func `serves no tool for a role it could not validate, and keeps the rest`() throws {
         #expect(canaryIsAbsent)
         try role("review.role", Self.review)
@@ -330,12 +349,14 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_role_that_cannot_be_validated_is_not_served
 
     /// And it SAYS SO. A role silently dropped is a tool the caller cannot
     /// find, with nothing anywhere saying it was ever meant to be there — the
     /// same failure as an unreadable record passed over. Stderr is the only
     /// stream a stdio server has that is not the protocol, so it is where the
     /// complaint goes and where this reads it back.
+//: @use-case:roles.a_role_that_is_not_served_is_named_on_the_way_up
     @Test func `names the role it would not serve, on the way up`() throws {
         #expect(canaryIsAbsent)
         try role("broken.role", """
@@ -365,6 +386,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_role_that_is_not_served_is_named_on_the_way_up
 
     @Test func `refuses a call to a role nobody serves`() throws {
         #expect(canaryIsAbsent)
@@ -382,6 +404,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
     /// Clause 8 on the wire. The repository is real, its role file is real, and
     /// it reaches nothing — because the user's global configuration says
     /// nothing about this project.
+//: @use-case:roles.a_projects_roles_reach_nobody_until_the_user_enables_it
     @Test func `serves no project role until the global configuration enables that project`()
         throws {
         #expect(canaryIsAbsent)
@@ -432,4 +455,5 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end roles.a_projects_roles_reach_nobody_until_the_user_enables_it
 }

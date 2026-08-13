@@ -1,0 +1,511 @@
+schema_version: 1
+# NAMED TASK TEMPLATES, SERVED AS THEIR OWN TOOLS.
+#
+# The last missing feature of the v1 boundary (V1-SCOPE, secondary features),
+# and the one ADR 013 governs end to end. A role is DATA — a name, a
+# description, its declared slots and a template — and it becomes one additive
+# MCP tool that mechanically starts one ordinary dispatch.
+#
+#   role_<name>            from `roles/` beside the user's configuration
+#   project_role_<name>    from a project the user ENABLED by name
+#
+# What a role is not, and every one of these is a clause 1 refusal rather than
+# a convention: it names no executable, backend, credential, environment,
+# profile, workspace, timeout, standing instruction, teardown hook or nested
+# dispatch. The orchestrator still chooses the worker.
+#
+# The rule the whole feature turns on is that cowork SHOWS what it SENT. A
+# layer that quietly rewrote a task would lie in exactly the way ADR 000
+# forbids a layer that misreports an outcome, so a role invocation returns the
+# exact rendered task — and a journey reads that task back off the worker's own
+# file, because a reply cannot be evidence about itself.
+feature:
+  id: roles
+  name: Roles — named task templates as their own tools
+  summary: >-
+    Raw `dispatch` makes every caller re-derive the same task shapes. A role
+    files that shape once, as data, and serves it as a named tool with declared
+    slots. Cowork substitutes and escapes; it does not paraphrase, improve,
+    summarise or add prose of its own. One role expands to exactly one
+    dispatch, and deleting every role leaves the core tool contract untouched.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: roles.a_role_is_served_as_its_own_additive_tool
+    title: A role file becomes one tool, on top of the core contract
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, roles, adr-013, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 2 — each role becomes one additive MCP tool, and can neither remove, rename, reshape nor shadow a core tool"}
+          - {kind: adr, ref: "ADR 016 clause 1 — ten stable core tools plus zero or more role tools"}
+    actor: An orchestrating model choosing a tool from a list it has just been served
+    intent: Find a task template their user filed, without knowing it exists in advance.
+    preconditions:
+      - A `.role` file sits in `roles/` beside the configuration.
+    trigger: A client lists tools.
+    scenarios:
+      - id: roles.a_role_is_served_as_its_own_additive_tool.main
+        kind: steps
+        steps:
+          - List tools.
+    observable_outcomes:
+      - The list contains `role_review`.
+      - Every core tool is still present and unchanged.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.deleting_every_role_leaves_the_core_contract
+    title: With no roles at all, exactly the core tools are served
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, roles, adr-013, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 confirmation — deleting all role files leaves the complete core tool contract"}
+          - {kind: adr, ref: "ADR 016 confirmation — deleting every role leaves exactly these core tools"}
+    actor: A user who has never written a role
+    intent: Use cowork without roles and get the contract the ADRs promise.
+    preconditions:
+      - No role directory exists beside the configuration.
+    trigger: A client lists tools.
+    scenarios:
+      - id: roles.deleting_every_role_leaves_the_core_contract.main
+        kind: steps
+        steps:
+          - List tools with no roles present.
+    observable_outcomes:
+      - The tool list is exactly the core contract, with nothing added and nothing missing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.the_tool_declares_its_slots_beside_the_dispatch_choices
+    title: A role tool's schema is its declared slots plus the caller's choices, and it is closed
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, roles, adr-013, adr-016]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 3 — the role tool still requires the dispatch choices; a role never chooses a worker"}
+          - {kind: adr, ref: "ADR 013 clause 4 — slots are declared and closed; undeclared inputs and a catch-all extra-instructions field are refused"}
+          - {kind: adr, ref: "ADR 016 clause 12 — standing and teardown are arguments to dispatch, follow_up and role tools"}
+    actor: A client reading a role tool's schema before calling it
+    intent: Learn exactly what the tool takes, with no key left to guess at.
+    preconditions:
+      - A role declaring one required and one optional slot is served.
+    trigger: A client inspects the role tool's input schema.
+    scenarios:
+      - id: roles.the_tool_declares_its_slots_beside_the_dispatch_choices.main
+        kind: steps
+        steps:
+          - Read the schema of `role_review`.
+    observable_outcomes:
+      - The declared properties are the role's slots plus backend, workspace, interactive, standing and teardown.
+      - The required list holds the required slot, backend and workspace, and not the optional slot.
+      - "`additionalProperties` is false."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.the_description_names_the_roles_origin
+    title: A role tool's description says where the template came from
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 8 — a project role's origin appears in the tool description and result"}
+    actor: An orchestrating model reading a tool list that may hold templates from a cloned repository
+    intent: Tell a template their user installed from one that arrived with a repository, before invoking it.
+    preconditions:
+      - A global role is served.
+    trigger: A client lists tools and reads the role's description.
+    scenarios:
+      - id: roles.the_description_names_the_roles_origin.main
+        kind: steps
+        steps:
+          - Read the description of `role_review`.
+    observable_outcomes:
+      - The author's own description is carried verbatim.
+      - The origin is disclosed.
+      - The role's digest is disclosed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_role_composes_one_dispatch_and_shows_the_task_it_sent
+    title: A role renders its template, starts exactly one dispatch, and hands back the exact task
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 5 — rendering is deterministic; cowork does not paraphrase, improve, summarise or add its own prose"}
+          - {kind: adr, ref: "ADR 013 clause 6 — a role invocation returns the dispatch ID, role origin, role digest and exact rendered task, and the record stores the name and digest"}
+          - {kind: adr, ref: "ADR 013 clause 9 — a role expands to exactly one dispatch"}
+          - {kind: defect, ref: "a reply cannot be evidence about itself: what cowork SHOWED and what the worker RECEIVED are two claims, and only the second is read off the worker's own file"}
+    actor: A caller invoking a role against a real backend
+    intent: Get the task the template describes, run by a worker, with the exact text visible.
+    preconditions:
+      - A role with two slots is served, and a configured backend records the task it is handed.
+    trigger: A caller invokes the role tool with values for its slots, a backend and a workspace.
+    scenarios:
+      - id: roles.a_role_composes_one_dispatch_and_shows_the_task_it_sent.main
+        kind: steps
+        steps:
+          - Invoke `role_review` with both slots filled.
+          - Wait for the dispatch to end.
+          - Read what the worker was handed, and list the dispatches.
+    observable_outcomes:
+      - The reply carries the identifier, the role name, its origin and its digest.
+      - The rendered task in the reply is the template with the caller's values substituted.
+      - The worker received exactly the task the reply showed.
+      - Exactly one dispatch exists.
+      - The settled record names the same role and the same digest.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.an_optional_slot_nobody_filled_renders_as_nothing
+    title: An unfilled optional slot renders as nothing and the dispatch still runs
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 4 — each slot has a required/optional status"}
+    actor: A caller who has nothing for one of a role's slots
+    intent: Use the role anyway, without inventing a value.
+    preconditions:
+      - A role declaring an optional slot is served.
+    trigger: A caller invokes the role and omits the optional slot.
+    scenarios:
+      - id: roles.an_optional_slot_nobody_filled_renders_as_nothing.main
+        kind: steps
+        steps:
+          - Invoke the role with only the required slot filled.
+    observable_outcomes:
+      - The dispatch is accepted.
+      - The worker received the template with nothing where the optional value would have been.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.an_undeclared_argument_is_refused_by_name
+    title: An argument a role does not declare is refused, naming the key
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 4 — undeclared inputs and a catch-all extra-instructions field are refused"}
+          - {kind: defect, ref: "a caller who misspells a slot and is passed over dispatches a template with a hole where their brief should be, and never learns"}
+    actor: A caller who misspelled a slot, or reached for an extra-instructions field
+    intent: Learn that the key was not read, rather than getting a task with a hole in it.
+    preconditions:
+      - A role is served.
+    trigger: A caller invokes the role with a key it does not declare.
+    scenarios:
+      - id: roles.an_undeclared_argument_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Invoke the role with a stray key beside the declared slots.
+    observable_outcomes:
+      - The call is refused.
+      - The refusal names the key that was not read.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_required_slot_nobody_filled_is_refused
+    title: A required slot with no value is refused rather than dispatched empty
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 10 — validation fails closed, missing slots among them"}
+    actor: A caller who left out the brief
+    intent: Be told, rather than have a worker start on a template with a hole in it.
+    preconditions:
+      - A role declaring a required slot is served.
+    trigger: A caller invokes the role without that slot.
+    scenarios:
+      - id: roles.a_required_slot_nobody_filled_is_refused.main
+        kind: steps
+        steps:
+          - Invoke the role with the required slot omitted.
+    observable_outcomes:
+      - The call is refused.
+      - The refusal names the slot it needed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_role_never_chooses_the_backend
+    title: A role call that names no backend is refused rather than given one
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 3 — a role never chooses a worker, widens authority, or escapes the active profile"}
+    actor: A caller who supplied slots and no backend
+    intent: Discover that choosing the worker is theirs, not the template's.
+    preconditions:
+      - A role is served, and a backend is configured.
+    trigger: A caller invokes the role with slots but no backend.
+    scenarios:
+      - id: roles.a_role_never_chooses_the_backend.main
+        kind: steps
+        steps:
+          - Invoke the role with no backend argument.
+    observable_outcomes:
+      - The call is refused.
+      - The refusal names `backend`.
+      - No dispatch is started.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_role_that_cannot_be_validated_is_not_served
+    title: A role cowork cannot validate is served for nobody, and costs the others nothing
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 10 — role validation fails closed; an invalid role prevents the role from being exposed"}
+          - {kind: adr, ref: "ADR 013 clause 1 — a role contains no backend, and the front matter's closed schema is how that is enforced"}
+    actor: A user with one bad role file among several good ones
+    intent: Keep every role that is fine, and get no tool for the one that is not.
+    preconditions:
+      - One valid role and one naming a backend both sit in the role directory.
+    trigger: A client lists tools.
+    scenarios:
+      - id: roles.a_role_that_cannot_be_validated_is_not_served.main
+        kind: steps
+        steps:
+          - List tools with both files present.
+    observable_outcomes:
+      - No tool is served for the invalid role.
+      - The valid role is still served.
+      - The core tool contract is undisturbed.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_role_that_is_not_served_is_named_on_the_way_up
+    title: A role that will not be served is named, with cowork's word for why
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013, adr-000]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 000 — cowork never states what it has not established, and never passes over what it could not read"}
+          - {kind: defect, ref: "a role silently dropped is a tool the caller cannot find, with nothing anywhere saying it was meant to be there"}
+    actor: A user who has just written a role and cannot find its tool
+    intent: Learn that the file was read and refused, and why, without reading the source.
+    preconditions:
+      - An invalid role file sits in the role directory.
+    trigger: The server starts.
+    scenarios:
+      - id: roles.a_role_that_is_not_served_is_named_on_the_way_up.main
+        kind: steps
+        steps:
+          - Start the server with the invalid file present and read its diagnostics.
+    observable_outcomes:
+      - The diagnostic names the file.
+      - It carries cowork's own word for the fault.
+      - The server serves its tools regardless — one bad template costs no backend.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: roles.a_projects_roles_reach_nobody_until_the_user_enables_it
+    title: A repository's own roles reach nothing until the user enables that project
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, roles, adr-013, adr-004]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 013 clause 8 — project roles require explicit user trust: their directory and canonical project path must be enabled in global configuration"}
+          - {kind: adr, ref: "ADR 004 — a project configuration is untrusted input arriving with a cloned repository"}
+    actor: Anyone who has just cloned a repository carrying `.cowork/roles`
+    intent: Not have a repository's prose reach their orchestrating model without their say-so.
+    preconditions:
+      - A project directory holds a valid role file in `.cowork/roles`.
+    trigger: A client starts cowork in that project and lists tools.
+    scenarios:
+      - id: roles.a_projects_roles_reach_nobody_until_the_user_enables_it.main
+        kind: steps
+        steps:
+          - List tools with the project unnamed in the global configuration.
+          - Name the project under `[roles] projects` and list tools again.
+    observable_outcomes:
+      - With the project unnamed, no `project_role_*` tool is served.
+      - With the project named by the user, the same file is served as a `project_role_*` tool.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
