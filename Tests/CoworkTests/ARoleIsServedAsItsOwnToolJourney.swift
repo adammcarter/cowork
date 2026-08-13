@@ -181,7 +181,11 @@ struct ARoleIsServedAsItsOwnToolJourney {
                           "backend": "worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "list", [:]) },
+            // `scope` is required now, so this names `global` rather than
+            // nothing. The question this journey asks is "did the role expand
+            // to exactly one dispatch", and that answer must not depend on
+            // which cowork happened to start it.
+            { _ in .call(id: 4, "list", ["scope": "global"]) },
         ], environment: environment)
 
         let accepted = try #require(replies[2])
