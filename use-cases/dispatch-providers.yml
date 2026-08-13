@@ -191,17 +191,19 @@ use_cases:
     actor: A user pointing cowork at a local model server
     intent: Write the shortest row that works, without it quietly addressing the wrong thing.
     preconditions:
-      - A provider row names a base URL, and may name a dialect and a path.
+      - A provider row names a base URL and a dialect, and may name a path.
     trigger: The row is turned into a provider.
     scenarios:
       - id: dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for.main
         kind: steps
         steps:
-          - Build a row naming only a base URL and read back its dialect and path.
-          - Build one declaring a path of its own, and one on the Anthropic shape declaring none.
+          - Write a row naming a base URL and no dialect, and try to open a session against it.
+          - Write one naming the OpenAI-compatible dialect, dispatch, and read the request off the wire.
+          - Write one declaring a path of its own, and one on the Anthropic shape declaring none.
           - Read dialect names that are not reviewed ones, including a differently-cased one.
     observable_outcomes:
-      - A row saying nothing gets the OpenAI-compatible shape and that shape's own chat path — what every local server speaks.
+      - A row naming no dialect refuses the whole file at load, naming the row and the key — cowork never falls back to the OpenAI-compatible shape because none was supplied (ADR 008 clause 8).
+      - A row that names the OpenAI-compatible dialect addresses that shape's own chat path.
       - A declared path wins over the shape's default.
       - The Anthropic shape supplies no path of its own, so a row omitting one is visibly incomplete rather than silently pointed at somebody else's resource.
       - An unknown dialect is refused by name — a row never silently receives a shape it did not ask for.

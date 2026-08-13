@@ -55,6 +55,14 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         return try capabilityAnswer(from: environment).snapshotRevision
     }
 
+    /// The dialect a row names when the arm is not about the dialect.
+    ///
+    /// Written by the CALLER rather than defaulted here, because `kind` is
+    /// required on a provider row (ADR 008 clause 8) and a helper that supplied
+    /// one would put a fixture back in the position the product just left: a
+    /// dialect nobody in the test wrote.
+    private static let openAI = #"kind = "openai_compatible""#
+
     private func row(_ body: String) -> String {
         """
         [provider.served]
@@ -80,11 +88,14 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         """)).snapshotRevision
     }
 
+    /// Each arm varies ONE thing. Every fixture names a dialect, because `kind`
+    /// is required on a provider row (ADR 008 clause 8) — and the dialect arm is
+    /// the one that varies it, so it supplies its own rather than taking
+    /// `openAI` beside it.
     @Test(arguments: [
         ("the credential it will send",
          #"credential = "env:COWORK_RED_KEY_ONE""#,
          #"credential = "env:COWORK_RED_KEY_TWO""#),
-        ("the dialect it speaks", "", #"kind = "anthropic""#),
         ("the chat resource it addresses",
          #"chat_path = "v1/chat/completions""#,
          #"chat_path = "v1/other/completions""#),
@@ -96,8 +107,8 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
                                                    before: String, after: String) throws {
         #expect(canaryIsAbsent)
 
-        let first = try revision(of: row(before))
-        let second = try revision(of: row(after))
+        let first = try revision(of: row("\(Self.openAI)\n\(before)"))
+        let second = try revision(of: row("\(Self.openAI)\n\(after)"))
 
         let one = try #require(first, """
         \(what): no revision came back for `\(before)`, so the configuration was refused before \
@@ -116,11 +127,13 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
     }
 
     @Test func `changes on the dialect alone, with every path pinned to the same words`() throws {
-        // The `kind` arm above cannot see the dialect FIELD, and passes without
-        // it. Changing `kind` also changes which paths the dialect defaults to,
-        // so two rows differing only in `kind` differ in the canonical line
-        // several times over — and a build that dropped the dialect from the
-        // digest keeps that arm green on the side effects alone.
+        // The dialect is proved HERE and nowhere else, deliberately. A `kind`
+        // arm in the table above could not see the dialect FIELD and would pass
+        // without it: changing `kind` also changes which paths the dialect
+        // defaults to, so two rows differing only in `kind` differ in the
+        // canonical line several times over, and a build that dropped the
+        // dialect from the digest would keep such an arm green on the side
+        // effects alone. That arm was removed rather than kept as reassurance.
         //
         // Here both rows spell out the same chat and models paths, so the
         // dialect is the ONLY thing left that differs. The dialect decides the
@@ -132,10 +145,10 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         models_path = "v1/models"
         """
 
-        let compatible = try revision(of: row(paths))
+        let compatible = try revision(of: row(paths + "\nkind = \"openai_compatible\""))
         let anthropic = try revision(of: row(paths + "\nkind = \"anthropic\""))
 
-        let one = try #require(compatible, "no revision for the default dialect")
+        let one = try #require(compatible, "no revision for the openai-compatible dialect")
         let other = try #require(anthropic, "no revision for the anthropic dialect")
         #expect(one != other, """
         two rows addressing the same paths over the same base URL, one speaking \
@@ -155,8 +168,11 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         // is written. It has to be computed from what the file SAID.
         #expect(canaryIsAbsent)
 
-        let silent = try revision(of: row(""))
-        let explicit = try revision(of: row(#"chat_path = "v1/chat/completions""#))
+        let silent = try revision(of: row(Self.openAI))
+        let explicit = try revision(of: row("""
+            \(Self.openAI)
+            chat_path = "v1/chat/completions"
+            """))
 
         let one = try #require(silent, "no revision for a row that omits the path")
         let other = try #require(explicit, "no revision for a row that spells the default")
@@ -174,7 +190,10 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         // whether a secret is set, and would make one configuration file two
         // snapshots depending on who launched the server.
         #expect(canaryIsAbsent)
-        let declared = row(#"credential = "env:COWORK_RED_KEY_ONE""#)
+        let declared = row("""
+            \(Self.openAI)
+            credential = "env:COWORK_RED_KEY_ONE"
+            """)
 
         let unset = try revision(of: declared)
         let one = try revision(of: declared,

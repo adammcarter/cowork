@@ -29,6 +29,7 @@ sleep 0.5
 cat > "$STAGE/config.toml" <<EOF
 [provider.live]
 base_url = "http://127.0.0.1:$LIVE_PORT"
+kind = "openai_compatible"
 EOF
 
 echo "== two capabilities calls, one server, stub torn down in between =="

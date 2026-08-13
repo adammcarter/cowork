@@ -60,6 +60,7 @@ struct ASymlinkIsFollowedWhenNobodyCanRetargetItJourney {
         try """
         [provider.omlx]
         base_url = "http://127.0.0.1:\(CredentialSource.unreachablePort)"
+        kind = "openai_compatible"
         credential = "env:\(CredentialPayload.reference)"
         """.write(to: directory.appendingPathComponent("config.toml"), atomically: true,
                   encoding: .utf8)

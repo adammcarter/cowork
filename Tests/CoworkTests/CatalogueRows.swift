@@ -246,13 +246,17 @@ extension JourneyStage {
 
     /// One `[provider.*]` row, written as text so a journey can put anything at
     /// all in `base_url` — which is the point of two of the rows here.
+    ///
+    /// `kind` is REQUIRED on a provider row (ADR 008 clause 8), so it is a
+    /// defaulted parameter rather than an optional one: every row written here
+    /// names a dialect, and a journey that is ABOUT the dialect names its own.
     func providerRow(_ name: String, baseURL: String,
-                     credential: String? = nil, kind: String? = nil,
+                     credential: String? = nil, kind: String = "openai_compatible",
                      chatPath: String? = nil) -> String {
         """
         [provider.\(name)]
         base_url = "\(baseURL)"
-        \(kind.map { "kind = \"\($0)\"" } ?? "")
+        kind = "\(kind)"
         \(chatPath.map { "chat_path = \"\($0)\"" } ?? "")
         \(credential.map { "credential = \"\($0)\"" } ?? "")
 
@@ -261,7 +265,7 @@ extension JourneyStage {
 
     /// The same row against a stub on this machine.
     func providerRow(_ name: String, port: Int,
-                     credential: String? = nil, kind: String? = nil) -> String {
+                     credential: String? = nil, kind: String = "openai_compatible") -> String {
         providerRow(name, baseURL: "http://127.0.0.1:\(port)", credential: credential, kind: kind)
     }
 }

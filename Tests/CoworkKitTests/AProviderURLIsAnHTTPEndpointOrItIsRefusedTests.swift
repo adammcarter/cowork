@@ -68,6 +68,7 @@ struct AProviderURLIsAnHTTPEndpointOrItIsRefusedTests {
         """
         [provider.x]
         base_url = "\(baseURL)"
+        kind = "openai_compatible"
         """
     }
 
@@ -146,6 +147,7 @@ struct AProviderURLIsAnHTTPEndpointOrItIsRefusedTests {
         let file = try read("""
         [provider.x]
         base_url = "https://host"
+        kind = "openai_compatible"
         \(key) = "\(value)"
         """)
 
@@ -182,9 +184,11 @@ struct AProviderURLIsAnHTTPEndpointOrItIsRefusedTests {
         let refused = try #require(refusal(loading: """
         [provider.good]
         base_url = "http://127.0.0.1:8062"
+        kind = "openai_compatible"
 
         [provider.poisoned]
         base_url = "file:///Users/adamcarter/cowork-ssrf-probe/fake-secret.txt"
+        kind = "openai_compatible"
         """), "nothing was refused at all")
 
         let message = String(describing: refused)
@@ -216,9 +220,11 @@ struct AProviderURLIsAnHTTPEndpointOrItIsRefusedTests {
 
         [provider.good]
         base_url = "http://127.0.0.1:8062"
+        kind = "openai_compatible"
 
         [provider.poisoned]
         base_url = "file:///Users/adamcarter/cowork-ssrf-probe/fake-secret.txt"
+        kind = "openai_compatible"
         """) != nil, """
         a file holding one non-HTTP provider loaded. The good rows serving \
         anyway is the worst outcome available: the user sees cowork working \

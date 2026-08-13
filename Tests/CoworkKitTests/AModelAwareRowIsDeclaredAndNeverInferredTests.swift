@@ -273,6 +273,7 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
 
             [provider.zen]
             base_url = "http://127.0.0.1:1/v1"
+            kind = "openai_compatible"
             """)
         }
     }
@@ -293,6 +294,7 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
 
         [provider.zen]
         base_url = "http://127.0.0.1:1/v1"
+        kind = "openai_compatible"
         """)
 
         #expect(file.backends["zen"] != nil, """

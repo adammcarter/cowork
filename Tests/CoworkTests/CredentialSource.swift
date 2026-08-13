@@ -131,6 +131,7 @@ extension JourneyStage {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:\(port)"
+        kind = "openai_compatible"
         \(credential.map { "credential = \"\($0)\"" } ?? "")
 
         \(extraRows)
@@ -150,6 +151,7 @@ extension JourneyStage {
         try credentialStation(port: port, extraRows: """
         [provider.other]
         base_url = "http://127.0.0.1:\(port)"
+        kind = "openai_compatible"
         credential = "env:\(CredentialPayload.secondReference)"
         """)
     }

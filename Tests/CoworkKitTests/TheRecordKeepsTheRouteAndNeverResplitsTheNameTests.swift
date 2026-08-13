@@ -107,6 +107,7 @@ struct TheRecordKeepsTheRouteAndNeverResplitsTheNameTests {
     private static let providerRow = """
     [provider.zen]
     base_url = "http://127.0.0.1:1/v1"
+    kind = "openai_compatible"
     """
 
     /// A row that has to exist under every configuration, so a refusal always
@@ -348,6 +349,7 @@ struct TheRecordKeepsTheRouteAndNeverResplitsTheNameTests {
         let file = try configured("""
         [provider.acme]
         base_url = "http://127.0.0.1:1/v1"
+        kind = "openai_compatible"
 
         """ + Self.bystanderRow)
 

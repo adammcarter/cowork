@@ -353,6 +353,7 @@ struct ConfigurationTests {
             try read("""
             [provider.x]
             base_url = "https://api.example.com"
+            kind = "openai_compatible"
             credential = "sk-ant-api03-realsecretvalue"
             """)
         }
@@ -369,6 +370,7 @@ struct ConfigurationTests {
             try read("""
             [provider.x]
             base_url = "https://api.example.com"
+            kind = "openai_compatible"
             \(key) = "whatever"
             """)
         }

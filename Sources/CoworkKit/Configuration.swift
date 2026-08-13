@@ -1133,15 +1133,30 @@ public struct Configuration: Equatable, Sendable {
         try refuseIfURLCarriesASecret(baseURL, table: source, key: "base_url")
         try refuseIfURLIsNotAnHTTPEndpoint(baseURL, table: source, key: "base_url")
 
-        var dialect = Provider.Dialect.openAICompatible
-        if let declared = table["kind"] {
-            guard let name = declared.string else {
-                throw .wrongType(table: source, key: "kind", wanted: "a string")
-            }
-            guard let read = Provider.Dialect(configValue: name) else {
-                throw .unknownDialect(table: source, named: name)
-            }
-            dialect = read
+        // REQUIRED, and that is ADR 008 clause 8 stated close to verbatim:
+        // "cowork never falls back to an OpenAI-compatible shape merely because
+        // no recognised dialect was supplied". Clause 1 says a provider NAMES a
+        // reviewed dialect; an omitted key is precisely no dialect supplied.
+        //
+        // The substitution was never only about a label. Clause 8's next
+        // sentence is why: "request path, auth shape, discovery shape, and
+        // response parser are selected TOGETHER by the dialect". A defaulted
+        // `[provider.anthropic]` was four decisions nobody made — `v1/chat/
+        // completions` instead of `v1/messages`, a bearer token instead of
+        // `x-api-key`, `choices[]` instead of `content[]` — and what a user sees
+        // is a provider error they blame on the provider.
+        //
+        // Three refusals, deliberately distinct, because they need three
+        // different fixes: the key is absent, the key is not a string, the key
+        // is a string that is not a dialect this build reviewed.
+        guard let declared = table["kind"] else {
+            throw .missingKey(table: source, key: "kind")
+        }
+        guard let name = declared.string else {
+            throw .wrongType(table: source, key: "kind", wanted: "a string")
+        }
+        guard let dialect = Provider.Dialect(configValue: name) else {
+            throw .unknownDialect(table: source, named: name)
         }
 
         var chatPath: String?

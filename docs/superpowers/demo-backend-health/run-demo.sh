@@ -33,18 +33,23 @@ sleep 0.5
 cat > "$STAGE/config.toml" <<EOF
 [provider.live]
 base_url = "http://127.0.0.1:$LIVE_PORT"
+kind = "openai_compatible"
 
 [provider.refused]
 base_url = "http://127.0.0.1:$REFUSED_PORT"
+kind = "openai_compatible"
 
 [provider.hanging]
 base_url = "http://127.0.0.1:$HANG_PORT"
+kind = "openai_compatible"
 
 [provider.hanging2]
 base_url = "http://127.0.0.1:$HANG2_PORT"
+kind = "openai_compatible"
 
 [provider.locked]
 base_url = "http://127.0.0.1:$REFUSED_PORT"
+kind = "openai_compatible"
 credential = "env:DEMO_KEY_NOBODY_SET"
 
 [provider.pathless]

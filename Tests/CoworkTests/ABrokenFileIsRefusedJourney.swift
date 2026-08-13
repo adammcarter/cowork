@@ -118,11 +118,24 @@ struct ABrokenFileIsRefusedJourney {
         kind = "telepathy"
 
         """),
+        // ADR 008 clause 8, and the plausible wrong answer is the one this
+        // build shipped for months: give it the OpenAI-compatible shape,
+        // because most rows are. The dialect selects the request path, the auth
+        // shape, the discovery shape and the response parser TOGETHER — so a
+        // row pointed at an Anthropic host with `kind` forgotten loads
+        // perfectly and sends the user's API key as a bearer token to somebody
+        // else's resource, which reads as a provider error.
+        ("a provider that names no dialect at all", """
+        [provider.silent]
+        base_url = "https://api.anthropic.com"
+
+        """),
         // ADR 006 clause 1, and the reason a configuration file stays safe to
         // commit: a secret here is refused rather than used.
         ("a credential that is the secret itself", """
         [provider.local]
         base_url = "https://api.example.com"
+        kind = "openai_compatible"
         credential = "sk-journey-literal-secret-value"
 
         """),
@@ -140,11 +153,13 @@ struct ABrokenFileIsRefusedJourney {
         ("a base_url carrying the secret in its userinfo", """
         [provider.local]
         base_url = "https://user:sk-journey-literal-secret-value@api.example.com/v1"
+        kind = "openai_compatible"
 
         """),
         ("a base_url carrying the secret in a query parameter", """
         [provider.local]
         base_url = "https://api.example.com/v1?api_key=sk-journey-literal-secret-value"
+        kind = "openai_compatible"
 
         """),
         // A row that would launch a worker with no task at all, and then report

@@ -13,10 +13,15 @@ struct ACapabilityProbeBecomesReachabilityTests {
         try Configuration.read(source: rows)
     }
 
-    private func provider(_ body: String = "") -> String {
+    /// `kind` is a parameter rather than something a caller writes into `body`,
+    /// because it is REQUIRED on every provider row (ADR 008 clause 8) and a
+    /// helper that let it arrive twice would produce a TOML redefinition error
+    /// rather than the reachability answer the test is about.
+    private func provider(kind: String = "openai_compatible", _ body: String = "") -> String {
         """
         [provider.served]
         base_url = "http://127.0.0.1:54321"
+        kind = "\(kind)"
         \(body)
         """
     }
@@ -126,8 +131,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
         let credentials = CredentialSpy(.byName)
         let probe = ProbeSpy(.init(status: 200, body: Data(), oversize: false, faultCode: nil))
         let rendered = try await answer(
-            try configuration(provider("""
-            kind = "anthropic"
+            try configuration(provider(kind: "anthropic", """
             credential = "env:CAPABILITY_UNUSED_KEY"
             """)), credentials: credentials, probe: probe)
         let row = try #require(rendered.row("served"))
@@ -166,10 +170,12 @@ struct ACapabilityProbeBecomesReachabilityTests {
         let configuration = try configuration("""
         [provider.a]
         base_url = "http://127.0.0.1:51001"
+        kind = "openai_compatible"
         credential = "env:CAPABILITY_KEY_A"
 
         [provider.b]
         base_url = "http://127.0.0.1:51002"
+        kind = "openai_compatible"
         credential = "env:CAPABILITY_KEY_B"
         """)
 
@@ -193,6 +199,7 @@ struct ACapabilityProbeBecomesReachabilityTests {
 
         [provider.remote]
         base_url = "http://127.0.0.1:51003"
+        kind = "openai_compatible"
         credential = "env:CAPABILITY_REMOTE_KEY"
         """)
 

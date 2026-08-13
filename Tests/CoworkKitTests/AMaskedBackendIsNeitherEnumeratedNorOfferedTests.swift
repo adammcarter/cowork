@@ -114,10 +114,12 @@ struct AMaskedBackendIsNeitherEnumeratedNorOfferedTests {
 
     [provider.beacon]
     base_url = "http://127.0.0.1:51101/v1"
+    kind = "openai_compatible"
     credential = "env:COWORK_FAKE_BEACON_KEY"
 
     [provider.veiled]
     base_url = "http://127.0.0.1:51102/v1"
+    kind = "openai_compatible"
     credential = "env:COWORK_FAKE_VEILED_KEY"
 
     [profile.narrow]

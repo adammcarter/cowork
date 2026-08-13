@@ -85,7 +85,11 @@ struct ABackendNameThatCannotBeOneRowIsRefusedTests {
         case "provider":
             return [
                 "provider": .table([
-                    name: .table(["base_url": .string("http://127.0.0.1:8062")]),
+                    // `kind` is REQUIRED on a provider row (ADR 008 clause 8),
+                    // so a fixture that omits it is refused for a reason that
+                    // has nothing to do with the NAME this suite is about.
+                    name: .table(["base_url": .string("http://127.0.0.1:8062"),
+                                  "kind": .string("openai_compatible")]),
                 ]),
             ]
         case "cli":
@@ -148,6 +152,7 @@ struct ABackendNameThatCannotBeOneRowIsRefusedTests {
         let text = #"""
         [provider."evil\nbackend-id: omlx"]
         base_url = "http://127.0.0.1:8062"
+        kind = "openai_compatible"
         """#
 
         // The premise, and it is the half that would otherwise fail silently:

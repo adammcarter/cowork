@@ -97,6 +97,7 @@ struct AProfileKeyMeansWhatTheFileSaysTests {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:8062/v1"
+        kind = "openai_compatible"
 
         [profile.local]
         \(key) = ["omlx"]
@@ -171,6 +172,7 @@ struct AProfileKeyMeansWhatTheFileSaysTests {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:8062/v1"
+        kind = "openai_compatible"
 
         [profile.local]
         providers = ["omlx"]
@@ -254,6 +256,7 @@ struct AProfileKeyMeansWhatTheFileSaysTests {
             try Configuration.read(source: """
             [provider.anthropic]
             base_url = "http://127.0.0.1:8062/v1"
+            kind = "openai_compatible"
 
             [profile.p]
             models = ["anthropic/claude/opus"]

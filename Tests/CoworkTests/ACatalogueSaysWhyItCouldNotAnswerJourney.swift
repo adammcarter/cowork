@@ -36,7 +36,8 @@ struct ACatalogueSaysWhyItCouldNotAnswerJourney {
     /// arm below fails for the reason it names rather than because nothing was
     /// ever going to answer.
     private func station(named name: String, serving response: String? = nil,
-                         credential: String? = nil, kind: String? = nil) throws
+                         credential: String? = nil,
+                         kind: String = "openai_compatible") throws
         -> (environment: [String: String], endpoint: StubEndpoint)
     {
         let endpoint = try StubEndpoint(

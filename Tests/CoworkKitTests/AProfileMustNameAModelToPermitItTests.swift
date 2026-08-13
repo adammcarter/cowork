@@ -219,6 +219,7 @@ struct AProfileMustNameAModelToPermitItTests {
 
             [provider.zen]
             base_url = "http://127.0.0.1:1/v1"
+            kind = "openai_compatible"
 
             [profile.legacy]
             cli = ["helper"]
@@ -391,6 +392,7 @@ struct AProfileMustNameAModelToPermitItTests {
 
         [provider.elsewhere]
         base_url = "http://127.0.0.1:1/v1"
+        kind = "openai_compatible"
 
         [profile.legacy]
         cli = ["helper"]

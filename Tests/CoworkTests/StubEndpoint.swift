@@ -425,6 +425,7 @@ extension JourneyStage {
 
         [provider.\(provider)]
         base_url = "http://127.0.0.1:\(port)"
+        kind = "openai_compatible"
         \(credential.map { "credential = \"\($0)\"" } ?? "")
 
         \(profiles)
@@ -439,9 +440,10 @@ extension JourneyStage {
     /// Both are about ONE cowork process, so both need one configuration file
     /// that names both hosts.
     ///
-    /// `kind` is written only where a row asks for one, so an ordinary row is
-    /// byte for byte what `endpointConfigured` writes and nothing here can
-    /// accidentally become a test about the `kind` key.
+    /// `kind` is REQUIRED on a provider row (ADR 008 clause 8), so a row that
+    /// names none is given the OpenAI-compatible shape HERE, in the fixture,
+    /// where somebody chose it — which is exactly what the loader stopped doing.
+    /// An ordinary row is then byte for byte what `endpointConfigured` writes.
     func endpointConfigured(
         providers: [(name: String, port: Int, kind: String?)],
         credential: String? = nil
@@ -450,7 +452,7 @@ extension JourneyStage {
             """
             [provider.\(provider.name)]
             base_url = "http://127.0.0.1:\(provider.port)"
-            \(provider.kind.map { "kind = \"\($0)\"" } ?? "")
+            kind = "\(provider.kind ?? "openai_compatible")"
             \(credential.map { "credential = \"\($0)\"" } ?? "")
 
             """

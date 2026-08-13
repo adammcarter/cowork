@@ -25,9 +25,21 @@ struct ProviderTests {
         #expect(provider.chatPath == "v1/messages")
     }
 
-    @Test func `defaults the dialect to the openai-compatible shape`() {
+    /// This is `Provider.init`'s own Swift default and NOT the configuration
+    /// reader's. The two are independent, and the distinction is load-bearing:
+    /// the reader once had a default of its own, and ADR 008 clause 8 forbids it
+    /// — *"cowork never falls back to an OpenAI-compatible shape merely because
+    /// no recognised dialect was supplied"*. A written row that names no `kind`
+    /// is now refused at load, and
+    /// `AProviderNamesItsDialectOrItIsRefusedTests` owns that rule.
+    ///
+    /// What survives here is a convenience for constructing a provider in Swift,
+    /// where the caller is code rather than a file. Kept because the tests below
+    /// are about credentials and would be noisier for naming a dialect they do
+    /// not care about — and it is reachable from no configuration path.
+    @Test func `constructing one in Swift without a dialect gives the openai-compatible shape`() {
         #expect(Provider(baseURL: "http://127.0.0.1:8062").dialect == .openAICompatible,
-                "it is what most hosted providers and every local OpenAI-API server speak")
+                "the init default — not what a file that omits `kind` receives, which is a refusal")
     }
 
     @Test func `a dialect brings its own default resource path`() {

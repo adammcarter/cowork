@@ -1024,6 +1024,7 @@ struct DispatcherTests {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:\(endpoint.port)"
+        kind = "openai_compatible"
         """
         let changed = """
         [cli.helper]

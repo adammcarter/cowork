@@ -237,6 +237,7 @@ struct TheGrammarIsAnOrderedPipelineJourney {
             """
             [provider.p\(index)]
             base_url = "http://127.0.0.1:\(endpoint.port)"
+            kind = "openai_compatible"
             credential = "env:\(shape.name)"
 
             """

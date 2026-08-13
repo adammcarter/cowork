@@ -5,29 +5,46 @@ import Testing
 /// The journey for
 /// `dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for`.
 ///
-/// A `[provider.*]` row that says nothing about `kind` is given the
-/// OpenAI-compatible shape and that shape's own chat path — what every local
-/// server and most hosted ones speak. Saying nothing is the ordinary case, so
-/// the default is not a convenience: it decides what goes on the wire for the
-/// majority of rows anybody writes.
+/// A `[provider.*]` row is spoken to in the dialect it NAMED, or it is not
+/// spoken to at all. The suite's name is the rule, and there are two ways to
+/// break it — serving a shape nobody wrote, and serving the shape this build
+/// happens to speak when the row asked for another.
 ///
-/// **Why this row needed a journey rather than the unit suite it had.** The
-/// suite asserted the default by constructing `Provider` directly:
+/// **This journey once asserted the first of those.** It read:
+///
+/// ```
+///   a row saying nothing about kind is given the openai-compatible shape
+/// ```
+///
+/// and argued that saying nothing is the ordinary case, so the default decides
+/// what goes on the wire for most rows anybody writes. That is true, and it is
+/// the reason the default is dangerous rather than the reason it is safe.
+/// ADR 008 clause 8 forbids it close to verbatim — *"cowork never falls back to
+/// an OpenAI-compatible shape merely because no recognised dialect was
+/// supplied"* — and clause 1 says a provider NAMES its dialect. The code
+/// disagreed with the record; the record won, on 2026-08-13.
+///
+/// **What the default actually cost, made concrete by the last test here.**
+/// This build relays the OpenAI-compatible dialect and refuses every other by
+/// name. So a user who points a row at `https://api.anthropic.com` and forgets
+/// `kind` did not get a label wrong: they got their `ANTHROPIC_API_KEY` sent as
+/// a bearer token to `/v1/chat/completions`, a body in the wrong schema, and a
+/// provider error they would reasonably blame on the provider. Refusing at load
+/// costs them one line in a file and tells them which line.
+///
+/// **Why this needs a journey rather than the unit suite it had.** The suite
+/// asserted the reader's behaviour by constructing `Provider` directly:
 ///
 /// ```
 ///   #expect(Provider(baseURL: "http://127.0.0.1:8062").dialect == .openAICompatible)
 /// ```
 ///
-/// which reads `Provider.init`'s OWN default argument. The default a written
-/// file actually receives is a second, independent one inside the configuration
-/// reader, and the two only happen to agree. Changing the reader's — so that
-/// every row omitting `kind` silently became Anthropic — left that assertion
-/// green, because it never went near the reader. The row's own verification
-/// policy asked for a live demo and a journey all along.
-///
-/// So the claim is settled where it is spent: a real file, read by the real
-/// binary, dispatched to a real listener, and the bytes that arrive are the
-/// evidence. A shape nobody asked for cannot survive being read off the wire.
+/// which reads `Provider.init`'s OWN default argument, not the configuration
+/// reader's. They are two independent defaults that happened to agree, and a
+/// change to the reader alone left that assertion green. So the claim is settled
+/// where it is spent: a real file, read by the real binary, dispatched at a real
+/// listener, and the bytes that arrive — or the socket that stays silent — are
+/// the evidence.
 @Suite
 struct ARowNeverReceivesAShapeItDidNotAskForJourney {
     private let stage: JourneyStage
@@ -62,18 +79,16 @@ struct ARowNeverReceivesAShapeItDidNotAskForJourney {
         return (environment, endpoint)
     }
 
-    @Test func `a row saying nothing about kind is given the openai-compatible shape`() throws {
-        // The rule the reader owns, read off the wire. `kind` is absent, so the
-        // request that arrives is the whole assertion: the OpenAI-compatible
-        // path, a POST, and a body carrying the task.
-        //
-        // A row given the Anthropic shape instead would not merely address a
-        // different path — this build relays only the OpenAI-compatible dialect
-        // and refuses the rest by name, so the dispatch would be REFUSED and
-        // the endpoint would see nothing at all. Both halves are asserted,
-        // because the refusal and the wrong path are different wrong answers.
+    /// The dialect every arm below names unless it is about naming another.
+    private static let openAI = #"kind = "openai_compatible""#
+
+    @Test func `a row naming the openai-compatible shape addresses that shape's own path`()
+        throws {
+        // The rule the reader owns, read off the wire: the dialect the row NAMED
+        // decides the path, the method and the body — not a guess, and not this
+        // build's own preference.
         #expect(canaryIsAbsent)
-        let station = try station("", named: "unshaped")
+        let station = try station(Self.openAI, named: "shaped")
         defer { station.endpoint.stop() }
         #expect(station.endpoint.isUp, "\(station.endpoint.trouble)")
 
@@ -81,15 +96,12 @@ struct ARowNeverReceivesAShapeItDidNotAskForJourney {
                                         in: station.environment)
 
         #expect(!ending.dispatchWasRefused, """
-        a row that said nothing about its shape was refused rather than dispatched. Saying \
-        nothing is the ordinary case, and a build that answers it with a dialect it will not \
-        relay has made the common spelling unusable: \(ending.status.prefix(600))
+        a row naming the one dialect this build relays was refused: \(ending.status.prefix(600))
         """)
         let sent = station.endpoint.request
         #expect(sent.requestLine == "POST /v1/chat/completions HTTP/1.1", """
-        a row declaring no `kind` did not address the OpenAI-compatible shape's own chat path. \
-        That default is what every local server speaks, and every real provider answers 400 to \
-        anything else: \(sent.summary)
+        the row named the OpenAI-compatible shape and did not address that shape's own chat \
+        path. Every real provider answers 400 to anything else: \(sent.summary)
         """)
         #expect(sent.raw.contains(Self.task), """
         the task did not reach the endpoint at all: \(sent.summary)
@@ -97,12 +109,52 @@ struct ARowNeverReceivesAShapeItDidNotAskForJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `a row saying nothing about kind is refused at load, and reaches no endpoint`()
+        throws {
+        // ADR 008 clause 8. The endpoint is UP and listening throughout, so
+        // "nothing was sent" is a fact about cowork's restraint rather than
+        // about there being nowhere to send it.
+        //
+        // Both halves, because they are different wrong answers: a build that
+        // defaulted the row would dispatch happily and the socket would see the
+        // task; a build that refused only at DISPATCH would have loaded a file
+        // the user believes cowork read and accepted.
+        #expect(canaryIsAbsent)
+        let station = try station("", named: "unshaped")
+        defer { station.endpoint.stop() }
+        #expect(station.endpoint.isUp, "\(station.endpoint.trouble)")
+
+        // The handshake, not a dispatch — because the refusal happens BEFORE
+        // anything is served, and "before" is the claim. A server that answered
+        // `initialize` on this file and refused only at dispatch would have
+        // started on a configuration the user believes it read and accepted.
+        let replies = try ask([.initialize], environment: station.environment)
+        #expect(replies[1] == nil, """
+        cowork handshook on a file whose provider names no dialect, so it went on to serve \
+        every other row on top of a configuration it could not honour. The dialect selects the \
+        request path, the auth shape, the discovery shape and the response parser TOGETHER, so \
+        a row pointed at an Anthropic host with `kind` forgotten would have had its API key \
+        sent as a bearer token to somebody else's resource: \(replies)
+        """)
+
+        // The endpoint is up and listening throughout, so this is a fact about
+        // cowork's restraint rather than about there being nowhere to send it.
+        #expect(station.endpoint.received.isEmpty, """
+        a row nobody gave a dialect still put bytes on the wire: \
+        \(station.endpoint.received.prefix(300))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a declared path wins over the shape's own default`() throws {
         // The other direction of the same rule, and the one that proves the
-        // default is a DEFAULT rather than a hardcoded destination: a row that
-        // names its own path is sent there.
+        // dialect's path is a DEFAULT rather than a hardcoded destination: a row
+        // that names its own path is sent there.
         #expect(canaryIsAbsent)
-        let station = try station(#"chat_path = "v1/somewhere/else""#, named: "repathed")
+        let station = try station("""
+            \(Self.openAI)
+            chat_path = "v1/somewhere/else"
+            """, named: "repathed")
         defer { station.endpoint.stop() }
         #expect(station.endpoint.isUp, "\(station.endpoint.trouble)")
 

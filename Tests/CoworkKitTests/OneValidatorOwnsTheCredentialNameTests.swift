@@ -86,6 +86,7 @@ struct OneValidatorOwnsTheCredentialNameTests {
             try read("""
             [provider.x]
             base_url = "https://api.example.com"
+            kind = "openai_compatible"
             credential = "env:\(name)"
             """)
         }
@@ -95,6 +96,7 @@ struct OneValidatorOwnsTheCredentialNameTests {
         let file = try read("""
         [provider.x]
         base_url = "https://api.example.com"
+        kind = "openai_compatible"
         credential = "env:ANTHROPIC_API_KEY"
         """)
 

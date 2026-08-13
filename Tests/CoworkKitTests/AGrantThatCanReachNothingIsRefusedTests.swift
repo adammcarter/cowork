@@ -46,6 +46,7 @@ struct AGrantThatCanReachNothingIsRefusedTests {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:8062/v1"
+        kind = "openai_compatible"
 
         [profile.hosted]
         \(member)

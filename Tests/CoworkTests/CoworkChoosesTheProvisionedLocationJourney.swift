@@ -34,6 +34,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:1"
+        kind = "openai_compatible"
 
         """)
     }

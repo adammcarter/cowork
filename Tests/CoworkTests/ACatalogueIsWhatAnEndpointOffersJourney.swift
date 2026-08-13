@@ -142,6 +142,7 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         let environment = try stage.catalogueConfigured("""
         [provider.served]
         base_url = "http://127.0.0.1:\(endpoint.port)"
+        kind = "openai_compatible"
         models_path = "\(declared)"
 
         """)

@@ -45,6 +45,7 @@ struct StandingRidesEveryEndpointRequestJourney {
 
         [provider.omlx]
         base_url = "http://127.0.0.1:\(port)"
+        kind = "openai_compatible"
 
         """)
     }

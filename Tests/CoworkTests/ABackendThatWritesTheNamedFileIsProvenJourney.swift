@@ -266,6 +266,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
                 + """
                 [provider.extra]
                 base_url = "http://127.0.0.1:1"
+                kind = "openai_compatible"
                 """)
 
         let handsOne = try handsAnswer(from: one, backend: "writer")
@@ -351,6 +352,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         let environment = try stage.configured("""
             [provider.relay]
             base_url = "http://127.0.0.1:1"
+            kind = "openai_compatible"
             """)
         let started = ContinuousClock.now
         let answer = try handsAnswer(from: environment, backend: "relay")
@@ -400,6 +402,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
                 + """
                 [provider.omlx]
                 base_url = "http://127.0.0.1:1"
+                kind = "openai_compatible"
                 """)
 
         let listed = try ask([.initialize, .initialized,

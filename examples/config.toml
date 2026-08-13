@@ -243,13 +243,18 @@ standing_file = "{workspace}/.cowork-standing.md"
 # stale the day another one lands.
 # ---------------------------------------------------------------------------
 
+# `kind` is REQUIRED on every provider row, and there is no default. It selects
+# the request path, the auth shape, the discovery shape and the response parser
+# TOGETHER, so a row that named none used to be handed four decisions nobody
+# made — and the failure showed up as a provider error you would blame on the
+# provider (ADR 008 clause 8).
+#
 # The OpenAI-compatible chat shape: `/v1/chat/completions`, bearer token. This is
-# what most hosted providers and every local server speaking the OpenAI API use,
-# so it is the default `kind` when a row names none.
+# what most hosted providers and every local server speaking the OpenAI API use.
 [provider.local]
 base_url  = "http://127.0.0.1:8062"
-kind      = "openai_compatible"       # the default; written here for clarity
-chat_path = "v1/chat/completions"     # also the default for this kind
+kind      = "openai_compatible"
+chat_path = "v1/chat/completions"     # the default path for this kind
 # No `credential`: a local server with no auth needs none, and a row that names
 # a credential it does not need is a secret travelling for no reason.
 

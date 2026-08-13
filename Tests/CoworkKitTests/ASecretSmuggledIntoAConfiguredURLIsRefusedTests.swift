@@ -77,6 +77,7 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         """
         [provider.x]
         base_url = "\(baseURL)"
+        kind = "openai_compatible"
         """
     }
 
@@ -132,6 +133,7 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         let withPointer = """
         [provider.x]
         base_url = "https://user:\(Self.sentinel)@host/v1"
+        kind = "openai_compatible"
         credential = "env:SOME_API_KEY"
         """
 
@@ -327,9 +329,11 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         let refused = try #require(refusal(loading: """
         [provider.good]
         base_url = "https://127.0.0.1:8062"
+        kind = "openai_compatible"
 
         [provider.poisoned]
         base_url = "https://user:\(Self.sentinel)@host/v1"
+        kind = "openai_compatible"
         """), "nothing was refused at all")
 
         // `main.swift` writes `cowork: <path>: \(error)` to standard error and
@@ -357,11 +361,13 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         let fromURL = try #require(refusal(loading: """
         [provider.x]
         base_url = "https://user:\(Self.sentinel)@host/v1"
+        kind = "openai_compatible"
         """), "the smuggled URL was not refused")
 
         let fromCredential = try #require(refusal(loading: """
         [provider.x]
         base_url = "https://api.example.com"
+        kind = "openai_compatible"
         credential = "\(Self.sentinel)"
         """), "a literal credential is refused today — this arm should never be the failing one")
 
@@ -417,9 +423,11 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
 
         [provider.good]
         base_url = "http://127.0.0.1:8062"
+        kind = "openai_compatible"
 
         [provider.poisoned]
         base_url = "https://host/v1?api_key=\(Self.sentinel)"
+        kind = "openai_compatible"
         """) != nil, """
         a file holding one poisoned provider loaded. The good rows serving anyway is the worst \
         outcome available: the user sees cowork working and never learns their key is in a file \
@@ -449,6 +457,7 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         #expect(refusal(loading: """
         [provider.x]
         base_url = "https://host"
+        kind = "openai_compatible"
         \(key) = "\(value)"
         """) != nil, """
         `\(key) = "\(value)"` loaded. It is joined to the base URL as text and sent, so this is \
@@ -464,6 +473,7 @@ struct ASecretSmuggledIntoAConfiguredURLIsRefusedTests {
         let file = try read("""
         [provider.x]
         base_url = "https://host"
+        kind = "openai_compatible"
         \(key) = "\(value)"
         """)
 
