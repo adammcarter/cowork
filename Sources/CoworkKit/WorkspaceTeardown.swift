@@ -339,14 +339,31 @@ public final class TeardownRunner: @unchecked Sendable {
             }
             try? await Task.sleep(for: .milliseconds(20))
         }
+        // Asked BEFORE the reap, and that ordering is the whole safety of it:
+        // until the ending is taken the zombie still reserves the group id,
+        // which is this file's stated pid-reuse defence. After the reap the
+        // number is free, and `groupIsGone` is a `killpg` — aimed by then at
+        // whoever was given it next.
+        let groupStillHoldsSomething = !control.groupIsGone(pid)
         let status = (try? control.reap(pid)).map(ExitStatus.init(waitStatus:))
 
-        // The channels, under the SAME expiry: the deadline is a ceiling on
-        // the whole hook stage and not only on its direct child. A hook that
-        // exits immediately having backgrounded a helper leaves both pipes
-        // open behind it, and waiting on those is a wait with nothing able to
-        // end it.
-        while !(said.ended && heard.ended), clock.now < expiry {
+        // The channels. The hook is reaped, so everything IT wrote is already
+        // in the pipe; whether that pipe can still END is a question about the
+        // GROUP, and the seam answers it rather than a clock guessing. A group
+        // holding nothing has no write end left open, so EOF is on its way and
+        // waiting for it keeps every byte the hook said. A group still holding
+        // something after its leader has gone is holding a child the hook
+        // BACKGROUNDED, which inherited the write end — and no wait of
+        // cowork's can outlast it (ADR 022 clause 4).
+        //
+        // The expiry stays as the backstop and nothing more: a holder that left
+        // the group entirely is invisible to both questions above. It is NOT
+        // this stage's pacing. As pacing it bounded nothing — a hook finishing
+        // in 200ms having backgrounded a helper held teardown open for the rest
+        // of the minute — and it made the stage's duration a function of a
+        // clock the hook had already finished under, which is why the test
+        // below had to shrink a ceiling it never meant to exercise.
+        while !(said.ended && heard.ended), !groupStillHoldsSomething, clock.now < expiry {
             try? await Task.sleep(for: .milliseconds(20))
         }
         if !(said.ended && heard.ended) {

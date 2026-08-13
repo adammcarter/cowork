@@ -166,7 +166,8 @@ struct WorkspaceTeardownRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
-    @Test func `a hook that leaves a child holding the pipe cannot wedge teardown`()
+    @Test(.timeLimit(.minutes(1)))
+    func `a hook that leaves a child holding the pipe cannot wedge teardown`()
         async throws {
         // The deadline bounded the hook PROCESS and nothing else, while the
         // capture read both channels to EOF — and a backgrounded grandchild
@@ -174,20 +175,34 @@ struct WorkspaceTeardownRunnerTests {
         // drain waits for ever, and the shutdown drain waits behind it: cowork
         // never leaves. This repo already knows the shape — a captured write
         // end is a pipe that never reaches EOF (ADR 022 clause 4).
+        //
+        // What ends this stage is the holder still being there, so the hook
+        // runs under its own PRODUCTION ceiling and every number below is the
+        // product's answer. It used to run under an injected 400ms, which was
+        // never a claim about the hook — it was the only way to keep the stage
+        // short while the stage's length was the leftover budget of a clock the
+        // hook had already finished under. That injected ceiling bounded the
+        // hook PROCESS too, and under the parallel suite a real shell does not
+        // reach `exit 0` inside 400ms: the ceiling killed a still-starting
+        // shell, `exit` came back nil, and a scheduling race read as a product
+        // defect. Its signature was this test's own elapsed clock passing while
+        // the assertions beneath it failed.
+        //
+        // The 1-minute limit is a backstop and not a measurement: `sleep 300`
+        // outlives it, so a stage that waited for EOF, or waited out the
+        // ceiling's remainder, cannot reach these assertions at all.
         let backgrounder = try hook("backgrounder", body: """
-            sleep 30 &
+            sleep 300 &
             echo "left a child behind"
             exit 0
             """)
         let (record, directory) = try settledDeclared(argv: [backgrounder, "{workspace}"])
 
-        let began = ContinuousClock.now
-        let fact = await runner(deadline: .milliseconds(400)).tearDown(record)
-        let elapsed = began.duration(to: .now)
+        let fact = await runner().tearDown(record)
 
-        #expect(elapsed < .seconds(10), """
-            the deadline is a ceiling on the whole hook STAGE, not only on its direct \
-            child — took \(elapsed)
+        #expect(fact.hook?.deadlineExpired == false, """
+            the hook answered inside its own ceiling, so what ended this stage was the \
+            channel's holder being gone — never the deadline standing in for it
             """)
         #expect(fact.hook?.exit == 0, "the hook itself answered for itself, and that stands")
         #expect(fact.hook?.diagnostics.contains("left a child behind") == true,
