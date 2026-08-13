@@ -470,6 +470,7 @@ struct WorkspaceProvisioningTests {
         #expect(FileManager.default.fileExists(atPath: createdTree.path))
     }
 
+//: @use-case:dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back
     @Test func refuseCrossVolume() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -529,6 +530,7 @@ struct WorkspaceProvisioningTests {
                            encoding: .utf8) == "same-device content",
                 "a boundary refusal retains the whole detached tree, not a partial deletion")
     }
+//: @use-case:end dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back
 
     @Test func holdsSubdirectoryDescriptors() throws {
         let fixture = try Fixture()

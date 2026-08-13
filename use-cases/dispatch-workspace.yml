@@ -367,13 +367,25 @@ use_cases:
       mode: none
 
     #
-    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
-    # `WorkspaceProvisioningTests :: refuseCrossVolume` and `:: refuseNestedVolume` attach
-    # real disk images and assert .refusedBoundary with nothing copied and nothing deleted.
-    # TWO CAVEATS that must be stated whenever this row is verified: the suite carries no
-    # @use-case markers at all, and both tests call Test.cancel() when hdiutil cannot
-    # attach — so on a machine or CI runner without hdiutil the proof SKIPS rather than
-    # fails, and the row would read green having proved nothing.
+    # BOUND AND VERIFIED 2026-08-13, WITH TWO CAVEATS THAT TRAVEL WITH THE GREEN.
+    #
+    # `WorkspaceProvisioningTests.swift:474` `refuseCrossVolume` and `:500`
+    # `refuseNestedVolume` attach real disk images and assert `.refusedBoundary` with
+    # nothing copied and nothing deleted. Both were measured RUNNING here — 1.60s and
+    # 2.14s, not skipped — so this row's green was earned on this machine.
+    #
+    # CAVEAT 1, THE ONE THAT MATTERS. Both tests call `Test.cancel()` when hdiutil cannot
+    # attach. On a machine or CI runner without hdiutil, or without permission to attach,
+    # the proof SKIPS rather than fails and this row reads GREEN HAVING PROVED NOTHING.
+    # The verifier cannot tell those apart. Anyone reading this row as evidence must first
+    # confirm the two tests RAN — a non-trivial duration is the cheapest tell, and an
+    # instant pass is the failure mode wearing green.
+    #
+    # CAVEAT 2, measured 2026-08-13 rather than predicted: this row's verification is
+    # LOAD-SENSITIVE. `uc verify` FAILED on the first attempt and PASSED on a re-run
+    # moments later, with the suite passing standalone both times and run.sh exiting 0
+    # in between. Attaching real disk images contends. A single red here is not evidence
+    # of a defect until it has been reproduced alone.
     #
   - id: dispatch.workspace.a_reclaim_that_cannot_proceed_safely_refuses_rather_than_falling_back
     title: A reclaim blocked by a device boundary refuses and keeps the directory, and never copies to work around it
