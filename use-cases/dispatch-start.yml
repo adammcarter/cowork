@@ -578,6 +578,37 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # DUPLICATE, DELIBERATELY LEFT HALF-PROVED — ruled 2026-08-13.
+    #
+    # This row and `dispatch.standing.the_worker_is_handed_the_path_and_the_prose_is_byte_for_byte`
+    # claim the same behaviour. This row's SINGLE observable outcome ("byte-for-byte —
+    # never truncated, reformatted, summarised, or re-encoded") is a strict subset of
+    # that row's third ("the bytes at the carrier equal the caller's prose exactly,
+    # including the final newline and the trailing whitespace a normalising writer
+    # would eat"). Both rest on the same two tests, and on nothing else:
+    #   TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney.swift:73
+    #     `delivers the prose byte for byte`
+    #   TheWorkerIsHandedThePathAndTheProseIsVerbatimJourney.swift:93
+    #     `keeps the last byte, including the whitespace nobody would notice missing`
+    # The standing row additionally owns argv, the 0600 mode and the canary — four
+    # tests to this row's two, so it is the row with something of its own to lose.
+    #
+    # Spans cannot overlap. Anchoring this row across those two tests would TAKE them
+    # from the standing row, which needs them for its own third outcome — trading one
+    # fully-proved row for two half-proved ones. One honestly-labelled duplicate beats
+    # that, so this row is deliberately left without a span of its own.
+    #
+    # MEASURED 2026-08-13, and it is not what it looks like: this row is NOT unanchored.
+    # It carries a DEGENERATE span — markers at lines 1 and 2 of that journey file,
+    # recorded by `uc` as lines 2-1, ZERO LINES COVERED. It therefore reads as bound in
+    # every count and in `uc scan`, while proving nothing at all. That is strictly worse
+    # than being unbound, because an unbound row is VISIBLE as a gap and this one is not.
+    # Left in place rather than removed: deleting a binding changes what the matrix
+    # claims, and that is the user's call, not this pass's.
+    #
+    # Merging or retiring either row is a SPEC CHANGE and is the user's. Do not do it here.
+    #
   - id: dispatch.start.standing_instructions_reach_the_worker_verbatim
     title: Standing instructions reach the worker verbatim, or the dispatch was already refused by name
     lifecycle: planned

@@ -109,6 +109,66 @@ use_cases:
     approval_policy:
       mode: none
 
+  # Written 2026-08-13 to record behaviour cowork ALREADY HAS and already tests.
+  # The four arms at ACatalogueIsWhatAnEndpointOffersJourney.swift:158-292 passed
+  # with no row declaring any of them, and no pagination row existed at all.
+  # They were NOT folded into `an_endpoints_own_listing_comes_back_whole`: that
+  # row asserts what a WHOLE listing renders, and stretching its span over arms
+  # about listings that are NOT whole would read as proof for a behaviour it
+  # never states.
+  #
+  # NOTE, on the fourth arm only: `an_endpoints_own_listing_comes_back_whole`
+  # separately states the count rule ("The `model-count` equals the number of
+  # `model-id` lines beneath it"), and `counts what it rendered when the listing
+  # does not fit in one answer` is the only arm in the tree that can FALSIFY it —
+  # every other arm serves three models, far inside the bound, where the offered
+  # and rendered counts are necessarily equal. Spans cannot overlap, so that arm
+  # is anchored here, and that row keeps the claim without this proof of it.
+  - id: catalogue.a_listing_that_is_not_whole_is_never_rendered_as_a_catalogue
+    title: A listing cowork cannot vouch for as whole is never given the word `catalogue`, and a bounded answer counts only what it showed
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, catalogue, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-13: the four arms at Tests/CoworkTests/ACatalogueIsWhatAnEndpointOffersJourney.swift:158-292 pass, and were declared by no row in this file until this one"}
+          - {kind: defect, ref: "Foundation keeps the LAST of a repeated JSON key, so a decode alone reads `has_more: false` from a body that opens by saying it is not whole; the scan that refuses the duplicate has to run BEFORE the object exists, and nothing that sends a well-formed body can tell whether it is there"}
+          - {kind: defect, ref: "the failure this row is named to prevent: a build rendering the readable subset of an unwhole body under the word `catalogue` is indistinguishable, to a caller, from an endpoint that genuinely offers only that subset"}
+    actor: A caller who will stop asking once it believes it has the whole list
+    intent: Never mistake a partial listing for everything an endpoint offers.
+    preconditions:
+      - A configuration is loaded holding at least one `[provider.*]` row.
+    trigger: An endpoint answers with a body that is not whole, or with more models than one answer can carry.
+    scenarios:
+      - id: catalogue.a_listing_that_is_not_whole_is_never_rendered_as_a_catalogue.main
+        kind: steps
+        steps:
+          - Serve a body whose members include one carrying no `id` at all, between two readable ones, and read the row's listing word, its fault, and its model lines.
+          - "Serve a body carrying `has_more: true`, and read the same three."
+          - Serve a body carrying `has_more` twice — true, then false — and read the same three.
+          - Serve a listing far larger than one answer can hold, and compare `model-count` against the `model-id` lines actually rendered.
+    observable_outcomes:
+      - A body holding a member cowork cannot read fails the whole listing as `malformed_body`, and NO readable member survives into the answer — the readable part of an unreadable body is a complete-looking subset, which is the hole this rule exists to refuse.
+      - A body stating in its own words that there are more pages is not rendered under `catalogue`; its reason is `incomplete_listing`, kept distinct from `malformed_body` because a page cowork chose not to follow is its own answer and not a body it failed to read.
+      - A body carrying the same pagination key twice is refused as `malformed_body`, because keeping the last occurrence would let anyone who can shape a response talk a partial listing into one cowork vouches for.
+      - When the answer is bounded, `model-count` is written from what was SHOWN and never from what was offered — a caller reading a complete-looking count stops paging and never learns what was cut.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached
     title: A listing that did not happen names its own reason, in cowork's closed vocabulary
     lifecycle: active

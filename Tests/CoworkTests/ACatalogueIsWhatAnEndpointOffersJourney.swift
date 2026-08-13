@@ -146,6 +146,7 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
     }
 //: @use-case:end catalogue.a_listing_is_never_a_claim_about_running
 
+//: @use-case:catalogue.a_listing_that_is_not_whole_is_never_rendered_as_a_catalogue
     // MARK: Whole, or not a catalogue at all
 
     // The three ways a listing stops being whole. Every arm above serves a body
@@ -290,4 +291,5 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end catalogue.a_listing_that_is_not_whole_is_never_rendered_as_a_catalogue
 }
