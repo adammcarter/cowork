@@ -205,6 +205,23 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-13. NOT BUILT IN THE PRODUCT, though built in the library.
+    # Re-measured independently this pass, not inherited:
+    #   `ProfileSelection` appears in Sources/ in exactly two files — Configuration.swift
+    #   and Profile.swift. `Configuration.selection(in:)` has ZERO callers anywhere in
+    #   Sources/; every call site is under Tests/. main.swift mentions no selection, no
+    #   profile and no cowork.toml.
+    # So `configuration.selection` is `.absent` in every shipped process, and the masking
+    # the Dispatcher genuinely implements is unreachable from the running server. The
+    # parsing and the rules are real and tested; the WIRE from a project's file to the
+    # server is the part that does not exist.
+    #
+    # This is the exact failure a green suite cannot see: a library proved by tests and
+    # called by no product. Do NOT bind it to the Configuration/Profile unit suites —
+    # they prove the parser, and this row is about the running server applying it. That
+    # bind would be the strongest possible false green in this file.
+    #
   - id: dispatch.profiles.the_running_server_actually_applies_the_projects_selection
     title: The server reads the project's own selection and serves every tool through it
     lifecycle: planned
@@ -249,6 +266,21 @@ use_cases:
     approval_policy:
       mode: none
 
+    #
+    # UNBOUND — audited 2026-08-13. NOT BUILT, and the row is a statement of intent
+    # rather than of behaviour. `Configuration.resolvedVisibility()` (a private member of
+    # Configuration.swift, reached from three call sites in that file) builds its
+    # BackendCatalogue with no `discovered` map, so `ProfileResolution.expand(.provider)`
+    # resolves to the empty set: a profile writing `providers = ["omlx"]` makes NOTHING
+    # nameable and every model of that provider is refused as masked. The selector loads,
+    # validates, and grants nothing.
+    #
+    # There is nothing to bind. Writing a test here would pin the CURRENT behaviour, which
+    # is the opposite of what this row asks for — the row would then read proved while
+    # describing a hole. It stays unbound until the product decides, and that decision is
+    # coupled: the same gap exists in Dispatcher, and closing it in one place alone would
+    # make the two disagree about what a project may name.
+    #
   - id: dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves
     title: A profile naming a whole provider grants that provider's models, rather than granting nothing at all
     lifecycle: planned

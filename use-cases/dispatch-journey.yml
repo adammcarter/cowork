@@ -74,12 +74,23 @@ use_cases:
       mode: none
 
     #
-    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
-    # `AnExitStatusBecomesAStateJourney` drives the built binary against a shell that
-    # really exits non-zero and asserts state/verdict/diagnostics separately. Binding
-    # needs a marker pair in that suite plus a journeys.tsv line.
-    # CAVEAT: that suite already proves dispatch.verdict.an_exit_status_becomes_a_state,
-    # so binding this row raises the verified count without raising coverage.
+    # UNBOUND — audited 2026-08-12, RE-AUDITED 2026-08-13 and the obstacle is harder
+    # than the first pass recorded.
+    #
+    # Still true: `AnExitStatusBecomesAStateJourney` drives the built binary against a
+    # shell that really exits non-zero and asserts state/verdict/diagnostics separately,
+    # and it already proves dispatch.verdict.an_exit_status_becomes_a_state — so binding
+    # this row raises the verified count without raising coverage.
+    #
+    # NEWLY MEASURED, and it blocks the remedy the first pass proposed: that file is
+    # spanned WHOLE, lines 2-130, by the verdict row, and all three of its tests (48, 66,
+    # 93) sit inside that span. "Add a marker pair" is therefore not available. Spans
+    # cannot overlap, so the only ways to bind this row are to CARVE the verdict row's
+    # span down — taking proof away from a row that has it, to give it to a row that
+    # duplicates it — or to anchor this row somewhere else entirely.
+    # Neither is worth doing for a row whose own caveat says it adds no coverage. It is
+    # left unbound deliberately, on the same reasoning as the standing-instructions
+    # duplicate recorded in dispatch-start.yml.
     #
   - id: dispatch.journey.a_job_that_fails_says_so_without_cowork_claiming_to_be_broken
     title: A worker that fails is reported as a failed job, not as cowork failing

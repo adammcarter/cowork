@@ -721,11 +721,24 @@ use_cases:
       mode: none
 
     #
-    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
-    # `AnEndpointAnswerBecomesTheTranscriptJourney` proves both halves against the built
-    # binary: 'nobody looked for a process, because there was never one to look for'
-    # (containment unchecked, explicitly not fault) and 'an endpoint dispatch is ordinary
-    # history like any other'. Needs a marker pair and a journeys.tsv line.
+    # UNBOUND — audited 2026-08-12, RE-AUDITED 2026-08-13. The behaviour EXISTS and is
+    # TESTED; what blocks the bind is the harness, and the first pass mis-stated it.
+    #
+    # Still true: `AnEndpointAnswerBecomesTheTranscriptJourney` proves both halves against
+    # the built binary — `nobody looked for a process, because there was never one to look
+    # for` (line 112; containment unchecked, explicitly not fault) and `an endpoint
+    # dispatch is ordinary history like any other` (line 210).
+    #
+    # NEWLY MEASURED: "needs a marker pair" is not available. That file is spanned WHOLE,
+    # lines 2-263, by dispatch.endpoint.a_model_answers_and_the_reply_is_the_transcript,
+    # and both tests sit inside it. Spans cannot overlap, so binding this row means
+    # carving that row's span into pieces around two tests it currently owns — trading a
+    # whole proof for two partial ones, which is the defect this matrix keeps refusing.
+    #
+    # The honest remedy is NOT a marker: it is to anchor this row in Sources/ where the
+    # relay behaviour lives, as dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
+    # already does in Guardian.swift. That is a real option and it was not taken this pass
+    # only for want of runway — it needs the relay seam identified and agreed, not guessed.
     #
   - id: dispatch.start.an_endpoint_dispatch_is_a_relay_not_a_local_agent
     title: A dispatch against a provider-model endpoint starts a relay, with no local agent process
