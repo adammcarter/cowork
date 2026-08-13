@@ -1070,6 +1070,20 @@ private struct Stored: Codable {
     /// at or above it is damage.
     let configurationSnapshotRevision: String?
 
+    /// WHICH TEMPLATE composed this dispatch's task (ADR 013 clause 6). Three
+    /// flat fields rather than a nested object, beside the teardown family and
+    /// for its reason: a reader grepping a record file finds them without
+    /// parsing anything.
+    ///
+    /// Absence is ALWAYS "no role" and makes no demand at any version. That is
+    /// not laxity, it is what absence has meant on every record ever written:
+    /// a dispatch nobody started through a role tool. There is no reading of it
+    /// that could be damage, so there is nothing here for a version to tell
+    /// apart.
+    let roleName: String?
+    let roleDigest: String?
+    let roleOrigin: String?
+
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
     var terminalCause: (timeoutLimit: String?, timeoutPhase: String?, cancellationCause: String?) {
@@ -1111,10 +1125,18 @@ private struct Stored: Codable {
         // none and is stamped 6 — the version its content matches. Stamping 7
         // over an absent revision would be this build manufacturing the exact
         // damage the reader is there to refuse.
-        version = record.configurationSnapshotRevision == nil
-            ? TeardownDeclaration.versionThatCarriesATeardown
-            : Self.currentVersion
+        // A record composed by a role is stamped with the version whose bytes
+        // carry one; one that names no role keeps the version its content
+        // matches, exactly as the snapshot revision does one line down.
+        version = record.role != nil
+            ? DispatchRecord.versionThatCarriesARole
+            : (record.configurationSnapshotRevision == nil
+                ? TeardownDeclaration.versionThatCarriesATeardown
+                : Self.currentVersion)
         configurationSnapshotRevision = record.configurationSnapshotRevision
+        roleName = record.role?.name
+        roleDigest = record.role?.digest
+        roleOrigin = record.role?.origin.rawValue
         id = record.id.value
         backend = record.backend
         task = record.task
@@ -1304,6 +1326,9 @@ private struct Stored: Codable {
                 ? try stored.decode(String.self, forKey: .configurationSnapshotRevision)
                 : try stored.decodeIfPresent(String.self,
                                              forKey: .configurationSnapshotRevision)
+        roleName = try stored.decodeIfPresent(String.self, forKey: .roleName)
+        roleDigest = try stored.decodeIfPresent(String.self, forKey: .roleDigest)
+        roleOrigin = try stored.decodeIfPresent(String.self, forKey: .roleOrigin)
     }
 
     /// Rebuild, refusing anything that contradicts itself. A stored state and
@@ -1327,7 +1352,14 @@ private struct Stored: Codable {
                                      // question about the past with a fact
                                      // about the present.
                                      configurationSnapshotRevision:
-                                         configurationSnapshotRevision)
+                                         configurationSnapshotRevision,
+                                     // A role is put back only when all three
+                                     // fields are there and the origin is one
+                                     // this build knows. Two of three is a
+                                     // partial write, and a provenance built
+                                     // from part of one would name a template
+                                     // nobody can check.
+                                     role: roleProvenance)
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A
@@ -1522,6 +1554,21 @@ private struct Stored: Codable {
     /// set, which is the accepted R7 skew: toward a directory kept, never
     /// toward a wrong delete. An absent endings list beside a present argv is
     /// read as the ADR 027 clause 4 default, the floor every declaration has.
+    /// Which template composed this dispatch, or `nil` for one nobody started
+    /// through a role tool.
+    ///
+    /// ALL THREE FIELDS, or none. Two of three is a partial write, and a
+    /// provenance rebuilt from part of one would name a template with a digest
+    /// nobody could check it against — a claim about the past invented by its
+    /// reader. An origin word this build does not know is the same case: the
+    /// record says a role composed it and cannot say whose, so nothing is
+    /// claimed rather than a wrong namespace guessed at.
+    private var roleProvenance: RoleProvenance? {
+        guard let roleName, let roleDigest, let roleOrigin,
+              let origin = Role.Origin(rawValue: roleOrigin) else { return nil }
+        return RoleProvenance(name: roleName, digest: roleDigest, origin: origin)
+    }
+
     private var teardownDeclaration: TeardownDeclaration? {
         guard let teardownArgv else { return nil }
         guard let teardownEndings else { return TeardownDeclaration(argv: teardownArgv) }

@@ -253,6 +253,47 @@ let catalogue = Catalogue(configuration: configuration)
 let hands = Hands(configuration: configuration,
                   dispatcher: dispatcher,
                   registry: registry)
+/// THE ROLE SNAPSHOT, taken once and before a single tool is served
+/// (ADR 013 clause 7).
+///
+/// ```
+///   <config dir>/roles/*.role        GLOBAL. always read.        role_<name>
+///   <project>/.cowork/roles/*.role   only if the USER enabled
+///                                    this project in [roles]     project_role_<name>
+/// ```
+///
+/// Beside the configuration it belongs to, exactly as `.env` is: the roles a
+/// user has are the ones sitting next to the file that declares their backends,
+/// and a second configurable location would be a second trust boundary nobody
+/// reviewed.
+///
+/// Taken HERE rather than inside the `tools/list` handler, and that is the
+/// clause: `tools/list` and a later invocation must read the same parsed role.
+/// A build that re-read the directory per call would let a role be edited
+/// between discovery and call, so a caller would invoke a tool whose
+/// description they read and whose template no longer matched it. Editing a
+/// role requires a restart, which is the trade the ADR names.
+let globalRoles = Roles.global(besides: source)
+/// The project's own, and only where the user's GLOBAL file enabled this
+/// project's canonical path (ADR 013 clause 8, ADR 004). A repository that
+/// arrives with `.cowork/roles` full of templates reaches nothing until
+/// somebody who is not the repository says so.
+let projectRoles = Roles.projectRoles(root: projectRoot,
+                                      trusted: configuration.trustedRoleProjects)
+    .map { Roles.read(directory: $0, origin: .project) } ?? .empty
+let roles = globalRoles.joined(with: projectRoles)
+/// A role that is NOT being served is SAID, on the way up.
+///
+/// It cannot refuse service — one bad template must not cost a user every
+/// backend they have — but it cannot be silent either: a tool the caller cannot
+/// find, with nothing anywhere saying it was meant to be there, is the same
+/// failure as an unreadable record passed over. Stderr is where every other
+/// start-up complaint goes, and it is the only stream a stdio server has that
+/// is not the protocol.
+for rejection in roles.rejected {
+    FileHandle.standardError.write(Data("cowork: \(rejection.line)\n".utf8))
+}
+
 let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
 let server = Server(
@@ -260,6 +301,155 @@ let server = Server(
     version: "0.0.1",
     capabilities: .init(tools: .init())
 )
+
+/// The four schema fragments a role tool shares with `dispatch`, written ONCE.
+///
+/// ADR 013 clause 3 says a role tool's dispatch choices are "governed by the
+/// core `dispatch` contract", and one spelling is how that is guaranteed rather
+/// than asserted: a second copy is a surface that can drift, and the drift
+/// would show up as a role tool quietly accepting a workspace `dispatch`
+/// refuses.
+let workspaceProperty: Value = .object([
+    "oneOf": .array([
+        .object(["type": .string("null")]),
+        .object([
+            "type": .string("string"),
+            "enum": .array([.string("provisioned")]),
+        ]),
+        .object([
+            "type": .string("string"),
+            "pattern": .string("^/"),
+        ]),
+    ]),
+    "description": .string(
+        "Null applies no directory action; \"provisioned\" asks cowork for "
+        + "a fresh directory under its own root; an absolute path starts the "
+        + "worker there. None is a sandbox or a claim about later locations."),
+])
+
+let interactiveProperty: Value = .object([
+    "type": .string("boolean"),
+    "description": .string(
+        "Hold a conversation with the worker instead of giving it one "
+        + "task. The dispatch stays alive between turns in "
+        + "`awaiting_input`; answer it with `reply`, naming the turn "
+        + "`status` says it awaits, and close it with `finish`. Refused "
+        + "by name for a backend whose row selects no reviewed session "
+        + "driver."),
+])
+
+let standingProperty: Value = .object([
+    "type": .string("string"),
+    "description": .string(
+        "Instructions the worker should have in front of it on every "
+        + "turn, not just the first. Carried verbatim: for a CLI backend "
+        + "cowork writes them to a file of its own and points the worker "
+        + "at it; for a model they ride in every request. Refused by name "
+        + "for a backend with no mechanism cowork operates "
+        + "(`cli.standing-not-wired`), for prose that instructs nothing "
+        + "(`standing.empty`), and for prose over 64 KiB "
+        + "(`standing.too-large`) — refused rather than trimmed, because "
+        + "a rule cut in half is worse than an absent one."),
+])
+
+let teardownProperty: Value = .object([
+    "type": .string("object"),
+    "description": .string(
+        "Declare how the provisioned directory is released once this "
+        + "dispatch settles. `command` is your cleanup hook as an argv "
+        + "array — run as data, never through a shell, from cowork's own "
+        + "directory, with `{workspace}` substituted whole-element; "
+        + "cowork's reclaim runs after it either way. `on` widens the "
+        + "endings teardown runs on beyond the default `succeeded`; it "
+        + "must include `succeeded` and may name each terminal state "
+        + "once. Requires workspace \"provisioned\" — only a directory "
+        + "cowork created is cowork's to remove."),
+    "properties": .object([
+        "command": .object([
+            "type": .string("array"),
+            "items": .object(["type": .string("string")]),
+        ]),
+        "on": .object([
+            "type": .string("array"),
+            "items": .object([
+                "type": .string("string"),
+                "enum": .array([.string("succeeded"), .string("failed"),
+                                .string("cancelled"),
+                                .string("needs_input"),
+                                .string("blocked"),
+                                .string("timed_out")]),
+            ]),
+        ]),
+    ]),
+    "required": .array([.string("command")]),
+    "additionalProperties": .bool(false),
+])
+
+/// One role, as the tool it becomes (ADR 013 clauses 2, 3, 4 and 8).
+///
+/// ```
+///   <declared slots>   the role's own, closed: no catch-all, no
+///                      "extra instructions", no undeclared key accepted
+///   backend            REQUIRED. the caller's, always — a role never
+///   workspace          REQUIRED, nullable        chooses a worker
+///   interactive        optional  ┐ ADR 016 clause 12: these are ARGUMENTS
+///   standing           optional  │ to dispatch, follow_up and role tools,
+///   teardown           optional  ┘ and never tools of their own
+/// ```
+///
+/// The ORIGIN is in the description because clause 8 requires it: a caller
+/// reading a tool list has to be able to tell a template their user installed
+/// from one that arrived with a cloned repository, before they invoke it.
+func roleTool(_ role: Role) -> Tool {
+    var properties: [String: Value] = [
+        "backend": .object([
+            "type": .string("string"),
+            "description": .string("A configured backend, by name. Yours to choose: this "
+                + "role composes a task and never selects a worker."),
+        ]),
+        "workspace": workspaceProperty,
+        "interactive": interactiveProperty,
+        "standing": standingProperty,
+        "teardown": teardownProperty,
+    ]
+    var required: [Value] = [.string("backend"), .string("workspace")]
+    for slot in role.slots {
+        properties[slot.name] = .object([
+            "type": .string("string"),
+            "description": .string(slot.description),
+        ])
+        if slot.required { required.append(.string(slot.name)) }
+    }
+
+    let origin = switch role.origin {
+    case .global:
+        "your own global configuration"
+    case .project:
+        "THIS PROJECT's own role directory — it arrived with the repository, and reaches "
+            + "you only because your global configuration enables this project by name"
+    }
+    return Tool(
+        name: role.tool,
+        description: """
+        \(role.description)
+
+        A ROLE: one ordinary dispatch from a named template, out of \(origin). Cowork \
+        substitutes your values into that template and dispatches the result — it does not \
+        paraphrase, improve, summarise or add prose of its own, and the exact task it sent \
+        comes back in the answer. You still choose the backend and the workspace. Digest \
+        \(role.digest).
+        """,
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object(properties),
+            "required": .array(required),
+            // A key nobody declares is a key nobody reads. Clause 4: undeclared
+            // inputs and a catch-all "extra instructions" field are refused, so
+            // a caller who misspells a slot learns that rather than dispatching
+            // a template with a hole where their brief should be.
+            "additionalProperties": .bool(false),
+        ]))
+}
 
 await server.withMethodHandler(ListTools.self) { _ in
     ListTools.Result(tools: [
@@ -281,91 +471,23 @@ await server.withMethodHandler(ListTools.self) { _ in
                          "type": .string("string"),
                          "description": .string("A configured backend, by name."),
                      ]),
-                    "workspace": .object([
-                         "oneOf": .array([
-                             .object(["type": .string("null")]),
-                             .object([
-                                 "type": .string("string"),
-                                 "enum": .array([.string("provisioned")]),
-                             ]),
-                             .object([
-                                 "type": .string("string"),
-                                 "pattern": .string("^/"),
-                             ]),
-                         ]),
-                         "description": .string(
-                             "Null applies no directory action; \"provisioned\" asks cowork for "
-                             + "a fresh directory under its own root; an absolute path starts the "
-                             + "worker there. None is a sandbox or a claim about later locations."),
-                    ]),
+                    "workspace": workspaceProperty,
                      // DECLARED, so asking for a conversation is something a
                      // caller can do rather than a key that is silently
                      // dropped. Optional, and false by default: a one-shot
                      // dispatch is what saying nothing has always meant.
-                     "interactive": .object([
-                         "type": .string("boolean"),
-                         "description": .string(
-                             "Hold a conversation with the worker instead of giving it one "
-                             + "task. The dispatch stays alive between turns in "
-                             + "`awaiting_input`; answer it with `reply`, naming the turn "
-                             + "`status` says it awaits, and close it with `finish`. Refused "
-                             + "by name for a backend whose row selects no reviewed session "
-                             + "driver."),
-                     ]),
+                     "interactive": interactiveProperty,
                      // DECLARED, and optional. Prose the worker sees on every
                      // turn rather than only the first — durable task rules
                      // meant to survive its own context compaction. Cowork
                      // carries it and never reads it.
-                     "standing": .object([
-                         "type": .string("string"),
-                         "description": .string(
-                             "Instructions the worker should have in front of it on every "
-                             + "turn, not just the first. Carried verbatim: for a CLI backend "
-                             + "cowork writes them to a file of its own and points the worker "
-                             + "at it; for a model they ride in every request. Refused by name "
-                             + "for a backend with no mechanism cowork operates "
-                             + "(`cli.standing-not-wired`), for prose that instructs nothing "
-                             + "(`standing.empty`), and for prose over 64 KiB "
-                             + "(`standing.too-large`) — refused rather than trimmed, because "
-                             + "a rule cut in half is worse than an absent one."),
-                     ]),
+                     "standing": standingProperty,
                      // DECLARED, and optional — omitting it means NO teardown,
                      // ever, and the directory accumulating is your stated
                      // choice. ONE object: an `on` list lives beside the
                      // command it governs, so a policy with nothing to run is
                      // unrepresentable rather than refused.
-                     "teardown": .object([
-                         "type": .string("object"),
-                         "description": .string(
-                             "Declare how the provisioned directory is released once this "
-                             + "dispatch settles. `command` is your cleanup hook as an argv "
-                             + "array — run as data, never through a shell, from cowork's own "
-                             + "directory, with `{workspace}` substituted whole-element; "
-                             + "cowork's reclaim runs after it either way. `on` widens the "
-                             + "endings teardown runs on beyond the default `succeeded`; it "
-                             + "must include `succeeded` and may name each terminal state "
-                             + "once. Requires workspace \"provisioned\" — only a directory "
-                             + "cowork created is cowork's to remove."),
-                         "properties": .object([
-                             "command": .object([
-                                 "type": .string("array"),
-                                 "items": .object(["type": .string("string")]),
-                             ]),
-                             "on": .object([
-                                 "type": .string("array"),
-                                 "items": .object([
-                                     "type": .string("string"),
-                                     "enum": .array([.string("succeeded"), .string("failed"),
-                                                     .string("cancelled"),
-                                                     .string("needs_input"),
-                                                     .string("blocked"),
-                                                     .string("timed_out")]),
-                                 ]),
-                             ]),
-                         ]),
-                         "required": .array([.string("command")]),
-                         "additionalProperties": .bool(false),
-                     ]),
+                     "teardown": teardownProperty,
                  ]),
                  // ADR 016 clause 2: `workspace` is REQUIRED and may be null.
                  // Null has to be asked for. Letting it be omitted would make
@@ -796,7 +918,12 @@ await server.withMethodHandler(ListTools.self) { _ in
                  "required": .array([.string("id"), .string("task")]),
                  "additionalProperties": .bool(false),
              ])),
-    ])
+    // ADDITIVE, and that is ADR 016 clause 1 and ADR 013 clause 2: the core
+    // tools above are always present, and deleting every role file leaves them
+    // exactly as they are. A role can remove, rename, reshape or shadow none of
+    // them — no core tool begins with `role_`, so the namespace is the
+    // guarantee rather than a convention somebody polices.
+    ] + roles.roles.map(roleTool))
 }
 
 /// A tool's answer when it did not work.
@@ -855,12 +982,157 @@ func minted(_ id: DispatchID) -> String {
         + lines.suffix(1)).joined(separator: "\n")
 }
 
+/// What a role tool answers with: everything `dispatch` says, plus which
+/// template produced this and the EXACT task it composed (ADR 013 clause 6).
+///
+/// **The rendered task is LAST, after every field cowork writes.** It carries a
+/// caller's own slot values, so a value holding a newline can plant a
+/// well-formed `next:` or `id:` line — and a reader taking the FIRST one still
+/// gets cowork's. That is the same rule `minted` states about the directive,
+/// applied to the one place a role puts caller text back into a reply.
+func mintedRole(_ id: DispatchID, _ role: Role, task: String) -> String {
+    let lines = directing(id)
+    return (lines.prefix(lines.count - 1)
+        + ["id: \(id.value)",
+           "role: \(role.name)",
+           "role-origin: \(role.origin.rawValue)",
+           "role-digest: \(role.digest)"]
+        + lines.suffix(1)
+        + ["--- task ---", task]).joined(separator: "\n")
+}
+
 /// How long `wait` holds when the caller named no limit.
 ///
 /// A number rather than no limit at all: a caller that said nothing has not
 /// asked to be held for the worker's whole life, and the ceiling a dispatch
 /// runs under is measured in hours (ADR 019 clause 7).
 let standingWait = Duration.seconds(60)
+
+/// The dispatch choices a caller makes, whichever tool they made them through.
+///
+/// ADR 013 clause 3: a role tool "still requires the dispatch choices", and
+/// they are "governed by the core `dispatch` contract". ONE reader is how that
+/// is guaranteed rather than asserted — a second copy would be a role tool able
+/// to accept a workspace `dispatch` refuses, and the divergence would look like
+/// a role feature rather than a bug.
+struct DispatchChoices {
+    let backend: String
+    let workspace: Workspace
+    let interactive: Bool
+    let standing: String?
+    let teardown: TeardownRequest?
+}
+
+/// The choices, or the refusal that says which one was wrong. The refusal names
+/// the TOOL the caller used, because a caller who read `role_review`'s schema
+/// should not be sent to `dispatch`'s documentation to understand a message
+/// about their own call.
+enum Chosen {
+    case choices(DispatchChoices)
+    case refused(CallTool.Result)
+}
+
+func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
+    guard case let .string(backend)? = arguments["backend"] else {
+        return .refused(failed("refused", "\(tool) needs a backend, as a string"))
+    }
+    // Required and nullable (ADR 016 clause 2). The union stays explicit:
+    // `provisioned` is cowork's selection, and a caller path must already be
+    // absolute — neither relative nor tilde spelling gets environment-dependent
+    // meaning here.
+    let workspace: Workspace
+    switch arguments["workspace"] {
+    case .null?: workspace = .unconfined
+    case .string("provisioned")?: workspace = .provisioned
+    case let .string(path)? where path.hasPrefix("/"): workspace = .granted(path: path)
+    default:
+        return .refused(failed("refused",
+                      "\(tool) needs workspace as null, \"provisioned\", or an absolute path "
+                      + "beginning with \"/\"; relative and \"~\" paths are not expanded"))
+    }
+
+    // Present as a boolean, or absent. A string is refused rather than read as
+    // one: `"1"` and `"false"` are both truthy to a lenient reader, and the
+    // difference between a one-shot dispatch and a live session is not
+    // something to guess at.
+    let interactive: Bool
+    switch arguments["interactive"] {
+    case let .bool(value)?: interactive = value
+    case .none: interactive = false
+    default:
+        return .refused(failed("refused",
+                               "\(tool) needs interactive as a boolean, or not at all"))
+    }
+
+    // Present as a string, or absent. Absent and empty are NOT the same: saying
+    // nothing is a dispatch with no standing rules, and an empty string is
+    // prose that instructs nothing — which CoworkKit refuses by name. Reading
+    // one as the other here would decide, in the transport, that a caller who
+    // sent nothing meant to send something.
+    let standing: String?
+    switch arguments["standing"] {
+    case let .string(prose)?: standing = prose
+    case .none: standing = nil
+    default:
+        return .refused(failed("refused", "\(tool) needs standing as a string, or not at all"))
+    }
+
+    // Present as an object carrying a `command` array of strings, or absent.
+    // Only the SHAPE is judged here, the way `workspace` and
+    // `acknowledge_changed_backend` are judged: everything semantic — the
+    // provisioned-only rule, the argv grammar, the ending vocabulary — stays
+    // in the dispatcher's gate, where CoworkKit's tests reach it. The one
+    // representable half-declaration, an object missing its `command`, is
+    // refused naming that field.
+    let teardown: TeardownRequest?
+    switch arguments["teardown"] {
+    case .none:
+        teardown = nil
+    case let .object(named)?:
+        guard case let .array(argv)? = named["command"] else {
+            return .refused(failed("refused",
+                          "teardown needs a `command`, as an array of strings — the argv to "
+                          + "run; an `on` list alone has nothing to govern"))
+        }
+        var command: [String] = []
+        for element in argv {
+            guard case let .string(word) = element else {
+                return .refused(failed("refused",
+                              "teardown's `command` is an array of strings, and one of its "
+                              + "elements is not a string"))
+            }
+            command.append(word)
+        }
+        var on: [String]?
+        switch named["on"] {
+        case .none:
+            on = nil
+        case let .array(endings)?:
+            var words: [String] = []
+            for element in endings {
+                guard case let .string(word) = element else {
+                    return .refused(failed("refused",
+                                  "teardown's `on` is an array of ending names, and one of "
+                                  + "its elements is not a string"))
+                }
+                words.append(word)
+            }
+            on = words
+        default:
+            return .refused(failed("refused",
+                          "teardown needs `on` as an array of ending names, or not at all"))
+        }
+        teardown = TeardownRequest(command: command, on: on)
+    default:
+        return .refused(failed("refused",
+                      "teardown is an object: a `command` array of strings, and optionally "
+                      + "`on`, the terminal states it runs on"))
+    }
+
+    return .choices(DispatchChoices(backend: backend, workspace: workspace,
+                                    interactive: interactive, standing: standing,
+                                    teardown: teardown))
+}
 
 func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     // A key nobody declared is a key nobody reads — and `dispatch` was the one
@@ -880,107 +1152,91 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     guard case let .string(task)? = arguments["task"] else {
         return failed("refused", "dispatch needs a task, as a string")
     }
-    guard case let .string(backend)? = arguments["backend"] else {
-        return failed("refused", "dispatch needs a backend, as a string")
-    }
-    // Required and nullable (ADR 016 clause 2). The union stays explicit:
-    // `provisioned` is cowork's selection, and a caller path must already be
-    // absolute — neither relative nor tilde spelling gets environment-dependent
-    // meaning here.
-    let workspace: Workspace
-    switch arguments["workspace"] {
-    case .null?: workspace = .unconfined
-    case .string("provisioned")?: workspace = .provisioned
-    case let .string(path)? where path.hasPrefix("/"): workspace = .granted(path: path)
-    default:
-        return failed("refused",
-                      "dispatch needs workspace as null, \"provisioned\", or an absolute path "
-                      + "beginning with \"/\"; relative and \"~\" paths are not expanded")
-    }
-
-    // Present as a boolean, or absent. A string is refused rather than read as
-    // one: `"1"` and `"false"` are both truthy to a lenient reader, and the
-    // difference between a one-shot dispatch and a live session is not
-    // something to guess at.
-    let interactive: Bool
-    switch arguments["interactive"] {
-    case let .bool(value)?: interactive = value
-    case .none: interactive = false
-    default:
-        return failed("refused", "dispatch needs interactive as a boolean, or not at all")
-    }
-
-    // Present as a string, or absent. Absent and empty are NOT the same: saying
-    // nothing is a dispatch with no standing rules, and an empty string is
-    // prose that instructs nothing — which CoworkKit refuses by name. Reading
-    // one as the other here would decide, in the transport, that a caller who
-    // sent nothing meant to send something.
-    let standing: String?
-    switch arguments["standing"] {
-    case let .string(prose)?: standing = prose
-    case .none: standing = nil
-    default:
-        return failed("refused", "dispatch needs standing as a string, or not at all")
-    }
-
-    // Present as an object carrying a `command` array of strings, or absent.
-    // Only the SHAPE is judged here, the way `workspace` and
-    // `acknowledge_changed_backend` are judged: everything semantic — the
-    // provisioned-only rule, the argv grammar, the ending vocabulary — stays
-    // in the dispatcher's gate, where CoworkKit's tests reach it. The one
-    // representable half-declaration, an object missing its `command`, is
-    // refused naming that field.
-    let teardown: TeardownRequest?
-    switch arguments["teardown"] {
-    case .none:
-        teardown = nil
-    case let .object(named)?:
-        guard case let .array(argv)? = named["command"] else {
-            return failed("refused",
-                          "teardown needs a `command`, as an array of strings — the argv to "
-                          + "run; an `on` list alone has nothing to govern")
-        }
-        var command: [String] = []
-        for element in argv {
-            guard case let .string(word) = element else {
-                return failed("refused",
-                              "teardown's `command` is an array of strings, and one of its "
-                              + "elements is not a string")
-            }
-            command.append(word)
-        }
-        var on: [String]?
-        switch named["on"] {
-        case .none:
-            on = nil
-        case let .array(endings)?:
-            var words: [String] = []
-            for element in endings {
-                guard case let .string(word) = element else {
-                    return failed("refused",
-                                  "teardown's `on` is an array of ending names, and one of "
-                                  + "its elements is not a string")
-                }
-                words.append(word)
-            }
-            on = words
-        default:
-            return failed("refused",
-                          "teardown needs `on` as an array of ending names, or not at all")
-        }
-        teardown = TeardownRequest(command: command, on: on)
-    default:
-        return failed("refused",
-                      "teardown is an object: a `command` array of strings, and optionally "
-                      + "`on`, the terminal states it runs on")
+    let made: DispatchChoices
+    switch chosen(arguments, for: "dispatch") {
+    case let .choices(choices): made = choices
+    case let .refused(result): return result
     }
 
     do {
-        return succeeded(minted(try await dispatcher.dispatch(task: task, backend: backend,
-                                                              workspace: workspace,
-                                                              interactive: interactive,
-                                                              standing: standing,
-                                                              teardown: teardown)))
+        return succeeded(minted(try await dispatcher.dispatch(task: task, backend: made.backend,
+                                                              workspace: made.workspace,
+                                                              interactive: made.interactive,
+                                                              standing: made.standing,
+                                                              teardown: made.teardown)))
+    } catch {
+        return failed(error.kind, error.message)
+    }
+}
+
+/// A ROLE INVOCATION: slots in, one ordinary dispatch out (ADR 013 clauses 3,
+/// 5, 6 and 9).
+///
+/// ```
+///   slots            rendered into the template, VERBATIM, one pass
+///   dispatch choices read by the same reader `dispatch` uses
+///        │
+///        ▼
+///   exactly ONE dispatch — never two, never a fleet, never a retry
+/// ```
+///
+/// Clause 9 is structural here rather than checked: there is one call to
+/// `dispatcher.dispatch` and no loop anywhere near it. A role that expanded to
+/// two dispatches would have to be written to.
+func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Result {
+    // Undeclared inputs are refused (clause 4), and a catch-all is refused by
+    // there being no catch-all to reach. Named, so a caller who misspelled a
+    // slot learns that rather than dispatching a template with a hole where
+    // their brief should be.
+    let declared = Set(role.slots.map(\.name)).union(Role.dispatchChoices)
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "\(role.tool) reads its declared slots — "
+                      + "\(role.slots.map(\.name).sorted().joined(separator: ", ")) — and the "
+                      + "dispatch choices; `\(stray)` is not an argument it declares. A role's "
+                      + "slots are closed: there is no extra-instructions field")
+    }
+
+    // Every slot value is a STRING. A number or an object arriving where prose
+    // was declared is refused rather than rendered through Swift's idea of how
+    // to print it, which would put a value in the task that nobody wrote.
+    var values: [String: String] = [:]
+    for slot in role.slots {
+        switch arguments[slot.name] {
+        case let .string(text)?: values[slot.name] = text
+        case .none: continue
+        default:
+            return failed("refused",
+                          "`\(slot.name)` is a text slot of \(role.tool), and what arrived is "
+                          + "not a string")
+        }
+    }
+
+    let task: String
+    do {
+        task = try role.render(values)
+    } catch {
+        return failed("refused", "\(role.tool): \(error.description)")
+    }
+
+    let made: DispatchChoices
+    switch chosen(arguments, for: role.tool) {
+    case let .choices(choices): made = choices
+    case let .refused(result): return result
+    }
+
+    do {
+        let id = try await dispatcher.dispatch(task: task, backend: made.backend,
+                                               workspace: made.workspace,
+                                               interactive: made.interactive,
+                                               standing: made.standing,
+                                               teardown: made.teardown,
+                                               // WHICH TEMPLATE, into the record
+                                               // (clause 6), so a settled dispatch
+                                               // can say so without the file still
+                                               // being there.
+                                               role: role.provenance)
+        return succeeded(mintedRole(id, role, task: task))
     } catch {
         return failed(error.kind, error.message)
     }
@@ -1524,6 +1780,17 @@ await server.withMethodHandler(CallTool.self) { request in
     // like any other name nobody declared, which is ADR 031 clause 4: the old
     // spellings are REMOVED, not aliased, because a surface answering both
     // teaches callers that either is correct.
+    // A ROLE TOOL, found in the snapshot this server was started with
+    // (ADR 013 clause 7) — the same parsed role `tools/list` advertised, never
+    // a re-read of a file that may have changed since.
+    case let name where roles.role(tool: name) != nil:
+        await performed(roles.role(tool: name)!, request.arguments ?? [:])
+    // Named, so a caller sees which tool they asked for rather than a bare
+    // "unknown method" from the transport. `follow_up` and `send` reach here
+    // like any other name nobody declared, which is ADR 031 clause 4: the old
+    // spellings are REMOVED, not aliased, because a surface answering both
+    // teaches callers that either is correct. A `role_x` nobody serves reaches
+    // here too, which is what clause 10 failing closed looks like from outside.
     default: failed("refused", "no such tool: \(request.name)")
     }
 }

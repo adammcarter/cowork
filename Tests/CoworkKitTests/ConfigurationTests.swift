@@ -102,7 +102,13 @@ struct ConfigurationTests {
 
     // MARK: The document boundary — found by review
 
-    @Test(arguments: ["providers", "roles", "cl1", "profiles", "backend"])
+    // `roles` LEFT this list when ADR 013 clause 8 gave it a meaning: the table
+    // that names which projects' own role directories the user has enabled. A
+    // key moving from "refused" to "read" is a decision, so it does not move
+    // alone — `reads the projects whose roles the user enabled` below is the
+    // positive half, and the two arms after it keep the table as closed as
+    // every other one.
+    @Test(arguments: ["providers", "cl1", "profiles", "backend"])
     func `refuses a top-level table the format does not have`(key: String) {
         // The hole this whole scope claims to close, and it was open: without
         // this, `[providers]` or a misspelled `[cl1]` loads perfectly and does
@@ -123,6 +129,50 @@ struct ConfigurationTests {
         // A typo must never widen what a repository reaches.
         #expect(throws: Configuration.Invalid.unknownKey(table: "", key: key)) {
             try Configuration.selection(in: try CoworkTOML.read("\(key) = []"))
+        }
+    }
+
+    // MARK: `[roles]` — which projects' own roles the user enabled (ADR 013 c8)
+
+    @Test func `reads the projects whose roles the user enabled`() throws {
+        let configuration = try read("""
+        [roles]
+        projects = ["/Users/me/repos/one", "/Users/me/repos/two"]
+        """)
+
+        #expect(configuration.trustedRoleProjects == ["/Users/me/repos/one",
+                                                      "/Users/me/repos/two"])
+    }
+
+    @Test func `trusts no project at all when the file names none`() throws {
+        #expect(try read("").trustedRoleProjects.isEmpty, """
+        empty is the standing answer and the safe one: a repository full of role templates         reaches nothing until somebody who is not the repository says so
+        """)
+    }
+
+    @Test(arguments: ["project", "directories", "trusted"])
+    func `refuses a roles key the table does not have`(key: String) {
+        // A misspelled `project = [...]` that loaded and did nothing would be a
+        // user who believes they granted something and did not — which is the
+        // one direction a trust list must never fail in.
+        #expect(throws: Configuration.Invalid.unknownKey(table: "roles", key: key)) {
+            try read("""
+            [roles]
+            \(key) = ["/Users/me/repos/one"]
+            """)
+        }
+    }
+
+    @Test(arguments: ["repos/one", "~/repos/one", "./one"])
+    func `refuses a trusted project that is not an absolute path`(path: String) {
+        // A relative entry names a different project depending on where the
+        // server happened to be started, which is not a grant anybody can
+        // reason about.
+        #expect(throws: Configuration.Invalid.self) {
+            try read("""
+            [roles]
+            projects = ["\(path)"]
+            """)
         }
     }
 

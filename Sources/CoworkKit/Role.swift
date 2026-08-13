@@ -25,6 +25,40 @@ public struct RoleSlot: Equatable, Sendable {
     }
 }
 
+/// Which template produced a dispatch, frozen into its record (ADR 013
+/// clause 6).
+///
+/// The DIGEST is the point. A name alone would answer "which template was
+/// this?" with whatever the file says today, so a role edited after the fact
+/// would rewrite the history of every dispatch it ever started. The digest is
+/// what makes the claim survive the file changing, or the file going.
+///
+/// `nil` on a record means the dispatch was not started through a role — which
+/// is every dispatch on every disk from before roles existed, and every
+/// ordinary `dispatch` call after them. It is never a licence to guess.
+public struct RoleProvenance: Equatable, Sendable {
+    public let name: String
+    public let digest: String
+    public let origin: Role.Origin
+
+    public init(name: String, digest: String, origin: Role.Origin) {
+        self.name = name
+        self.digest = digest
+        self.origin = origin
+    }
+
+    /// The tool that carried it, rebuilt from what the record stores rather
+    /// than from a role file that may no longer be there.
+    public var tool: String { origin.prefix + name }
+}
+
+public extension Role {
+    /// What a dispatch started from this role records about it.
+    var provenance: RoleProvenance {
+        RoleProvenance(name: name, digest: digest, origin: origin)
+    }
+}
+
 /// A role: a validated task template that appears as its own MCP tool and
 /// mechanically starts one ordinary dispatch (ADR 013).
 ///
@@ -119,6 +153,16 @@ public struct Role: Equatable, Sendable {
     /// plus a prefix, and a tool nobody can read in a list is one nobody picks.
     public static let nameCeiling = 48
 
+    /// The names a role tool's schema already uses for the CALLER's choices
+    /// (ADR 013 clause 3, ADR 016 clause 12). A slot may not take one of them.
+    ///
+    /// Without this rule a role declaring a slot called `backend` would put the
+    /// choice of worker inside the template's own schema, where the role's
+    /// author decides what it means — and clause 3's whole point is that the
+    /// orchestrator still chooses the backend and the workspace.
+    public static let dispatchChoices: Set<String> = ["backend", "workspace", "interactive",
+                                                      "standing", "teardown"]
+
     // MARK: Why a role is refused
 
     /// Every one of these prevents the role from being EXPOSED (clause 10).
@@ -142,6 +186,7 @@ public struct Role: Equatable, Sendable {
         case slotWithoutName
         case unusableSlotName
         case slotWithoutDescription(String)
+        case slotNameIsADispatchChoice(String)
         case duplicateSlot(String)
         case unknownSlotKey(String)
         case undeclaredPlaceholder(String)
@@ -208,6 +253,13 @@ public struct Role: Equatable, Sendable {
                 """
                 role.slot-no-description: `\(name)` asks the caller for something without \
                 saying what. The description is what reaches the orchestrating model
+                """
+            case let .slotNameIsADispatchChoice(name):
+                """
+                role.slot-is-a-dispatch-choice: `\(name)` is one of the dispatch choices the \
+                CALLER makes — \(Role.dispatchChoices.sorted().joined(separator: ", ")). A slot \
+                by that name would put the choice in the template's schema, where a role's \
+                author decides what it means, and a role never chooses a worker
                 """
             case let .duplicateSlot(name):
                 """
@@ -339,6 +391,9 @@ public struct Role: Equatable, Sendable {
             guard let name = table["name"]?.string, !name.isEmpty else { throw .slotWithoutName }
             guard usableIdentifier(name), name.count <= nameCeiling else {
                 throw .unusableSlotName
+            }
+            guard !dispatchChoices.contains(name) else {
+                throw .slotNameIsADispatchChoice(name)
             }
             guard seen.insert(name).inserted else { throw .duplicateSlot(name) }
             guard let description = table["description"]?.string, !description.isEmpty else {

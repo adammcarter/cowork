@@ -58,6 +58,11 @@ public struct DispatchStatus: Equatable, Sendable {
     /// record (ADR 005 clause 8). `nil` for a record whose writer had none,
     /// which renders no line at all rather than a word claiming a snapshot.
     public let configurationSnapshotRevision: String?
+    /// WHICH TEMPLATE composed this dispatch's task, read off the record
+    /// (ADR 013 clause 6). `nil` for a dispatch nobody started through a role
+    /// tool, which renders no line at all — a word here would be cowork naming
+    /// a template that never existed.
+    public let role: RoleProvenance?
     /// Whether the run doing the READING is the run that owns this record —
     /// the one fact that tells a teardown which began and has not finished
     /// apart from one whose run is gone. False when either side has no epoch,
@@ -80,7 +85,9 @@ public struct DispatchStatus: Equatable, Sendable {
                 teardown: TeardownDeclaration? = nil,
                 teardownFact: TeardownFact? = nil,
                 ownedByTheReadingRun: Bool = false,
-                configurationSnapshotRevision: String? = nil) {
+                configurationSnapshotRevision: String? = nil,
+                role: RoleProvenance? = nil) {
+        self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
         self.id = id
         self.backend = backend
@@ -229,6 +236,24 @@ public extension DispatchStatus {
         if let configurationSnapshotRevision {
             lines.append("configuration-snapshot-revision: "
                 + "\(HostileScalars.escaping(configurationSnapshotRevision))")
+        }
+        // WHICH TEMPLATE composed this task (ADR 013 clause 6), off the record
+        // and frozen at admission. The DIGEST is what makes it worth reading: a
+        // name alone answers "which template was this?" with whatever the file
+        // says today, so a role edited afterwards would rewrite the history of
+        // every dispatch it started.
+        //
+        // ABOVE the task, for the reason the snapshot revision is: the task
+        // below is somebody else's bytes rendered verbatim, and every reader
+        // here takes the FIRST statement of a key.
+        //
+        // Escaped, because both values come off a file and nothing validates
+        // their shape on the way back in. A role name this build would serve
+        // has no character to escape and passes through byte-identical.
+        if let role {
+            lines.append("role: \(HostileScalars.escaping(role.name))")
+            lines.append("role-origin: \(HostileScalars.escaping(role.origin.rawValue))")
+            lines.append("role-digest: \(HostileScalars.escaping(role.digest))")
         }
         // Said, not omitted: an absent line reads as a workspace nobody
         // recorded, and applying no directory action is a choice somebody made.
@@ -816,7 +841,8 @@ public struct Status: Sendable {
             // Off the record and never re-derived: the whole point of storing
             // it is that a reader holding nothing but the file can say what
             // authorised this dispatch after the file has changed.
-            configurationSnapshotRevision: record.configurationSnapshotRevision)
+            configurationSnapshotRevision: record.configurationSnapshotRevision,
+            role: record.role)
     }
 }
 

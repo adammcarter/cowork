@@ -280,7 +280,11 @@ extension Configuration {
                       profiles: profiles,
                       selection: selection,
                       unimplemented: unimplemented,
-                      retention: retention)
+                      retention: retention,
+                      // Carried from the GLOBAL file, never joined from the
+                      // project's: a project that could add itself to this list
+                      // would be a project granting itself authority.
+                      trustedRoleProjects: trustedRoleProjects)
     }
 
     /// What this project selected, established against what the global file

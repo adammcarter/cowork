@@ -140,6 +140,25 @@ public struct DispatchRecord: Equatable, Sendable {
     /// layer above `versionThatCarriesASnapshotRevision`, which is where "each
     /// record stores the digest" can actually be enforced against bytes.
     public let configurationSnapshotRevision: String?
+    /// WHICH TEMPLATE produced this dispatch, birth-frozen (ADR 013 clause 6).
+    ///
+    /// `nil` is an ordinary dispatch — one nobody started through a role tool —
+    /// and every record written before roles existed. Never a licence to guess:
+    /// a reader that inferred a role from a task's shape would be
+    /// reconstructing attribution after the fact, which is the thing the digest
+    /// exists to make unnecessary.
+    public let role: RoleProvenance?
+
+    /// The store version whose records name the role that composed them.
+    /// Bumped in the same commit that adds the field, on the rule every version
+    /// before it states: a field added without moving the version leaves
+    /// nothing able to tell an old record from a broken new one.
+    ///
+    /// Its absence makes NO demand at any version, unlike the snapshot
+    /// revision's. An absent role means "no role", which is exactly what it
+    /// meant on every record ever written, so there is no reading of absence
+    /// that could be damage.
+    public static let versionThatCarriesARole = 8
 
     /// The store version whose records name the configuration snapshot that
     /// authorised them. Bumped in the same commit that added the field, on the
@@ -170,7 +189,9 @@ public struct DispatchRecord: Equatable, Sendable {
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
                 lineage: Lineage? = nil,
-                configurationSnapshotRevision: String? = nil) {
+                configurationSnapshotRevision: String? = nil,
+                role: RoleProvenance? = nil) {
+        self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
         self.route = route
         self.provisioned = provisioned

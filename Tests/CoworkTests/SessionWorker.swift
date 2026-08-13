@@ -369,7 +369,12 @@ func openingASession(task: String, backend: String)
 /// place: two spellings of "where cowork stops speaking" would be two journeys
 /// able to disagree about what they read.
 func spokenByCowork(_ text: String) -> Substring {
-    let banners = ["\n--- stdout ---", "\n--- stderr ---"]
+    // `--- task ---` joins them because a ROLE reply ends with the rendered
+    // task, and a rendered task is a caller's own slot values: a value holding
+    // a newline can write a well-formed `id:` or `role-digest:` line. The cut
+    // moving EARLIER is the point — every reader here takes the first statement
+    // of a key, and a forgery below the banner can no longer be one.
+    let banners = ["\n--- stdout ---", "\n--- stderr ---", "\n--- task ---"]
     let cut = banners.compactMap { text.range(of: $0)?.lowerBound }.min()
     return text[text.startIndex..<(cut ?? text.endIndex)]
 }

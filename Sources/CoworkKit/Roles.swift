@@ -75,6 +75,26 @@ public enum Roles {
     /// user decided which project, not that the project decided which folder.
     public static let projectDirectory = ".cowork/roles"
 
+    /// The user's own roles, in `roles/` beside the configuration that declares
+    /// their backends.
+    ///
+    /// Beside the configuration for the reason `.env` is: the roles a user has
+    /// are the ones next to the file that says what they can dispatch to, and a
+    /// second configurable location would be a second trust boundary nobody
+    /// reviewed.
+    ///
+    /// **Resolved by PATHNAME, once, at start-up.** `.env` is reached through
+    /// the descriptor the configuration walk pinned, because a directory
+    /// swapped in under the same name must not reach a running cowork holding
+    /// somebody's key. Roles get no such guarantee, and this says so rather
+    /// than implying one: a role directory replaced between start-ups is read
+    /// as whatever is there at the next start-up, which is the same exposure as
+    /// editing the files in place.
+    public static func global(besides source: ConfigurationSource) -> RoleSnapshot {
+        read(directory: (source.directoryPath as NSString).appendingPathComponent("roles"),
+             origin: .global)
+    }
+
     /// Every valid role in `directory`, and every file that is not one.
     ///
     /// A directory that is not there answers EMPTY and reports nothing: a user

@@ -198,6 +198,15 @@ public struct Configuration: Equatable, Sendable {
     /// budget when the file names no `[retention]` table — absent is a machine
     /// that made no choice, never a machine that chose no bound.
     public let retention: RetentionBudget
+    /// The projects whose own `.cowork/roles` this user has enabled
+    /// (ADR 013 clause 8), by canonical path.
+    ///
+    /// EMPTY is the standing answer and the safe one: a repository that arrives
+    /// with role templates in it reaches nothing until somebody who is not the
+    /// repository says so. It lives in the GLOBAL file only — a project that
+    /// could trust itself would be a project declaring its own authority, which
+    /// is exactly what ADR 004 refuses.
+    public let trustedRoleProjects: [String]
 
     public init(
         backends: [String: Descriptor] = [:],
@@ -208,8 +217,10 @@ public struct Configuration: Equatable, Sendable {
         profiles: [Profile] = [],
         selection: ProfileSelection = .absent,
         unimplemented: [Unimplemented] = [],
-        retention: RetentionBudget = .default
+        retention: RetentionBudget = .default,
+        trustedRoleProjects: [String] = []
     ) {
+        self.trustedRoleProjects = trustedRoleProjects
         self.retention = retention
         self.backends = backends
         self.unrunnableBackends = unrunnableBackends
@@ -377,7 +388,8 @@ public struct Configuration: Equatable, Sendable {
     /// What the global file may contain at the top level. Anything else is a
     /// misspelling or a table this build has never heard of, and either way it
     /// would take effect as silence.
-    private static let topLevelTables: Set<String> = ["cli", "provider", "profile", "retention"]
+    private static let topLevelTables: Set<String> = ["cli", "provider", "profile", "retention",
+                                                      "roles"]
 
     public static func read(_ document: [String: CoworkTOML.Value]) throws(Invalid) -> Configuration {
         // The boundary the rest of this only matters inside: without it a
@@ -452,7 +464,44 @@ public struct Configuration: Equatable, Sendable {
                                  declaredProviderPaths: declaredProviderPaths,
                                  profiles: profiles.sorted { $0.name < $1.name },
                                  unimplemented: unimplemented.sorted(),
-                                 retention: try retention(document["retention"]))
+                                 retention: try retention(document["retention"]),
+                                 trustedRoleProjects: try trustedRoleProjects(document["roles"]))
+    }
+
+    /// The `[roles]` table: which projects' own role directories this user has
+    /// enabled (ADR 013 clause 8).
+    ///
+    /// ```
+    ///   [roles]
+    ///   projects = ["/Users/me/repos/thing"]
+    /// ```
+    ///
+    /// Closed like every other table, and for the reason the top level is: a
+    /// misspelled `project = [...]` that loaded and did nothing would be a user
+    /// who believes they granted something and did not. Absolute paths only —
+    /// a relative entry would mean a different project depending on where the
+    /// server happened to be started, which is not a grant anybody can reason
+    /// about.
+    private static func trustedRoleProjects(
+        _ declared: CoworkTOML.Value?
+    ) throws(Invalid) -> [String] {
+        guard let declared else { return [] }
+        guard let table = declared.table else {
+            throw .wrongType(table: "", key: "roles", wanted: "a table")
+        }
+        for key in table.keys.sorted() where key != "projects" {
+            throw .unknownKey(table: "roles", key: key)
+        }
+        guard let projects = table["projects"] else { return [] }
+        guard let paths = projects.strings else {
+            throw .wrongType(table: "roles", key: "projects",
+                             wanted: "an array of absolute project paths")
+        }
+        for path in paths where !path.hasPrefix("/") {
+            throw .wrongType(table: "roles", key: "projects",
+                             wanted: "an array of ABSOLUTE project paths; `\(path)` is not one")
+        }
+        return paths
     }
 
     /// The `[retention]` table, or the standing budget when the file names none.

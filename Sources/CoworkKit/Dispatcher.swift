@@ -569,7 +569,13 @@ public struct Dispatcher: Sendable {
         workspace: Workspace,
         interactive: Bool = false,
         standing: String? = nil,
-        teardown: TeardownRequest? = nil
+        teardown: TeardownRequest? = nil,
+        /// WHICH TEMPLATE composed `task`, when a role tool composed it
+        /// (ADR 013 clause 6). `nil` is an ordinary dispatch, and it is a
+        /// parameter rather than something inferred here because the composing
+        /// happened above this layer — a dispatcher that guessed at a role from
+        /// the shape of a task would be inventing attribution.
+        role: RoleProvenance? = nil
     ) async throws(Failure) -> DispatchID {
         // Refusals first: every one of them happens before any side effect.
 
@@ -643,7 +649,7 @@ public struct Dispatcher: Sendable {
         case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
-                                     standing: prose, besides: offered)
+                                     standing: prose, besides: offered, role: role)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -795,7 +801,8 @@ public struct Dispatcher: Sendable {
                                 resuming: nil, route: route,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
-                                teardown: declaredTeardown)
+                                teardown: declaredTeardown,
+                                role: role)
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -939,7 +946,12 @@ public struct Dispatcher: Sendable {
         route: DispatchRoute,
         id dispatchID: DispatchID? = nil,
         rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
-        teardown: TeardownDeclaration? = nil
+        teardown: TeardownDeclaration? = nil,
+        /// The template that composed this task, when one did. A resume never
+        /// carries one: it continues a predecessor's context under a task the
+        /// caller wrote, and inheriting the predecessor's role would name a
+        /// template that composed a different dispatch's task.
+        role: RoleProvenance? = nil
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -1039,7 +1051,14 @@ public struct Dispatcher: Sendable {
                                // whatever the file says later, which is the
                                // question nobody needs answered.
                                configurationSnapshotRevision:
-                                   Capabilities.snapshotRevision(of: configuration)),
+                                   Capabilities.snapshotRevision(of: configuration),
+                               // Frozen at birth beside the route and the
+                               // snapshot: WHICH TEMPLATE composed this task
+                               // (ADR 013 clause 6). A later reader holding
+                               // nothing but the file can name it, and the
+                               // digest is what makes that survive the file
+                               // being edited or removed.
+                               role: role),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1568,7 +1587,7 @@ public struct Dispatcher: Sendable {
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
         workspace: Workspace, interactive: Bool, standing prose: String?,
-        besides offered: [String]
+        besides offered: [String], role: RoleProvenance?
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
         do {
@@ -1660,7 +1679,12 @@ public struct Dispatcher: Sendable {
                                // (ADR 005 clause 8), and which transport ran
                                // changes nothing about that.
                                configurationSnapshotRevision:
-                                   Capabilities.snapshotRevision(of: configuration)),
+                                   Capabilities.snapshotRevision(of: configuration),
+                               // Frozen at birth like everything else here: the
+                               // template that composed this task, so a settled
+                               // record can say so without the file still being
+                               // there or still saying what it said.
+                               role: role),
                 mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))
