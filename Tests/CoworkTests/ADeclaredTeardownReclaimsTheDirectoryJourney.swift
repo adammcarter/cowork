@@ -617,4 +617,212 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
                 "the live workspace namespace gained or lost a directory during the sweep")
         #expect(canaryIsAbsent)
     }
+
+    // MARK: What the reclaim's two identity gates each decide
+
+    /// The identity a SETTLED record carries into the reclaim.
+    ///
+    /// The dispatch record freezes its workspace's identity at birth and the
+    /// teardown spends it at settle, an interval a whole worker's lifetime
+    /// long, so the value arriving at the reclaim is a claim about a directory
+    /// as it WAS. The durable provision record is cowork's own separate account
+    /// of what it made under that name, and the two agreeing is the entire
+    /// authority for the detach that follows.
+    enum TheIdentityTheSettledRecordCarries: String, CaseIterable, Sendable {
+        /// The one cowork provisioned the directory under. The positive
+        /// control, and the arm that stops the rule collapsing into "refuse
+        /// every reclaim" — without it a build that detached nothing at all
+        /// would satisfy the refusal below.
+        case theOneCoworkProvisionedTheDirectoryUnder
+        /// One the provision record never wrote down, differing in the inode
+        /// and in nothing else. The shape a record damaged in the store has,
+        /// and the shape a record frozen about a directory that has since been
+        /// replaced and re-provisioned has.
+        case oneTheProvisionRecordNeverWroteDown
+
+        var authorisesRemoval: Bool { self == .theOneCoworkProvisionedTheDirectoryUnder }
+    }
+
+    /// The reclaim detaches nothing while the settled record's identity and the
+    /// durable provision record are about different directories.
+    ///
+    /// This is the FIRST gate, and it is the only one that can still refuse
+    /// without having moved anything: everything after it acts on a tree
+    /// already renamed out of the live namespace. A build that waved a
+    /// disagreeing pair through would detach on the strength of a value that is
+    /// not cowork's own account of the directory, and the check AFTER the
+    /// detach compares the tree against that same provision record — which
+    /// agrees with it — so nothing further down would notice.
+    ///
+    /// Driven at `TeardownRunner.tearDown`, because that is where the shipped
+    /// product BUILDS the grant out of stored bytes rather than from
+    /// `provision`. It is the only place in cowork where a value the reclaim
+    /// did not mint itself reaches this gate, so it is where an identity the
+    /// provision record never wrote down can honestly arrive.
+    @Test(arguments: TheIdentityTheSettledRecordCarries.allCases)
+    func `a reclaim refuses a settled identity the provision record never wrote down`(
+        _ arm: TheIdentityTheSettledRecordCarries
+    ) async throws {
+        #expect(canaryIsAbsent)
+        let root = try WorkspaceRoot(at: workspaces)
+        let quarantine = workspaces.appendingPathComponent("quarantine", isDirectory: true)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+
+        let id = DispatchID(value: "d_C04GATEONE")
+        let provisioned = try root.provision(for: id)
+        let kept = "only a record about THIS directory may authorise its detach"
+        let keepsake = provisioned.path.appendingPathComponent("keepsake")
+        try kept.write(to: keepsake, atomically: true, encoding: .utf8)
+
+        // Wrong in the inode alone, so a refusal here cannot be about a device,
+        // a pathname, or a leaf.
+        let carried: FileIdentity = switch arm {
+        case .theOneCoworkProvisionedTheDirectoryUnder:
+            provisioned.identity
+        case .oneTheProvisionRecordNeverWroteDown:
+            FileIdentity(device: provisioned.identity.device,
+                         inode: provisioned.identity.inode &+ 1)
+        }
+
+        let torn = await TeardownRunner(control: RealProcessControl(), root: root)
+            .tearDown(DispatchRecord(
+                id: id, backend: "helper", task: "work",
+                workspace: ResolvedWorkspace(path: provisioned.path.path, identity: carried),
+                provisioned: true,
+                teardown: TeardownDeclaration(argv: ["/usr/bin/true"])))
+
+        try #require(torn.hook?.exit == 0, """
+            the hook did not run, so the reclaim below is not the one this arm staged: \
+            \(String(describing: torn.hook))
+            """)
+        if arm.authorisesRemoval {
+            #expect(torn.reclaim == .removed, """
+                the settled identity cowork itself provisioned the directory under did not \
+                authorise its reclaim, so the refusal below is satisfied by refusing \
+                everything: \(String(describing: torn.reclaim))
+                """)
+            #expect(!FileManager.default.fileExists(atPath: provisioned.path.path),
+                    "the authorised reclaim finished rather than leaving the tree behind")
+        } else {
+            #expect(torn.reclaim == .refusedNotCondemned, """
+                a settled identity the provision record never wrote down was not refused: \
+                \(String(describing: torn.reclaim))
+                """)
+            #expect((try? String(contentsOf: keepsake, encoding: .utf8)) == kept, """
+                the tree was detached and deleted on the strength of a settled identity that \
+                is not the one cowork's own provision record says it made
+                """)
+            #expect(try directories(in: workspaces)
+                    == [id.value, "quarantine", "reclaiming"], """
+                    the refused tree left the live workspace namespace anyway
+                    """)
+        }
+        #expect(try entries(in: quarantine).isEmpty,
+                "the reclaim left the tree detached in quarantine for \(arm.rawValue)")
+        #expect(try entries(in: reclaiming).isEmpty,
+                "the reclaim left a delete in flight for \(arm.rawValue)")
+        #expect(canaryIsAbsent)
+    }
+
+    /// What the detach turns out to have been holding, once the tree is in
+    /// `quarantine/` and can be looked at without a name anyone else can move.
+    enum WhatTheDetachTurnsUpHolding: String, CaseIterable, Sendable {
+        /// The directory cowork provisioned, still itself. The positive
+        /// control: without it, "put everything back, always" satisfies the
+        /// other arm.
+        case theDirectoryCoworkProvisioned
+        /// A different directory standing at the same name — same path, same
+        /// provision record, another inode. What is there when something else
+        /// took the name after cowork provisioned it.
+        case aDirectorySomethingElseMadeUnderTheName
+
+        var isTheRecordedTree: Bool { self == .theDirectoryCoworkProvisioned }
+    }
+
+    /// A detached tree that is not the one the provision record describes is
+    /// renamed BACK, never condemned.
+    ///
+    /// This is the check AFTER the rename into `quarantine/`, and it is the
+    /// last chance to notice a substitution: from here the tree is condemned by
+    /// a durable record and removed recursively. `.mismatch(repaired:)` is the
+    /// protocol's word for undoing a detach it should not have made, and a
+    /// build that only asked whether SOMETHING was there would answer it by
+    /// deleting a tree cowork never made and no record accounts for.
+    ///
+    /// Same layer as the gate above and for the same reason: `tearDown` is
+    /// where the product spends a stored grant, and the replacement is made
+    /// beside the name and moved into it so the new directory's inode cannot be
+    /// the removed one's handed back.
+    @Test(arguments: WhatTheDetachTurnsUpHolding.allCases)
+    func `a detached tree that is not the recorded one is put back rather than condemned`(
+        _ arm: WhatTheDetachTurnsUpHolding
+    ) async throws {
+        #expect(canaryIsAbsent)
+        let root = try WorkspaceRoot(at: workspaces)
+        let quarantine = workspaces.appendingPathComponent("quarantine", isDirectory: true)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+
+        let id = DispatchID(value: "d_C05DETACHED")
+        let provisioned = try root.provision(for: id)
+        let kept = "the tree standing at this name when the reclaim came for it"
+        let keepsake = provisioned.path.appendingPathComponent("keepsake")
+
+        if arm.isTheRecordedTree {
+            try kept.write(to: keepsake, atomically: true, encoding: .utf8)
+        } else {
+            let replacement = URL(fileURLWithPath: stage.path("made-under-the-same-name"),
+                                  isDirectory: true)
+            try FileManager.default.createDirectory(at: replacement,
+                                                    withIntermediateDirectories: true)
+            try kept.write(to: replacement.appendingPathComponent("keepsake"),
+                           atomically: true, encoding: .utf8)
+            try FileManager.default.removeItem(at: provisioned.path)
+            try FileManager.default.moveItem(at: replacement, to: provisioned.path)
+            let standing = try identity(of: provisioned.path)
+            try #require(standing.inode != provisioned.identity.inode, """
+                the replacement was handed the removed directory's own inode, so this arm \
+                stages no substitution at all and asserts on a world it never made
+                """)
+        }
+
+        let torn = await TeardownRunner(control: RealProcessControl(), root: root)
+            .tearDown(DispatchRecord(
+                id: id, backend: "helper", task: "work",
+                workspace: ResolvedWorkspace(path: provisioned.path.path,
+                                             identity: provisioned.identity),
+                provisioned: true,
+                teardown: TeardownDeclaration(argv: ["/usr/bin/true"])))
+
+        try #require(torn.hook?.exit == 0, """
+            the hook did not run, so the reclaim below is not the one this arm staged: \
+            \(String(describing: torn.hook))
+            """)
+        if arm.isTheRecordedTree {
+            #expect(torn.reclaim == .removed, """
+                the directory cowork provisioned, unchanged, was not reclaimed — so the repair \
+                below is satisfied by a build that puts everything back: \
+                \(String(describing: torn.reclaim))
+                """)
+            #expect(!FileManager.default.fileExists(atPath: provisioned.path.path),
+                    "the recorded tree survived the reclaim that was to remove it")
+        } else {
+            #expect(torn.reclaim == .mismatchRepaired, """
+                a detached tree that is not the one the provision record describes came to \
+                \(String(describing: torn.reclaim)) rather than being put back
+                """)
+            #expect((try? String(contentsOf: keepsake, encoding: .utf8)) == kept, """
+                the directory standing at cowork's recorded name was CONDEMNED and deleted \
+                after the detach found it was not the one the provision record describes
+                """)
+            #expect(try directories(in: workspaces)
+                    == [id.value, "quarantine", "reclaiming"], """
+                    the substituted tree was not renamed back to the name it was detached from
+                    """)
+        }
+        #expect(try entries(in: quarantine).isEmpty,
+                "the reclaim left the tree detached in quarantine for \(arm.rawValue)")
+        #expect(try entries(in: reclaiming).isEmpty,
+                "the reclaim left a delete in flight for \(arm.rawValue)")
+        #expect(canaryIsAbsent)
+    }
 }

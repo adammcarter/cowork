@@ -1,3 +1,4 @@
+import CoworkKit
 import Darwin
 import Foundation
 import Testing
@@ -458,6 +459,116 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             the OTHER half is open on a provisioned directory: every account on the machine \
             may reach one dispatch's working tree (0o\(String(mode, radix: 8)))
             """)
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
+    /// A string the provisioner could be asked to make a directory under.
+    ///
+    /// Cowork mints its own identifiers, so no served argument reaches here —
+    /// but `DispatchID(value:)` is public precisely so a store can rebuild one
+    /// it read back, and its own doc comment says nothing trusts the value. The
+    /// string arriving at `provision` is therefore whatever is on disk, and
+    /// "one dispatch's directory, under cowork's root" is a claim about that
+    /// string being ONE path component.
+    enum TheNameARecordCouldHandTheProvisioner: String, CaseIterable, Sendable {
+        /// A name cowork itself would mint. The positive control, and the arm
+        /// that stops the rule collapsing into "provision nothing, ever".
+        case oneCoworkCouldHaveMinted
+        /// A name that climbs OUT of the root, so what it makes is a sibling of
+        /// everything cowork owns rather than a member of it.
+        case oneClimbingOutOfTheRoot
+        /// A name that descends into a namespace the reclaim protocol owns.
+        case oneDescendingIntoANamespaceCoworkOwns
+        /// A name a NUL cuts short. The one that actually bites: the separator
+        /// arms above die at the record write, which cannot spell a pathname
+        /// through a directory that is not there, but a NUL is invisible to
+        /// Swift's own bookkeeping and truncates only at the C boundary — so
+        /// every name the provisioner writes down, makes, and reports is a
+        /// DIFFERENT one from the name it was asked for.
+        case oneTruncatedByANulByte
+
+        /// The exact string the identifier carries.
+        var spelling: String {
+            switch self {
+            case .oneCoworkCouldHaveMinted: "d_C01LEGITIMATE"
+            case .oneClimbingOutOfTheRoot: "../escaped-the-root"
+            case .oneDescendingIntoANamespaceCoworkOwns: "quarantine/a-name-cowork-owns"
+            case .oneTruncatedByANulByte: "d_C01TRUNCATED\u{0}and-a-tail"
+            }
+        }
+
+        var isOnePathComponent: Bool { self == .oneCoworkCouldHaveMinted }
+    }
+
+    /// A provisioned leaf is ONE path component, and a name that is not one
+    /// leaves nothing behind anywhere.
+    ///
+    /// The assertion is on the CONSEQUENCE rather than on a thrown error,
+    /// because "refused" and "made something somewhere else" are not
+    /// alternatives — a build can do both. So the records directory OUTSIDE
+    /// cowork's root is listed before and after alongside the root itself and
+    /// the two namespaces beneath it: a name that climbs out lands beside the
+    /// root where a fence watching only its own root would never look, a name
+    /// that descends lands under `quarantine/`, and a name a NUL truncates
+    /// lands in the root under a spelling nobody asked for.
+    ///
+    /// Driven at `WorkspaceRoot` rather than through the served tool, and that
+    /// is the honest layer rather than a convenient one: `dispatch` mints the
+    /// identifier itself, so no caller can put a string here. What can is a
+    /// record, which is exactly what `DispatchID(value:)` exists for. Same
+    /// precedent as the resumed reclaim in the teardown journey — where the
+    /// rule is only reachable underneath, the journey goes there.
+    @Test(arguments: TheNameARecordCouldHandTheProvisioner.allCases)
+    func `a provisioned leaf is one path component and nothing is made outside the root`(
+        _ arm: TheNameARecordCouldHandTheProvisioner
+    ) throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let root = try WorkspaceRoot(at: workspaces)
+        let quarantine = workspaces.appendingPathComponent("quarantine", isDirectory: true)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+        let besideTheRootBefore = try entries(in: records)
+        let inTheRootBefore = try entries(in: workspaces)
+
+        let provisioned = try? root.provision(for: DispatchID(value: arm.spelling))
+
+        if arm.isOnePathComponent {
+            let workspace = try #require(provisioned, """
+                a name cowork itself could have minted was refused, so the refusals below are \
+                satisfied by a build that provisions nothing at all
+                """)
+            #expect(real(workspace.path.path)
+                    == real(workspaces.appendingPathComponent(arm.spelling).path), """
+                    the directory was made somewhere other than the leaf that was asked for: \
+                    \(workspace.path.path)
+                    """)
+            var isDirectory: ObjCBool = false
+            #expect(FileManager.default.fileExists(atPath: workspace.path.path,
+                                                   isDirectory: &isDirectory))
+            #expect(isDirectory.boolValue, "the ordinary name produced a directory")
+        } else {
+            let inTheRootAfter = try entries(in: workspaces)
+            let besideTheRootAfter = try entries(in: records)
+            #expect(provisioned == nil, """
+                a name that is not one path component was provisioned anyway, as \
+                \(provisioned?.path.path ?? "nothing"): \(arm.rawValue)
+                """)
+            #expect(inTheRootAfter == inTheRootBefore, """
+                cowork's root gained an entry from a name that is not one path component — a \
+                name it would then report, reclaim, and delete under a spelling nobody asked \
+                for: \(inTheRootAfter)
+                """)
+            #expect(besideTheRootAfter == besideTheRootBefore, """
+                a name that is not one path component made something OUTSIDE cowork's \
+                workspace root, where nothing cowork owns can ever reclaim it: \
+                \(besideTheRootAfter)
+                """)
+            #expect(try entries(in: quarantine).isEmpty, """
+                a name that is not one path component reached inside the quarantine namespace
+                """)
+            #expect(try entries(in: reclaiming).isEmpty, """
+                a name that is not one path component reached inside the reclaiming namespace
+                """)
+        }
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 //: @use-case:end dispatch.start.a_provisioned_worktree_is_fresh_and_belongs_to_one_dispatch

@@ -674,5 +674,108 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         }
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
+
+    /// WHICH directory a condemnation record identifies.
+    ///
+    /// A condemnation record makes two statements and they are independent: the
+    /// `leaf` says which entry this authority is about, and the identity says
+    /// which directory that entry must BE. The arms above vary the leaf and
+    /// carry the tree's true identity throughout, so nothing there decides
+    /// whether the identity is consulted at all — these are that value's other
+    /// neighbours.
+    enum TheIdentityACondemnationRecordCarries: String, CaseIterable, Sendable {
+        /// The condemned tree's own. The record a real reclaim writes, and the
+        /// arm that stops the rule collapsing into "refuse everything".
+        case theCondemnedTreesOwn
+        /// A different directory's, taken off a real one on the SAME volume so
+        /// the wrong arm is wrong about the inode and about nothing else. What
+        /// a record says once the tree it was written about has been replaced
+        /// under that name.
+        case aDifferentDirectorysOnTheSameVolume
+
+        var authorisesRemoval: Bool { self == .theCondemnedTreesOwn }
+    }
+
+    /// The last gate before a recursive delete re-checks WHICH directory it is
+    /// holding, not merely that one is there.
+    ///
+    /// Everything upstream of it decides by NAME — the leaf comparison, and
+    /// membership of `reclaiming/` itself — and a name is the one thing another
+    /// party can move something else under. So this is the only statement in
+    /// the protocol that ties the authority to a directory rather than to a
+    /// string, and it is the statement immediately before a whole tree goes. A
+    /// build that asked only whether SOMETHING was there would delete whatever
+    /// now stands at the name on the strength of a record about something else.
+    ///
+    /// Driven through the built binary's startup sweep, like the leaf arms
+    /// above: that sweep is the only caller in the shipped product that reaches
+    /// the gate with an identity read off disk rather than one measured moments
+    /// earlier, so it is the only place a record's identity can honestly
+    /// disagree with the tree it names.
+    @Test(arguments: TheIdentityACondemnationRecordCarries.allCases)
+    func `a condemned tree is removed only where its record identifies that tree`(
+        _ arm: TheIdentityACondemnationRecordCarries
+    ) throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let environment = try configured()
+        _ = try WorkspaceRoot(at: workspaces)
+        let reclaiming = workspaces.appendingPathComponent("reclaiming", isDirectory: true)
+        let entry = "d_C07_STRANDED-detached"
+        let tree = reclaiming.appendingPathComponent(entry, isDirectory: true)
+        try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: false)
+        let keepsake = tree.appendingPathComponent("keepsake")
+        let kept = "only a record identifying this tree may remove it"
+        try kept.write(to: keepsake, atomically: true, encoding: .utf8)
+
+        // Somewhere real to take a foreign identity from, rather than an
+        // invented one, so the record stages an identity a filesystem could
+        // actually have issued.
+        let elsewhere = URL(fileURLWithPath: stage.path("another-directory-entirely"),
+                            isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let foreign = try identity(of: elsewhere)
+        let own = try identity(of: tree)
+        try #require(foreign.device == own.device, """
+            the foreign identity is on another volume, so a refusal below would be the mount \
+            boundary's rather than this gate's
+            """)
+        try #require(foreign.inode != own.inode, """
+            the foreign identity IS this tree's, so the wrong arm stages nothing wrong at all
+            """)
+
+        // The leaf names the tree exactly in BOTH arms, so the gate that
+        // compares names cannot be what decides either of them.
+        try condemn(entry, naming: entry,
+                    identifying: arm.authorisesRemoval ? tree : elsewhere)
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0, "cowork serves, sweeps, and exits cleanly")
+        if arm.authorisesRemoval {
+            #expect(!FileManager.default.fileExists(atPath: tree.path), """
+                a condemnation record carrying this tree's own identity did not authorise its \
+                removal, so the refusal below is satisfied by a sweep that deletes nothing
+                """)
+            #expect(try entries(in: reclaiming).isEmpty,
+                    "the authorised removal finishes rather than leaving the tree half gone")
+        } else {
+            #expect((try? String(contentsOf: keepsake, encoding: .utf8)) == kept, """
+                the sweep deleted a tree recursively on the authority of a condemnation record \
+                that identifies a different directory entirely
+                """)
+            #expect(try entries(in: reclaiming) == [entry], """
+                the tree a record could not identify was moved on anyway rather than left where \
+                it stood
+                """)
+        }
+        #expect(FileManager.default.fileExists(atPath: elsewhere.path), """
+            the sweep followed a borrowed identity to the directory it was taken from
+            """)
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
 //: @use-case:end dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start
 }
