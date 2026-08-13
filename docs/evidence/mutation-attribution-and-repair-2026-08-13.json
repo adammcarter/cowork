@@ -290,7 +290,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "TwoStationsShareOneCeilingJourney|RecordLockKeyResolvesSymlinksTests"
   },
   {
    "id": "B09",
@@ -358,7 +360,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "ADescendantHoldingThePipeIsACutoffJourney|AReadFaultIsNotAnEndingTests"
   },
   {
    "id": "C11",
@@ -608,7 +612,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "GuardianRunTests|ContainmentVerifierTests"
   },
   {
    "id": "dur02",
@@ -632,7 +638,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "DispatchDirectoryIsReservedJourney|FileSystemDispatchRecordsTests"
   },
   {
    "id": "dur04",
@@ -739,7 +747,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "DurableBeforeDisclosureTests|RecordCommitmentTests"
   },
   {
    "id": "end02",
@@ -808,7 +818,9 @@
    "adjudication_note": null,
    "repair_result_on_5959c31": "ABORT",
    "repair_named_test_on_5959c31": null,
-   "find_disambiguated": "the recorded find matched 2 sites in Hands.swift (:153 at 12-space indent as a substring, :336 at 8) so the harness aborted. Extended by the following return line to pin the non-empty answer path at :336, which is the site the repair test drives."
+   "find_disambiguated": "the recorded find matched 2 sites in Hands.swift (:153 at 12-space indent as a substring, :336 at 8) so the harness aborted. Extended by the following return line to pin the non-empty answer path at :336, which is the site the repair test drives.",
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "HandsProveABackendCanWriteAFileTests"
   },
   {
    "id": "hnd24",
@@ -833,7 +845,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "ABackendThatWritesTheNamedFileIsProvenJourney|ARowThatWasNotProbedSaysSoJourney"
   },
   {
    "id": "inv02",
@@ -888,7 +902,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "ExecutableResolutionTests|AWorkspaceCannotChooseWhatRunsJourney"
   },
   {
    "id": "lif07",
@@ -912,7 +928,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "AWorkerSaysWhyItStoppedJourney|WorkerDeclarationTests"
   },
   {
    "id": "out03b",
@@ -961,7 +979,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "AnAgedTranscriptGoesAndItsRecordStaysJourney|TheAgeSweepRunsAtSealAndAtStartupJourney"
   },
   {
    "id": "prg06",
@@ -1189,7 +1209,9 @@
    "canary_after": false,
    "adjudication_note": null,
    "repair_result_on_5959c31": "SURVIVED",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "repair_result_2026_08_13_verifiers": "CAUGHT",
+   "verifier_suite_2026_08_13_verifiers": "ADeclaredTeardownReclaimsTheDirectoryJourney|WorkspaceTeardownGateTests"
   }
  ],
  "whole_suite_confirmation": {
@@ -1207,5 +1229,63 @@
   "reverified": "all 46 replanted and rescored on the rebased tree",
   "verdicts_that_moved": "none \u2014 25 CAUGHT, 20 SURVIVED, 1 unplantable, identical to f5d6bf4",
   "whole_suite_on_5959c31": "858 passed in 223 suites + 816 in 95 suites, exactly one failure: the deliberate placeholder"
+ },
+ "verifiers_campaign_2026_08_13": {
+  "baseline_this_session": {
+   "tool": "swift test (CLI)",
+   "CoworkTests": "858 tests / 223 suites, all passed",
+   "CoworkKitTests": "816 tests / 95 suites, 1 issue",
+   "total": "1674 tests, exactly 1 failure",
+   "the_one_failure": "keeps a dispatch alive after its caller exits (DispatcherTests.swift:1107, unimplemented())",
+   "matches_expected_green_signature": true
+  },
+  "the_limit": "NOT a limit. A verifier field is a SwiftPM --filter REGEX, so A|B was already supported; 7 rows had used it since 8e10a09 and all three readers (run.sh, precommit check 4, mutate.py verifier_for) already handled it. Verified swift test --filter A|B runs both suites (12 tests in 2 suites). No reader was changed.",
+  "closed_this_session": [
+   "B05",
+   "C10",
+   "ctn06",
+   "dur02",
+   "dur12",
+   "hnd20",
+   "hnd24",
+   "lau01",
+   "lif07",
+   "prg02",
+   "wsp05"
+  ],
+  "closed_count": 11,
+  "totals": {
+   "planted": 46,
+   "caught": 36,
+   "open": 10,
+   "survival_before": "20 / 45  (44.4%)  [hnd20 unplantable]",
+   "survival_after": "10 / 46  (21.7%)  [hnd20 now plantable]"
+  },
+  "of_the_10_open": {
+   "equivalent_mutants_unkillable": [
+    "A11",
+    "B01",
+    "prg09"
+   ],
+   "real_rule_no_seam": [
+    "C11",
+    "dur06",
+    "end02"
+   ],
+   "proxy_needs_fixture_repair_not_a_test": [
+    "D12"
+   ],
+   "genuine_coverage_holes_remaining": [
+    "C09",
+    "dur08",
+    "std11"
+   ]
+  },
+  "not_reached": [
+   "C09 (Guardian.harvest is private; needs a seam check)",
+   "dur08 (needs two COWORK claimants contending, not a foreign lock holder)",
+   "std11 (offered-vs-declared standing arguments)",
+   "D12 fixture guard (assert FOUR generations exceed the ceiling)"
+  ]
  }
 }
