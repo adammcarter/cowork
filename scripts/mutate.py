@@ -128,12 +128,23 @@ def one(mut, verbose=True):
     build_broke = "error:" in out and code != 0 and not named
     rec["mutant_build_broke"] = build_broke
 
+    # RECORDED, then CLEARED, then the post-control runs. The canary is
+    # evidence about the mutation that just ran, so it is read here — before
+    # anything else can touch it — and removed here too. Leaving it for the
+    # next mutation's start-gate to find turned one real breach (srt01, a
+    # backend smuggled into config.toml after startup that ran a real worker)
+    # into 55 consecutive ABORTs, which is a sweep reporting a fact about
+    # itself. The gate that refuses to START dirty stays exactly as it is: it
+    # is what makes this record mean "THIS mutation created it".
+    rec["canary_after"] = os.path.exists(CANARY)
+    if rec["canary_after"]:
+        os.remove(CANARY)
+
     revert(path)
 
     code2, out2, secs2 = run_row(suite)
     rec["post_exit"] = code2
     rec["clean_after_revert"] = tree_clean()
-    rec["canary_after"] = os.path.exists(CANARY)
 
     if rec["mutant_exit"] == 0:
         rec["result"] = "SURVIVED"

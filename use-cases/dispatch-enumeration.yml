@@ -271,7 +271,7 @@ use_cases:
           - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
           - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
           - {kind: defect, ref: "round 2 — a fixture carrying containment `unchecked` together with settlement `complete` is what proves the two fields cannot be collapsed; without it a reader can believe one word answers both questions"}
-          - {kind: defect, ref: "ADR 018 clause 10 names a containment value (`clean`) the code has no case for, and clause 17 defines settlement with a different vocabulary again. The implementation emits only what it can establish, so no runtime claim is false — but ADR 018 conformance is NOT claimed for those two fields while the ADR disagrees with itself"}
+          - {kind: defect, ref: "written while nothing in the build performed survivor discovery, so `clean` was unearnable and this row said the word could never appear. `ProcessDiscovery` now performs it and returns `.clean` on an empty survivor set, and the journey asserts a real dispatch reaches the row carrying it. The outcomes below were corrected to match the verifier on 2026-08-13; clause 17 still defines settlement with a vocabulary of its own, so ADR 018 conformance is not claimed for that field"}
     actor: An orchestrating agent reading a list of candidates
     intent: Know what was established and what was not, without inferring either.
     preconditions:
@@ -281,14 +281,15 @@ use_cases:
       - id: dispatch.enumeration.a_row_keeps_separate_facts_separate.main
         kind: steps
         steps:
-          - List a dispatch that ended without anybody looking for survivors but whose evidence is complete.
+          - List a real dispatch that ran to its ending, was surveyed for survivors, and whose evidence is complete.
+          - List one nobody looked at, and one still being waited on, so `unchecked` and `pending` are separate words.
           - List one whose containment recorded a fault.
           - List one whose install was never proven durable.
     observable_outcomes:
-      - One row carries containment `unchecked` together with settlement `complete`. The two cannot be collapsed, because one says nobody looked and the other says the evidence is all in.
+      - One row carries containment `clean` together with settlement `complete`. The two cannot be collapsed, because one says the ending was surveyed and no survivor was found and the other says the evidence is all in — and a second row carries `unchecked`, where nobody looked at all, alongside the same `complete`.
       - Containment `pending` and containment `unchecked` are different words in the row, because a caller waits on the first and not on the second.
       - Containment `fault` — the only value meaning a worker may still be running — reaches the row rather than stopping at the store.
-      - The row never contains `clean`. Nothing in this build performs the discovery a clean result would rest on, and a value that can never be earned is one a reader eventually believes.
+      - Containment `clean` is EARNED rather than presumed — it reaches the row only where the declared discovery ran and found no survivor, so a reader trusting it is trusting a check that actually happened.
       - Persistence is its own field, so a record every reader can see and nothing can vouch for is not reported as durable.
       - The generation is in the row, so a caller can tell that `list` and `status` observed different generations rather than that they disagree. It is the generation the record was installed at, and two records installed at different generations do not read alike.
       - Settlement carries its own words in the row — `pending`, `complete`, `persistence_uncertain` or `persistence_fault` — and never disappears behind the terminal verdict, so a waiter resumes with the fault instead of hanging on a record that will never settle.
