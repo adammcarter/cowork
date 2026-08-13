@@ -776,8 +776,8 @@
    "row": "hands.an_endpoint_probed_as_provider_model_is_not_possible",
    "area": "hands",
    "file": "Sources/CoworkKit/Hands.swift",
-   "find": "        let revision = Capabilities.snapshotRevision(of: configuration)",
-   "replace": "        let revision = \"configuration\"",
+   "find": "        let revision = Capabilities.snapshotRevision(of: configuration)\n        return ([\"configuration-snapshot-revision: \\(revision)\"] + [lines.joined(separator: \"\\n\")])",
+   "replace": "        let revision = \"configuration\"\n        return ([\"configuration-snapshot-revision: \\(revision)\"] + [lines.joined(separator: \"\\n\")])",
    "attribution": "real_hole",
    "caught_elsewhere_by": [],
    "whole_suite_seconds": null,
@@ -791,7 +791,8 @@
    "canary_after": null,
    "adjudication_note": null,
    "repair_result_on_5959c31": "ABORT",
-   "repair_named_test_on_5959c31": null
+   "repair_named_test_on_5959c31": null,
+   "find_disambiguated": "the recorded find matched 2 sites in Hands.swift (:153 at 12-space indent as a substring, :336 at 8) so the harness aborted. Extended by the following return line to pin the non-empty answer path at :336, which is the site the repair test drives."
   },
   {
    "id": "hnd24",
