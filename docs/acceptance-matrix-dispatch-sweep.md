@@ -349,3 +349,32 @@ merged into `5d200b0`. Recorded in
 repaired**, and neither have the 22 older ones. The fix is the row, never the
 rate: each needs its test moved to the layer where the rule lives, and the five
 rules in §7 need a product decision rather than a test.
+
+---
+
+## 11 · main moved while this ran, and the findings survived it
+
+Everything above was measured on `5d200b0`. While the sweep was running, `main`
+advanced to `bacab21` (`private-handles` and eight fixes), touching
+`Dispatcher.swift`, `main.swift`, `FileSystemDispatchRecords.swift`,
+`Status.swift`, `WorkspaceTeardown.swift` and `DispatchRecord.swift` — several of
+them files where survivors live.
+
+Checked rather than assumed: **all 46 survivor plant sites are byte-identical on
+`bacab21`**, so every mutation in this document still applies verbatim to current
+main.
+
+That establishes the *sites* are unchanged, not the *verdicts* —
+`DispatcherTests.swift` changed and
+`TheRecordNamesTheSnapshotThatAuthorisedItTests.swift` is new, so a survivor
+could in principle now be caught by a test that did not exist when this ran. So
+the 46 were re-run on a detached worktree at `bacab21` rather than left as a
+caveat:
+
+**46 planted, 0 caught, 46 survived.** Green control on both sides of all 46,
+clean tree after every revert, canary never touched. Main's movement closed
+none of them.
+
+Recorded in
+`docs/evidence/mutation-replay-survivors-on-current-main-2026-08-13.json`.
+**Every number in this document is current as of `bacab21`.**
