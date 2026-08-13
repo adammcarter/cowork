@@ -3,6 +3,32 @@ import CoworkKit
 import Foundation
 import Testing
 
+/// The shell-startup variables ADR 006 clause 6 names in as many words, spliced
+/// into BOTH locks below so the two lists cannot drift apart.
+///
+/// Every one of these decides what code a shell runs before it reaches the
+/// command it was given, and a worker runs shells constantly — cowork launches
+/// several of these very backends through `/bin/sh`, and an agent CLI shells out
+/// for every command it is asked to run. `BASH_ENV` alone is sourced by every
+/// non-interactive bash on the machine.
+///
+/// `BASH_FUNC_ls` is here for the prefix rather than for itself: bash honours an
+/// exported function under `BASH_FUNC_ls%%`, which is the second lock's arm
+/// below, and a bare TOML key cannot carry `%`.
+private let shellStartupKeys = [
+    "BASH_ENV", "ENV", "ZDOTDIR", "SHELL", "IFS", "CDPATH",
+    "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "BASH_FUNC_ls",
+]
+
+private let firstLockKeys = ["PATH", "HOME", "USER", "LANG",
+                             "DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "COWORK_DISPATCH_ID"]
+    + shellStartupKeys
+
+private let secondLockKeys = ["PATH", "HOME", "USER", "LANG",
+                              "DYLD_INSERT_LIBRARIES", "LD_PRELOAD",
+                              ChildEnvironment.dispatchMark, ChildEnvironment.rootMark]
+    + shellStartupKeys + ["BASH_FUNC_ls%%"]
+
 /// The journey for `dispatch.containment.a_row_cannot_change_what_runs_or_who_it_runs_as`.
 ///
 /// A backend row is meant to say which model an agent should use, not which
@@ -72,8 +98,7 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
         #expect(given.contains("TOOLCHAIN=a-toolchain-somebody-chose"))
     }
 
-    @Test(arguments: ["PATH", "HOME", "USER", "LANG",
-                      "DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "COWORK_DISPATCH_ID"])
+    @Test(arguments: firstLockKeys)
     func `a key that decides what runs is refused before anything is served`(key: String)
         throws
     {
@@ -97,17 +122,27 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
         // The over-strict failure this guards against: refusing `HOMEBREW_PREFIX`
         // because it starts with `HOME` would take a legitimate setting away
         // from the person configuring it, for no gain at all.
+        // `ENV` is three letters long, so the shell-startup names raise the cost
+        // of getting this wrong: protecting them by prefix rather than exactly
+        // would take `ENVIRONMENT` — and every `ENVOY_*` — away from whoever
+        // configured it.
         let given = try whatTheWorkerGot(try reporter(declaring: [
             "HOMEBREW_PREFIX": "/opt/somewhere",
             "PATHOLOGY": "a-word-that-is-not-PATH",
             "LDAP_SERVER": "not-a-loader-variable",
             "COWORKING": "not-cowork-s-own-namespace",
+            "ENVIRONMENT": "a-word-that-is-not-ENV",
+            "SHELLCHECK_OPTS": "not-the-SHELL-variable",
+            "BASH_ENV_FILE": "not-BASH_ENV-itself",
         ]))
 
         #expect(given.contains("HOMEBREW_PREFIX=/opt/somewhere"))
         #expect(given.contains("PATHOLOGY=a-word-that-is-not-PATH"))
         #expect(given.contains("LDAP_SERVER=not-a-loader-variable"))
         #expect(given.contains("COWORKING=not-cowork-s-own-namespace"))
+        #expect(given.contains("ENVIRONMENT=a-word-that-is-not-ENV"))
+        #expect(given.contains("SHELLCHECK_OPTS=not-the-SHELL-variable"))
+        #expect(given.contains("BASH_ENV_FILE=not-BASH_ENV-itself"))
     }
 
     // MARK: The second lock
@@ -134,9 +169,7 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
     ///
     /// `from:` is passed explicitly because the function offers it for this
     /// reason: the rule is then about the code, not about the machine.
-    @Test(arguments: ["PATH", "HOME", "USER", "LANG",
-                      "DYLD_INSERT_LIBRARIES", "LD_PRELOAD",
-                      ChildEnvironment.dispatchMark, ChildEnvironment.rootMark])
+    @Test(arguments: secondLockKeys)
     func `a protected key a row declared never reaches the worker's environment`(key: String)
         throws
     {

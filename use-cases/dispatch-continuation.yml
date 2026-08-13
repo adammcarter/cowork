@@ -35,7 +35,7 @@ metadata:
 
 use_cases:
   - id: dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments
-    title: follow_up is served as the tenth tool with a declared, closed schema, and capabilities stops calling resume undeclarable
+    title: resume is served as the tenth tool with a declared, closed schema, the old follow_up name is refused, and capabilities stops calling resume undeclarable
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -47,22 +47,25 @@ use_cases:
         strength: decided
         sources:
           - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name, never silently degraded"}
+          - {kind: adr, ref: "ADR 031 clauses 2 and 4 — follow_up becomes resume, and the old name is removed rather than aliased"}
           - {kind: adr, ref: "ADR 007 clause 8 — a look at a file is never a handshake"}
           - {kind: existing-row, ref: capabilities.a_row_keeps_separate_facts_separate}
     actor: An orchestrating agent that has just read one dispatch's answer
     intent: Find the tool that continues a conversation, and call it correctly the first time.
     preconditions:
       - cowork is running with a CLI backend whose row declares both `continuation_field` and `resume_args`.
-    trigger: The agent lists the tools, then calls `follow_up`.
+    trigger: The agent lists the tools, then calls `resume`.
     scenarios:
       - id: dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments.main
         kind: steps
         steps:
-          - List the tools and look for `follow_up` and its input schema.
-          - Call `follow_up` with a key it does not declare, and with the boolean override the design replaced.
+          - List the tools and look for `resume` and its input schema.
+          - Call `resume` with a key it does not declare, and with the boolean override the design replaced.
+          - Call the retired name `follow_up` and see what comes back.
           - Ask `capabilities` about a row that declares the continuation contract, and about one that declares neither half.
     observable_outcomes:
-      - The tool list carries ten tools and `follow_up` is among them, with a declared input schema.
+      - The tool list carries `resume` with a declared input schema, and does not carry `follow_up`.
+      - "`follow_up` is refused as an unknown tool at the CALL, not merely absent from the list — a build that still answered it would serve two spellings of one tool."
       - "`id` and `task` are required; `acknowledge_changed_backend` is declared and optional, because it answers a refusal that has not happened yet."
       - A key the schema does not declare is refused by name rather than passed over — a transposed override must not launch a resume nobody acknowledged.
       - A bare boolean acknowledgement is refused, and the refusal says what shape to send instead.

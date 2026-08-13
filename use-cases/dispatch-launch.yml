@@ -163,6 +163,52 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.launch.a_replaced_executable_is_refused_before_the_spawn
+    title: A file that replaced the one the snapshot admitted is refused, rather than launched under the same descriptor
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, adr-007, security, containment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "reproduced before the fix: an impostor planted at the admitted path RAN and announced itself, because layers one and two are both about the pathname and neither is about the bytes"}
+          - {kind: defect, ref: "ExecutableResolution said so in its own words — evidence about the PATHNAME and never about the bytes: replacement and symlink races remain"}
+          - {kind: adr, ref: "ADR 007 clause 10 — the executable is identity-checked, not merely name-checked, and dispatch re-verifies immediately before execve"}
+    actor: Cowork itself, re-verifying what it is about to run
+    intent: Never launch a file the operator did not review, however it came to occupy a reviewed path.
+    preconditions:
+      - A configuration row naming an absolute executable is admitted, and the snapshot records which file was there.
+      - The file at that path is then replaced by a different one — a new inode, as a package upgrade or a retargeted symlink produces.
+    trigger: A dispatch to that row is launched.
+    scenarios:
+      - id: dispatch.launch.a_replaced_executable_is_refused_before_the_spawn.main
+        kind: steps
+        steps:
+          - Load a real configuration naming a planted executable, so the freeze is the shipped one.
+          - Replace that file with a working impostor that writes the project canary, and drive the real spawn seam.
+          - Strip the execute bit from an admitted file, leaving its inode untouched, and drive the seam again.
+          - Drive the seam with nothing changed at all, and again after a refusal.
+    observable_outcomes:
+      - A named identity failure comes back — not a kernel error number, which would mean the image reached the syscall, and not the absolute-path guard, which every path here already satisfies.
+      - "No child is created and the canary is absent afterwards: the impostor did not run, rather than running and being objected to."
+      - An admitted file stripped of its execute bit is refused by cowork's own re-verification rather than by a kernel EACCES from a spawn that was allowed to proceed.
+      - The executable the snapshot actually admitted still launches and still speaks, so the guard is not a way to refuse everything, and the seam stays usable after a refusal.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.launch.a_refused_launch_ends_the_dispatch_rather_than_the_server
     title: A launch refused by the invariant ends its own dispatch as a fault, and leaves no record waiting for a worker
     lifecycle: active

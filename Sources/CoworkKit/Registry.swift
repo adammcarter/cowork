@@ -314,6 +314,28 @@ public actor Registry {
     /// the caller can ask about and cowork has no record of (ADR 016 clause 10).
     @discardableResult
     public func admit(_ record: DispatchRecord) throws -> DispatchID {
+        try admit(record, mintingWith: { DispatchID() })
+    }
+
+    /// The same admission, saying how to mint a REPLACEMENT identifier.
+    ///
+    /// The store reserves a name with exclusive creation and refuses one that is
+    /// taken, which is the right half of ADR 021 clause 3 — an existing
+    /// directory is never adopted, because adopting one would hand a live
+    /// dispatch's record to a second dispatch. The other half is here: **a
+    /// collision retries with another ID**. The caller asked for a dispatch, and
+    /// a name cowork minted for itself colliding is cowork's problem rather than
+    /// theirs, so it is not a fault to hand back.
+    ///
+    /// BOUNDED, and that is not caution for its own sake. A full-strength random
+    /// identifier colliding is astronomical; a store answering "taken" to
+    /// everything is a store that is broken, and retrying THAT for ever would
+    /// wedge this actor and every caller queued behind it. After `attempts` the
+    /// store's own refusal is what the caller gets — the true statement, and the
+    /// one the store made in the first place.
+    @discardableResult
+    public func admit(_ record: DispatchRecord,
+                      mintingWith mint: @Sendable () -> DispatchID) throws -> DispatchID {
         guard !stopping else {
             // Refused rather than accepted into a registry that is leaving.
             // Shutdown has already taken its snapshot, so a dispatch written
@@ -322,11 +344,26 @@ public actor Registry {
             // it.
             throw Refusal.shuttingDown(record.id)
         }
-        let durability = try records.write(record, owner: owner)
-        if case let .notCommitted(because) = durability {
-            throw DispatchRecordFault.cannotWrite(because)
+        let attempts = 5
+        var attempting = record
+        for remaining in stride(from: attempts - 1, through: 0, by: -1) {
+            do {
+                let durability = try records.write(attempting, owner: owner)
+                if case let .notCommitted(because) = durability {
+                    throw DispatchRecordFault.cannotWrite(because)
+                }
+                return attempting.id
+            } catch DispatchRecordRefusal.identifierAlreadyUsed where remaining > 0 {
+                // The ONLY refusal that is retried. Every other one is a fact
+                // about this dispatch that another name would not change, and
+                // re-minting past it would turn a refusal into a silent retry
+                // of something that is going to fail again.
+                attempting = record.identified(as: mint())
+            }
         }
-        return record.id
+        // Unreachable while `attempts` is positive: the last pass has
+        // `remaining == 0`, so its refusal is rethrown rather than caught.
+        throw DispatchRecordRefusal.identifierAlreadyUsed(attempting.id)
     }
 
     /// Something has been handed the task: `queued` becomes `running`.

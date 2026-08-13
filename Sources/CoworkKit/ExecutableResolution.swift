@@ -41,7 +41,19 @@ enum ExecutableResolution {
     /// answers here — refusing a row is not an exception to reading a file, it
     /// is one of the two things reading a row can conclude.
     enum Outcome: Equatable {
-        case frozen(String)
+        /// The absolute pathname, and WHICH FILE was at it when the snapshot
+        /// admitted the row — ADR 007 clause 10's "records its canonical target
+        /// and filesystem identity". The identity is what dispatch re-verifies
+        /// immediately before the spawn, so that a file replaced at this path
+        /// after admission is refused instead of launched.
+        ///
+        /// Optional because admission deliberately does NOT depend on the file
+        /// being there: an absolute path naming nothing is still an admitted
+        /// row whose preflight reports `unavailable(absent)`, and making that a
+        /// refusal would turn a reportable fact into a rejected configuration.
+        /// `nil` therefore means "nothing was at this path when we looked", and
+        /// is the one case dispatch has no recorded identity to compare against.
+        case frozen(String, FileIdentity?)
         case refused(Refusal)
     }
 
@@ -87,7 +99,11 @@ enum ExecutableResolution {
         guard !expanded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .refused(.empty)
         }
-        if expanded.hasPrefix("/") { return .frozen(expanded) }
+        // An absolute path is admitted whether or not anything is there — an
+        // executable that is absent at load is a PREFLIGHT fact the capability
+        // row reports, never a rejected row — so the look here is only ever
+        // asked for the identity, and its absence is an ordinary answer.
+        if expanded.hasPrefix("/") { return .frozen(expanded, LaunchPreflight.of(expanded).identity) }
         guard !expanded.contains("/") else { return .refused(.relative(configured)) }
 
         // A bare name, against the CHILD's reviewed path, in order. The first
@@ -102,7 +118,9 @@ enum ExecutableResolution {
         for directory in path.split(separator: ":", omittingEmptySubsequences: true) {
             let candidate = directory.hasSuffix("/")
                 ? "\(directory)\(expanded)" : "\(directory)/\(expanded)"
-            if LaunchPreflight.of(candidate) == .candidateByMetadata { return .frozen(candidate) }
+            if case let .candidateByMetadata(identity) = LaunchPreflight.of(candidate) {
+                return .frozen(candidate, identity)
+            }
         }
         return .refused(.notOnTheReviewedPath(configured))
     }
@@ -130,7 +148,12 @@ enum ExecutableResolution {
 /// It is evidence about the PATHNAME and never about the bytes: replacement and
 /// symlink races remain, so the claim stops at the name.
 enum LaunchPreflight: Equatable {
-    case candidateByMetadata
+    /// A candidate, and WHICH FILE was found to be one. The identity travels
+    /// with the verdict rather than being fetched by a second `stat`, for the
+    /// reason this file already gives about two predicates for one question: a
+    /// second look is a second instant, and an identity recorded from it may
+    /// describe a file this verdict never saw.
+    case candidateByMetadata(FileIdentity)
     case unavailable(Reason)
 
     /// Why a pathname is not a candidate. A closed vocabulary a caller can
@@ -151,12 +174,21 @@ enum LaunchPreflight: Equatable {
         case couldNotBeExamined = "could_not_be_examined"
     }
 
-    /// The fixed word this observation travels as.
+    /// The fixed word this observation travels as. The identity deliberately
+    /// does NOT appear here: this string is a capability row a caller reads,
+    /// and a device and inode say nothing to one while telling anybody who
+    /// asks where the file sits on disk.
     var wire: String {
         switch self {
         case .candidateByMetadata: "candidate"
         case let .unavailable(reason): "unavailable(\(reason.rawValue))"
         }
+    }
+
+    /// Which file this look found, when it found one at all.
+    var identity: FileIdentity? {
+        guard case let .candidateByMetadata(identity) = self else { return nil }
+        return identity
     }
 
     /// One point-in-time look at one absolute pathname. No process is started,
@@ -181,6 +213,8 @@ enum LaunchPreflight: Equatable {
         guard access(path, X_OK) == 0 else {
             return .unavailable(.notExecutable)
         }
-        return .candidateByMetadata
+        return .candidateByMetadata(
+            FileIdentity(device: UInt64(UInt32(bitPattern: attributes.st_dev)),
+                         inode: UInt64(attributes.st_ino)))
     }
 }

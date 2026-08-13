@@ -141,8 +141,21 @@ struct ConfigurationTests {
         // was kept. This asserts the whole of one real row.
         let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
+        // ADR 007 clause 10 added a field, so "the whole of one real row" is now
+        // one field wider: the identity of the file the snapshot admitted. It is
+        // stated the way a look states it, rather than as a literal, because a
+        // device and inode differ on every machine — and because whether that
+        // path exists at all is a property of the machine, not of the row.
+        //
+        // This asserts the WIRING — that resolution's observation reaches the
+        // descriptor rather than being dropped between them. That the value is
+        // the right one, and that dispatch refuses a file which changed under
+        // it, is owned by `SpawnRefusesAReplacedExecutableTests`.
+        let admitted = LaunchPreflight.of(NSHomeDirectory() + "/.grok/bin/grok").identity
+
         #expect(try #require(file.backends["grok"]) == Descriptor(
             executable: NSHomeDirectory() + "/.grok/bin/grok",
+            executableIdentity: admitted,
             arguments: ["-p", "{task}", "--output-format", "json",
                         "--no-auto-update", "--always-approve"],
             taskDelivery: .argv,

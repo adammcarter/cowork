@@ -876,9 +876,14 @@ public struct Configuration: Equatable, Sendable {
         // because it is only an assumption, the statement layer two
         // independently re-checks.
         let frozen: String
+        // ADR 007 clause 10: the identity is recorded from the SAME look that
+        // admitted the pathname, and travels into the descriptor so that layer
+        // three can re-verify it immediately before the spawn.
+        let frozenIdentity: FileIdentity?
         switch ExecutableResolution.resolving(path) {
-        case let .frozen(pathname):
+        case let .frozen(pathname, identity):
             frozen = pathname
+            frozenIdentity = identity
         case let .refused(refusal):
             // The ROW is refused, never the file. The name stays in
             // `unrunnableBackends` with its reason, exactly as an unbuildable
@@ -890,7 +895,7 @@ public struct Configuration: Equatable, Sendable {
                                                          because: refusal.reason)])
         }
 
-        return (Descriptor(executable: frozen, arguments: argv,
+        return (Descriptor(executable: frozen, executableIdentity: frozenIdentity, arguments: argv,
                            taskDelivery: delivery, environment: environment,
                            workspaceArguments: workspaceArguments, standingFile: standingFile,
                            standingArguments: standingArguments,

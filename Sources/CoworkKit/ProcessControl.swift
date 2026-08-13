@@ -29,6 +29,24 @@ public enum SpawnFailure: Error, Equatable {
     /// the strength of one bad row, so it surfaces as a launch failure carrying
     /// its provenance and the resident server stays alive.
     case invalidProcessImagePath(String)
+    /// LAYER THREE, and ADR 007 clause 10: the file at the admitted pathname is
+    /// not the file the snapshot admitted. A different inode at the same
+    /// absolute path is exactly what a package upgrade, a retargeted symlink,
+    /// or anyone who can write that path produces — and launching it would run
+    /// a program under a descriptor an operator reviewed for a different one.
+    ///
+    /// The clause's remedy is deliberately a restart and not a re-admission:
+    /// re-resolving here would make the recorded identity decorative, checked
+    /// against whatever the path leads to NOW, which is the defect rather than
+    /// the fix. The same argument the workspace grant already makes about
+    /// resolving a directory name a second time.
+    case executableChangedSinceAdmission(String)
+    /// The admitted file is no longer something this account can execute — gone,
+    /// replaced by a directory, or stripped of its execute bit since the
+    /// snapshot looked. Clause 10 re-verifies "that identity AND EXECUTABLE
+    /// PERMISSION", and this is the second half arriving as cowork's own answer
+    /// rather than as a kernel errno from a spawn that was allowed to proceed.
+    case executableNoLongerAdmissible(String, became: String)
 }
 
 /// The kernel calls containment is made of, behind something a test can drive.
@@ -134,11 +152,51 @@ public struct RealProcessControl: ProcessControl {
         throw SpawnFailure.invalidProcessImagePath(image)
     }
 
+    /// LAYER THREE of the cross-layer invariant, and ADR 007 clause 10.
+    ///
+    /// Layers one and two are both about the NAME: one freezes the configured
+    /// spelling absolute, two re-checks at the seam that it still is. Neither
+    /// says anything about the BYTES at that name, and `ExecutableResolution`
+    /// says so in its own words — *"evidence about the PATHNAME and never about
+    /// the bytes: replacement and symlink races remain."*
+    ///
+    /// So this compares WHICH FILE is there against which file the snapshot
+    /// admitted. The window it closes is not microscopic: it is every second
+    /// between loading configuration and dispatching, which for a resident
+    /// server is hours.
+    ///
+    /// **What it does not close.** Between this `stat` and `posix_spawn`'s own
+    /// resolution of the same pathname there remains a window no check-then-use
+    /// can remove. Closing it needs the image to be EXECUTED BY DESCRIPTOR
+    /// rather than by name — `fexecve` on a handle opened at admission — which
+    /// is clause 4's exec trampoline, and is not built. Clauses 4 and 10 are one
+    /// decision wearing two numbers, and this is the half that is reachable
+    /// without the trampoline.
+    private func demandTheAdmittedExecutable(_ invocation: Invocation) throws {
+        // No baseline was recorded, so there is no claim to keep. That is a row
+        // whose path had nothing at it when the snapshot looked — an admitted
+        // row whose preflight says `unavailable(absent)` — and what happens to
+        // it now stays exactly what it was: the kernel's own answer.
+        guard let admitted = invocation.executableIdentity else { return }
+
+        let seen = LaunchPreflight.of(invocation.executable)
+        guard let present = seen.identity else {
+            throw SpawnFailure.executableNoLongerAdmissible(invocation.executable,
+                                                            became: seen.wire)
+        }
+        guard present == admitted else {
+            throw SpawnFailure.executableChangedSinceAdmission(invocation.executable)
+        }
+    }
+
     public func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                       environment: [String: String],
                       stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t {
         // Before the grant is even opened, let alone applied.
         try demandAnAbsoluteProcessImage(invocation.executable)
+        // And before that grant can put the child anywhere: refusing here proves
+        // no file action ran and no working directory was ever changed.
+        try demandTheAdmittedExecutable(invocation)
         guard let workspace else {
             return try start(invocation, movingInto: nil, environment: environment, stdio: stdio)
         }
