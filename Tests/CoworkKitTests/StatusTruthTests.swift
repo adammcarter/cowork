@@ -140,5 +140,49 @@ struct StatusTruthTests {
         #expect(!rendered.contains("output: pending"),
                 "and not a transcript that is never coming")
     }
+
+    @Test(arguments: [nil, "/tmp/a-directory-cowork-opened"] as [String?])
+    func `the workspace line says what cowork DID, and absence is not a claim about authority`(
+        _ granted: String?
+    ) throws {
+        // Both branches in one parameterised test, because either alone is
+        // satisfied by a constant: a renderer that always printed the path
+        // passes the granted arm, and one that always printed a word of absence
+        // passes the other. What is under test is that the line is READ OFF the
+        // record.
+        //
+        // `none applied` and never `unconfined`, which is the whole of the
+        // distinction the row states. `unconfined` describes the worker's
+        // AUTHORITY — that it is loose on the machine by grant — and cowork
+        // established nothing of the kind; a caller who reads it is told a
+        // boundary question was settled that was never asked. What cowork did
+        // is narrower and duller, and it is all it may say: it applied no
+        // directory-changing action.
+        let records = try store()
+        let workspace = granted.map {
+            ResolvedWorkspace(path: $0, identity: FileIdentity(device: 1, inode: 2))
+        }
+        _ = try records.write(DispatchRecord(id: id, backend: "b", task: "t",
+                                             workspace: workspace))
+        _ = try records.start(id)
+
+        let rendered = try read(records).rendered
+
+        // The companions, so nothing below can be satisfied by an empty or
+        // truncated rendering: cowork's own lines are there to be read.
+        #expect(rendered.contains("id: \(id.value)"))
+        #expect(rendered.contains("backend: b"))
+        #expect(rendered.contains("workspace: \(granted ?? "none applied")"),
+                """
+                the workspace line is read off the record — a grant reports the name the \
+                directory answered to, and an absent grant reports the action cowork did not \
+                take: \(rendered)
+                """)
+        #expect(!rendered.lowercased().contains("unconfined"),
+                """
+                cowork may say what it DID; it may not describe what the worker is free to \
+                reach, which is a containment claim nothing here established: \(rendered)
+                """)
+    }
 }
 //: @use-case:end dispatch.observe.status_reports_what_was_recorded
