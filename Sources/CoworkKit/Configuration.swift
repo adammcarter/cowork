@@ -255,7 +255,12 @@ public struct Configuration: Equatable, Sendable {
     /// One resolution for both questions, or `nil` for a project that selected
     /// no profiles. Two catalogues built from one snapshot could not disagree,
     /// but two spellings of the same construction eventually do.
-    private func resolvedVisibility()
+    ///
+    /// Internal rather than private so the LOAD-time check on a project's
+    /// selection asks this exact question rather than a second one beside it —
+    /// a fence that resolved the selection its own way could pass while the
+    /// tools disagreed with it.
+    func resolvedVisibility()
         throws(ProfileResolution.Invalid) -> Set<VisibleBackend>? {
         guard case .selecting = selection else { return nil }
         let catalogue = BackendCatalogue(cli: Set(backends.keys).union(unrunnableBackends.keys),

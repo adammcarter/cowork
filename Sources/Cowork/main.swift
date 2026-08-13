@@ -34,12 +34,38 @@ do {
     exit(78)   // EX_CONFIG
 }
 
+/// The PROJECT this server was started in, and its own `cowork.toml`.
+///
+/// The working directory is read HERE and nowhere else: a client starts one
+/// cowork per project and the project directory is that client's cwd, so this is
+/// the only place in the build that knows which project is being served. Every
+/// module under `Sources/CoworkKit` takes the root as a parameter instead, which
+/// is what lets a caller name a canonical root rather than a cwd.
+///
+/// `EX_CONFIG` beside every other configuration refusal, and before `server`
+/// exists at all: an unusable project file costs this project its backends
+/// (ADR 004 clause 6), and cowork never responds by ignoring the file and
+/// serving the broader set the user's global configuration holds.
+let projectRoot = FileManager.default.currentDirectoryPath
+let projectFile: ProjectFile?
+do {
+    projectFile = try ProjectConfiguration.read(projectRoot: projectRoot)
+} catch {
+    FileHandle.standardError.write(Data("cowork: \(error)\n".utf8))
+    exit(78)   // EX_CONFIG
+}
+
 /// Configuration is read once, before any tool is served (ADR 005 clause 2).
 /// A configuration cowork cannot read is a reason to refuse service, never a
 /// reason to serve a narrower set of backends and say nothing about it.
+///
+/// The project's selection is JOINED here rather than defaulted away. Every
+/// masking rule in CoworkKit reads `configuration.selection`, so this argument
+/// is what makes `capabilities`, `catalogue`, `hands` and `dispatch` answer
+/// through what this project was actually granted.
 let configuration: Configuration
 do {
-    configuration = try Configuration.read(source: source.text)
+    configuration = try Configuration.read(source: source.text, project: projectFile)
 } catch {
     FileHandle.standardError.write(Data("cowork: \(configurationPath): \(error)\n".utf8))
     exit(78)   // EX_CONFIG
