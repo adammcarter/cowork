@@ -642,6 +642,11 @@ use_cases:
     observable_outcomes:
       - The directory is freshly created before the worker starts.
       - No two dispatches ever receive the same provisioned directory, and an abandoned one is never adopted.
+      # Added 2026-08-13. Both promises were always true of the code and
+      # asserted by nothing: a mutation sweep opened the mode to 0o777 and
+      # dropped the leaf fence, and every row stayed green.
+      - A provisioned directory is reachable by cowork's own account alone — exactly 0o700, group and other closed — so one dispatch's working tree is not readable by every account on the machine.
+      - The leaf cowork provisions under is ONE path component. A name carrying a separator or a NUL — which a damaged or hostile record can supply, since nothing trusts a stored identifier — creates nothing, inside cowork's root or beside it.
     host_applicability:
       - host_surface: claude.cli
         supported: true

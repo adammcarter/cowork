@@ -122,6 +122,11 @@ use_cases:
     observable_outcomes:
       - The provisioned directory is gone from every workspace namespace.
       - The response is a fault naming the failed spawn as its own cause, not the rollback.
+      # Added 2026-08-13. The row named only the failed SPAWN. The other
+      # pre-spawn exit — cowork made the directory and then could not open it
+      # — had no promise, and a sweep that deleted its rollback left the
+      # directory standing with every row green.
+      - "The same holds one step earlier: a directory cowork provisioned and then could not RESOLVE is rolled back before the refusal is returned, so a dispatch refused for an unusable grant never leaves a directory in cowork's own root with no record to account for it."
       - After a simulated crash between provisioning and the spawn, startup removes the directory whose durable provisioning record matches it; an unrecorded or identity-mismatched tree is preserved rather than guessed away.
     host_applicability:
       - host_surface: claude.cli
@@ -300,6 +305,10 @@ use_cases:
       - The staged directory and its canary survive untouched — the substitute is detached, fails the identity check in quarantine, and is never deleted.
       - The mismatch is reported as a fault against the dispatch, and the detached tree is renamed back.
       - The repair claims the name or refuses in one operation, so an empty directory that took the name is never replaced; a refused repair leaves the tree in quarantine, undeleted, and reported.
+      # Added 2026-08-13. Two gates of this protocol had no promise of their
+      # own and a sweep walked past both.
+      - A reclaim proceeds only where the durable provision record and the grant being reclaimed agree on WHICH directory this is. A settled identity the provision record never wrote down is refused, not detached and deleted — the grant is rebuilt from stored bytes at teardown, so this is the gate that stands between a stale record and a live directory.
+      - "One directory named two ways is one directory. A records root an operator reached through a symlink still reclaims: both operands of the name gate are symlink-resolved, so the spelling cowork was started with and the spelling written into the durable record name the same tree. This leaked directories once already."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -341,6 +350,10 @@ use_cases:
       - The unrecorded tree is left untouched and reported, because cowork cannot tell whose it is; membership in `reclaiming/` proves nothing.
       - The undetached directory is kept, because a crash before the detach leaves the safe side of the door.
       - A stranded quarantine tree whose identity matches its provisioning record is condemned and removed; one whose identity does not match is put back where its name is free, never deleted, and reported as a fault rather than tidied away silently.
+      # Added 2026-08-13. The row promised what the condemnation record must
+      # NAME and never what it must IDENTIFY, so a sweep that deleted whatever
+      # stood at the right name went unnoticed.
+      - The last gate before a recursive delete re-checks WHICH directory it is holding, not merely that one is there. A condemnation record naming the tree exactly but identifying a different directory authorises nothing, and the tree is left where it stands.
     host_applicability:
       - host_surface: claude.cli
         supported: true
