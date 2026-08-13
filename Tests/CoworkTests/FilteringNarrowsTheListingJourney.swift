@@ -176,9 +176,15 @@ struct FilteringNarrowsTheListingJourney {
             || ((type as? [Any])?.contains { $0 as? String == "null" } == true)
         #expect(spellsNull,
                 "workspace's schema admits explicit null: \(String(describing: type))")
-        // A caller holding nothing at all is still exactly who calls `list`.
+        // Every FILTER stays optional. Asserted by name rather than by an empty
+        // `required` list, because `scope` is required now (ADR 034) and an
+        // emptiness check would conflate two different claims — that no filter
+        // is compulsory, and that nothing at all is.
         let required = schema["required"] as? [String] ?? []
-        #expect(required.isEmpty, "every filter stays optional: \(required)")
+        for argument in ["id", "state", "backend", "task", "workspace"] {
+            #expect(!required.contains(argument),
+                    "`\(argument)` is a narrowing a caller chooses, never one it owes: \(required)")
+        }
     }
 
     @Test func `changes nothing when no filter is given`() throws {

@@ -107,7 +107,7 @@ struct EachDeadlineNamesWhichOneExpiredJourney {
             // Six seconds of thinking time, three times the turn bound.
             { _ in
                 _ = usleep(6_000_000)
-                return .call(id: 4, "list", [:])
+                return .call(id: 4, "list", ["scope": "global"])
             },
             { replies in .call(id: 5, "reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,

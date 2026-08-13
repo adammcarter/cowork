@@ -67,7 +67,7 @@ struct AStaleCarrierIsNeverLaunchedThroughJourney {
     private func aStationThatDispatchesNothing(
         in environment: [String: String]
     ) throws -> [String: Any] {
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "list", [:])],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "list", ["scope": "global"])],
                               environment: environment)
         return replies[2] ?? [:]
     }

@@ -279,12 +279,18 @@ struct DispatchToolTests {
         }
     }
 
-    @Test func `list declares a schema a caller can read, and no required argument`() throws {
+    @Test func `list declares a schema a caller can read, requiring only scope`() throws {
         // The tool the enumeration journeys are written against had no schema
         // pinned anywhere: every one of them CALLS it, and none of them says
         // what it accepts. `dispatch`, `status`, `cancel` and `wait` are all
         // pinned above, and this one is the only tool a caller may call holding
-        // nothing at all — which is the point of it.
+        // no IDENTIFIER — which is the point of it.
+        //
+        // It required nothing until ADR 034. What `scope` asks for is not an
+        // identifier but a decision: which view, when neither is safe to pick
+        // on the caller's behalf. `AListingMustSayWhichScopeJourney` holds the
+        // vocabulary and the refusal; this keeps the schema pinned beside the
+        // other eleven tools.
         let replies = try ask([.initialize, .initialized,
                                .request(id: 2, method: "tools/list")],
                               environment: try sandbox(twoBackends))
@@ -292,8 +298,8 @@ struct DispatchToolTests {
         let tools = try #require(replies[2])
         let list = try #require(tools.tool("list"))
         let schema = try #require(list["inputSchema"] as? [String: Any])
-        #expect((schema["required"] as? [String] ?? []).isEmpty,
-                "a caller that holds no identifier is exactly who calls `list`")
+        #expect(schema["required"] as? [String] == ["scope"],
+                "ADR 034 clause 1: `scope` is required, and it is the only required argument")
         #expect(schema["additionalProperties"] as? Bool == false,
                 "a key nobody declared is a key nobody reads")
 
@@ -312,13 +318,21 @@ struct DispatchToolTests {
         // `max_rows` the way another tool spells it, must be told — accepting
         // the call and enumerating the whole root instead is the failure that
         // matters here, because the answer looks entirely reasonable.
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "list", [key: "1"])],
+        //
+        // The call carries a valid `scope`, so the refusal is provably about
+        // the stray key: without it a build that had simply forgotten the key
+        // check would still be refused, for the missing required argument, and
+        // this would be green against the wrong contract.
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "list", ["scope": "global", key: "1"])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
         #expect(refused.isError, "`\(key)` was accepted and quietly ignored")
         #expect(refused.text.hasPrefix("refused: "),
                 "a caller can branch on this without reading English: \(refused.text)")
+        #expect(refused.text.contains("`\(key)` is not an argument it declares"),
+                "the refusal names the key that was not declared: \(refused.text)")
     }
 
 //: @use-case:dispatch.start.workspace_is_a_three_branch_union

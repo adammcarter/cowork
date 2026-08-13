@@ -92,7 +92,7 @@ struct TheLineagePointerCarriesNoClaimJourney {
         let page = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "list", ["id": run.child]) },
+            { _ in .call(id: 2, "list", ["scope": "global", "id": run.child]) },
         ], environment: run.under)[2]?.text ?? ""
 
         #expect(fact(Continuation.pointer, in: run.status) == run.predecessor,

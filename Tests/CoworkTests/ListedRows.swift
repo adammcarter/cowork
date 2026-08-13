@@ -191,9 +191,15 @@ private let rowKeys: Set<String> = [
 /// A process per page on purpose: the cursor is claimed to be a value rather
 /// than a memory address, and the only way to hold a build to that is to give
 /// each page a server that has never seen the one before it.
+///
+/// `scope` is sent on every call because the tool requires it, and it defaults
+/// to `global` here because the whole records root is what every journey using
+/// this helper was written about. A helper's default is not the tool's: `list`
+/// has none, and `AListingMustSayWhichScopeJourney` spells its own calls by
+/// hand so that claim can be tested at all.
 func listedPage(from environment: [String: String], after cursor: String? = nil,
-                maxRows: Int? = nil) throws -> ListedPage {
-    var arguments: [String: Any] = [:]
+                maxRows: Int? = nil, scope: String = "global") throws -> ListedPage {
+    var arguments: [String: Any] = ["scope": scope]
     if let cursor { arguments["cursor"] = cursor }
     if let maxRows { arguments["max_rows"] = maxRows }
     let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
@@ -211,11 +217,12 @@ func listedPage(from environment: [String: String], after cursor: String? = nil,
 /// of the defect. A traversal that reaches the cap has stalled, and the test
 /// says so by checking the count.
 func everyListedPage(from environment: [String: String], maxRows: Int? = nil,
-                     upTo cap: Int = 40) throws -> [ListedPage] {
+                     scope: String = "global", upTo cap: Int = 40) throws -> [ListedPage] {
     var pages: [ListedPage] = []
     var cursor: String?
     repeat {
-        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows)
+        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows,
+                                  scope: scope)
         pages.append(page)
         cursor = page.cursor
     } while cursor != nil && pages.count < cap
@@ -231,9 +238,15 @@ func everyListedPage(from environment: [String: String], maxRows: Int? = nil,
 /// them. A workspace of `NSNull()` travels as JSON null, which the contract
 /// distinguishes from the key being absent: null means "only records with an
 /// established absent workspace"; absence means no workspace restriction.
+///
+/// The required `scope` is supplied unless `filter` already carries one, so a
+/// journey whose claim IS the scope can spell it and every other journey does
+/// not have to.
 func filteredListedPage(from environment: [String: String], filter: [String: Any],
-                        after cursor: String? = nil, maxRows: Int? = nil) throws -> ListedPage {
+                        after cursor: String? = nil, maxRows: Int? = nil,
+                        scope: String = "global") throws -> ListedPage {
     var arguments = filter
+    if arguments["scope"] == nil { arguments["scope"] = scope }
     if let cursor { arguments["cursor"] = cursor }
     if let maxRows { arguments["max_rows"] = maxRows }
     let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
@@ -253,12 +266,13 @@ func filteredListedPage(from environment: [String: String], filter: [String: Any
 /// timeout instead of the defect. A traversal that stops on an error page
 /// returns it, so the failure can quote what came back.
 func everyFilteredListedPage(from environment: [String: String], filter: [String: Any],
-                             maxRows: Int? = nil, upTo cap: Int = 80) throws -> [ListedPage] {
+                             maxRows: Int? = nil, scope: String = "global",
+                             upTo cap: Int = 80) throws -> [ListedPage] {
     var pages: [ListedPage] = []
     var cursor: String?
     repeat {
         let page = try filteredListedPage(from: environment, filter: filter,
-                                          after: cursor, maxRows: maxRows)
+                                          after: cursor, maxRows: maxRows, scope: scope)
         pages.append(page)
         if page.isError { return pages }
         cursor = page.cursor
@@ -269,11 +283,13 @@ func everyFilteredListedPage(from environment: [String: String], filter: [String
 /// The rest of one traversal, resumed from a cursor a journey has kept while it
 /// changed the store underneath it.
 func remainingListedPages(from environment: [String: String], after cursor: String,
-                          maxRows: Int? = nil, upTo cap: Int = 40) throws -> [ListedPage] {
+                          maxRows: Int? = nil, scope: String = "global",
+                          upTo cap: Int = 40) throws -> [ListedPage] {
     var pages: [ListedPage] = []
     var next: String? = cursor
     while let cursor = next, pages.count < cap {
-        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows)
+        let page = try listedPage(from: environment, after: cursor, maxRows: maxRows,
+                                  scope: scope)
         pages.append(page)
         next = page.cursor
     }

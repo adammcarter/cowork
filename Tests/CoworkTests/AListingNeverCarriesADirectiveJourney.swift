@@ -44,7 +44,7 @@ struct AListingNeverCarriesADirectiveJourney {
                                              "backend": "loiterer", "workspace": NSNull()]) },
             { _ in .call(id: 4, "dispatch", ["task": nextCallPayload("three"),
                                              "backend": "loiterer", "workspace": NSNull()]) },
-            { _ in .call(id: 5, "list", [:]) },
+            { _ in .call(id: 5, "list", ["scope": "global"]) },
             { replies in .call(id: 6, "status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 

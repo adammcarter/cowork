@@ -443,7 +443,7 @@ func dispatchIDsListed(in environment: [String: String]) throws -> [String] {
     let page = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "list", [:]) },
+        { _ in .call(id: 2, "list", ["scope": "global"]) },
     ], environment: environment)[2]?.text ?? ""
     return page.split(separator: "\n", omittingEmptySubsequences: false).compactMap {
         $0.hasPrefix("id: ") ? String($0.dropFirst(4)) : nil

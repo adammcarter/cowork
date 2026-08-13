@@ -77,7 +77,7 @@ struct AFullPipeNeverBlocksTheStationJourney {
             // whole proof: a blocking writer on the ordering point would still
             // be inside `reply` right now.
             { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
-            { _ in .call(id: 6, "list", [:]) },
+            { _ in .call(id: 6, "list", ["scope": "global"]) },
         ], environment: fixture.environment)
         defer { stopSurvivors(processesRecorded(in: fixture.pids)) }
 

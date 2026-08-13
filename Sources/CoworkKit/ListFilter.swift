@@ -32,6 +32,15 @@ public struct ListFilter: Equatable, Sendable {
     /// arrival order is an accident of transport.
     public enum Field: String, CaseIterable, Equatable, Sendable {
         case id, state, backend, task, workspace
+        /// The `scope` argument's predicate, appended rather than inserted: the
+        /// five above keep the positions they were frozen in, so a reader
+        /// comparing two `filter-unknown-fields` lines across builds is
+        /// comparing the same order.
+        ///
+        /// It is the one predicate whose VALUE no caller supplies — the caller
+        /// says `session` or `global` and cowork supplies the lineage root
+        /// behind it, which is what keeps ADR 015 clause 2 true.
+        case scope
     }
 
     /// The three shapes a workspace restriction takes. Three, not two: an
@@ -171,19 +180,31 @@ public struct ListFilter: Equatable, Sendable {
     /// differently.
     let foldedTask: [UInt8]?
     public let workspace: Workspace
+    /// The lineage root a `scope=session` listing narrows to — cowork's own
+    /// derived value for the session this process belongs to, never a caller's
+    /// word. `nil` is `scope=global`, which restricts nothing.
+    ///
+    /// It carries a root rather than the caller's word so that two coworks
+    /// under one host session ask the same question and share one cursor
+    /// fingerprint, while a replacement that minted its own root asks a
+    /// different one and is told so.
+    public let sessionRoot: String?
 
     /// Whether this filter restricts anything at all. When it does not, the
     /// listing is the shipped unfiltered traversal, byte for byte — no
     /// progress line, no membership vocabulary, nothing for an existing
-    /// consumer to trip on.
+    /// consumer to trip on. `scope=global` is exactly that case, which is why
+    /// `global` answers what `list` has always answered.
     public var narrows: Bool {
         id != nil || state != nil || backend != nil || task != nil || workspace != .any
+            || sessionRoot != nil
     }
 
     /// The one way in: every bound and vocabulary is checked here, before
     /// the value exists to be evaluated or fingerprinted.
     public init(id: String? = nil, state: String? = nil, backend: String? = nil,
-                task: String? = nil, workspace: Workspace = .any) throws {
+                task: String? = nil, workspace: Workspace = .any,
+                sessionRoot: String? = nil) throws {
         if let id {
             guard id.utf8.count <= Bound.idBytes else {
                 throw Refusal.oversized(.id, bytes: id.utf8.count, limit: Bound.idBytes)
@@ -238,6 +259,7 @@ public struct ListFilter: Equatable, Sendable {
         self.backend = backend
         self.task = task
         self.workspace = workspace
+        self.sessionRoot = sessionRoot
     }
 
     // MARK: Evaluation
@@ -253,10 +275,16 @@ public struct ListFilter: Equatable, Sendable {
         return !Self.exactBytes(id, candidate)
     }
 
-    /// Membership of a record cowork read whole. Every predicate is
-    /// decidable from a whole record — a `nil` workspace IS the established
-    /// fact that no directory action was applied — so the answer here is
-    /// never unknown.
+    /// Membership of a record cowork read whole. The five caller-valued
+    /// predicates are all decidable from a whole record — a `nil` workspace IS
+    /// the established fact that no directory action was applied.
+    ///
+    /// `scope` is the exception, and it is the only one: a record written
+    /// before lineage existed carries no root at all, so a whole, undamaged
+    /// record can still have no answer to which session it belongs to.
+    /// Dropping it would state it is somebody else's work and returning it
+    /// plainly would state it is yours — both are claims cowork never
+    /// established (ADR 001 clause 7), so it comes back tagged.
     func membership(of record: DispatchRecord) -> Membership {
         if let id, !Self.exactBytes(id, record.id.value) { return .excluded }
         if let state, state != record.state.rawValue { return .excluded }
@@ -273,6 +301,10 @@ public struct ListFilter: Equatable, Sendable {
         case let .exact(path):
             guard let recorded = record.workspace?.path,
                   Self.exactBytes(path, recorded) else { return .excluded }
+        }
+        if let sessionRoot {
+            guard let recorded = record.lineage?.root else { return .unknown([.scope]) }
+            if !Self.exactBytes(sessionRoot, recorded) { return .excluded }
         }
         return .confirmed
     }
@@ -291,6 +323,7 @@ public struct ListFilter: Equatable, Sendable {
         if backend != nil { unanswered.append(.backend) }
         if task != nil { unanswered.append(.task) }
         if workspace != .any { unanswered.append(.workspace) }
+        if sessionRoot != nil { unanswered.append(.scope) }
         return unanswered.isEmpty ? .confirmed : .unknown(unanswered)
     }
 
@@ -364,7 +397,10 @@ public struct ListFilter: Equatable, Sendable {
     /// inside, so a profile change refuses old cursors by construction.
     var fingerprint: String {
         var canonical = [UInt8]()
-        canonical.append(contentsOf: Array("cw-list-filter-v1\n".utf8))
+        // v2: the encoding gained the `scope` field. The version word moves
+        // with the encoding so a continuation minted before it is refused by
+        // construction rather than by a digest that happens to differ.
+        canonical.append(contentsOf: Array("cw-list-filter-v2\n".utf8))
         canonical.append(contentsOf: Array("profile=\(Self.matchingProfile)\n".utf8))
         appendField(.id, comparator: "exact", value: id.map { Array($0.utf8) }, into: &canonical)
         appendField(.state, comparator: "exact-closed", value: state.map { Array($0.utf8) },
@@ -382,6 +418,12 @@ public struct ListFilter: Equatable, Sendable {
             appendField(.workspace, comparator: "exact-nullable", value: Array(path.utf8),
                         into: &canonical)
         }
+        // The ROOT and not the caller's word, so `session` under two different
+        // host sessions fingerprints apart: resuming one session's position
+        // under another's question would skip earlier matches silently, which
+        // is the defect the fingerprint exists to catch.
+        appendField(.scope, comparator: "exact", value: sessionRoot.map { Array($0.utf8) },
+                    into: &canonical)
         let digest = SHA256.hash(data: Data(canonical))
         return digest.map { String(format: "%02x", $0) }.joined()
     }

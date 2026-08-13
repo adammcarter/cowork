@@ -59,7 +59,7 @@ struct TheStationSurvivesEveryRefusalJourney {
                                 "expected_turn_id": "latest"]) },
             // And then the ordinary surface, unharmed.
             { replies in .call(id: 9, "status", ["id": dispatched(replies, at: 2)]) },
-            { _ in .call(id: 10, "list", [:]) },
+            { _ in .call(id: 10, "list", ["scope": "global"]) },
         ], environment: environment)
 
         for id in 4...8 {

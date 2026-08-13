@@ -53,7 +53,7 @@ struct InteractiveNeedsAReviewedDriverJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": sessionPayload("a conversation this row cannot hold"),
                           "backend": "quiet", "workspace": NSNull(), "interactive": true]) },
-            { _ in .call(id: 3, "list", [:]) },
+            { _ in .call(id: 3, "list", ["scope": "global"]) },
         ], environment: environment)
 
         let refused = try #require(replies[2])
@@ -114,7 +114,7 @@ struct InteractiveNeedsAReviewedDriverJourney {
                          ["task": sessionPayload("a driver nobody reviewed"),
                           "backend": "pretender", "workspace": NSNull(),
                           "interactive": true]) },
-            { _ in .call(id: 3, "list", [:]) },
+            { _ in .call(id: 3, "list", ["scope": "global"]) },
         ], environment: environment)
 
         let refused = try #require(replies[2])

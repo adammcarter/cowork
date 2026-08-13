@@ -43,8 +43,8 @@ struct AWaitingSessionIsFoundByItsStateJourney {
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 5, "wait",
                                ["id": dispatched(replies, at: 4), "timeout_seconds": 20]) },
-            { _ in .call(id: 6, "list", ["state": "awaiting_input"]) },
-            { _ in .call(id: 7, "list", ["state": "needs_input"]) },
+            { _ in .call(id: 6, "list", ["scope": "global", "state": "awaiting_input"]) },
+            { _ in .call(id: 7, "list", ["scope": "global", "state": "needs_input"]) },
         ], environment: environment)
         return replies
     }

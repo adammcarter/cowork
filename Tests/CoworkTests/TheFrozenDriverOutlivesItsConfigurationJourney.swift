@@ -91,7 +91,7 @@ struct TheFrozenDriverOutlivesItsConfigurationJourney {
                                 "message": sessionPayload("turn two")]) },
             { replies in .call(id: 6, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { _ in .call(id: 7, "list", [:]) },
+            { _ in .call(id: 7, "list", ["scope": "global"]) },
         ], environment: environment)
         return (held, alongside)
     }
