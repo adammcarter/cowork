@@ -96,8 +96,14 @@ for path in glob.glob("use-cases/*.yml"):
             naked.append(row)
 
 for slug, suite in journeys.items():
-    if suite not in suites:
-        missing.append((slug, suite))
+    # A filter is the REGEX `run.sh` hands to `swift test --filter`, so `A|B` is
+    # ONE legal filter naming two suites — which is how a row says it is guarded
+    # at two layers at once, a reader-level unit suite beside the journey.
+    # Matching the whole string against the struct names calls every such row a
+    # typo, so each alternative is checked and all of them must exist.
+    absent = [part for part in suite.split("|") if part.strip() not in suites]
+    if absent:
+        missing.append((slug, "|".join(absent)))
 
 if naked:
     print("✘ use-cases: row(s) marked `active` with no journey to prove them:", file=sys.stderr)
