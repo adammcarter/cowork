@@ -38,21 +38,22 @@ use_cases:
           - {kind: adr, ref: "ADR 016 clause 9 — a caller that lost a write inspects `list` for the current lineage"}
           - {kind: adr, ref: "ADR 021 clause 1 — the store exists so a record outlives the process that wrote it"}
           - {kind: defect, ref: "three design rounds scoped list to the current process's own dispatches, which is not the tool ADR 016 accepted and would have left a dead server's records invisible to its replacement — the whole crash-recovery value of the tool"}
+          - {kind: adr, ref: "ADR 034 clause 1 — the whole-root view is `scope=global`, named on every call, because there is no default. This row is that view, and its steps say the word now"}
     actor: An orchestrating agent whose cowork was restarted under it
     intent: See what work exists at all, holding no identifier for any of it.
     preconditions:
       - Dispatches have been recorded in the records root, some by a process that is no longer running.
-    trigger: The agent calls `list`.
+    trigger: The agent calls `list` naming `scope=global`.
     scenarios:
       - id: dispatch.enumeration.every_dispatch_in_the_records_root_is_listed.main
         kind: steps
         steps:
           - Dispatch work in one cowork process, then let that process go.
-          - Call `list` from a second, unrelated cowork process over the same records root.
+          - Call `list` with `scope=global` from a second, unrelated cowork process over the same records root.
           - Read the rows for what makes the work recognisable.
     observable_outcomes:
-      - A dispatch written by a cowork process that has since died is listed by its replacement. Without this the tool has no crash-recovery value at all.
-      - Every dispatch in the records root is a candidate, live or ended; the default scope and the station-wide scope coincide in this deployment and the tool says so rather than implying a distinction that is not there.
+      - A dispatch written by a cowork process that has since died is listed by its replacement under `scope=global`. Without this the tool has no crash-recovery value at all, which is why the wide view stayed reachable in one call rather than behind a flag.
+      - Every dispatch in the records root is a candidate under `scope=global`, live or ended, whoever started it. It is the whole root and nothing narrower, and it is what `list` answered before a scope existed — byte for byte, carrying no progress line and no filtering vocabulary.
       - A row carries enough to recognise the work — the identifier, the backend it went to, where it has got to, a bounded preview of the task, and where the worker was put.
       - The rows are ordered lexically over opaque identifiers. The order is deterministic and it is not chronological, and nothing about it may be read as one. The order is over the identifier's BYTES, which is not the order a locale's alphabet, a case-insensitive comparison or the hexadecimal value would put them in.
       - A name in the records root that cowork could never have minted is not a dispatch and is not a row. It is skipped exactly as a hidden name is, so a directory name can never be carried into the one field the row declares fixed.
@@ -562,8 +563,8 @@ use_cases:
       - Each declared column narrows to exactly the matching records — id exactly, state exactly, backend exactly, task by caseless contains, workspace by exact path.
       - Several filters AND together; a conjunction nothing satisfies returns zero rows and no cursor, the same honest empty answer an empty store gives, and never an error.
       - A fully established match carries no `filter-membership` marker and no `filter-unknown-fields` line.
-      - The `list` schema declares `id`, `state`, `backend`, `task` and `workspace`, workspace admitting explicit null, with no filter required.
-      - With every filter argument absent, the shipped listing is byte-for-byte the shipped listing — no progress line, no filter vocabulary, nothing for an existing consumer to trip on.
+      - The `list` schema declares `id`, `state`, `backend`, `task` and `workspace`, workspace admitting explicit null, and none of the five is required. `scope` is required and is not a filter — a caller owes a decision about which view, never a narrowing.
+      - With every filter argument absent and `scope=global`, the shipped listing is byte-for-byte the shipped listing — no progress line, no filter vocabulary, nothing for an existing consumer to trip on.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -1095,6 +1096,66 @@ use_cases:
       - "`task-truncated` is true exactly when not every raw task scalar is represented, including a task that fits raw and overflows escaped; `task-bytes` still reports the raw length. `workspace-truncated` obeys the same rule."
       - A base scalar under ten thousand combining marks stays bounded by scalar tokens, truncates between scalars, and stays valid UTF-8.
       - A row with every field at maximum expansion — frames, doubled backslashes and JSON quoting included — fits the page budget on the final encoded wire, first, in the middle and last in a traversal, with the cursor advancing past it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  # ---------------------------------------------------------------------------
+  # SCOPE — ADR 034. The view `list` answers is a required argument of two
+  # words, and neither is a default, because neither is safe to pick for a
+  # caller: `session` hides a dead cowork's records from its replacement, and
+  # `global` is noise to a caller hunting its own work.
+
+  - id: dispatch.enumeration.a_listing_must_say_which_scope_it_wants
+    title: A listing names its scope — session or global, required, refused when absent or misspelt
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-034, adr-015, enumeration, scope, recovery]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 034 clause 1 — `scope` is required, of exactly `session` and `global`, with no default and no third word"}
+          - {kind: adr, ref: "ADR 034 clause 2 — an absent scope, a word outside the two, and a non-string are each refused before anything is scanned, on ADR 016 clause 4's rule"}
+          - {kind: adr, ref: "ADR 034 clause 3 — `all` is not a scope; ADR 015 clause 7's word for the wide view is superseded rather than aliased"}
+          - {kind: adr, ref: "ADR 034 clause 4 — `session` is the ADR 015 lineage root, so two coworks under one COWORK_ROOT_ID are one session and a replacement that minted its own root is not"}
+          - {kind: adr, ref: "ADR 034 clause 6 — a record whose lineage cowork cannot establish is tagged unknown naming `scope`, on ADR 001 clause 7"}
+          - {kind: defect, ref: "ADR 015 clause 7 decided a DEFAULT of the current root with an explicit `scope=all`. It assumed the resident station of ADR 029, where a stable admitted client context makes `the current root` durable. Without that station a cowork handed no host session mints a fresh root, so the default would have answered a replacement's first call with an empty page and said nothing about why"}
+    actor: An orchestrating agent that must choose between its own work and everything on the machine
+    intent: Get the view it actually wants, and be refused rather than guessed at when it has not said which.
+    preconditions:
+      - The records root holds work started by this host session, work started by a cowork that has since gone, and a record carrying no lineage at all.
+    trigger: The agent calls `list` with a scope, without one, and with words that are not one.
+    scenarios:
+      - id: dispatch.enumeration.a_listing_must_say_which_scope_it_wants.main
+        kind: steps
+        steps:
+          - Call `list` with no scope at all.
+          - Call `list` with `all`, a case variant, a padded spelling, an empty string, and values that are not strings.
+          - Dispatch in one process and list `scope=session` from it; then let it go and list both scopes from a replacement.
+          - Start two coworks under one `COWORK_ROOT_ID`, and a third under a different one, and list `scope=session` from each.
+          - Plant a record carrying no lineage and list `scope=session`.
+    observable_outcomes:
+      - A `list` naming no scope is refused, and the refusal names the two words a caller may say. It is never answered with a page — a silent default would hide a dead cowork's records behind a word nobody typed.
+      - "`all` is refused like any other word outside the two. It was the wide view's name in ADR 015 clause 7 and it is not served: one view with two names is what this decision declined to leave behind."
+      - A case variant, a padded spelling and an empty string are each refused by value, not answered with an honest-looking page. So is a scope that is not a string at all — an integer, a boolean, null, or an array containing the right word.
+      - "Every refusal is a `refused`, never a fault, returns no rows, and is told apart from the stray-key refusal: `scope` is a declared argument whose VALUE is wrong, which is a different contract from a key `list` does not declare."
+      - A cowork listing `scope=session` sees the work it started itself.
+      - Work started by a cowork that has since gone is ABSENT from a replacement's `scope=session` and PRESENT in its `scope=global`. That absence is the whole reason the wide view stays reachable in one call.
+      - A session is a lineage root and not a process — two coworks carrying one `COWORK_ROOT_ID` see each other's work under `scope=session`, and a cowork under a different one does not.
+      - "A record carrying no lineage is neither claimed by a session nor hidden from one. It comes back tagged `filter-membership: unknown` naming `scope`, because dropping it would state it is somebody else's and returning it plainly would state it is yours."
+      - The schema declares `scope` with a closed two-word enum and lists it as required, so a calling model reads the vocabulary rather than guessing at it.
     host_applicability:
       - host_surface: claude.cli
         supported: true
