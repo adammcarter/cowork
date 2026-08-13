@@ -2,9 +2,9 @@
 
 This archive is the source-of-truth recut of the eleven supplied cowork ADRs, constrained by the supplied v1 feature boundary and reviewed for conflicting ownership, unstated control paths, and over-claimed guarantees on 2026-08-01.
 
-The set contains **34 Accepted ADRs**, one decision purpose per Markdown document. Acceptance describes the target v1 architecture; it does **not** assert that the current code already conforms to every clarified rule. [`IMPLEMENTATION-GAPS.md`](IMPLEMENTATION-GAPS.md) records the decision delta from the supplied archive.
+The set contains **35 Accepted ADRs**, one decision purpose per Markdown document. Acceptance describes the target v1 architecture; it does **not** assert that the current code already conforms to every clarified rule. [`IMPLEMENTATION-GAPS.md`](IMPLEMENTATION-GAPS.md) records the decision delta from the supplied archive.
 
-The set was packaged at 25 records on 2026-08-01 and grew by nine: [ADR 025](adrs/025-deliver-standing-instructions-verbatim-or-refuse.md) to [ADR 028](adrs/028-expose-dispatch-history-through-reader-commands.md) restored four subjects the recut had dropped while they were still shipping, [ADR 029](adrs/029-run-one-resident-cowork-station-per-user.md) and [ADR 030](adrs/030-maintain-a-private-station-written-lifecycle-log.md) accepted the resident station and its private lifecycle log, [ADR 031](adrs/031-name-the-conversation-tools-for-liveness.md) renamed two tools, [ADR 032](adrs/032-resolve-credentials-from-a-file-cowork-reads-itself.md) gave a credential reference a launcher-independent source, and [ADR 033](adrs/033-serve-twelve-core-tools.md) moved the core tool count from ten to twelve.
+The set was packaged at 25 records on 2026-08-01 and grew by ten: [ADR 025](adrs/025-deliver-standing-instructions-verbatim-or-refuse.md) to [ADR 028](adrs/028-expose-dispatch-history-through-reader-commands.md) restored four subjects the recut had dropped while they were still shipping, [ADR 029](adrs/029-run-one-resident-cowork-station-per-user.md) and [ADR 030](adrs/030-maintain-a-private-station-written-lifecycle-log.md) accepted the resident station and its private lifecycle log, [ADR 031](adrs/031-name-the-conversation-tools-for-liveness.md) renamed two tools, [ADR 032](adrs/032-resolve-credentials-from-a-file-cowork-reads-itself.md) gave a credential reference a launcher-independent source, [ADR 033](adrs/033-serve-twelve-core-tools.md) moved the core tool count from ten to twelve, and [ADR 034](adrs/034-require-a-named-scope-on-list.md) made `list`'s scope a required argument of two words.
 
 ## V1 feature coverage
 
@@ -73,6 +73,7 @@ Read ADRs in numeric order. They move from purpose and evidence, through configu
 - [ADR 031: Name the conversation tools for liveness](adrs/031-name-the-conversation-tools-for-liveness.md) — Rename `send` to `reply` and `follow_up` to `resume`, so the two tools say which one leaves the worker alive.
 - [ADR 032: Resolve credentials from a file cowork reads itself](adrs/032-resolve-credentials-from-a-file-cowork-reads-itself.md) — Give a credential reference a launcher-independent fallback, so that when the process environment supplies no value a key present on the machine is still resolved however cowork was started, and a failure to reach it is never reported as the key being absent.
 - [ADR 033: Serve twelve core tools](adrs/033-serve-twelve-core-tools.md) — Record that the core MCP surface is twelve tools rather than ten, by admitting `catalogue` and `hands` to it, so the published contract and the served list state the same number.
+- [ADR 034: Require a named scope on `list`](adrs/034-require-a-named-scope-on-list.md) — Make the view `list` answers an explicit, required argument of two closed words, so that neither the whole records root nor one session's work is ever chosen for a caller by a default it did not type.
 
 ## Supporting files
 

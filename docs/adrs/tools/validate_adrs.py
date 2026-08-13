@@ -22,7 +22,7 @@ REQUIRED_SECTIONS = [
 # also the contiguity check below. It is a literal rather than `len(files)`
 # because the point of the check is to notice a record that was ADDED or LOST
 # without anyone saying so — a count derived from the directory can never fail.
-EXPECTED_COUNT = 34
+EXPECTED_COUNT = 35
 # Every record must be ACCEPTED. The date is per-record and deliberately not pinned:
 # records 029 and 030 were accepted a day after the rest, and back-dating them to keep
 # one literal string matching would falsify when the decision was actually taken.
