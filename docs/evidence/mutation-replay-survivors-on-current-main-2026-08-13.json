@@ -1,0 +1,473 @@
+{
+ "measured": "2026-08-13, detached worktree at main bacab21, after main advanced past the sweep's base 5d200b0",
+ "subject": "the 46 survivors of the dispatch sweep, replayed against current main to test whether main's movement closed any of them",
+ "result": "46 of 46 still survive on bacab21",
+ "integrity": {
+  "baseline_green_before_plant": "46 / 46",
+  "post_revert_control_green": "46 / 46",
+  "tree_clean_after_revert": "46 / 46",
+  "canary_after_any": false
+ },
+ "replays": [
+  {
+   "id": "out03b",
+   "row": "dispatch.output.a_cursor_belongs_to_one_generation",
+   "suite": "AnOutputCursorNamesItsGenerationJourney",
+   "file": "Sources/CoworkKit/OutputPages.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "lif07",
+   "row": "dispatch.lifecycle.a_worker_says_why_it_stopped_early",
+   "suite": "AWorkerSaysWhyItStoppedJourney",
+   "file": "Sources/CoworkKit/Verdict.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "end02",
+   "row": "dispatch.endpoint.a_deadline_is_cowork_stopping_its_wait",
+   "suite": "AnEndpointDeadlineIsCoworkStoppingItsWaitTests",
+   "file": "Sources/CoworkKit/Registry.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "end09",
+   "row": "dispatch.endpoint.a_tool_call_is_a_continuation_and_never_an_answer",
+   "suite": "AToolCallIsAContinuationAndNeverAnAnswerJourney",
+   "file": "Sources/CoworkKit/EndpointRelay.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "std05",
+   "row": "dispatch.standing.an_endpoint_dispatch_carries_the_prose_in_the_request_and_needs_no_file",
+   "suite": "StandingRidesEveryEndpointRequestJourney",
+   "file": "Sources/CoworkKit/EndpointRelay.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "std11",
+   "row": "dispatch.standing.the_record_says_what_cowork_did_and_never_what_the_worker_read",
+   "suite": "AStandingRecordStopsAtWhatCoworkObservedJourney",
+   "file": "Sources/CoworkKit/Dispatcher.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "srt03",
+   "row": "dispatch.start.a_hostile_task_is_one_argument_and_never_a_command",
+   "suite": "HostileTaskIsDataJourney",
+   "file": "Sources/CoworkKit/Invocation.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "srt09",
+   "row": "dispatch.start.the_record_is_durable_before_any_process_exists",
+   "suite": "TheRecordIsDurableBeforeAnyProcessJourney",
+   "file": "Sources/CoworkKit/Dispatcher.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "lau01",
+   "row": "dispatch.launch.a_configured_executable_is_frozen_absolute_or_the_row_is_refused",
+   "suite": "ExecutableResolutionTests",
+   "file": "Sources/CoworkKit/ExecutableResolution.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "wsp05",
+   "row": "dispatch.workspace.unresolved_evidence_holds_the_directory",
+   "suite": "ADeclaredTeardownReclaimsTheDirectoryJourney",
+   "file": "Sources/CoworkKit/Registry.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "ctn06",
+   "row": "dispatch.containment.every_cli_ending_is_surveyed_and_clean_is_earned",
+   "suite": "GuardianRunTests",
+   "file": "Sources/CoworkKit/ProcessDiscovery.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "dur02",
+   "row": "dispatch.durability.a_dispatch_directory_is_reserved_not_adopted",
+   "suite": "DispatchDirectoryIsReservedJourney",
+   "file": "Sources/CoworkKit/FileSystemDispatchRecords.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "dur04",
+   "row": "dispatch.durability.a_record_outlives_the_process_that_wrote_it",
+   "suite": "RecordOutlivesItsWriterJourney",
+   "file": "Sources/CoworkKit/FileSystemDispatchRecords.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "dur06",
+   "row": "dispatch.durability.the_store_is_private_and_honest_about_failure",
+   "suite": "PrivateStoreAndHonestFailureJourney",
+   "file": "Sources/CoworkKit/FileSystemDispatchRecords.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "dur08",
+   "row": "dispatch.durability.two_processes_over_one_record_still_produce_one_ending",
+   "suite": "OneEndingAcrossTwoProcessesJourney",
+   "file": "Sources/CoworkKit/RecordLock.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "dur12",
+   "row": "dispatch.durability.a_task_is_never_disclosed_on_a_record_the_disk_refused_to_keep",
+   "suite": "DurableBeforeDisclosureTests",
+   "file": "Sources/CoworkKit/FileSystemDispatchRecords.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prg02",
+   "row": "dispatch.purge.a_transcript_past_its_age_is_deleted_and_its_record_stays",
+   "suite": "AnAgedTranscriptGoesAndItsRecordStaysJourney",
+   "file": "Sources/CoworkKit/OutputGeneration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prg06",
+   "row": "dispatch.purge.the_record_outlives_its_bytes",
+   "suite": "ThePurgedDispatchIsStillOrdinaryHistoryJourney",
+   "file": "Sources/CoworkKit/SealedOutputQuota.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prg09",
+   "row": "dispatch.purge.a_reader_can_never_pin_the_quota_for_ever",
+   "suite": "AReaderCanNeverPinTheQuotaJourney",
+   "file": "Sources/CoworkKit/SealedOutputQuota.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prg11",
+   "row": "dispatch.purge.a_continuation_into_purged_bytes_ends_honestly",
+   "suite": "AContinuationIntoPurgedBytesEndsHonestlyJourney",
+   "file": "Sources/CoworkKit/OutputPages.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "obs02",
+   "row": "dispatch.observe.status_reports_what_was_recorded",
+   "suite": "StatusTruthTests",
+   "file": "Sources/CoworkKit/Status.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "obs04",
+   "row": "dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing",
+   "suite": "WaitingForAnEndingJourney",
+   "file": "Sources/CoworkKit/Registry.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "obs05",
+   "row": "dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing",
+   "suite": "WaitingForAnEndingJourney",
+   "file": "Sources/CoworkKit/Registry.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "inv02",
+   "row": "dispatch.invocation.the_backends_own_environment_wins",
+   "suite": "InvocationTests",
+   "file": "Sources/CoworkKit/ChildEnvironment.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prf01",
+   "row": "dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves",
+   "suite": "ProfileTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prf03",
+   "row": "dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves",
+   "suite": "ProfileTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prf05",
+   "row": "dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not",
+   "suite": "ProfileTests",
+   "file": "Sources/CoworkKit/Profile.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prf06",
+   "row": "dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not",
+   "suite": "ProfileTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "prf07",
+   "row": "dispatch.profiles.selecting_several_is_union_and_never_an_order",
+   "suite": "ProfileTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd01",
+   "row": "dispatch.providers.configuration_points_at_a_secret_and_never_holds_one",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd02",
+   "row": "dispatch.providers.configuration_points_at_a_secret_and_never_holds_one",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Credential.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd03",
+   "row": "dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Provider.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd05",
+   "row": "dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Dispatcher.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd06",
+   "row": "dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Dispatcher.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd07",
+   "row": "dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Redaction.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "pvd08",
+   "row": "dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown",
+   "suite": "ProviderTests",
+   "file": "Sources/CoworkKit/Redaction.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "sjs02",
+   "row": "dispatch.stream_json.a_declared_delivery_is_admitted_without_recognising_a_backend",
+   "suite": "AStreamJSONResultReachesTheCallerJourney",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "sjs05",
+   "row": "dispatch.stream_json.a_task_is_one_json_user_message_and_argv_stays_declared",
+   "suite": "AStreamJSONResultReachesTheCallerJourney",
+   "file": "Sources/CoworkKit/Invocation.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "sjs07",
+   "row": "dispatch.stream_json.absence_uses_only_the_exit_code_and_the_answer_and_handle_are_not_fabricated",
+   "suite": "AStreamJSONResultReachesTheCallerJourney",
+   "file": "Sources/CoworkKit/Registry.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "sjs08",
+   "row": "dispatch.stream_json.absence_uses_only_the_exit_code_and_the_answer_and_handle_are_not_fabricated",
+   "suite": "AStreamJSONResultReachesTheCallerJourney",
+   "file": "Sources/CoworkKit/Continuation.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "vrd02",
+   "row": "dispatch.verdict.a_verdict_says_how_much_it_is_worth",
+   "suite": "AVerdictSaysWhatItIsWorthJourney",
+   "file": "Sources/CoworkKit/Verdict.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "vrd05",
+   "row": "dispatch.verdict.an_exit_status_becomes_a_state",
+   "suite": "AnExitStatusBecomesAStateJourney",
+   "file": "Sources/CoworkKit/Verdict.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "cfg01",
+   "row": "dispatch.configuration.nothing_in_the_file_is_quietly_passed_over",
+   "suite": "ConfigurationTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "cfg02",
+   "row": "dispatch.configuration.nothing_in_the_file_is_quietly_passed_over",
+   "suite": "ConfigurationTests",
+   "file": "Sources/CoworkKit/Configuration.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "hnd20",
+   "row": "hands.an_endpoint_probed_as_provider_model_is_not_possible",
+   "suite": "HandsProveABackendCanWriteAFileTests",
+   "file": "Sources/CoworkKit/Hands.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  },
+  {
+   "id": "hnd24",
+   "row": "hands.capabilities_still_starts_nothing",
+   "suite": "ABackendThatWritesTheNamedFileIsProvenJourney",
+   "file": "Sources/CoworkKit/Capabilities.swift",
+   "result": "SURVIVED",
+   "baseline_exit": 0,
+   "mutant_exit": 0,
+   "post_exit": 0
+  }
+ ]
+}
