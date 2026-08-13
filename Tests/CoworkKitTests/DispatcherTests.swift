@@ -1252,13 +1252,34 @@ private final class RespondingEndpointListener: @unchecked Sendable {
 
     /// Liveness, not latency. This bound exists so a wedged test fails instead
     /// of hanging; it asserts NOTHING about how fast cowork relays. Five seconds
-    /// was the first choice and it flaked: under the parallel suite this process
-    /// is descheduled for six to fourteen seconds at a stretch — measured on the
-    /// GuardianRun deadline tests, which failed the same way and were repaired by
-    /// deleting their clocks. The relay itself takes twelve milliseconds when the
-    /// test runs alone. So the number is large enough that only a genuine hang
-    /// reaches it, and raising it weakens no claim, because the claim is that the
-    /// request ARRIVES rather than that it arrives quickly.
+    /// was the first choice and it flaked. The relay itself takes twelve
+    /// milliseconds when the test runs alone. So the number is large enough that
+    /// only a genuine hang reaches it, and raising it weakens no claim, because
+    /// the claim is that the request ARRIVES rather than that it arrives
+    /// quickly.
+    ///
+    /// This comment used to say the process was DESCHEDULED for six to fourteen
+    /// seconds at a stretch. That was the wrong reading of a real measurement,
+    /// and it was wrong in a way that hid the fix from two rounds of work.
+    /// What the suite is doing is BLOCKING ON THE DEVICE. Every record
+    /// generation flushes with `F_FULLFSYNC` four times
+    /// (`FileSystemDispatchRecords.swift:771-813`, `flush()` at `:852-858`),
+    /// and on macOS that empties the whole drive's write cache and waits for
+    /// the hardware to acknowledge it — so concurrent callers queue AT THE
+    /// DEVICE rather than proceeding side by side. A one-shot dispatch walks
+    /// queued → launching → running → settled, which is sixteen to twenty
+    /// whole-device barriers per journey, each waiting behind every other
+    /// process's dirty data. That is I/O wait, and it is why the factor is
+    /// measured in hundreds rather than the small multiple a starved scheduler
+    /// would give. `FileSystemDispatchRecords.swift:839-845` prices it in the
+    /// product's own words.
+    ///
+    /// The two look identical from outside — a thread parked in
+    /// `fcntl(F_FULLFSYNC)` and one that lost its core are both simply not
+    /// running — which is how the misreading survived. The distinction is worth
+    /// keeping because it decides the repair: descheduling says wait longer,
+    /// and a device barrier says stop measuring wall time, because the clock is
+    /// timing the machine's queue depth rather than anything the test claims.
     func waitForRequest(number: Int, timeout: TimeInterval = 120) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
         condition.lock()

@@ -205,10 +205,21 @@ written in, and a sweep run from anywhere else would have measured a different
 tree while every number still looked plausible.
 
 **A red is credited only when the run NAMES a failing test.** Under parallel load
-this suite has descheduled a test for six to fourteen seconds, and a starvation
-failure is indistinguishable from a caught mutation by exit code alone — the
-direction that manufactures a **false CAUGHT**. Across all 22 mutations here:
-**0 inconclusive**.
+this suite has stalled a test for six to fourteen seconds, and a stall failure is
+indistinguishable from a caught mutation by exit code alone — the direction that
+manufactures a **false CAUGHT**. Across all 22 mutations here: **0 inconclusive**.
+
+That six-to-fourteen seconds was recorded here as DESCHEDULING, and it is not.
+The suite is blocking on the device: every record generation flushes with
+`F_FULLFSYNC` four times (`FileSystemDispatchRecords.swift:771-813`, `flush()`
+at `:852-858`), which on macOS empties the whole drive's write cache and waits
+for the hardware to acknowledge it — so concurrent callers queue AT THE DEVICE
+rather than proceeding side by side, at sixteen to twenty whole-device barriers
+per dispatch journey. A thread parked in `fcntl(F_FULLFSYNC)` and one that lost
+its core look identical from outside, which is how the misreading survived two
+rounds of work. It matters because it decides the repair: descheduling says wait
+longer, and a device barrier says stop measuring wall time at all, because the
+clock is timing the machine's queue depth rather than anything under test.
 
 Every mutation: green control before, green control after, `git checkout` of the
 one file, `git status --porcelain -- Sources/` clean afterwards, canary
