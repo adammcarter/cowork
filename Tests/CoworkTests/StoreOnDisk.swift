@@ -52,32 +52,55 @@ func permissions(of path: String) -> Int? {
 /// What one journey caught in a window that was over before it could be asked
 /// about. Shared between the watching thread and the test, which is why it is a
 /// class.
+///
+/// Every field is behind the lock, so a test that has seen `text` has also seen
+/// everything the watching thread did before it. That ordering is the point: a
+/// journey whose watcher changes the world reads the RESULT of that change on
+/// another thread, and a plain `var` would leave it reading whatever it liked.
 final class WindowCatch: @unchecked Sendable {
     private let lock = NSLock()
     private var seen: String?
+    private var released = false
 
     var text: String? { lock.withLock { seen } }
     /// The first sighting and no later one: what is under test is that the
     /// window existed, and a second sighting would only overwrite the evidence.
     func keep(_ text: String) { lock.withLock { if seen == nil { seen = text } } }
+
+    /// The work being watched is over, so there is nothing left to catch.
+    func release() { lock.withLock { released = true } }
+    var isReleased: Bool { lock.withLock { released } }
 }
 
-/// Watch the store for a record that says something, and keep the first one
-/// that does.
+/// Watch the store for a record that says something, keep the first one that
+/// does, and — where a journey needs it — act while that window is still open.
 ///
 /// Some windows open and close inside a single MCP call, so a caller cannot
 /// observe them by making another one — by the time it could ask, the state it
 /// is asking about is over. Those are caught here, where they genuinely exist.
+/// `doing` runs on this thread at the sighting, before the catch is published,
+/// which is the only seam a journey has for changing the world BETWEEN two
+/// things cowork does.
+///
+/// `seconds` is a backstop against a thread outliving its test, and passing
+/// `nil` removes it in favour of `release()`. It must be `nil` wherever the
+/// window is opened by the real binary: a loaded suite queues every record
+/// write behind a whole-drive flush, so a wall clock there bounds the WATCHER
+/// rather than the window, and expires with the state it came for still on its
+/// way. That is not a slow machine to wait out — it is a clock measuring
+/// something other than the claim.
 func watchRecords(under records: URL, forText wanted: String,
-                  seconds: TimeInterval = 25) -> WindowCatch {
+                  seconds: TimeInterval? = 25,
+                  doing act: (@Sendable () -> Void)? = nil) -> WindowCatch {
     let caught = WindowCatch()
     let watcher = Thread {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, caught.text == nil {
+        let backstop = seconds.map { Date().addingTimeInterval($0) }
+        while caught.text == nil, !caught.isReleased, backstop.map({ Date() < $0 }) ?? true {
             for directory in dispatchDirectories(under: records) {
                 guard let text = try? String(
                     contentsOf: directory.appendingPathComponent("record.json"),
                     encoding: .utf8), text.contains(wanted) else { continue }
+                act?()
                 caught.keep(text)
                 return
             }

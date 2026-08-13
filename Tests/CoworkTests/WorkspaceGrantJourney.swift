@@ -92,7 +92,7 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": identifier(replies[2]), "seconds": 15]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
 
         let landed = try #require(replies[3]).text
@@ -147,26 +147,18 @@ struct WorkspaceGrantJourney {
         let moved = stage.appendingPathComponent("moved")
         let (environment, records) = try sandbox()
 
-        let swapped = Swapped()
-        let watcher = Thread {
-            let deadline = Date().addingTimeInterval(15)
-            while Date() < deadline, !swapped.happened {
-                guard let entries = try? FileManager.default
-                    .contentsOfDirectory(atPath: records.path) else { usleep(500); continue }
-                for entry in entries {
-                    let record = records.appendingPathComponent(entry)
-                        .appendingPathComponent("record.json")
-                    guard let text = try? String(contentsOf: record, encoding: .utf8),
-                          text.contains("\"launching\"") else { continue }
-                    try? FileManager.default.moveItem(at: granted, to: moved)
-                    try? FileManager.default.moveItem(at: decoy, to: granted)
-                    swapped.happened = true
-                    return
-                }
-                usleep(500)
-            }
+        // No clock on the watch. The window it is waiting for is opened by the
+        // real binary, and under a loaded suite every record write queues behind
+        // a whole-drive flush — so a deadline here would bound the WATCHER and
+        // expire with `launching` still on its way, failing on the swap rather
+        // than on the rule. What ends the watch is the conversation ending,
+        // because after that there is no window left to catch.
+        let swapped = watchRecords(under: records, forText: "\"state\":\"launching\"",
+                                   seconds: nil) {
+            try? FileManager.default.moveItem(at: granted, to: moved)
+            try? FileManager.default.moveItem(at: decoy, to: granted)
         }
-        watcher.start()
+        defer { swapped.release() }
 
         let replies = try converse([
             { _ in .initialize },
@@ -174,10 +166,13 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
-                               ["id": identifier(replies[2]), "seconds": 15]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
+        swapped.release()
 
-        #expect(swapped.happened, "the swap never landed, so this journey proved nothing")
+        // Reading the catch is also what orders the swap against everything
+        // below: it is published under the same lock, after the move ran.
+        #expect(swapped.text != nil, "the swap never landed, so this journey proved nothing")
         let landed = whereItLanded(["text": try #require(replies[3]).text])
         #expect(real(landed) == real(moved.path),
                 "the worker follows the directory it was given, not the name it had")
@@ -214,7 +209,7 @@ struct WorkspaceGrantJourney {
             { _ in .call(id: 2, "dispatch",
                          ["task": "where", "backend": "reporter", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
-                               ["id": identifier(replies[2]), "seconds": 15]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
 
         let rendered = try #require(replies[3]).text
@@ -223,9 +218,4 @@ struct WorkspaceGrantJourney {
                 "it says what cowork did, not what the worker may reach")
         #expect(canaryIsAbsent)
     }
-}
-
-/// Shared between the racing thread and the test, which is why it is a class.
-private final class Swapped: @unchecked Sendable {
-    var happened = false
 }
