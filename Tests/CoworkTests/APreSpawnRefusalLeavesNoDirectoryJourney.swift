@@ -136,6 +136,93 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         }
     }
 
+    /// A directory cowork provisioned and then could not OPEN is rolled back
+    /// before the dispatch is refused.
+    ///
+    /// The two halves of provisioning fail independently, and this is the
+    /// second one. `provision` mints the directory through descriptors it has
+    /// held since startup; `FileSystemWorkspaces.resolve` then opens the same
+    /// directory by NAME, because a grant that comes back holding a descriptor
+    /// is what the worker is moved into. Between those two the directory
+    /// EXISTS, so a resolution that throws is the one refusal in this dispatch
+    /// that has already made something — and the only thing that takes it back
+    /// is the rollback in that catch. The refusal happens with or without it;
+    /// what changes is whether cowork's own root keeps a directory no record
+    /// will ever account for, which is precisely the state the never-spawned
+    /// startup pass below exists to clean up after.
+    ///
+    /// Made to fail by moving the root out from under its own name mid-session
+    /// and leaving a link to an empty directory at it. Cowork holds the root as
+    /// a descriptor and never looks the name up again, so provisioning is
+    /// untouched and lands in the directory it has been using all along; the
+    /// by-path `open` inside resolution is the one thing that follows the name,
+    /// and it lands somewhere the directory is not. That is the shape of the
+    /// whole class — a name that stops meaning what the descriptor means, by an
+    /// ancestor moved, unmounted, or made unsearchable — staged as the one
+    /// member of it a test can hold still. The records root is left alone, so
+    /// nothing else cowork does in the window is disturbed.
+    @Test func `a directory whose grant cannot be resolved is rolled back before the refusal`()
+    throws {
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let environment = try configured()
+        // Where the name is made to point: real, reachable, and holding none of
+        // cowork's directories.
+        let elsewhere = URL(fileURLWithPath: stage.path("nowhere-in-particular"),
+                            isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        // Where the root itself is put while its name says otherwise.
+        let asOpened = records.appendingPathComponent("workspaces-as-opened", isDirectory: true)
+
+        let swapped = Box<Bool>()
+        let replies = try converse([
+            { _ in .initialize },
+            // Reached only once the initialize RESULT has come back, so cowork
+            // has already opened its workspace root and holds it.
+            { [workspaces, elsewhere, asOpened] _ in
+                swapped.value = ((try? FileManager.default.moveItem(at: workspaces,
+                                                                    to: asOpened)) != nil)
+                    && ((try? FileManager.default.createSymbolicLink(
+                            at: workspaces, withDestinationURL: elsewhere)) != nil)
+                return .initialized
+            },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "never delivered", "backend": "absent",
+                          "workspace": "provisioned"]) },
+        ], environment: environment)
+
+        // The name put back over the directory cowork has been using all along,
+        // so what is read below is read where cowork left it. Cowork is already
+        // gone by here.
+        try? FileManager.default.removeItem(at: workspaces)
+        try FileManager.default.moveItem(at: asOpened, to: workspaces)
+
+        try #require(swapped.value == true, """
+            the root was never moved out from under its name, so this test drove an ordinary \
+            dispatch and asserts on a world it did not stage
+            """)
+        let failure = try #require(replies[2])
+        #expect(failure.isError)
+        try #require(failure.text.contains("unreachable"), """
+            the dispatch did not fail at RESOLUTION — a refusal from anywhere else happened \
+            before a directory existed, so there is nothing here for a rollback to undo: \
+            \(failure.text)
+            """)
+        #expect(failure.text.contains("unusable workspace"),
+                "the resolution failure remains the reported cause: \(failure.text)")
+
+        let left = try directories(in: workspaces)
+        #expect(left == ["quarantine", "reclaiming"], """
+            a dispatch refused because cowork could not open the directory it had just made \
+            left that directory standing in cowork's own root, with no record to account for \
+            it: \(left)
+            """)
+        #expect(try entries(in: workspaces.appendingPathComponent("quarantine")).isEmpty,
+                "the rollback leaves nothing stranded in quarantine")
+        #expect(try entries(in: workspaces.appendingPathComponent("reclaiming")).isEmpty,
+                "the rollback completes deletion rather than leaving a reclaim in flight")
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
     @Test func `a stranded never-spawned tree is gone before cowork serves anything`() throws {
         // The CALL SITE, driven end to end: everything the unit suite proves
         // about the pass is worthless if the built binary never runs it, and

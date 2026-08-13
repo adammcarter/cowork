@@ -118,6 +118,99 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
     }
 //: @use-case:end dispatch.workspace.the_callers_teardown_command_runs_as_argv_and_its_failure_is_recorded
 
+    /// A hook that legitimately took the directory with it is reported in the
+    /// NEUTRAL word, never in the reclaim protocol's refusal vocabulary.
+    ///
+    /// `git worktree remove` is the whole reason the hook stage exists, and it
+    /// removes the directory itself. That is the story ending WELL, and the
+    /// only thing that says so is the word cowork writes down: run the reclaim
+    /// protocol against a directory that is already gone and its detach fails
+    /// with `ENOENT`, which is indistinguishable at that layer from a rename
+    /// cowork REFUSED to make — so the fact would read `refused_not_condemned`
+    /// about a teardown that did exactly what it was declared to do, and a
+    /// person reading it would go looking for a tree that no longer exists.
+    /// The absence is therefore decided BEFORE the protocol is entered at all.
+    ///
+    /// Driven through the built binary and read back from a SECOND process, for
+    /// the reason the golden path above is: a word that never became durable is
+    /// a word nobody can act on. That golden path is this test's control —
+    /// same field, same reader, a hook that left its directory standing — so
+    /// neither a build that answered `already_absent` to everything nor one
+    /// that answered `removed` to everything survives the pair.
+    @Test func `a hook that removed the directory itself settles in the neutral word`() throws {
+        #expect(canaryIsAbsent)
+        let removed = stage.path("what-the-hook-removed")
+        // The `git worktree remove` story, told against the only directory this
+        // hook is ever handed: the one cowork provisioned under its own root.
+        // The guard is what makes that a fact rather than a hope — a hook
+        // pointed anywhere else refuses and says so, and the exit status below
+        // is where that would surface.
+        let remover = try hook("remover", body: """
+            case "$1" in
+              */workspaces/d_*) ;;
+              *) echo "not a cowork-provisioned workspace: $1" >&2; exit 3;;
+            esac
+            echo "$1" > \(removed)
+            rm -rf "$1"
+            """)
+        let environment = try stage.configured("""
+        [cli.worker]
+        executable = "/bin/pwd"
+        args = []
+        task_delivery = "stdin_raw"
+        verdict = "exit_code"
+
+        """)
+
+        let outcome = try drain([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "report the location", "backend": "worker",
+                          "workspace": "provisioned",
+                          "teardown": ["command": [remover, "{workspace}"]]]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+        ], environment: environment)
+
+        #expect(outcome.exitStatus == 0, "cowork serves, drains its teardown, and exits cleanly")
+        let accepted = try #require(outcome.replies[2])
+        try #require(!accepted.isError, """
+            the dispatch never started, so nothing below is about a reclaim: \(accepted.text)
+            """)
+        let id = identifier(accepted)
+        let ended = try #require(outcome.replies[3]).text
+        #expect(fact("state", in: ended) == "succeeded", "\(ended)")
+
+        // The staging's own control: without it every assertion below is about
+        // a directory the hook never touched.
+        let took = (try? String(contentsOfFile: removed, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try #require(took?.hasSuffix("/workspaces/\(id)") == true, """
+            the hook did not remove the directory it was handed, so the reclaim below had a \
+            tree to work on and this test stages nothing — marker: \(took ?? "never written")
+            """)
+
+        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                           environment: environment)
+        let status = try #require(read[2]).text
+        try #require(status.contains("teardown-hook-exit: 0"), """
+            the hook refused its own guard or failed, so what the reclaim met is not what \
+            this test staged: \(status)
+            """)
+        #expect(status.contains("teardown-reclaim: already_absent"), """
+            a hook that took the directory with it — the whole reason the hook stage exists \
+            — was not reported in the neutral word: \(status)
+            """)
+        #expect(!status.contains("teardown-reclaim: refused"), """
+            the reclaim protocol's refusal vocabulary was borrowed for a teardown that ended \
+            exactly as declared: \(status)
+            """)
+        #expect(try directories(in: workspaces) == ["quarantine", "reclaiming"],
+                "the hook's own removal left nothing in cowork's live namespace")
+        #expect(canaryIsAbsent)
+    }
+
     /// Both operands of the reclaim's name gate are symlink-resolved, so a
     /// records root an operator spelled through a symlink still reclaims.
     ///
