@@ -61,7 +61,18 @@ struct WhichSourceAnsweredEntersNoIdentityJourney {
         #expect(!fromEnvironment.isEmpty, """
         `capabilities` published nothing at all, so this journey has nothing to compare.
         """)
-        #expect(fromFile == fromEnvironment, """
+        // The fold below removes ONE measurement from the comparison, so this
+        // arm proves there was one to remove. A build that renamed or dropped
+        // `reachability-observed-at` would otherwise make the fold a no-op and
+        // quietly restore the wall-clock flake it exists to close — as a
+        // failure here, loudly and every time, rather than once a fortnight.
+        #expect(withObservationInstantFolded(fromEnvironment) != fromEnvironment, """
+        no `\(observedAtKey)` line was folded out of what `capabilities` published, so the \
+        comparison below is raw and the live instant is back inside it. The endpoint row is \
+        probed here, so an observation instant is expected: \(fromEnvironment.prefix(500))
+        """)
+        #expect(withObservationInstantFolded(fromFile)
+                == withObservationInstantFolded(fromEnvironment), """
         THE SAME CREDENTIAL PUBLISHED TWO IDENTITIES. One resolved from the launch environment \
         and one from `.env`, with the same bytes — and every comparison downstream of an \
         identity would then report a change on the first machine where somebody moved a key out \

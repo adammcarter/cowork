@@ -170,6 +170,34 @@ func isUTCReachabilityInstant(_ value: String?) -> Bool {
     return formatter.date(from: value) != nil
 }
 
+/// The wire key for a live observation's instant, spelled once.
+let observedAtKey = "reachability-observed-at"
+
+/// One published answer with the observation INSTANT folded to a fixed word,
+/// and every other byte left exactly as it arrived.
+///
+/// For the journeys that compare two whole renderings for equality.
+/// `reachability-observed-at` records WHEN cowork looked, not what it saw: two
+/// publications of one configuration are a few hundred milliseconds apart, and
+/// they cross a second boundary whenever the machine is busy. Measured on this
+/// worktree, the two renderings differed at `...T03:45:53Z` against
+/// `...T03:45:52Z` and at no other byte.
+///
+/// So a raw comparison asserts two claims at once — that one credential
+/// publishes one identity, and that two clock readings agree — and only the
+/// first is true. The second is what made the journey report a change that did
+/// not happen, which is the very fault the journey exists to catch.
+///
+/// ONLY the value, and ONLY on that key. The line keeps its position and its
+/// spelling, so a build that dropped the field, renamed it, reordered the rows,
+/// or folded which source answered into any other byte still fails the
+/// comparison this was written to protect.
+func withObservationInstantFolded(_ published: String) -> String {
+    published.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+        line.hasPrefix("\(observedAtKey):") ? "\(observedAtKey): <observed>" : String(line)
+    }.joined(separator: "\n")
+}
+
 // MARK: Asking
 
 /// One whole answer, from one whole cowork process.
