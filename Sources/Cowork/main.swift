@@ -409,9 +409,14 @@ func roleTool(_ role: Role) -> Tool {
         ]),
         "workspace": workspaceProperty,
         "interactive": interactiveProperty,
-        "standing": standingProperty,
         "teardown": teardownProperty,
     ]
+    // OMITTED for a role that carries its own rules, so the tool list tells the
+    // truth before the call rather than advertising an argument the call will
+    // refuse. A caller who sends it anyway still meets a named refusal —
+    // `additionalProperties: false` is a client-side courtesy and not a
+    // guarantee — but they should not have had to send it to find out.
+    if role.standing == nil { properties["standing"] = standingProperty }
     var required: [Value] = [.string("backend"), .string("workspace")]
     for slot in role.slots {
         properties[slot.name] = .object([
@@ -436,8 +441,14 @@ func roleTool(_ role: Role) -> Tool {
         A ROLE: one ordinary dispatch from a named template, out of \(origin). Cowork \
         substitutes your values into that template and dispatches the result — it does not \
         paraphrase, improve, summarise or add prose of its own, and the exact task it sent \
-        comes back in the answer. You still choose the backend and the workspace. Digest \
-        \(role.digest).
+        comes back in the answer. You still choose the backend and the workspace.\
+        \(role.standing == nil ? "" : """
+         This role carries its own standing — rules its author wrote that the worker \
+        has in front of it on EVERY turn, not just the first. They come back in the \
+        answer for you to read, and because they are already in force this role takes \
+        no `standing` of yours: two sets of every-turn rules can contradict each other, \
+        and cowork refuses that rather than choosing between them.
+        """) Digest \(role.digest).
         """,
         inputSchema: .object([
             "type": .string("object"),
@@ -1021,7 +1032,17 @@ func minted(_ id: DispatchID) -> String {
 /// well-formed `next:` or `id:` line — and a reader taking the FIRST one still
 /// gets cowork's. That is the same rule `minted` states about the directive,
 /// applied to the one place a role puts caller text back into a reply.
-func mintedRole(_ id: DispatchID, _ role: Role, task: String) -> String {
+/// **The role's own standing comes back too, and that is what makes the
+/// amendment safe.** ADR 013 clause 1 forbade a role a standing instruction so
+/// its author could not smuggle rules past the dispatcher. The rules are now
+/// allowed and the smuggling is not: the prose the worker will carry on every
+/// turn is put in front of the caller here, before the work runs, beside the
+/// digest that says which file it came from.
+///
+/// Ordered BEFORE the task and after every field cowork writes, for the same
+/// reason the task is last: both sections carry text cowork did not author.
+func mintedRole(_ id: DispatchID, _ role: Role, task: String,
+                standing: String?) -> String {
     let lines = directing(id)
     return (lines.prefix(lines.count - 1)
         + ["id: \(id.value)",
@@ -1029,6 +1050,7 @@ func mintedRole(_ id: DispatchID, _ role: Role, task: String) -> String {
            "role-origin: \(role.origin.rawValue)",
            "role-digest: \(role.digest)"]
         + lines.suffix(1)
+        + (standing.map { ["--- standing ---", $0] } ?? [])
         + ["--- task ---", task]).joined(separator: "\n")
 }
 
@@ -1240,6 +1262,26 @@ func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Res
     // there being no catch-all to reach. Named, so a caller who misspelled a
     // slot learns that rather than dispatching a template with a hole where
     // their brief should be.
+    // THE AMBIGUITY, REFUSED RATHER THAN RESOLVED, and ahead of every other
+    // reading because it is a fault of the CALL's shape rather than of any one
+    // value in it.
+    //
+    // Both are "in front of the worker on every turn". Concatenating them
+    // invents a precedence nobody chose and leaves two rules free to contradict
+    // each other with nothing recording which won; taking one silently drops a
+    // rule somebody believes is in force. Cowork refuses a workspace it cannot
+    // read and a slot nobody filled for the same reason — it does not guess a
+    // choice that was never made.
+    if role.standing != nil, arguments["standing"] != nil {
+        return failed("refused",
+                      "role.standing-already-declared: \(role.tool) carries its own standing — "
+                      + "rules its author wrote that the worker has in front of it on every "
+                      + "turn — so it takes no `standing` of yours. Two sets of every-turn "
+                      + "rules can contradict each other, and there is no reading of a merge "
+                      + "that says which one binds. Send the task's constraints in the role's "
+                      + "declared slots, or use `dispatch` where the rules are yours to write")
+    }
+
     let declared = Set(role.slots.map(\.name)).union(Role.dispatchChoices)
     if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
@@ -1265,8 +1307,10 @@ func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Res
     }
 
     let task: String
+    let roleStanding: String?
     do {
         task = try role.render(values)
+        roleStanding = try role.renderStanding(values)
     } catch {
         return failed("refused", "\(role.tool): \(error.description)")
     }
@@ -1281,14 +1325,19 @@ func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Res
         let id = try await dispatcher.dispatch(task: task, backend: made.backend,
                                                workspace: made.workspace,
                                                interactive: made.interactive,
-                                               standing: made.standing,
+                                               // The role's own, where it has
+                                               // any — and the refusal above
+                                               // guarantees these are never both
+                                               // present, so this is a choice
+                                               // between one and none.
+                                               standing: roleStanding ?? made.standing,
                                                teardown: made.teardown,
                                                // WHICH TEMPLATE, into the record
                                                // (clause 6), so a settled dispatch
                                                // can say so without the file still
                                                // being there.
                                                role: role.provenance)
-        return succeeded(mintedRole(id, role, task: task))
+        return succeeded(mintedRole(id, role, task: task, standing: roleStanding))
     } catch {
         return failed(error.kind, error.message)
     }

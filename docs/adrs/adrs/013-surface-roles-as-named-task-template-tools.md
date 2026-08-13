@@ -16,7 +16,7 @@ A role tool also sits in the orchestrator's prompt surface, so its origin, stabi
 
 ## Decision
 
-1. **A role is data, not code.** It contains a stable name, description, task template, declared slots, and metadata version. It contains no executable, backend, credential, environment, profile, workspace path, timeout, standing instruction, teardown hook, or nested dispatch plan.
+1. **A role is data, not code.** It contains a stable name, description, task template, declared slots, its own standing prose, and metadata version. It contains no executable, backend, credential, environment, profile, workspace path, timeout, teardown hook, or nested dispatch plan.
 
 2. **Each role becomes one additive MCP tool.** Global roles use the `role_<name>` namespace. Explicitly trusted project roles use `project_role_<name>`. Neither can remove, rename, reshape, or shadow a core tool or a role from another origin.
 
@@ -36,6 +36,20 @@ A role tool also sits in the orchestrator's prompt surface, so its origin, stabi
 
 10. **Role validation fails closed.** Duplicate names, missing slots, unresolved placeholders, recursive substitution, invalid tool names, oversized templates, and unknown fields prevent the role from being exposed.
 
+**Clause 1 was amended on 2026-08-13, and this is the record of it.** It originally forbade a role a *standing instruction*. It no longer does. Every other item on that list stays forbidden, and clauses 2 to 10 are unchanged.
+
+**Why this one item and not the others.** Everything else clause 1 names chooses a *worker* or an *authority* — an executable, a backend, a credential, an environment, a profile, a workspace, a timeout, a teardown hook, a nested dispatch. A role that could name one would be selecting the thing clause 3 says the orchestrator selects. Standing prose is not like them: it selects nothing, and it is the only item on the list a role may need in order to be itself.
+
+**A template body applies once; standing applies on every turn.** That is the whole of it. A role whose purpose *is* a set of operating rules — re-read the plan file before each step, never work from memory of it, tick and commit in the same action — could state those rules in its template and then watch them fall out of the worker's context as the conversation grew. The rules would be gone at exactly the point they were written to survive. Under the original clause 1 such a role was not expressible at all, and the shipped role directory contained one that could not be served.
+
+**The prohibition's real risk is answered by disclosure rather than absence.** It existed so a role's author could not put instructions in front of a worker that the dispatcher never saw. So the rendered standing is returned in the invocation reply before the work runs, beside the role's name, origin and digest — which already ride on the dispatch record. What the author wrote is inspectable; what it does is not hidden.
+
+**This also resolves a contradiction rather than creating one.** [ADR 025](025-deliver-standing-instructions-verbatim-or-refuse.md) clause 9 already said *"A role may carry standing prose as part of its template"*. Clause 1 said it may not. The records disagreed, and this is the side that moves.
+
+**A role's standing and a caller's standing are never merged.** Where a role declares standing, the role tool does not advertise a `standing` argument, and a call that sends one anyway is refused by name. Two sets of every-turn rules can contradict each other, and no reading of a concatenation says which one binds; taking one silently drops a rule somebody believes is in force. Cowork refuses the ambiguity, exactly as it refuses a workspace it cannot read and a slot nobody filled.
+
+**A role's standing is subject to every rule in ADR 025**, including verbatim delivery, the refusal of a backend with no mechanism, the byte ceiling, and refusal rather than truncation. It is substituted with the caller's slot values by the same single pass that renders the template, so a placeholder in standing that names no declared slot prevents the role from being exposed at all under clause 10.
+
 ## Consequences
 
 - Common task structures become discoverable in the MCP tool list and are applied consistently.
@@ -47,6 +61,8 @@ A role tool also sits in the orchestrator's prompt surface, so its origin, stabi
 ## Confirmation
 
 The decision holds when deleting all role files leaves the complete core tool contract, a role cannot start more than one dispatch or choose its backend, a changed role does not affect an already advertised tool until restart, and the caller can inspect the exact rendered task.
+
+The amendment holds when a role file declaring `standing` is served rather than refused; its prose reaches the worker verbatim and is returned to the caller before the work runs; a role file declaring any other item clause 1 forbids is still refused by name; a role tool that carries its own standing does not advertise a `standing` argument and refuses one by name if it is sent; and a slot named `standing` is still refused.
 
 ## Provenance
 

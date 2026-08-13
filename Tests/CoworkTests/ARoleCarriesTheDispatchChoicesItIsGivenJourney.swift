@@ -229,6 +229,151 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
         #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 
+    // MARK: A role that carries its OWN standing (ADR 013 clause 1, amended)
+
+    /// A role whose rules are every-turn rules, which is what plan_follower is
+    /// made of. Its standing is deliberately different bytes from anything a
+    /// caller sends here, so "the worker got SOME prose" and "the worker got
+    /// THE ROLE's prose" cannot be confused.
+    private static let ruled = """
+    name = "ruled"
+    description = "Work a plan, re-reading it before every step."
+    standing = "ROLE RULES — \(standingSentinel) — re-read the plan before every step\\n"
+
+    [[slot]]
+    name = "brief"
+    description = "The shared brief every worker gets."
+    ---
+    Work the plan.
+
+    Brief:
+    {brief}
+    """
+
+    private static let roleProse =
+        "ROLE RULES — \(standingSentinel) — re-read the plan before every step\n"
+
+    @Test func `hands the worker the role's OWN standing when the role declares it`() throws {
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+        try role("ruled.role", Self.ruled)
+        let environment = try stage.configured(
+            stage.standingBackend("worker", running: try stage.standingWorker("ruled")))
+
+        let called = try invoked("role_ruled",
+                                 ["brief": "be exact", "backend": "worker",
+                                  "workspace": NSNull()],
+                                 in: environment)
+
+        #expect(!called.reply.isError, """
+            a role declaring its own standing was refused rather than served. ADR 013 clause 1 \
+            no longer forbids the key: \(called.reply.text)
+            """)
+        let witness = stage.witness("ruled")
+        #expect(witness.ran, "no worker ran at all: \(witness.summary)")
+        #expect(witness.prose == Data(Self.roleProse.utf8), """
+            the role's own rules did not reach the worker verbatim. A template body applies on \
+            the FIRST turn only, so a role whose rules fade is a role that cannot state its own \
+            operating rules at all: \
+            \(witness.prose.map { String(decoding: $0, as: UTF8.self) } ?? "nothing was written")
+            """)
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
+    /// **The ambiguity, refused rather than resolved.**
+    ///
+    /// Two sets of every-turn rules can contradict each other, and there is no
+    /// reading of a merge that tells the caller which one won. Concatenating
+    /// invents a precedence nobody chose; picking one silently hides a rule
+    /// somebody believes is in force. Cowork refuses everywhere else it is asked
+    /// to guess a choice, and this is the same shape.
+    @Test func `refuses a caller's standing when the role declares its own, by name`() throws {
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+        try role("ruled.role", Self.ruled)
+        let environment = try stage.configured(
+            stage.standingBackend("worker", running: try stage.standingWorker("clash")))
+
+        let called = try invoked("role_ruled",
+                                 ["brief": "be exact", "backend": "worker",
+                                  "workspace": NSNull(), "standing": conspicuousProse],
+                                 in: environment)
+
+        #expect(called.reply.isError, """
+            two sets of every-turn rules were accepted at once, so the worker is running under \
+            some merge of them that nobody chose and nothing records: \(called.reply.text)
+            """)
+        #expect(called.reply.text.contains("role.standing-already-declared"), """
+            and refused BY NAME, so the caller learns the role already carries rules rather than \
+            that something went wrong: \(called.reply.text)
+            """)
+        #expect(!stage.witness("clash").ran,
+                "and before any worker started, because a launch is not taken back")
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
+    /// The tool list tells the truth BEFORE the call: a role carrying its own
+    /// rules does not advertise an argument it will refuse.
+    @Test func `omits standing from the schema of a role that carries its own`() throws {
+        try role("ruled.role", Self.ruled)
+        try role("review.role", Self.review)
+        let listed = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: try stage.configured(
+            stage.standingBackend("worker", running: try stage.standingWorker("schema"))))[2] ?? [:]
+
+        let ruled = try #require(listed.tool("role_ruled"))
+        let ruledProperties = (ruled["inputSchema"] as? [String: Any])
+            .flatMap { $0["properties"] as? [String: Any] }?.keys.sorted() ?? []
+        #expect(ruledProperties == ["backend", "brief", "interactive", "teardown", "workspace"],
+                """
+                a role that carries its own rules still advertised `standing`, so a caller reads \
+                a schema offering something the call will refuse: \(ruledProperties)
+                """)
+        #expect((ruled["description"] as? String ?? "").contains("its own standing"), """
+            and the description says so, because the tool list is where a caller decides: \
+            \(ruled["description"] ?? "")
+            """)
+
+        // The role WITHOUT its own rules is untouched: the argument is omitted
+        // for the role that would refuse it, never for roles at large.
+        let plain = try #require(listed.tool("role_review"))
+        let plainProperties = (plain["inputSchema"] as? [String: Any])
+            .flatMap { $0["properties"] as? [String: Any] }?.keys.sorted() ?? []
+        #expect(plainProperties.contains("standing"), """
+            a role declaring no rules of its own must still take the caller's: \(plainProperties)
+            """)
+    }
+
+    /// Clause 6 is inspectability, and the amendment gives it something new to
+    /// inspect: prose the role's AUTHOR wrote now reaches the worker on every
+    /// turn, so the dispatcher has to be able to read it before the work starts.
+    @Test func `shows the caller the role's rendered standing before the work runs`() throws {
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+        try role("ruled.role", Self.ruled)
+        let environment = try stage.configured(
+            stage.standingBackend("worker", running: try stage.standingWorker("shown")))
+
+        let called = try invoked("role_ruled",
+                                 ["brief": "be exact", "backend": "worker",
+                                  "workspace": NSNull()],
+                                 in: environment)
+
+        let shown = called.reply.text.components(separatedBy: "--- standing ---\n").last ?? ""
+        #expect(shown.hasPrefix(Self.roleProse), """
+            the reply never showed the rules the role is about to impose. A role's standing that \
+            only the worker can see is exactly the smuggled instruction the prohibition existed \
+            to prevent: \(called.reply.text)
+            """)
+        #expect(fact("role", in: called.reply.text) == "ruled", """
+            and it is still attributed to the role that carries it: \(called.reply.text)
+            """)
+        #expect(fact("role-digest", in: called.reply.text)?.hasPrefix("sha256:") == true, """
+            with the digest that survives the file changing: \(called.reply.text)
+            """)
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
     // MARK: Teardown — the other argument clause 12 names
 
     @Test func `runs a role dispatch's declared teardown and reclaims its directory`() throws {

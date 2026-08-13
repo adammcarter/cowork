@@ -112,6 +112,27 @@ public struct Role: Equatable, Sendable {
     public let slots: [RoleSlot]
     /// The body verbatim, placeholders still in place.
     public let template: String
+    /// The role's OWN standing prose, placeholders still in place, or `nil`
+    /// where the file declares none (ADR 013 clause 1 as amended, and the
+    /// permission [ADR 025](025) clause 9 had already granted).
+    ///
+    /// **Why this one key came off the prohibition list and the others did
+    /// not.** `standing` is the only thing on it that a role NEEDS in order to
+    /// be itself. A template body is delivered once, on the first turn; standing
+    /// is what the worker has in front of it on every turn. So a role whose
+    /// purpose IS a set of operating rules — re-read the plan file before each
+    /// step, never work from memory of it, tick and commit in the same action —
+    /// could state those rules in its template and then watch them fade out of
+    /// the worker's context, which is precisely the failure the role exists to
+    /// prevent. Every other forbidden item chooses a WORKER or an AUTHORITY, and
+    /// none of them is like this.
+    ///
+    /// The risk the prohibition was guarding — an author smuggling in
+    /// instructions the dispatcher cannot see — is answered by disclosure rather
+    /// than by absence: the rendered prose comes back in the invocation reply,
+    /// and the role's name, origin and digest ride on the record as they always
+    /// did.
+    public let standing: String?
     /// `sha256:<hex>` over the file's exact bytes.
     ///
     /// Over the FILE and not over the parsed object, so that a change to any
@@ -126,13 +147,15 @@ public struct Role: Equatable, Sendable {
     public var tool: String { origin.prefix + name }
 
     public init(name: String, description: String, slots: [RoleSlot],
-                template: String, digest: String, origin: Origin) {
+                template: String, digest: String, origin: Origin,
+                standing: String? = nil) {
         self.name = name
         self.description = description
         self.slots = slots
         self.template = template
         self.digest = digest
         self.origin = origin
+        self.standing = standing
     }
 
     // MARK: The bounds
@@ -192,6 +215,8 @@ public struct Role: Equatable, Sendable {
         case undeclaredPlaceholder(String)
         case emptyTemplate
         case oversizedTemplate(bytes: Int)
+        case emptyStanding
+        case oversizedStanding(bytes: Int)
 
         public var description: String {
             switch self {
@@ -284,6 +309,19 @@ public struct Role: Equatable, Sendable {
                 Refused rather than trimmed: a template cut in half is a task whose author \
                 believes it still says what it said
                 """
+            case .emptyStanding:
+                """
+                role.empty-standing: `standing` is present and says nothing. A role may leave \
+                it out — that is a role with no every-turn rules — but an empty rule set \
+                delivered to a worker is a file with nothing in it, and cowork refuses the same \
+                shape by name on `dispatch`
+                """
+            case let .oversizedStanding(bytes):
+                """
+                role.standing-too-large: \(bytes) bytes, over \(Role.templateCeilingBytes). \
+                Refused rather than trimmed, for the reason `dispatch` refuses it: a rule cut \
+                in half is worse than an absent one, because its author believes it still binds
+                """
             }
         }
     }
@@ -333,7 +371,8 @@ public struct Role: Equatable, Sendable {
         // restatement. Checked before anything is read, so a file naming a
         // backend is refused for naming one rather than served with the key
         // passed over.
-        for key in document.keys.sorted() where !["name", "description", "slot"].contains(key) {
+        for key in document.keys.sorted()
+        where !["name", "description", "slot", "standing"].contains(key) {
             throw .unknownKey(key)
         }
 
@@ -361,17 +400,41 @@ public struct Role: Equatable, Sendable {
             throw .oversizedTemplate(bytes: templateBytes)
         }
 
+        // PRESENT AND EMPTY IS NOT ABSENT. A role with no `standing` key has no
+        // every-turn rules; a role with an empty one has a rule set that says
+        // nothing, and handing a worker a file with nothing in it is the shape
+        // `dispatch` already refuses as `standing.empty`.
+        let standing: String?
+        switch document["standing"] {
+        case .none:
+            standing = nil
+        case let value?:
+            guard let prose = value.string else { throw .unknownKey("standing") }
+            guard !prose.isEmpty else { throw .emptyStanding }
+            let standingBytes = prose.utf8.count
+            guard standingBytes <= templateCeilingBytes else {
+                throw .oversizedStanding(bytes: standingBytes)
+            }
+            standing = prose
+        }
+
         // A placeholder with no slot behind it is a hole that could never be
         // filled. Refused NOW rather than rendered as literal text at dispatch
         // time, when the caller has already been told the role would compose
         // their task.
+        //
+        // Over the STANDING as well as the template, because the standing is
+        // substituted by the same pass: a build that validated only the template
+        // would deliver the literal characters `{brief}` to a worker as one of
+        // its every-turn rules, which is a hole in the rules rather than a rule.
         let declared = Set(slots.map(\.name))
-        for placeholder in placeholders(in: template) where !declared.contains(placeholder) {
+        for placeholder in placeholders(in: template) + placeholders(in: standing ?? "")
+        where !declared.contains(placeholder) {
             throw .undeclaredPlaceholder(placeholder)
         }
 
         return Role(name: name, description: description, slots: slots, template: template,
-                    digest: digest(of: text), origin: origin)
+                    digest: digest(of: text), origin: origin, standing: standing)
     }
 
     private static func declaredSlots(
@@ -429,6 +492,24 @@ public struct Role: Equatable, Sendable {
     /// summarise, or add prose of its own — the task the worker gets is the one
     /// the role's author wrote with the caller's values in it.
     public func render(_ values: [String: String]) throws(Unfilled) -> String {
+        try check(values)
+        return substituted(template, values)
+    }
+
+    /// The role's OWN standing, with the caller's values in it — or `nil` where
+    /// the file declares none.
+    ///
+    /// The same pass as `render`, deliberately: a role's rules and a role's task
+    /// are the same author's prose reaching the same worker, and two
+    /// substitution rules would be two ways for `{brief}` to mean different
+    /// things in one file.
+    public func renderStanding(_ values: [String: String]) throws(Unfilled) -> String? {
+        guard let standing else { return nil }
+        try check(values)
+        return substituted(standing, values)
+    }
+
+    private func check(_ values: [String: String]) throws(Unfilled) {
         let declared = Set(slots.map(\.name))
         for name in values.keys.sorted() where !declared.contains(name) {
             throw .unknownSlot(name)
@@ -436,7 +517,10 @@ public struct Role: Equatable, Sendable {
         for slot in slots where slot.required && values[slot.name] == nil {
             throw .missingSlot(slot.name)
         }
+    }
 
+    private func substituted(_ template: String, _ values: [String: String]) -> String {
+        let declared = Set(slots.map(\.name))
         // ONE left-to-right pass. A second pass over inserted text is what
         // would let a caller's value become a placeholder, which is the
         // recursive substitution clause 10 refuses.

@@ -47,6 +47,20 @@ struct ARoleIsDataAndItsSlotsAreClosedTests {
     {target}
     """
 
+    /// The same shape, carrying the one key clause 1 no longer forbids.
+    private static let withStanding = """
+    name = "review"
+    description = "Review a target against a brief."
+    standing = "Re-read the plan before every step.\\n"
+
+    [[slot]]
+    name = "brief"
+    description = "The shared brief."
+    ---
+    Brief:
+    {brief}
+    """
+
     private func parsed(_ text: String = wellFormed) throws -> Role {
         try Role.parse(text, origin: .global)
     }
@@ -99,14 +113,98 @@ struct ARoleIsDataAndItsSlotsAreClosedTests {
         """)
     }
 
+    // MARK: What a role file MAY carry — its own standing (clause 1, amended)
+
+    /// **`standing` moved from the prohibition to the schema**, and this is the
+    /// arm that says so.
+    ///
+    /// `standing` means "in front of the worker on EVERY turn"; a template body
+    /// applies once, on the first. So a role whose whole purpose is a set of
+    /// operating rules — re-read the plan before each step, never work from
+    /// memory of it — could DESCRIBE those rules and then watch them fade,
+    /// which is the one thing that role must not do. ADR 025 clause 9 had
+    /// already said a role may carry standing prose; ADR 013 clause 1 said it
+    /// may not. This is the side that had to move.
+    @Test func `carries its own standing prose, verbatim`() throws {
+        let role = try parsed(Self.withStanding)
+
+        #expect(role.standing == "Re-read the plan before every step.\n", """
+            a role's standing is kept exactly as written, because it is the same caller-facing \
+            prose ADR 025 clause 2 carries verbatim or refuses: \
+            \(role.standing ?? "nothing was parsed at all")
+            """)
+    }
+
+    @Test func `has no standing at all when its file declares none`() throws {
+        #expect(try parsed().standing == nil, """
+            absent and empty are different answers everywhere else standing is read, and a role \
+            that invented an empty rule set would be handing every worker a file with nothing in it
+            """)
+    }
+
+    /// Fails closed (clause 10), and for the reason `dispatch` refuses the same
+    /// two shapes by name: prose that instructs nothing is not an absent
+    /// argument, and prose cut in half is worse than prose that never came.
+    @Test func `refuses a standing key that instructs nothing`() throws {
+        #expect(throws: Role.Refused.emptyStanding) {
+            try Role.parse(Self.withStanding.replacingOccurrences(
+                of: "standing = \"Re-read the plan before every step.\\n\"",
+                with: "standing = \"\""), origin: .global)
+        }
+    }
+
+    @Test func `refuses standing past the ceiling rather than trimming it`() throws {
+        let oversized = String(repeating: "x", count: Role.templateCeilingBytes + 1)
+        #expect(throws: Role.Refused.oversizedStanding(bytes: Role.templateCeilingBytes + 1)) {
+            try Role.parse(Self.withStanding.replacingOccurrences(
+                of: "standing = \"Re-read the plan before every step.\\n\"",
+                with: "standing = \"\(oversized)\""), origin: .global)
+        }
+    }
+
+    /// The standing goes through the SAME substitution pass as the template, so
+    /// a role's rules can name the caller's own values.
+    ///
+    /// It has to: a build that carried standing unrendered would deliver the
+    /// literal characters `{brief}` to a worker as one of its every-turn rules,
+    /// which is a hole in the rules rather than a rule.
+    @Test func `substitutes the caller's values into its standing too`() throws {
+        let role = try Role.parse(Self.withStanding.replacingOccurrences(
+            of: "Re-read the plan before every step.\\n",
+            with: "Hold to this brief on every turn: {brief}"), origin: .global)
+
+        #expect(try role.renderStanding(["brief": "be exact"])
+            == "Hold to this brief on every turn: be exact")
+        #expect(try role.render(["brief": "be exact"]).contains("be exact"), """
+            and the template is still rendered the way it always was
+            """)
+    }
+
+    @Test func `refuses standing that references a slot it never declared`() throws {
+        #expect(throws: Role.Refused.undeclaredPlaceholder("nowhere")) {
+            try Role.parse(Self.withStanding.replacingOccurrences(
+                of: "Re-read the plan before every step.\\n",
+                with: "{nowhere}"), origin: .global)
+        }
+    }
+
+    @Test func `renders no standing for a role that declares none`() throws {
+        #expect(try parsed().renderStanding(["brief": "be exact"]) == nil)
+    }
+
     // MARK: What a role file may NOT carry (clause 1)
 
     /// Each of these is a thing ADR 013 clause 1 says a role does not contain.
     /// Refused BY NAME rather than passed over, because a role file that names
     /// a backend and is served anyway is one whose author believes it chose the
     /// worker.
+    ///
+    /// **`standing` is deliberately no longer on this list** and is covered
+    /// above instead. Everything else clause 1 named stays exactly as forbidden
+    /// as it was: the amendment moved ONE item, and a build that read it as
+    /// licence to open the schema would be a role able to choose its own worker.
     @Test(arguments: ["executable", "backend", "credential", "environment", "profile",
-                      "workspace", "timeout_seconds", "standing", "teardown", "dispatch"])
+                      "workspace", "timeout_seconds", "teardown", "dispatch"])
     func `refuses a key that would make it more than a template`(key: String) throws {
         let text = Self.wellFormed.replacingOccurrences(
             of: "description = \"Review a target against a brief.\"",
