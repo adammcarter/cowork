@@ -31,7 +31,36 @@ public enum ChildEnvironment {
     /// as, and what is loaded into the process before its own code (ADR 006
     /// clause 6). `Configuration` refuses them at load; this is the second lock,
     /// so a route that skipped that check cannot arrive here and quietly win.
-    static let protectedExactly: Set<String> = ["PATH", "HOME", "USER", "LANG"]
+    static let protectedExactly: Set<String> =
+        Set(["PATH", "HOME", "USER", "LANG"]).union(shellStartup)
+
+    /// The shell-startup variables clause 6 names alongside the loader ones, in
+    /// its own words: *"or shell-startup variables"*.
+    ///
+    /// They belong here for exactly the reason `DYLD_INSERT_LIBRARIES` does. A
+    /// worker is not one process; it is a process that runs shells — cowork
+    /// launches CLI rows through `/bin/sh` itself, and an agent CLI shells out
+    /// for every command it is asked to run. Each name below is read by one of
+    /// those shells BEFORE it reaches the command it was given, so a row setting
+    /// one is not configuring a worker, it is choosing what the worker executes.
+    ///
+    /// Written out rather than pattern-matched, because the cost of guessing is
+    /// asymmetric: a name missing from this list is a hole, and a name wrongly
+    /// in it merely takes a setting away from somebody. Exact matches only, so
+    /// `ENVIRONMENT`, `SHELLCHECK_OPTS` and `BASH_ENV_FILE` are still ordinary
+    /// keys — `ENV` is three letters, and a prefix rule here would be a bug.
+    static let shellStartup: Set<String> = [
+        "BASH_ENV",       // bash sources this file for every NON-interactive shell
+        "ENV",            // sh, ksh and zsh-as-sh source theirs the same way
+        "ZDOTDIR",        // zsh reads .zshenv from here, scripts included
+        "SHELL",          // which shell anything that shells out will run
+        "IFS",            // what an unquoted expansion splits into
+        "CDPATH",         // where a relative `cd` actually lands
+        "SHELLOPTS",      // bash turns these options on at startup...
+        "BASHOPTS",
+        "PS4",            // ...and under xtrace this is expanded, substitutions and all
+        "PROMPT_COMMAND", // bash runs it as a command
+    ]
 
     /// The exec-time mark of ADR 022 clause 7. Named here rather than spelled
     /// out at each use, because a search for cowork's descendants and the spawn
@@ -40,7 +69,12 @@ public enum ChildEnvironment {
     /// The server root follows a worker into a nested accepting server, beside
     /// the dispatch mark in the final, non-displaceable block below.
     public static let rootMark = "COWORK_ROOT_ID"
-    static let protectedPrefixes = ["COWORK_", "DYLD_", "LD_"]
+    /// `BASH_FUNC_` is the shell-startup rule's prefix half. Bash imports an
+    /// exported function from `BASH_FUNC_ls%%`, and a child bash then runs that
+    /// definition wherever the script says `ls`. The `%%` cannot appear in a
+    /// bare TOML key, but it can in a quoted one, so the prefix is what closes
+    /// it rather than any single name.
+    static let protectedPrefixes = ["COWORK_", "DYLD_", "LD_", "BASH_FUNC_"]
 
     public static func isProtected(_ key: String) -> Bool {
         protectedExactly.contains(key) || protectedPrefixes.contains { key.hasPrefix($0) }

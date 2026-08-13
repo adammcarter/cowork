@@ -87,12 +87,14 @@ use_cases:
         steps:
           - Declare an ordinary entry naming a model, and load it.
           - Declare an entry replacing the search path, the account identity, or a dynamic-loader variable.
+          - Declare an entry setting a shell-startup variable, which decides what a worker's shell runs before its command.
           - Reach the environment builder directly with such an entry, as a route that skipped loading would.
     observable_outcomes:
       - An ordinary entry reaches the worker — that is what the key is for.
       - A key that decides what runs, who it runs as, or what is loaded before the program's own code is refused when the file is read, where the person who wrote the line sees it.
+      - A shell-startup variable is refused on the same terms, because a worker runs shells and each of these is read before the command it was given.
       - The same key is refused again when the environment is built, so a route that skipped the first check cannot quietly win.
-      - A key that merely begins with a protected one's name is not that key, and is allowed.
+      - A key that merely begins with a protected one's name is not that key, and is allowed — ENV is three letters, so ENVIRONMENT must survive.
     host_applicability:
       - host_surface: claude.cli
         supported: true
