@@ -327,6 +327,70 @@ struct TheRecordKeepsTheRouteAndNeverResplitsTheNameTests {
             """)
     }
 
+    @Test func `an endpoint record reads back with the provider as the name and the model as the model`()
+        async throws
+    {
+        // The record's route is written by one build and read by another, and
+        // the two halves of `provider/model` are both strings — so nothing but a
+        // round trip can establish that they come back the way round they went
+        // in. A build that read them crossed answers every question about this
+        // record with the other half: `route.model` becomes the PROVIDER, and a
+        // caller reading a settled dispatch is told a model nobody has.
+        //
+        // The two words are deliberately unmistakable for one another. `acme`
+        // is no kind of model name and `zephyr-9` is no kind of provider name,
+        // so a swap cannot read as plausible and cannot be argued about.
+        //
+        // Port 1 on the loopback, which nothing may listen on: what is under
+        // test is the ADMISSION and the bytes it writes down. The request going
+        // nowhere settles the record afterwards and takes the route with it
+        // unchanged.
+        let file = try configured("""
+        [provider.acme]
+        base_url = "http://127.0.0.1:1/v1"
+
+        """ + Self.bystanderRow)
+
+        let id = try await dispatcher(file).dispatch(task: "the work", backend: "acme/zephyr-9",
+                                                     workspace: .unconfined)
+        await endEveryWorker([id])
+        #expect(control.calls.isEmpty, """
+            a provider dispatch reached the process seam. There is no process image in a \
+            provider row, so anything spawned here was assembled out of a name: \(control.calls)
+            """)
+
+        // Through the store, not through the value the dispatcher was holding:
+        // the whole claim is that a LATER reader holding nothing but the file
+        // recovers what ran.
+        let onDisk = try store.record(id)
+        let read = try #require(onDisk, """
+            the store has no record for the endpoint dispatch it just admitted
+            """)
+        guard case let .provider(name, model) = read.route else {
+            Issue.record("""
+                a `provider/model` dispatch came back from the disk as \(read.route), which is \
+                not an endpoint route at all — so nothing here says which provider ran or which \
+                model it was asked for
+                """)
+            return
+        }
+
+        #expect(name == "acme", """
+            the route names `\(name)` as the provider. The record was written for `acme/zephyr-9` \
+            and a later reader holding this file would send the work to a host named after a \
+            model: name=\(name), model=\(model)
+            """)
+        #expect(model == "zephyr-9", """
+            the route names `\(model)` as the model. A caller reading a settled endpoint dispatch \
+            is told it ran on a model nobody named — and `follow_up` would carry that same word \
+            forward as the thing to run: name=\(name), model=\(model)
+            """)
+        #expect(read.route.model == "zephyr-9", """
+            and the model a reader gets WITHOUT taking the route apart disagrees with the \
+            dispatch: \(String(describing: read.route.model))
+            """)
+    }
+
     @Test func `a record at the current version with no route is refused as damage`() async
         throws
     {

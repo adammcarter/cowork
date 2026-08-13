@@ -74,6 +74,36 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
                 "the worker does not carry this dispatch's own identifier: \(run.spoken)")
     }
 
+    @Test func `a server with a root and no dispatch above it is its own parent`() throws {
+        // DRIVER — the real composition root, with the host HALF marked: a root
+        // this server was handed, and no dispatch above it. That is what a
+        // person running cowork by hand inside a session that already has a root
+        // produces, and it is the only shape in which the parent's fallback can
+        // be observed at all. The two cases either side of it are blind to it:
+        // with both marks set the fallback never fires, and with both empty the
+        // root cowork minted and the root the fallback would reach for are the
+        // same value.
+        //
+        // The fallback has exactly one honest destination — the root this
+        // server is actually part of. A build that reached for a second,
+        // freshly minted root instead would file the dispatch under a server
+        // nobody can find, and the record would name a lineage that leads
+        // nowhere while looking perfectly well-formed.
+        let run = try station("half-marked", host: [
+            "COWORK_DISPATCH_ID": "", "COWORK_ROOT_ID": "s_original",
+        ])
+
+        #expect(run.root == "s_original",
+                "the root the host supplied was not kept: root=\(run.root)")
+        #expect(run.parent == "s_original", """
+        a dispatch with no dispatch above it was filed under \(run.parent) rather than under the \
+        root it was given. An unknown host session is its OWN parent; a second minted identity \
+        is a pointer to a server that has never existed: root=\(run.root), parent=\(run.parent)
+        """)
+        #expect(run.spoken.contains("root=s_original"),
+                "and the worker was handed a different root from the one recorded: \(run.spoken)")
+    }
+
     @Test func `unrelated server processes never share one unknown root`() throws {
         // DRIVER — the real composition root. Two invocations with empty marks
         // are two accepting server instances, so each must mint once and the

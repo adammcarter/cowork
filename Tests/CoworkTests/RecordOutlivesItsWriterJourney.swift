@@ -117,6 +117,13 @@ struct RecordOutlivesItsWriterJourney {
 
         #expect(try #require(ran[3]).text.contains("state: succeeded"))
         #expect(watching.torn == 0, "a reader saw bytes that were neither one record nor the other")
+        #expect(watching.truncated == 0, """
+        a reader found the record file present and EMPTY \(watching.truncated) times. Installation \
+        is stage-then-atomic-rename precisely so a reader taking no lock sees the whole old \
+        record or the whole new one; a destination that is truncated and refilled in place puts \
+        every unlocked reader in cowork — status, list, output, sweep — in front of a file with \
+        nothing in it.
+        """)
         #expect(watching.generations.count > 1,
                 "the reader must have caught more than one version, or it raced nothing at all")
     }
@@ -136,12 +143,18 @@ private final class HammeringReader: @unchecked Sendable {
     private var running = true
     private var seenGenerations: Set<Int> = []
     private var tornReads = 0
+    private var truncatedReads = 0
 
     init(records: URL) {
         self.records = records
     }
 
     var torn: Int { lock.withLock { tornReads } }
+    /// A record file that EXISTS and is zero bytes. Counted apart from `torn`
+    /// because it is a different defect with a different cause: torn means the
+    /// bytes were a partial document, truncated means the destination had been
+    /// emptied and not yet refilled.
+    var truncated: Int { lock.withLock { truncatedReads } }
     var generations: Set<Int> { lock.withLock { seenGenerations } }
 
     func start() {
@@ -149,7 +162,19 @@ private final class HammeringReader: @unchecked Sendable {
             while lock.withLock({ running }) {
                 for directory in dispatchDirectories(under: records) {
                     let file = directory.appendingPathComponent("record.json")
-                    guard let data = try? Data(contentsOf: file), !data.isEmpty else { continue }
+                    // ABSENT and EMPTY are different observations, and folding
+                    // them together is what blinded this reader to the window it
+                    // exists to watch. A name that is momentarily absent is a
+                    // rename in flight and proves nothing against the store. A
+                    // file that is PRESENT and zero bytes is a destination that
+                    // has been truncated and not yet refilled — the state an
+                    // in-place write opens and an atomic rename cannot produce,
+                    // because a rename publishes a whole file or nothing.
+                    guard let data = try? Data(contentsOf: file) else { continue }
+                    guard !data.isEmpty else {
+                        lock.withLock { truncatedReads += 1 }
+                        continue
+                    }
                     guard let object = try? JSONSerialization.jsonObject(with: data)
                         as? [String: Any], object["id"] is String else {
                         lock.withLock { tornReads += 1 }

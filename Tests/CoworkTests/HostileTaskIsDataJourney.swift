@@ -68,5 +68,60 @@ struct HostileTaskIsDataJourney {
         #expect(!FileManager.default.fileExists(atPath: Self.canary),
                 "no shell interpreted the task — nothing ran that was not the worker")
     }
+
+    /// The half of the rule every fixture above is blind to.
+    ///
+    /// `{task}` substitutes WHOLE-ELEMENT: an argument that merely CONTAINS the
+    /// token is left verbatim and never expanded. Every row `JourneyStage`
+    /// builds declares `args = ["<script>", "{task}"]`, where the token IS the
+    /// whole element — and substring substitution is byte-identical on that
+    /// input. So the arms above stage the one configuration under which the rule
+    /// cannot be told apart from its violation.
+    ///
+    /// Entangling the token is what separates them. A build that substituted
+    /// substrings would grow the caller's bytes INSIDE a declared argument —
+    /// the caller's text entering a flag the operator wrote, which is the exact
+    /// thing whole-element substitution exists to prevent. The row must still
+    /// declare a bare `{task}` somewhere or it is refused at load, so both
+    /// spellings appear here and the worker reports each separately.
+    @Test func `an argument that merely contains the token is left verbatim`() throws {
+        #expect(!FileManager.default.fileExists(atPath: Self.canary),
+                "the canary was already there before this journey ran; it proves nothing now")
+
+        let task = "; touch /tmp/cowork-must-not-exist"
+        let worker = try stage.script("entangled", """
+        printf 'args=%s' "$#" >&2
+        printf 'one=%s|two=%s' "$1" "$2"
+        """)
+        let environment = try stage.configured("""
+        [cli.entangled]
+        executable = "/bin/sh"
+        args = ["\(worker)", "--prompt={task}", "{task}"]
+        task_delivery = "argv"
+
+        """)
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": task, "backend": "entangled", "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 20]) },
+        ], environment: environment)
+
+        let status = try #require(replies[3]).text
+        #expect(status.contains("args=2"), """
+        the entangled argument and the bare token did not both arrive as their own argument: \
+        \(status)
+        """)
+        #expect(spokenOnStdout(status) == "one=--prompt={task}|two=\(task)", """
+        the declared argument did not reach the worker verbatim. `--prompt={task}` is the \
+        operator's own text and the token inside it is not a substitution site; expanding it \
+        puts the caller's bytes inside a flag the caller never named: \(spokenOnStdout(status))
+        """)
+        #expect(!FileManager.default.fileExists(atPath: Self.canary),
+                "no shell interpreted the task — nothing ran that was not the worker")
+    }
 }
 //: @use-case:end dispatch.start.a_hostile_task_is_one_argument_and_never_a_command

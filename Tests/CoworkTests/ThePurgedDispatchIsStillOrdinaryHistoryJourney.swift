@@ -62,12 +62,39 @@ struct ThePurgedDispatchIsStillOrdinaryHistoryJourney {
         #expect(field("state", of: before) == "succeeded", "\(before.prefix(400))")
         let verdictBefore = try #require(field("verdict", of: before), "\(before.prefix(400))")
 
-        _ = try ranInOrder(2, to: "history", in: environment, labelled: "the runs that overflow")
+        let overflowing = try ranInOrder(2, to: "history", in: environment,
+                                         labelled: "the runs that overflow")
 
         let page = try outputPage(from: environment, id: oldest, source: "stdout")
         #expect(page.state == "purged", """
         nothing was reclaimed, so there is no purged dispatch for the rest of this row to be \
         about: \(page.summary)
+        """)
+
+        // The reclaim takes what it must and NOTHING MORE, and until now nothing
+        // here said so: every assertion in this suite is about the generation
+        // that went, so a build that emptied the whole root on every overflow
+        // satisfied all of them. Four generations of about 76,800 bytes against
+        // a 262,144-byte ceiling means removing exactly ONE brings the root back
+        // under it — so one is the whole of what may go.
+        let everyRun = early + overflowing
+        let states = try everyRun.map {
+            try outputPage(from: environment, id: $0, source: "stdout").state ?? "<no state>"
+        }
+        #expect(states.filter({ $0 == "purged" }).count == 1, """
+        \(states.filter({ $0 == "purged" }).count) of \(everyRun.count) transcripts were \
+        reclaimed where one was enough to get back under the ceiling. A purge that keeps going \
+        past its own stop condition takes the transcript it has just written along with the \
+        one it needed: \(zip(everyRun, states).map { "\($0.0.suffix(8))=\($0.1)" })
+        """)
+        let newest = try outputPage(from: environment, id: overflowing[1], source: "stdout")
+        #expect(newest.state == "available", """
+        the run that CAUSED the overflow lost its own transcript. The caller asked for this work \
+        and it is the one answer they have not read yet: \(newest.summary)
+        """)
+        #expect(newest.bytes?.isEmpty == false, """
+        the newest generation is `available` and carries no bytes, so the page is a shell of a \
+        transcript rather than the transcript: \(newest.summary)
         """)
 
         let after = try status(oldest, in: environment)

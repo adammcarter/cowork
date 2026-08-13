@@ -172,6 +172,54 @@ struct HandsProveABackendCanWriteAFileTests {
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
 
+    /// The revision is the SAME WORD `capabilities` derives, not merely a line
+    /// that starts the right way.
+    ///
+    /// The assertion above — `hasPrefix("configuration-snapshot-revision:")` —
+    /// is a presence check any constant whatever satisfies, and that was the
+    /// whole of what this suite said about the revision. But the claim is ONE
+    /// derivation, never two: `hands` and `capabilities` answer about the same
+    /// snapshot, and two answers from one configuration disagreeing about which
+    /// snapshot they came from would tell a caller the configuration reloaded
+    /// between the calls, so neither word could be trusted to mean anything.
+    ///
+    /// Two halves, because either alone is weak. The first says the word is the
+    /// one `Capabilities` derives; the second says the word MOVES when the
+    /// configuration does, which is what rules out a constant that happens to
+    /// match.
+    @Test func `the revision is the word capabilities derives and moves when the file does`()
+        async throws
+    {
+        let stage = try Stage()
+        let script = try stage.script("writer", """
+            \(Self.parseTask)
+            printf '%s\\n' "$nonce" > "$file"
+            """)
+        let backends = ["writer": stage.backend(running: script)]
+
+        let answer = try await stage.hands(backends: backends).rendered(for: "writer")
+        let opening = String(answer.split(separator: "\n", omittingEmptySubsequences: false)[0])
+
+        let derived = Capabilities.snapshotRevision(
+            of: Configuration(backends: backends, unrunnableBackends: [:], providers: [:]))
+        #expect(opening == "configuration-snapshot-revision: \(derived)", """
+        `hands` opened with a word `capabilities` does not derive from this configuration. A \
+        caller comparing the two is told the file reloaded between the calls: opened with \
+        `\(opening)`, capabilities derives `\(derived)`
+        """)
+
+        // A second configuration, differing by one row. A constant survives
+        // everything above and dies here.
+        let widened = ["writer": stage.backend(running: script),
+                       "second": stage.backend(running: script)]
+        let other = try await stage.hands(backends: widened).rendered(for: "writer")
+        let otherOpening = String(other.split(separator: "\n", omittingEmptySubsequences: false)[0])
+        #expect(otherOpening != opening, """
+        two different configurations opened with the same revision, so the word is not derived \
+        from the configuration at all and says nothing about which snapshot answered: \(opening)
+        """)
+    }
+
     // MARK: 2 · THE LIE
 
     @Test func `an exit zero with no file is not_proven and the attempt says succeeded`() async throws {

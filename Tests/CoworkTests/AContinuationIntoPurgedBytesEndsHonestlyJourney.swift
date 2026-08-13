@@ -53,6 +53,27 @@ struct AContinuationIntoPurgedBytesEndsHonestlyJourney {
         let cursor = try #require(first.cursor, "one page held it all: \(first.summary)")
         let generation = try #require(first.generation, "\(first.summary)")
 
+        // THE CONTROL, and without it nothing below means anything. Every
+        // assertion in this suite is about a resume that comes back `purged`,
+        // and both tests DELETE the generation before resuming — so the answer
+        // is the same whichever way the generation comparison goes, and a build
+        // that refused EVERY continuation satisfies the whole file. Resuming
+        // once here, while the generation is still on the disk, is what makes
+        // the `purged` below attributable to the purge.
+        let served = try outputPage(from: environment, id: oldest, source: "stdout", after: cursor)
+        #expect(served.state == "available", """
+        a continuation into a generation that is still on the disk was refused, so the `purged` \
+        answers below are not evidence of a purge — this build cannot resume at all: \
+        \(served.summary)
+        """)
+        #expect(served.generation == generation, """
+        the continuation was served out of a different generation than the one it named: \
+        \(served.summary)
+        """)
+        #expect(served.bytes?.isEmpty == false, """
+        an `available` page carrying no bytes is not a served continuation: \(served.summary)
+        """)
+
         _ = try ranInOrder(2, to: "paged", in: environment, labelled: "the runs that overflow")
         #expect(!hasGenerationOnDisk(oldest, under: records), """
         the generation the ceiling should have reclaimed is still on the disk, so the resume \

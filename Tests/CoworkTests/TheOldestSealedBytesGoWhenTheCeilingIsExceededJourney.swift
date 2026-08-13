@@ -37,6 +37,18 @@ struct TheOldestSealedBytesGoWhenTheCeilingIsExceededJourney {
                 + sealedCeiling(ceiling))
     }
 
+    /// What ONE dispatch's generations occupy on this disk right now, in bytes.
+    ///
+    /// `sealedBytesOnDisk` is the whole root, and the two boundary tests below
+    /// are arithmetic about one generation as well as about the sum. Zero for a
+    /// dispatch whose generation has been reclaimed, which is a fact those
+    /// assertions read rather than an absence they trip over.
+    private func bytesSealed(by id: String) -> Int {
+        sealedGenerations(under: records)
+            .filter { $0.dispatch == id }
+            .reduce(0) { $0 + $1.bytes }
+    }
+
     @Test func `the oldest generation goes when the sealed bytes pass the ceiling`() throws {
         #expect(canaryIsAbsent)
         // Four generations of roughly 76,800 bytes against a 262,144-byte
@@ -85,6 +97,130 @@ struct TheOldestSealedBytesGoWhenTheCeilingIsExceededJourney {
             something other than the quota is deleting generations: \(page.summary)
             """)
         }
+    }
+
+    @Test func `bytes that reach the ceiling exactly are not bytes that passed it`() throws {
+        #expect(canaryIsAbsent)
+        // THE BOUNDARY, and the one arithmetic the tests above cannot reach:
+        // every ceiling they name is comfortably over or comfortably under. The
+        // quota acts on bytes that EXCEED the budget and never on bytes that
+        // reach it, so at a usage equal to the ceiling to the byte, nothing is
+        // removed. A build guarding `usage >= ceiling` reclaims the oldest
+        // generation here — a transcript deleted to make room the disk already
+        // had.
+        //
+        // The ceiling has to be written before anything runs and the bytes can
+        // only be counted after, so it is arrived at in two passes over ONE
+        // records root: three runs under a ceiling nothing exceeds establish
+        // what one of these generations costs, and the fourth is dispatched
+        // under a ceiling that is exactly what the disk will hold once it has
+        // sealed. Identical worker, identical configuration, identical payload —
+        // so the fourth generation is the size the first three were, and that
+        // premise is asserted below rather than assumed.
+        let roomy = try station("edge", lines: 1200, ceiling: 8_388_608)
+        let earlier = try ranInOrder(3, to: "edge", in: roomy, labelled: "measuring a generation")
+        let sizes = earlier.map { bytesSealed(by: $0) }
+
+        let uniform = sizes.count == 3 && sizes.allSatisfy { $0 > 0 && $0 == sizes[0] }
+        #expect(uniform, """
+        three runs of one worker under one configuration sealed \(sizes) bytes, so the fourth \
+        cannot be predicted from them and this journey cannot place the ceiling on the boundary \
+        it exists to test:
+        \(sealedBytesBreakdown(under: records))
+        """)
+        let ceiling = sealedBytesOnDisk(under: records) + sizes[0]
+
+        let exact = try station("edge", lines: 1200, ceiling: ceiling)
+        let last = try ranInOrder(1, to: "edge", in: exact,
+                                  labelled: "the run that lands on the ceiling")[0]
+
+        #expect(bytesSealed(by: last) == sizes[0], """
+        the run that was meant to land on the ceiling sealed \(bytesSealed(by: last)) bytes \
+        against the \(sizes[0]) each of its predecessors did, so the disk missed the boundary by \
+        the difference and nothing below is about the boundary:
+        \(sealedBytesBreakdown(under: records))
+        """)
+
+        let onDisk = sealedBytesOnDisk(under: records)
+        #expect(onDisk == ceiling, """
+        the sealed generations occupy \(onDisk) bytes against a ceiling of exactly \(ceiling). \
+        reaching a budget is not passing it, and a build that reclaimed here deletes a \
+        transcript for bytes that were inside the budget all along:
+        \(sealedBytesBreakdown(under: records))
+        """)
+
+        for (index, id) in (earlier + [last]).enumerated() {
+            let page = try outputPage(from: exact, id: id, source: "stdout")
+            #expect(page.state == "available", """
+            run \(index) of four was reclaimed under a ceiling the sealed bytes exactly reach and \
+            never pass: \(page.summary)
+            """)
+        }
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `reclaiming stops at the ceiling rather than at the first thing under it`() throws {
+        #expect(canaryIsAbsent)
+        // The same boundary, one removal in. The ceiling IS what two of these
+        // generations occupy — measured rather than guessed — so a third run
+        // passes it, and taking the oldest brings the disk back to precisely the
+        // ceiling. That is where the pass has to stop. A build whose loop
+        // guarded `usage >= ceiling` goes round once more and takes the second
+        // generation too: two transcripts lost where one was needed, the second
+        // of them for bytes already inside the budget.
+        let roomy = try station("boundary", lines: 1200, ceiling: 8_388_608)
+        let earlier = try ranInOrder(2, to: "boundary", in: roomy,
+                                     labelled: "filling the ceiling exactly")
+        let sizes = earlier.map { bytesSealed(by: $0) }
+
+        let uniform = sizes.count == 2 && sizes.allSatisfy { $0 > 0 && $0 == sizes[0] }
+        #expect(uniform, """
+        two runs of one worker under one configuration sealed \(sizes) bytes, so the third \
+        cannot be predicted from them and the removal below cannot be made to land on the \
+        ceiling:
+        \(sealedBytesBreakdown(under: records))
+        """)
+        let ceiling = sealedBytesOnDisk(under: records)
+
+        let exact = try station("boundary", lines: 1200, ceiling: ceiling)
+        let last = try ranInOrder(1, to: "boundary", in: exact,
+                                  labelled: "the run that passes the ceiling")[0]
+
+        #expect(bytesSealed(by: last) == sizes[0], """
+        the run that passes the ceiling sealed \(bytesSealed(by: last)) bytes against the \
+        \(sizes[0]) each of its predecessors did, so removing the oldest cannot land the disk on \
+        the ceiling and nothing below is about where the pass stops:
+        \(sealedBytesBreakdown(under: records))
+        """)
+
+        let oldest = try outputPage(from: exact, id: earlier[0], source: "stdout")
+        #expect(oldest.state == "purged", """
+        the ceiling was passed and nothing was reclaimed at all, so there is no pass here to \
+        stop: \(oldest.summary)
+        """)
+
+        let second = try outputPage(from: exact, id: earlier[1], source: "stdout")
+        #expect(second.state == "available", """
+        reclaiming the oldest generation took the sealed bytes back to exactly the ceiling and \
+        the pass went round again. The second generation was inside the budget when it was \
+        deleted, which makes the ceiling a rule that keeps taking after it has been satisfied: \
+        \(second.summary)
+        """)
+
+        let newest = try outputPage(from: exact, id: last, source: "stdout")
+        #expect(newest.state == "available", """
+        the run that caused the ceiling to be exceeded is the one that must survive it: \
+        \(newest.summary)
+        """)
+
+        let onDisk = sealedBytesOnDisk(under: records)
+        #expect(onDisk == ceiling, """
+        the sealed generations occupy \(onDisk) bytes against a ceiling of exactly \(ceiling). \
+        one removal was enough to satisfy it, and anything beyond that is bytes reclaimed from \
+        inside the budget:
+        \(sealedBytesBreakdown(under: records))
+        """)
+        #expect(canaryIsAbsent)
     }
 
     @Test func `a dispatch larger than the whole ceiling still gets one defined answer`() throws {

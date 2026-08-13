@@ -128,6 +128,92 @@ struct ADeclarationIsReadUnderABoundJourney {
                 "a statement cowork could not accept did not decide the ending")
     }
 
+    /// The two bounds, spelled here rather than read from the build. A bound a
+    /// test takes from the code under test is not a bound.
+    private static let fieldBound = 4096
+    private static let fileBound = 1_048_576
+
+    @Test func `a field of exactly the maximum is carried rather than refused`() throws {
+        // The bound is a CEILING, not a barrier: 4096 bytes is the last reason
+        // a worker may state, and it has to arrive whole. The two-hundred-
+        // kilobyte case above is fifty times past it, so a build that refused
+        // at the bound itself — `<` where `<=` is written — passes that one and
+        // silently loses the longest statement anybody is allowed to make.
+        //
+        // The worker reports the length it actually wrote, so a fixture that
+        // drifted off the bound fails here rather than passing for the wrong
+        // reason.
+        let measured = stage.path("declared-field-bytes")
+        let ended = try ending(of: """
+        reason=$(printf '%*s' \(Self.fieldBound) '' | tr ' ' 'A')
+        printf '%s' "${#reason}" > '\(measured)'
+        printf '%s' '{"stop":"blocked","reason":"'"$reason"'",\
+        "token":"'"$COWORK_DECLARE_TOKEN"'"}' > "$COWORK_DECLARE_PATH"
+        exit 0
+        """, named: "atthefieldbound")
+
+        let wrote = (try? String(contentsOfFile: measured, encoding: .utf8)) ?? "nothing at all"
+        #expect(wrote == "\(Self.fieldBound)", """
+        the fixture is not one: the worker reports writing a \(wrote)-byte field rather than \
+        one on the \(Self.fieldBound)-byte bound, so nothing below is about the bound
+        """)
+        #expect(ended.status.contains("state: blocked"), "\(ended.status.prefix(300))")
+        #expect(ended.status.contains("verdict: blocked (declared)"),
+                "\(ended.status.prefix(300))")
+        #expect(!ended.status.contains("declare.field-too-large"),
+                "the longest statement a worker may make was refused: \(ended.status.prefix(300))")
+        // The VALUE, not merely the absence of a refusal: a build that accepted
+        // the statement and dropped the field would satisfy every line above.
+        #expect(ended.status.contains(
+            "diagnostic: reason=" + String(repeating: "A", count: Self.fieldBound)), """
+            the \(Self.fieldBound)-byte reason did not come back whole, and validated prose \
+            is what a caller reads: \(ended.status.prefix(300))
+            """)
+    }
+
+    @Test func `a statement of exactly the maximum size is read rather than refused`() throws {
+        // The same byte, one bound up. Four megabytes is four times past this,
+        // so a build that refused a file ON the limit — `<` where `<=` is
+        // written — passes the case above while making the largest statement
+        // cowork will read unwritable.
+        //
+        // Padded with JSON whitespace between members rather than with a longer
+        // field: the FILE bound is what is under test here, so the reason has
+        // to stay far below the field bound or two rules would be tangled in
+        // one fixture. The worker measures the file it wrote, so a fixture off
+        // the bound fails rather than passing for the wrong reason.
+        let measured = stage.path("declared-file-bytes")
+        let ended = try ending(of: #"""
+        opening='{"stop":"blocked","reason":"OUTPUT JOURNEY: on the file bound",'
+        opening="$opening"'"token":"'"$COWORK_DECLARE_TOKEN"'"'
+        pad=$(( \#(Self.fileBound) - ${#opening} - 1 ))
+        {
+          printf '%s' "$opening"
+          printf '%*s' "$pad" ''
+          printf '%s' '}'
+        } > "$COWORK_DECLARE_PATH"
+        wc -c < "$COWORK_DECLARE_PATH" | tr -d ' \n' > '\#(measured)'
+        exit 0
+        """#, named: "atthefilebound")
+
+        let wrote = (try? String(contentsOfFile: measured, encoding: .utf8)) ?? "nothing at all"
+        #expect(wrote == "\(Self.fileBound)", """
+        the fixture is not one: the worker reports writing a \(wrote)-byte statement rather \
+        than one on the \(Self.fileBound)-byte bound, so nothing below is about the bound
+        """)
+        #expect(ended.status.contains("state: blocked"), "\(ended.status.prefix(300))")
+        #expect(ended.status.contains("verdict: blocked (declared)"),
+                "\(ended.status.prefix(300))")
+        #expect(!ended.status.contains("declare.too-large"), """
+            the largest statement cowork will read was refused as too large: \
+            \(ended.status.prefix(300))
+            """)
+        #expect(ended.status.contains("diagnostic: reason=OUTPUT JOURNEY: on the file bound"), """
+            the statement was read but its reason did not arrive, which is the same silence \
+            a refusal would have produced: \(ended.status.prefix(300))
+            """)
+    }
+
     @Test func `a worker cannot make its own row unreadable through the declaration channel`()
         throws
     {

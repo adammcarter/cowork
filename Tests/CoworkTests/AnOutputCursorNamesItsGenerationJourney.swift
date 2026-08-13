@@ -100,6 +100,56 @@ struct AnOutputCursorNamesItsGenerationJourney {
         #expect(crossed.raw.hasPrefix("refused: "), "\(crossed.summary)")
     }
 
+    @Test func `a continuation into the generation it names serves the next page`() throws {
+        // The other four tests here are all REFUSALS, and a rule with two
+        // directions was watched in one. The generation comparison decides both:
+        // a token naming another generation is an administrative loss, and a
+        // token naming THIS one must be served. Inverted, every refusal above
+        // still reads exactly the same and no continuation past the first page
+        // ever succeeds — the tool answers `purged` for a generation sitting on
+        // the disk.
+        #expect(canaryIsAbsent)
+        let environment = try longAnswer("matching")
+        let id = try dispatched(to: "matching", in: environment)
+
+        let pages = try everyOutputPage(from: environment, id: id, source: "stdout",
+                                        maxBytes: 512)
+        #expect(pages.count > 1, """
+        512 bytes cannot hold 300 lines, so this traversal must have continued at least once \
+        or it proves nothing about continuing: \(pages.last?.summary ?? "no pages")
+        """)
+        #expect(pages.allSatisfy({ $0.state == "available" }), """
+        a continuation named the generation it was minted against and was answered as a loss. \
+        the generation is on the disk — nothing purged it: \
+        \(pages.first(where: { $0.state != "available" })?.summary ?? "")
+        """)
+        #expect(pages.allSatisfy({ $0.reason == nil }), "no page of a live generation has a reason")
+
+        // One generation, named the same way on every page. The claim is that a
+        // cursor BELONGS to a generation, so a traversal that wandered between
+        // two would satisfy every count above and still break the row.
+        let generations = Set(pages.compactMap(\.generation))
+        #expect(generations.count == 1, """
+        one traversal read \(generations.count) generations: \(generations.sorted())
+        """)
+
+        // Presence and count, not shape: the whole answer, both ends of it.
+        let whole = String(decoding: try everyOutputByte(from: environment, id: id,
+                                                         source: "stdout", maxBytes: 512),
+                           as: UTF8.self)
+        #expect(whole.contains("OUTPUT JOURNEY: line 0\n"), """
+        the first line the worker wrote is only reachable through a continuation — it is \
+        further from the tail than one 512-byte page: \(whole.prefix(200))
+        """)
+        #expect(whole.contains("OUTPUT JOURNEY: line 299"), "and the last line is still there")
+        let lines = whole.split(separator: "\n").filter { $0.hasPrefix("OUTPUT JOURNEY: line ") }
+        #expect(lines.count == 300, """
+        300 lines were written and \(lines.count) came back. a traversal that lost a page \
+        mid-way would still end without a cursor.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `an edited continuation is refused rather than interpreted`() throws {
         // A token is authenticated, not merely parsed. A build that read a
         // mutated cursor as a position would let a caller name a raw offset into

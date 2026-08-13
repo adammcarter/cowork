@@ -313,6 +313,75 @@ struct TheRouteDecidesWhetherAModelIsExpectedTests {
             """)
     }
 
+    // MARK: A model against a row this build cannot run
+
+    @Test func `a model against an unrunnable row is refused by the row, not by what the caller typed`()
+        async throws
+    {
+        // The third arm of the model route, and the only one nothing here
+        // reaches today: the prefix names a row that IS in the user's file and
+        // that this build cannot run. The refusal has to name THE ROW, because
+        // the row is the line the user has to go and fix — `tools/grok` is a
+        // relative spelling and the fix is in `[cli.grok]`, not in the string
+        // the caller typed at it.
+        //
+        // A build that named the whole `grok/big-pickle` instead sends somebody
+        // looking for a `[cli."grok/big-pickle"]` heading that is nowhere in
+        // their file, to fix an executable that row does not declare. It also
+        // reads as a different refusal entirely: `grok/big-pickle` cannot be run
+        // by this build is a sentence about a backend nobody wrote.
+        let file = try configured("""
+        [cli.grok]
+        executable = "tools/grok"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+        model_args = ["-m", "{model}"]
+
+        [cli.plain]
+        executable = "/bin/sh"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+        """)
+
+        // The premise, stated rather than assumed: `tools/grok` is a relative
+        // spelling, refused by `ExecutableResolution` on every machine with no
+        // dependence on what happens to sit on this one's path — so the reader
+        // kept the NAME and built no descriptor.
+        #expect(file.backends["grok"] == nil,
+                "the fixture stopped being a rejected row, and there is nothing unrunnable here")
+        #expect(file.unrunnableBackends["grok"] != nil, """
+            nothing recorded why grok cannot run, so this dispatch resolves as a name nobody \
+            wrote rather than as the row-with-a-model this test is about
+            """)
+
+        let failure = await #expect(throws: Dispatcher.Failure.self) {
+            try await self.dispatcher(file).dispatch(task: "summarise the release notes",
+                                                     backend: "grok/big-pickle",
+                                                     workspace: .unconfined)
+        }
+        let refusal = try #require(failure)
+
+        #expect(control.calls.isEmpty, """
+            a row this build cannot run reached the process seam under a qualified name: \
+            \(control.calls)
+            """)
+        #expect(refusal.message.contains("cannot be run by this build"), """
+            a row sitting in the user's own file was not answered as an unrunnable row — and \
+            accepting any refusal here would pass against a build that refuses it as a backend \
+            that does not exist: \(refusal.message)
+            """)
+        #expect(refusal.message.contains("grok"), """
+            the refusal does not name the row at all, so the caller is told no and nothing else: \
+            \(refusal.message)
+            """)
+        #expect(!refusal.message.contains("grok/big-pickle"), """
+            the refusal names the whole string the caller typed as the thing that cannot be run. \
+            `grok/big-pickle` is a backend nobody wrote: the row is `[cli.grok]`, the model came \
+            from the dispatch, and a user sent looking for the qualified heading will not find \
+            one: \(refusal.message)
+            """)
+    }
+
     // MARK: The refusal that was already there
 
     @Test(arguments: ["plain/mo\u{0}del", "pl\u{0}ain/model", "plain/model\u{0}"])

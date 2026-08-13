@@ -78,12 +78,31 @@ struct AToolCallIsAContinuationAndNeverAnAnswerJourney {
     "finish_reason":"stop"}]}
     """
 
+    /// The legacy spelling of the one above, and the arm that was missing.
+    ///
+    /// Every other `function_call` fixture here carries `"content": null`, so
+    /// the legacy guard is never what disqualifies them — with it removed the
+    /// body falls one step further to `message_content_is_not_text` and the
+    /// arm's assertions all still hold. That made the legacy half of this rule
+    /// unguarded while the `tool_calls` half had `textAndToolCalls` watching it.
+    /// Here the content IS text, so this guard is the only thing standing
+    /// between a continuation and a `succeeded` verdict.
+    private static let textAndFunctionCall = """
+    {"id":"cmpl-red","object":"chat.completion","choices":[{"index":0,\
+    "message":{"role":"assistant","content":"TOOLCALL-TEXT-b04e I will do that now",\
+    "function_call":{"name":"write_file",\
+    "arguments":"{\\"path\\":\\"/tmp/cowork-must-not-exist\\"}"}},\
+    "finish_reason":"stop"}]}
+    """
+
     @Test(arguments: [
         ("tool-calls", AToolCallIsAContinuationAndNeverAnAnswerJourney.toolCalls),
         ("legacy-function-call",
          AToolCallIsAContinuationAndNeverAnAnswerJourney.legacyFunctionCall),
         ("text-and-tool-calls",
          AToolCallIsAContinuationAndNeverAnAnswerJourney.textAndToolCalls),
+        ("text-and-legacy-function-call",
+         AToolCallIsAContinuationAndNeverAnAnswerJourney.textAndFunctionCall),
     ])
     func `a message carrying a tool request fails on its shape, not its reason`(
         payload: (name: String, body: String)

@@ -171,6 +171,54 @@ struct TheOutputToolServesSealedPagesJourney {
                 "an unserved tool refuses every page size, and proves nothing: \(page.summary)")
     }
 
+    /// The largest page `output` offers, spelled here rather than read from the
+    /// build. A bound a test takes from the code under test is not a bound.
+    private static let largestPage = 1_048_576
+
+    @Test func `the largest page cowork offers is served rather than refused`() throws {
+        // The ceiling is the last size a caller MAY name, not the first one
+        // refused. A build that refused at the ceiling itself — `>=` where `>`
+        // is written — passes every case above, because a zero, a negative and
+        // a billion are all far away from the one byte that decides it.
+        let environment = try speaker("ceiling")
+        let id = try dispatched(to: "ceiling", in: environment)
+
+        let page = try outputPage(from: environment, id: id, source: "stdout",
+                                  maxBytes: Self.largestPage)
+
+        #expect(!page.isError, """
+        `max_bytes: \(Self.largestPage)` is the largest page cowork offers and it was refused, \
+        so the largest page a caller may ask for is one nobody can ask for: \(page.summary)
+        """)
+        #expect(page.state == "available", "\(page.summary)")
+        let served = String(decoding: page.bytes ?? Data(), as: UTF8.self)
+        #expect(served.contains("OUTPUT JOURNEY: the opening"), """
+        a page the size of the whole channel has to CARRY the whole channel — an accepted \
+        call that served nothing is an empty answer wearing a success: \(page.summary)
+        """)
+        #expect(served.contains("OUTPUT JOURNEY: the conclusion"), "\(page.summary)")
+        #expect(page.cursor == nil,
+                "and nothing was left over to continue: \(page.summary)")
+    }
+
+    @Test func `one byte past the largest page is refused`() throws {
+        // The other side of the same byte. Without it the bound could sit
+        // anywhere above the ceiling and the test above would not notice.
+        let environment = try speaker("overceiling")
+        let id = try dispatched(to: "overceiling", in: environment)
+
+        let page = try outputPage(from: environment, id: id, source: "stdout",
+                                  maxBytes: Self.largestPage + 1)
+
+        #expect(page.isError, """
+            `max_bytes: \(Self.largestPage + 1)` is past the ceiling and was served: \
+            \(page.summary)
+            """)
+        #expect(page.raw.hasPrefix("refused: "), "\(page.summary)")
+        #expect(!page.raw.contains("no such tool"),
+                "an unserved tool refuses every page size, and proves nothing: \(page.summary)")
+    }
+
     @Test func `every page of one traversal names one generation`() throws {
         // Two reads of one dispatch must never be silently stitched from two
         // different generations. Naming it on every page is what lets a caller

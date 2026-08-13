@@ -114,6 +114,29 @@ struct UsageAccountingJourney {
         }, "\(statuses)")
     }
 
+    @Test func `a count of zero is reported rather than discarded as invalid`() throws {
+        // Zero is a NUMBER the transport stated, not a missing member: the
+        // endpoint said this completion read no prompt tokens. The list above
+        // walks a string, a null, a negative and a fraction — every one of them
+        // away from the boundary — so a build that dropped counts at `> 0`
+        // instead of `>= 0` passes all four while silently reporting "no prompt
+        // count" for a completion that carried one.
+        let status = try endpointStatus(
+            response: completion(usage: #"{"prompt_tokens":0,"completion_tokens":1,"total_tokens":1}"#),
+            named: "zero-prompt")
+
+        #expect(status.contains("usage: reported\nusage-source: endpoint.usage_object"),
+                "\(status)")
+        #expect(status.contains("usage-prompt-tokens: 0"), """
+        a zero the endpoint reported came back as no count at all, which is the same answer \
+        a completion that said nothing about prompt tokens gets: \(status)
+        """)
+        // The neighbours, so the assertion above is about the zero rather than
+        // about a build that lost the whole usage object.
+        #expect(status.contains("usage-completion-tokens: 1")
+            && status.contains("usage-total-tokens: 1"), "\(status)")
+    }
+
     @Test func `a length ending remains failed while its reported counts survive`() throws {
         let status = try endpointStatus(
             response: completion(usage: #"{"total_tokens":12}"#, finishing: "length"),

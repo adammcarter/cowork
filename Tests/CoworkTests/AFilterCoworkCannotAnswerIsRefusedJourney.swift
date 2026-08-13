@@ -156,6 +156,144 @@ struct AFilterCoworkCannotAnswerIsRefusedJourney {
         }
     }
 
+    /// The raw bounds, spelled here rather than read from the build. A bound a
+    /// test takes from the code under test is not a bound.
+    private static let taskFilterBytes = 2048
+    private static let workspaceFilterBytes = 1024
+    /// The bound the needle is held to AFTER the canonical caseless transform.
+    private static let foldedTaskFilterBytes = taskFilterBytes * 3
+
+    @Test func `a task filter of exactly the raw bound is answered rather than refused`() throws {
+        // The bound is a CEILING, not a barrier: 2048 bytes is the last needle
+        // a caller may spell. The oversized loop above asks for a megabyte —
+        // five hundred times past it — so a build that refused ON the bound
+        // (`<` where `<=` is written) passes that loop and loses the longest
+        // needle anybody is allowed to type, as a refusal rather than as an
+        // empty page.
+        let needle = String(repeating: "n", count: Self.taskFilterBytes)
+        try plant(PlantedRecord(id: plantedIdentifier(1),
+                                task: "FILTER JOURNEY: \(needle) and more"), under: records)
+        // A neighbour that does not carry it, so the filter provably narrowed
+        // rather than the root happening to hold one record.
+        try plantRecord(in: "succeeded", at: 2)
+
+        let page = try filteredListedPage(from: try stagedEnvironment(), filter: ["task": needle])
+
+        #expect(!page.isError,
+                """
+                    a \(needle.utf8.count)-byte needle is exactly the bound and was refused, \
+                    so the longest needle a caller may spell is one nobody may spell: \
+                    \(page.raw.prefix(200))
+                    """)
+        #expect(page.identifiers == [plantedIdentifier(1)],
+                """
+                    the needle on the bound was accepted and then matched nothing, which is \
+                    the empty answer a refusal was at least honest about: \(page.raw.prefix(200))
+                    """)
+    }
+
+    @Test func `a task filter one byte past the raw bound is refused`() throws {
+        // The other side of the same byte. Without it the bound could sit
+        // anywhere above 2048 and the test above would not notice.
+        try plantRecord(in: "succeeded", at: 1)
+        let needle = String(repeating: "n", count: Self.taskFilterBytes + 1)
+
+        let page = try filteredListedPage(from: try stagedEnvironment(), filter: ["task": needle])
+
+        #expect(page.isError,
+                "a \(needle.utf8.count)-byte needle passed the raw bound: \(page.raw.prefix(200))")
+        #expect(page.raw.hasPrefix("refused"),
+                "an oversized input is a refusal, never a fault: \(page.raw.prefix(200))")
+        #expect(!page.raw.contains(strayKeyRefusal),
+                "the refusal is about the SIZE, not the key: \(page.raw.prefix(200))")
+        #expect(page.rows.isEmpty, "a refusal returns no rows: \(page.raw.prefix(200))")
+    }
+
+    /// The scalar that expands the most under the matching profile, in BYTES:
+    /// U+0390 is two bytes and its canonical decomposition is U+03B9 U+0308
+    /// U+0301, six. None of the three has a case fold, so the decomposition is
+    /// already the canonical caseless form — which is why this test can name the
+    /// transformed size without reproducing the build's fold table.
+    private static let threefoldScalar = "\u{0390}"
+
+    @Test func `a needle that folds to exactly the folded bound is still answered`() throws {
+        // The bound after folding, which no fixture reaches: the oversized loop
+        // above is refused on RAW size long before anything is transformed, so
+        // the folded bound has never been exercised at all.
+        //
+        // 1024 of these is 2048 raw bytes — on the raw bound — and 6144 folded,
+        // exactly the folded bound. A build that refused ON it (`<` where `<=`
+        // is written) answers a needle it can perfectly well match with
+        // "the task filter folds to 6144 bytes, over the 6144-byte bound".
+        let needle = String(repeating: Self.threefoldScalar, count: Self.taskFilterBytes / 2)
+        #expect(needle.utf8.count == Self.taskFilterBytes,
+                "the fixture is not one: \(needle.utf8.count) raw bytes")
+        #expect(needle.decomposedStringWithCanonicalMapping.utf8.count
+            == Self.foldedTaskFilterBytes,
+                """
+                    the fixture is not one: it decomposes to \
+                    \(needle.decomposedStringWithCanonicalMapping.utf8.count) bytes rather than \
+                    landing on the folded bound
+                    """)
+
+        try plant(PlantedRecord(id: plantedIdentifier(1),
+                                task: "FILTER JOURNEY: \(needle) and more"), under: records)
+        try plantRecord(in: "succeeded", at: 2)
+
+        let page = try filteredListedPage(from: try stagedEnvironment(), filter: ["task": needle])
+
+        #expect(!page.isError,
+                "a needle folding to exactly the bound was refused: \(page.raw.prefix(200))")
+        #expect(page.identifiers == [plantedIdentifier(1)],
+                """
+                    the needle was accepted and matched nothing, so the record carrying it \
+                    is unfindable by the text it contains: \(page.raw.prefix(200))
+                    """)
+    }
+
+    @Test func `a workspace filter of exactly the raw bound is answered rather than refused`()
+        throws
+    {
+        // `PATH_MAX` is 1024 including the terminator, so a path this long is
+        // the longest a record can carry — and the oversized loop above asks
+        // with five kilobytes, which is nothing like this byte.
+        let path = "/" + String(repeating: "w", count: Self.workspaceFilterBytes - 1)
+        try plant(PlantedRecord(id: plantedIdentifier(1), workspacePath: path), under: records)
+        // A neighbour with no workspace at all, so the filter provably narrowed.
+        try plantRecord(in: "succeeded", at: 2)
+
+        let page = try filteredListedPage(from: try stagedEnvironment(),
+                                          filter: ["workspace": path])
+
+        #expect(!page.isError,
+                """
+                    a \(path.utf8.count)-byte path is exactly the bound and was refused, so a \
+                    dispatch in the longest workspace a filesystem allows cannot be asked \
+                    for by its own path: \(page.raw.prefix(200))
+                    """)
+        #expect(page.identifiers == [plantedIdentifier(1)],
+                """
+                    the path on the bound was accepted and then matched the record carrying \
+                    that exact path not at all: \(page.raw.prefix(200))
+                    """)
+    }
+
+    @Test func `a workspace filter one byte past the raw bound is refused`() throws {
+        try plantRecord(in: "succeeded", at: 1)
+        let path = "/" + String(repeating: "w", count: Self.workspaceFilterBytes)
+
+        let page = try filteredListedPage(from: try stagedEnvironment(),
+                                          filter: ["workspace": path])
+
+        #expect(page.isError,
+                "a \(path.utf8.count)-byte path passed the raw bound: \(page.raw.prefix(200))")
+        #expect(page.raw.hasPrefix("refused"),
+                "an oversized input is a refusal, never a fault: \(page.raw.prefix(200))")
+        #expect(!page.raw.contains(strayKeyRefusal),
+                "the refusal is about the SIZE, not the key: \(page.raw.prefix(200))")
+        #expect(page.rows.isEmpty, "a refusal returns no rows: \(page.raw.prefix(200))")
+    }
+
     @Test func `refuses a backend by syntax and never by configuration membership`() throws {
         try plant(PlantedRecord(id: plantedIdentifier(1),
                                 backend: "some_other_backend",

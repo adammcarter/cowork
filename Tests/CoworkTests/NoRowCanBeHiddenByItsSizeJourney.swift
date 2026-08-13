@@ -251,6 +251,106 @@ struct NoRowCanBeHiddenByItsSizeJourney {
                 "and the record beside it still came back")
     }
 
+    /// The pre-decode limit itself, spelled here rather than read from the
+    /// build. A bound a test takes from the code under test is not a bound.
+    private static let projectionLimitBytes = 16 * 1024 * 1024
+
+    /// What a record file actually weighs on disk.
+    ///
+    /// The exact total is the whole question in the two tests below, so it is
+    /// measured rather than reasoned about: a fixture helper whose JSON envelope
+    /// changed length would otherwise move the boundary quietly and leave both
+    /// tests green about a byte neither of them was on any more.
+    private func recordFileBytes(of id: String) throws -> Int {
+        let attributes = try FileManager.default
+            .attributesOfItem(atPath: recordFile(of: id, under: records).path)
+        // `-1` rather than a fatal error, so a record with no size on disk
+        // fails the caller's assertion about the byte it is on rather than
+        // taking the whole test out on the way to it.
+        return (attributes[.size] as? NSNumber)?.intValue ?? -1
+    }
+
+    /// The bytes `plantEnormousRecord` spends on everything that is not the
+    /// task, measured by planting one with no task and weighing it.
+    private func envelopeBytes() throws -> Int {
+        let probe = plantedIdentifier(99)
+        try plantEnormousRecord(probe, under: records, taskBytes: 0)
+        let bytes = try recordFileBytes(of: probe)
+        // Taken away again: it is a measurement, not a fixture, and a listing
+        // that returned it would be answering about the ruler.
+        try uproot(probe, under: records)
+        return bytes
+    }
+
+    @Test func `a record of exactly the projection limit is projected rather than refused`()
+        throws
+    {
+        // The limit is a CEILING, not a barrier: sixteen megabytes is the
+        // largest record a projection will read, and it has to come back as an
+        // ordinary row. The sixty-four megabyte fixture above is four times
+        // past it, so a build that refused ON the limit — `>=` where `>` is
+        // written — passes that one while tagging a record it can read
+        // perfectly well as unreadable, which is a dispatch reported as damage.
+        try plant(PlantedRecord(id: plantedIdentifier(1), task: "LIST JOURNEY: an ordinary record"),
+                  under: records)
+        let envelope = try envelopeBytes()
+        let taskBytes = Self.projectionLimitBytes - envelope
+        try plantEnormousRecord(plantedIdentifier(2), under: records, taskBytes: taskBytes)
+        let planted = try recordFileBytes(of: plantedIdentifier(2))
+        #expect(planted == Self.projectionLimitBytes, """
+        the fixture is not one: it weighs \(planted) bytes rather than the \
+        \(Self.projectionLimitBytes) this test exists to sit on
+        """)
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: 20)
+
+        let row = try #require(page.row(plantedIdentifier(2)), """
+            the record on the limit is not in the listing at all: \(page.raw.prefix(400))
+            """)
+        #expect(row["error"] == nil, """
+        a record ON the limit came back tagged `\(row["error"] ?? "")` — the limit is the \
+        largest a projection WILL read, and the byte after it is the first one refused: \
+        \(row["detail"] ?? "no detail")
+        """)
+        // The row's own contents, not merely the absence of a tag: a build that
+        // returned an empty row here would satisfy the line above.
+        #expect(row["state"] == "succeeded", "\(String(describing: row.fields))")
+        #expect(row["task-bytes"] == "\(taskBytes)", """
+            the true length of a record on the limit is still said plainly: \
+            \(String(describing: row.fields))
+            """)
+        #expect(row["task-truncated"] == "true", "\(String(describing: row.fields))")
+        #expect(page.raw.utf8.count <= Self.pageCeiling,
+                "a sixteen megabyte record produced a \(page.raw.utf8.count) byte page")
+        #expect(page.row(plantedIdentifier(1))?["state"] == "succeeded",
+                "and the record beside it still came back")
+    }
+
+    @Test func `a record one byte past the projection limit is unreadable`() throws {
+        // The other side of the same byte. Without it the limit could sit
+        // anywhere between sixteen and sixty-four megabytes and the test above
+        // would not notice.
+        try plant(PlantedRecord(id: plantedIdentifier(1), task: "LIST JOURNEY: an ordinary record"),
+                  under: records)
+        let envelope = try envelopeBytes()
+        let taskBytes = Self.projectionLimitBytes + 1 - envelope
+        try plantEnormousRecord(plantedIdentifier(2), under: records, taskBytes: taskBytes)
+        let planted = try recordFileBytes(of: plantedIdentifier(2))
+        #expect(planted == Self.projectionLimitBytes + 1, """
+        the fixture is not one: it weighs \(planted) bytes rather than the one byte past \
+        \(Self.projectionLimitBytes) this test exists to sit on
+        """)
+
+        let page = try listedPage(from: try stagedEnvironment(), maxRows: 20)
+
+        let row = try #require(page.row(plantedIdentifier(2)), """
+            a record too large to read is not one that never existed: \(page.raw.prefix(400))
+            """)
+        #expect(row["error"] == "unreadable", "\(String(describing: row.fields))")
+        #expect(page.row(plantedIdentifier(1))?["state"] == "succeeded",
+                "and the record beside it still came back")
+    }
+
     @Test func `a root of nothing but damaged records still advances and ends`() throws {
         // Every existing damage fixture keeps a healthy row beside it, so
         // "the damage did not take the traversal down" has only ever been

@@ -164,6 +164,50 @@ struct InvocationTests {
 
         #expect(invocation.environment.isEmpty)
     }
+
+    /// The same row, at the layer that actually decides it.
+    ///
+    /// Everything above goes through `Invocation.building` and
+    /// `Invocation.overriding`, and `overriding`'s own doc-comment says it
+    /// "is also unreachable in production: the child environment is built only
+    /// through `ChildEnvironment.built(declaring:)`, which applies that
+    /// filter." So this suite could watch a row's `PATH` win — see
+    /// `an entry overrides the base rather than duplicating it` — while the
+    /// production path was doing the opposite, and nothing here could tell.
+    ///
+    /// Both directions in one test, because either alone is satisfied by a
+    /// build that has the rule exactly backwards. Inverted, no ordinary declared
+    /// entry reaches the worker at all, and the protected names become the ONLY
+    /// ones a row can set — which is precisely the ADR 006 clause 6 hole the
+    /// filter exists to close: a row that can replace `PATH` chooses which
+    /// program runs, and one that can set `DYLD_INSERT_LIBRARIES` runs its own
+    /// code inside somebody else's.
+    @Test func `a declared entry reaches the worker and a protected name never does`() {
+        let smuggled = "/tmp/cowork-must-not-exist"
+        let built = ChildEnvironment.built(
+            declaring: ["OPENCODE_MODEL": "omlx/Ornith-1.0-9B-4bit",
+                        "PATH": smuggled,
+                        "DYLD_INSERT_LIBRARIES": smuggled,
+                        "BASH_ENV": smuggled,
+                        "SHELL": smuggled],
+            from: ["HOME": "/home/someone"])
+
+        #expect(built["OPENCODE_MODEL"] == "omlx/Ornith-1.0-9B-4bit", """
+        an ordinary declared entry did not reach the worker, so a row cannot configure the tool \
+        it is running at all: \(built["OPENCODE_MODEL"] ?? "absent")
+        """)
+        for name in ["PATH", "DYLD_INSERT_LIBRARIES", "BASH_ENV", "SHELL"] {
+            #expect(built[name] != smuggled, """
+            a row set `\(name)`, which decides what code runs inside the worker rather than \
+            what the worker does. It is added last and must be unable to displace anything: \
+            \(built[name] ?? "absent")
+            """)
+        }
+        #expect(built["PATH"] != nil, """
+        the protected name was not merely refused to the row, it was dropped — the worker gets \
+        no search path at all.
+        """)
+    }
 }
 
 /// Reading a descriptor out of the real cowork TOML.

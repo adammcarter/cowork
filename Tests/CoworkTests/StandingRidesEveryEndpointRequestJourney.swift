@@ -80,6 +80,37 @@ struct StandingRidesEveryEndpointRequestJourney {
             and the task itself is still there beside it: \(request.summary)
             """)
 
+        // ORDER, which nothing above can see. The lookup that found the system
+        // message is keyed on the role and is indifferent to where it sits, and
+        // `contains` says only that a user turn exists somewhere. The rule the
+        // builder's own comment states is that the prose goes in FIRST — rules
+        // for the exchange precede the turn they govern, which is what the
+        // dialect's system slot means. Sent the other way round, against a host
+        // that honours only a leading system message, the caller's standing
+        // instructions are ignored while the record still says
+        // `endpoint.standing-in-request`.
+        //
+        // Presence and count as well as position: a build that sent the two in
+        // the right order and also smuggled a third message past the caller
+        // would satisfy every index assertion on its own.
+        #expect(messages.count == 2, """
+            this dispatch handed cowork one piece of standing prose and one task, so the request \
+            carries exactly two messages. \(messages.count) went out: \
+            \(messages.map { $0["role"] as? String ?? "<no role>" })
+            """)
+        #expect(messages.first?["role"] as? String == "system", """
+            the rules do not lead the request. The first message is \
+            `\(messages.first?["role"] as? String ?? "<no role>")`, so a provider that honours \
+            only a leading system message was sent the task before the rules governing it: \
+            \(request.summary)
+            """)
+        #expect(messages.last?["role"] as? String == "user", """
+            the task is not the turn being governed: \(request.summary)
+            """)
+        #expect(messages.last?["content"] as? String == "what are the rules", """
+            and the user turn is the caller's task verbatim: \(request.summary)
+            """)
+
         #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
 

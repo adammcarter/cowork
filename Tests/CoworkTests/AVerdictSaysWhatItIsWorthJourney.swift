@@ -54,6 +54,48 @@ struct AVerdictSaysWhatItIsWorthJourney {
                 "nothing the worker printed can promote a verdict")
     }
 
+    /// The other half of the row, and the half nothing here could see.
+    ///
+    /// Both workers above declare NOTHING, and the only claim this suite made
+    /// about `declared` was that it is ABSENT. A row promising that a statement
+    /// and a number are told apart was verified by a suite in which one of the
+    /// two never occurred: every assertion still held with the promotion
+    /// removed, because there was nothing to promote.
+    ///
+    /// This worker goes through the reviewed declaration channel — the one door
+    /// into cowork from inside a worker — so its answer is evidence rather than
+    /// prose. Read at exit-code strength instead, a caller downgrades a real
+    /// statement to a guess and cannot tell a worker that stopped to ask a
+    /// question from a process that merely stopped.
+    @Test func `a verified statement is worth more than the number beside it`() throws {
+        let status = try ending(of: """
+        printf '%s' '{"stop":"needs_input","reason":"two schemas fit",\
+        "question":"which one?","token":"'"$COWORK_DECLARE_TOKEN"'"}' > "$COWORK_DECLARE_PATH"
+        exit 0
+        """, named: "declarer")
+
+        #expect(status.contains("state: needs_input"), """
+        the worker declared through the channel it was handed and the ending does not say so: \
+        \(status)
+        """)
+        #expect(status.contains("verdict: needs_input (declared)"), """
+        the verdict is not marked as the worker's own verified statement. `declared` is the only \
+        thing separating an answer cowork READ from one it INFERRED from an exit status — and \
+        this worker exited 0, so at exit-code strength it reads as a plain success: \(status)
+        """)
+        #expect(!status.contains("verdict: needs_input (exit_code_only)"), """
+        a statement made through the reviewed channel was reported at the strength of the number \
+        that happened to sit beside it: \(status)
+        """)
+        // Presence, not just the strength word: the statement's own content has
+        // to arrive too, or `declared` is a label on nothing.
+        #expect(status.contains("diagnostic: reason=two schemas fit"), "\(status)")
+        #expect(status.contains("diagnostic: question=which one?"), """
+        the question is what makes `needs_input` answerable; without it the caller is told to \
+        respond and given nothing to respond to: \(status)
+        """)
+    }
+
     @Test func `a failure from an exit status alone is qualified the same way`() throws {
         // The qualification is not a decoration on good news. A caller deciding
         // how much to trust a failure needs to know it was read from a number

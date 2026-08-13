@@ -57,6 +57,19 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
                 : stage.backend("agent", running: image))
     }
 
+    /// A world whose row declares exactly ONE half of the continuation contract.
+    ///
+    /// `continuingBackend` cannot express it — it writes both keys, which is the
+    /// whole of what it is for — so the lonely key is appended to a plain row
+    /// here, spelled the way the format spells it. A half-declared row is
+    /// reported as unperformed at load rather than refused, so the server still
+    /// serves and `capabilities` still has to answer for the row.
+    private func world(declaringOnly half: String) throws -> [String: String] {
+        let image = try stage.continuationExecutable(
+            "half", ContinuationWorkers.echoing("T-HANDLE", saying: followUpPayload(subject)))
+        return try stage.configured(stage.backend("agent", running: image) + half + "\n")
+    }
+
     private func toolList(in environment: [String: String]) throws -> [String: Any] {
         try converse([
             { _ in .initialize },
@@ -212,6 +225,38 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
                 and a row that declares neither key still declares no continuation mechanism \
                 — saying otherwise would report a capability a caller cannot use: \(silent)
                 """)
+    }
+
+    @Test(arguments: ["continuation_field = \"session_id\"",
+                      "resume_args = [\"--resume\", \"{resume}\"]"])
+    func `a row declaring one half of the continuation contract declares no mechanism`(
+        half: String
+    ) throws {
+        // The pair above has BOTH keys or NEITHER, and neither of those worlds
+        // can tell a build reading "one key is enough" apart from one that
+        // requires both — they agree on every row that declares two and on every
+        // row that declares none. A row naming exactly one tells them apart, and
+        // it is the row that matters: cowork reads the handle out of the field a
+        // row names and puts it back through the arguments a row declares, so a
+        // row naming one of them has cowork operating half a mechanism, which is
+        // no mechanism. `carriesStanding` keeps the same rule for the same
+        // reason.
+        let answered = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+        ], environment: try world(declaringOnly: half))[2]?.text ?? ""
+
+        #expect(answered.contains("resume: "), """
+        the half-declared row produced no `resume` line at all, so nothing below is about what \
+        cowork says of it — a file this build could not read is a different failure from a row \
+        it reports honestly: \(answered)
+        """)
+        #expect(answered.contains("resume: not_declared"), """
+        the row declares `\(half)` and nothing else of the contract. Reporting a continuation \
+        here offers a caller a mechanism that cannot run: cowork would be reading a handle it \
+        has nowhere to send back, or declaring somewhere to send one it never read: \(answered)
+        """)
     }
 }
 //: @use-case:end dispatch.continuation.follow_up_is_the_tenth_tool_and_declares_its_arguments

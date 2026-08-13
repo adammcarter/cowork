@@ -109,4 +109,87 @@ struct TheLaunchWindowNamesUncertaintyJourney {
         #expect(stored["sawEOF"] as? String == "unknown",
                 "nothing was spawned, so there was no stream to watch end")
     }
+
+    @Test func `a dispatch caught mid launch by a lost owner ends cancelled rather than staying there`()
+        throws
+    {
+        // The OTHER ending the window really reaches, and the one that keeps it
+        // from being a trap. ADR 018 clause 1 lets `launching` end `failed`,
+        // `cancelled` or `timed_out` and no other way; a lost owner is the
+        // middle one, because no worker outcome was observed at all and for a
+        // record caught mid-launch cowork does not even know whether a spawn
+        // happened. A build whose window could not end `cancelled` leaves this
+        // record `launching` for ever — a live state with no live process, which
+        // no later sweep can settle and no `wait` can ever return from.
+        //
+        // The window cannot be held open from outside: it is over before
+        // `dispatch` answers, which is what the two tests above are built
+        // around. So the record is put back into the state a process that died
+        // inside it would have left behind, and it is the STATE rather than the
+        // route to it that the ending is about — the same seam, for the same
+        // reason, that `OwnerLossEndsCancelledJourney` uses to stage a settled
+        // record whose evidence never arrived.
+        let pids = stage.path("worker-pids")
+        let environment = try stage.configured(
+            stage.backend("loiterer", running: try stage.script("loiterer",
+                                                                loiteringWorker(recording: pids))))
+
+        // `converse` ends the session with a signal, which runs none of cowork's
+        // departure: no ending is claimed, no worker is stopped, and the record
+        // is left exactly as an outright kill would leave it.
+        let held = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+            { replies in
+                _ = processesRecorded(in: pids)
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
+            },
+        ], environment: environment)
+
+        let id = identifier(held[2])
+        let orphans = processesRecorded(in: pids)
+        defer { stopSurvivors(orphans) }
+        #expect(try #require(held[3]).text.contains("state: running"),
+                "there was live work to lose, which is what makes the rest of this mean anything")
+        #expect(orphans.contains { stillRunning($0) },
+                "the worker outlived its cowork, so nobody watched this dispatch end")
+
+        var stored = try #require(storedRecord(id, under: records))
+        #expect(stored["state"] as? String == "running", """
+        it really did leave the window, so the edit below puts it back into one rather than \
+        asserting about a state this record was already in
+        """)
+        #expect(stored["verdictState"] as? String == nil,
+                "and nothing had ended it, which is the whole of what the window claims")
+        stored["state"] = "launching"
+        try JSONSerialization.data(withJSONObject: stored, options: [.sortedKeys])
+            .write(to: recordFile(of: id, under: records))
+
+        // A second cowork over the same root: it holds none of the first one's
+        // memory and has only the record to go on, which is exactly the reader
+        // the launch window exists for.
+        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                            environment: environment)
+        let reconciled = try #require(later[2]).text
+
+        #expect(reconciled.contains("state: cancelled"), """
+        a dispatch caught mid-launch by a lost owner was not ended. `launching` means nobody \
+        knows yet, and after the process answerable for it has gone nobody ever will — a record \
+        left there is a live state with no live process, and a caller waiting on it waits for \
+        ever: \(reconciled)
+        """)
+        #expect(!reconciled.contains("state: launching"), """
+        and it is not still sitting in the window it was caught in: \(reconciled)
+        """)
+        #expect(reconciled.contains("diagnostic: owner-lost"), """
+        ended for the reason that is true — the process answerable for it went — rather than as \
+        a launch somebody watched fail: \(reconciled)
+        """)
+        #expect(storedRecord(id, under: records)?["state"] as? String == "cancelled", """
+        and the ending is on the disk, where the next reader finds it: \
+        \(String(describing: storedRecord(id, under: records)?["state"]))
+        """)
+    }
 }

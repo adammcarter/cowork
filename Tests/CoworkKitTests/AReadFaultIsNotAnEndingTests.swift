@@ -73,6 +73,41 @@ struct AReadFaultIsNotAnEndingTests {
         }
         #expect(errno == EIO)
     }
+
+    @Test func `a cutoff arriving behind an end of file never becomes the channel's ending`() {
+        // The ONE terminal event, when two paths reach one. Both really do, in
+        // every ordinary run: the read handler sees the end-of-file and cancels
+        // itself, and the release path afterwards delivers the cutoff that says
+        // cowork stopped listening. The first stands, because the alternative
+        // converts a channel that genuinely finished into one cowork merely
+        // walked away from — and only an end-of-file makes retained bytes a
+        // complete suffix.
+        //
+        // Staged on `TerminalOnce` directly, and that is a statement about where
+        // the rule is observable rather than a preference. The two paths cannot
+        // be raced through a real pipe on demand, and downstream the ring's own
+        // `finish` keeps the first ending too — so a build that delivered both
+        // events is invisible from every surface above this one, right out to
+        // the sealed page. This is the layer that decides it.
+        let seen = Collected()
+        let ending = TerminalOnce()
+
+        ending.reached(.eof) { seen.record($0) }
+        ending.reached(.cutoff(reason: "stopped_reading")) { seen.record($0) }
+
+        let endedAtEOF: Bool = if case .eof? = seen.terminals.first { true } else { false }
+
+        #expect(seen.terminals.count == 1, """
+            a channel was handed \(seen.terminals.count) terminal events. A descriptor gets \
+            exactly one, whichever path reaches one first: \(seen.terminals)
+            """)
+        #expect(endedAtEOF, """
+            the ending that stood was \(String(describing: seen.terminals.first)) rather than the \
+            end-of-file that was read first. A cutoff behind an eof claims cowork stopped \
+            listening to a channel that had already finished, and the bytes it retained stop \
+            being a complete suffix of what the worker said
+            """)
+    }
 }
 
 /// Collects what a stream listener was handed, keeping bytes and endings apart

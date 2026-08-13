@@ -48,6 +48,27 @@ struct AnUntrustedSealTimeMakesNothingImmortalJourney {
         try outputPage(from: environment, id: id, source: "stdout")
     }
 
+    /// The key a manifest records its seal ORDER under.
+    ///
+    /// One spelling, said out loud for the reason `sealTimeKey` is: a journey
+    /// removing a field under a name the quota does not read would prove nothing
+    /// about the quota.
+    private let sealOrderKey = "sequence"
+
+    /// Take a generation's manifest back to one recording no seal order at all —
+    /// what a build that never counted them wrote, and what a backup restored
+    /// from one still says.
+    ///
+    /// The version and the seal time are deliberately left exactly as they are.
+    /// The AGE rule judges a manifest by those two, so moving either would give
+    /// this generation a different answer from the age rule as well, and the
+    /// quota would no longer be the only thing that could have removed it.
+    private func plantNoSealOrder(of id: String) throws {
+        try rewriteManifest(of: id, under: records) { manifest in
+            manifest.removeValue(forKey: sealOrderKey)
+        }
+    }
+
     @Test func `a far future stamp does not buy a generation immortality`() throws {
         #expect(canaryIsAbsent)
         // Room for exactly one generation, so the second run forces a choice
@@ -104,6 +125,53 @@ struct AnUntrustedSealTimeMakesNothingImmortalJourney {
         #expect(genuine.state == "purged", """
         the genuinely oldest generation survived while the ceiling was exceeded: \
         \(genuine.summary)
+        """)
+    }
+
+    @Test func `a generation recording no order at all goes before every generation that has one`()
+        throws
+    {
+        // The other way a generation can be untrustworthy about its own age, and
+        // the one the ORDER has to answer: a manifest that records no seal order
+        // whatsoever. A build wrote it before the counter existed, so it was
+        // sealed before everything that carries a number — an absent order is
+        // not a late position and it is not a zero either, it is the fact that
+        // this generation predates every generation cowork can place.
+        //
+        // Room for two, so the third run reclaims exactly one and the only
+        // question is WHICH. A build that read absence as "reclaim it last"
+        // keeps the unplaceable generation for ever and takes a genuinely
+        // ordered one instead, which is immortality bought by omission — the
+        // same purchase the far-future stamp above must not be able to make.
+        let ceiling = 180_000
+        let environment = try station("orderless", ceiling: ceiling)
+
+        let ordered = try ranInOrder(1, to: "orderless", in: environment,
+                                     labelled: "the ordered run")[0]
+        let orderless = try ranInOrder(1, to: "orderless", in: environment,
+                                       labelled: "the run whose order is removed")[0]
+        try plantNoSealOrder(of: orderless)
+        _ = try ranInOrder(1, to: "orderless", in: environment,
+                           labelled: "the run that overflows")
+
+        let victim = try page(orderless, in: environment)
+        #expect(victim.state == "purged", """
+        the generation carrying no seal order at all outlived one cowork can place in its own \
+        ordering. A generation sealed before the counter existed is older than everything \
+        carrying a number, and reading its absence as a late position is how a transcript \
+        becomes immortal by leaving a field out: \(victim.summary)
+        """)
+
+        let survivor = try page(ordered, in: environment)
+        #expect(survivor.state == "available", """
+        the earliest generation cowork can ORDER was reclaimed while one it cannot order at all \
+        sat beside it: \(survivor.summary)
+        """)
+
+        let onDisk = sealedBytesOnDisk(under: records)
+        #expect(onDisk <= ceiling, """
+        \(onDisk) bytes against a ceiling of \(ceiling):
+        \(sealedBytesBreakdown(under: records))
         """)
     }
 }
