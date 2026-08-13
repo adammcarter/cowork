@@ -52,6 +52,46 @@ struct AnEndpointRowCarriesALiveReachabilityObservationJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `keeps a status that arrived even when the connection died after it`() throws {
+        // The PRECEDENCE, and the only shape that can see it. Both arms above
+        // deliver a status with nothing following it, so a build that let any
+        // later fault veto the status satisfies them exactly.
+        //
+        // Here the endpoint answers 200 with a Content-Length it never
+        // delivers, then closes — so the receive carries a status AND a
+        // transport fault. Something answered, and the row's whole job is to
+        // say so. Ranking the fault first reports a live endpoint as
+        // unreachable because its body was cut, which is an observation about
+        // the body and not about whether anyone was home.
+        #expect(canaryIsAbsent)
+        let endpoint = try StubEndpoint(stage, named: "cut-after-status", producing: """
+        {
+          printf 'HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: 100000\\r\\n\\r\\n'
+          printf '{"data":['
+        }
+        """)
+        try endpoint.start()
+        defer { endpoint.stop() }
+
+        let answer = try capabilityAnswer(from: try stage.catalogueConfigured(
+            stage.providerRow("served", port: endpoint.port)))
+        let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
+
+        #expect(row["reachability"] == "reachable", """
+        an endpoint that answered 200 and then dropped the connection is reported as \
+        `\(row["reachability"] ?? "nothing")`. A status is proof something answered, and a fault \
+        that arrived after it cannot un-answer it: \(row.fields)
+        """)
+        #expect(row["reachability-http"] == "200", """
+        the status that arrived is not carried: \(row.fields)
+        """)
+        #expect(row["reachability-fault"] == nil, """
+        a reachable row carries a fault as well as a status, so a caller cannot tell which of \
+        the two it is being told: \(row.fields)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `gets the models path and authenticates only the declared row`() throws {
         let requestStage = try JourneyStage()
         let guarded = try StubEndpoint(

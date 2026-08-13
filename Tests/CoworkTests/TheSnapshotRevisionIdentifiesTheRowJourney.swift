@@ -116,6 +116,38 @@ struct TheSnapshotRevisionIdentifiesTheRowJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `changes on the dialect alone, with every path pinned to the same words`() throws {
+        // The `kind` arm above cannot see the dialect FIELD, and passes without
+        // it. Changing `kind` also changes which paths the dialect defaults to,
+        // so two rows differing only in `kind` differ in the canonical line
+        // several times over — and a build that dropped the dialect from the
+        // digest keeps that arm green on the side effects alone.
+        //
+        // Here both rows spell out the same chat and models paths, so the
+        // dialect is the ONLY thing left that differs. The dialect decides the
+        // request SHAPE, which is a different contract even when both rows
+        // address the same resource over the same base URL.
+        #expect(canaryIsAbsent)
+        let paths = """
+        chat_path = "v1/chat/completions"
+        models_path = "v1/models"
+        """
+
+        let compatible = try revision(of: row(paths))
+        let anthropic = try revision(of: row(paths + "\nkind = \"anthropic\""))
+
+        let one = try #require(compatible, "no revision for the default dialect")
+        let other = try #require(anthropic, "no revision for the anthropic dialect")
+        #expect(one != other, """
+        two rows addressing the same paths over the same base URL, one speaking \
+        `openai_compatible` and one speaking `anthropic`, produced the same revision `\(one)`. \
+        The dialect decides how the request is SHAPED, so these are two contracts — and a \
+        caller holding this word to check whether its facts are still current is told nothing \
+        changed.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `tells a row that omits a path from one that spells out the default`() throws {
         // The case that says WHERE identity is computed. `Provider` folds an
         // omitted path into the dialect's default as it is constructed, so by

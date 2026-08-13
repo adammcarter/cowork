@@ -25,7 +25,20 @@ struct AProbeIsAnObservationAndNeverReDecidesConfigurationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in endpoint.stop(); return .call(id: 3, "capabilities", [:]) },
+            { _ in
+                endpoint.stop()
+                // Across a WALL-CLOCK SECOND, deliberately. The revision has to
+                // be a fact about the snapshot, so anything read per call and
+                // folded into it is the defect this row is named for — but a
+                // clock at one-second resolution reads the same in two calls
+                // that land in the same second, and the equality below then
+                // holds for a reason that has nothing to do with the rule.
+                // Waiting for the second to turn makes the two derivations
+                // differ whenever the digest is reading a clock at all, rather
+                // than whenever the machine happened to be slow.
+                waitForTheWallClockSecondToTurn()
+                return .call(id: 3, "capabilities", [:])
+            },
         ], environment: environment)
         let first = CapabilityAnswer(replies[2] ?? [:])
         let second = CapabilityAnswer(replies[3] ?? [:])
@@ -37,8 +50,25 @@ struct AProbeIsAnObservationAndNeverReDecidesConfigurationJourney {
         #expect(second.row("served")?["reachability-fault"] == "connection_refused")
         #expect(before["configuration-admission"]
             == second.row("served")?["configuration-admission"])
-        #expect(first.snapshotRevision == second.snapshotRevision)
+        #expect(first.snapshotRevision == second.snapshotRevision, """
+        one resident server holding one configuration answered two revisions, \
+        `\(first.snapshotRevision ?? "nothing")` then `\(second.snapshotRevision ?? "nothing")`. \
+        Nothing about the snapshot changed between the calls — only the probe's result did — so \
+        a caller comparing revisions is told the configuration was reloaded when it was not.
+        """)
         #expect(canaryIsAbsent)
+    }
+}
+
+/// Block until the system clock's second counter advances.
+///
+/// For assertions about a value that must NOT vary per call: two reads inside
+/// one second cannot tell a constant from a clock, and a test that happens to
+/// make both reads quickly proves nothing while passing.
+private func waitForTheWallClockSecondToTurn() {
+    let second = Int(Date().timeIntervalSince1970)
+    while Int(Date().timeIntervalSince1970) == second {
+        Thread.sleep(forTimeInterval: 0.02)
     }
 }
 //: @use-case:end capabilities.a_probe_is_an_observation_and_never_re_decides_configuration
