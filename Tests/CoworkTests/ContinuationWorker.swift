@@ -364,7 +364,7 @@ func followedUp(_ predecessor: String, task: String,
     let replies = try drain([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "follow_up", arguments) },
+        { _ in .call(id: 2, "resume", arguments) },
         { replies in .call(id: 3, "wait",
                            ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies

@@ -704,7 +704,13 @@ await server.withMethodHandler(ListTools.self) { _ in
                  "required": .array([.string("id"), .string("source")]),
                  "additionalProperties": .bool(false),
              ])),
-        Tool(name: "follow_up",
+        // `resume`, not `follow_up` (ADR 031 clause 2). The pair `reply`/`resume`
+        // says which one leaves the worker alive: you reply to something that is
+        // waiting for you, and you resume something that stopped. `follow_up`
+        // named a sequence rather than a mechanism — replying to a live worker
+        // is also following up, in ordinary English — and the caller choosing
+        // between them is frequently a language model reading one line.
+        Tool(name: "resume",
              description: """
              Start a NEW dispatch that ATTEMPTS to continue a finished one, \
              using the continuation handle its predecessor left behind and \
@@ -962,14 +968,14 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     let declared: Set<String> = ["id", "task", "acknowledge_changed_backend"]
     if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
-                      "follow_up reads `id`, `task` and `acknowledge_changed_backend`; "
+                      "resume reads `id`, `task` and `acknowledge_changed_backend`; "
                       + "`\(stray)` is not an argument it declares")
     }
     guard case let .string(id)? = arguments["id"] else {
-        return failed("refused", "follow_up needs an id, as a string")
+        return failed("refused", "resume needs an id, as a string")
     }
     guard case let .string(task)? = arguments["task"] else {
-        return failed("refused", "follow_up needs a task, as a string")
+        return failed("refused", "resume needs a task, as a string")
     }
 
     // Present as the whole transition, or absent. A BOOLEAN is refused rather
@@ -1467,9 +1473,12 @@ await server.withMethodHandler(CallTool.self) { request in
     case "reply": await replied(request.arguments ?? [:])
     case "finish": await finished(request.arguments ?? [:])
     case "output": paged(request.arguments ?? [:])
-    case "follow_up": await followedUp(request.arguments ?? [:])
+    case "resume": await followedUp(request.arguments ?? [:])
     // Named, so a caller sees which tool they asked for rather than a bare
-    // "unknown method" from the transport.
+    // "unknown method" from the transport. `follow_up` and `send` reach here
+    // like any other name nobody declared, which is ADR 031 clause 4: the old
+    // spellings are REMOVED, not aliased, because a surface answering both
+    // teaches callers that either is correct.
     default: failed("refused", "no such tool: \(request.name)")
     }
 }

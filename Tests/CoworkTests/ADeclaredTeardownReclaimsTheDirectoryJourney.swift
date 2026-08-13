@@ -270,7 +270,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         """)
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "follow_up",
+            .call(id: 2, "resume",
                   ["id": "d_nobody", "task": "more",
                    "teardown": ["command": ["/usr/bin/true"]]]),
         ], environment: environment)

@@ -172,7 +172,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "follow_up",
+            { replies in .call(id: 4, "resume",
                                ["id": minted(replies, at: 2),
                                 "task": nextCallPayload("the second half")]) },
         ], environment: environment)

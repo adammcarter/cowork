@@ -140,8 +140,8 @@ struct DispatchToolTests {
         // which `capabilities` cannot see. Sorted alphabetically so a rename or
         // insertion is a one-line failure, not a silent reordering.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "follow_up", "hands", "list",
-                "output", "reply", "status", "wait"])
+            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "hands", "list",
+                "output", "reply", "resume", "status", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
