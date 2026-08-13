@@ -138,10 +138,29 @@ struct WorkspaceGrantJourney {
     @Test func `a directory replaced after resolution does not redirect the worker`() throws {
         #expect(canaryIsAbsent)
         // The swap must land AFTER cowork resolves the grant and BEFORE the
-        // child is spawned. Watching the record reach `launching` puts it in
-        // that window: `launching` is written by `authorizeLaunch`, which runs
-        // after resolution and before the guardian starts. Any earlier and this
-        // proves nothing; any later and there is nothing left to redirect.
+        // child is spawned. Outside that window this journey discriminates
+        // nothing: too early and cowork resolves the decoy, so a build holding
+        // the NAME and one holding the DIRECTORY both land in the same place;
+        // too late and the rename is already done by the time the child runs
+        // `pwd`, so both again agree.
+        //
+        // `queued` is the earliest state provably inside it. The grant is
+        // resolved before the record is minted — the minted record already
+        // carries the device and inode, which it could not do otherwise — and
+        // the spawn is four states later. That leaves the whole of the
+        // `launching` write between the sighting and the child, and a record
+        // generation is four `F_FULLFSYNC` calls, each a whole-drive cache
+        // flush. So the window WIDENS with exactly the load that used to close
+        // it, which is the property this needs and the reason `launching` was
+        // the wrong seam: it is written immediately before the guardian starts,
+        // so the watcher was racing the spawn with nothing in between, and lost
+        // under load — landing the rename after the child had already answered.
+        //
+        // Watching too early needs no clock to catch it either: a swap that
+        // beat the resolution would have cowork open the decoy, and the record
+        // assertions below — which read the identity cowork actually opened —
+        // fail. The two ends of the window are guarded by two different
+        // assertions, and neither of them is a stopwatch.
         let granted = try directory("granted")
         let decoy = try directory("decoy")
         let moved = stage.appendingPathComponent("moved")
@@ -153,7 +172,7 @@ struct WorkspaceGrantJourney {
         // expire with `launching` still on its way, failing on the swap rather
         // than on the rule. What ends the watch is the conversation ending,
         // because after that there is no window left to catch.
-        let swapped = watchRecords(under: records, forText: "\"state\":\"launching\"",
+        let swapped = watchRecords(under: records, forText: "\"state\":\"queued\"",
                                    seconds: nil) {
             try? FileManager.default.moveItem(at: granted, to: moved)
             try? FileManager.default.moveItem(at: decoy, to: granted)
