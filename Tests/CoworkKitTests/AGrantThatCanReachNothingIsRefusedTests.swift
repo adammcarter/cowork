@@ -35,8 +35,8 @@ import Testing
 @Suite
 struct AGrantThatCanReachNothingIsRefusedTests {
 
-    /// One CLI row, one declared provider, and a profile whose only member is
-    /// written under `\(memberKey)`.
+    /// One CLI row, one declared provider, and a profile carrying exactly the
+    /// one member line it is given — so the two arms below differ in one word.
     private static func global(granting member: String) -> String {
         """
         [cli.alpha]

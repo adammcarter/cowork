@@ -272,7 +272,6 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
 
     //: @use-case:end dispatch.profiles.the_running_server_actually_applies_the_projects_selection
 
-    //: @use-case:dispatch.profiles.a_project_file_is_read_from_exactly_one_place
     // MARK: The location rule, where it can actually be broken
 
     /// **A unit test on the reader cannot hold this on its own.**
@@ -283,6 +282,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
     /// found a file in would leave that suite perfectly green while the product
     /// searched parents. The rule lives in the pair, so it is asserted on the
     /// pair — one binary, started in a child directory, twice.
+    //: @use-case:dispatch.profiles.a_project_file_is_read_from_exactly_one_place
     @Test func `reads the file where the server was started and never one in the directory above`()
         throws
     {
@@ -326,4 +326,3 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
     }
 
 }
-//: @use-case:end dispatch.profiles.a_project_file_is_read_from_exactly_one_place

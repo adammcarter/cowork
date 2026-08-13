@@ -177,4 +177,3 @@ struct TheSelectionTheReaderProducedIsWhatMasksTests {
         await endEveryWorker([])
     }
 }
-//: @use-case:end dispatch.profiles.the_running_server_actually_applies_the_projects_selection
