@@ -445,12 +445,21 @@ use_cases:
       mode: none
 
     #
-    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
-    # `GuardianRunTests :: fails only the dispatch whose oversized task went unread` runs
-    # two real 1 MiB dispatches and asserts only the ignoring one fails; a lost
-    # F_SETNOSIGPIPE would raise SIGPIPE and abort the test host, so the
-    # 'no signal propagates' half genuinely fails when broken.
-    # That suite carries NO @use-case markers at all — a marker pair must be added.
+    # BOUND AND VERIFIED 2026-08-13. `GuardianRunTests.swift:489`
+    # `fails only the dispatch whose oversized task went unread` runs two real 1 MiB
+    # dispatches and asserts only the ignoring one fails, while its well-behaved sibling
+    # keeps `.succeeded`. A lost F_SETNOSIGPIPE would raise SIGPIPE and abort the test
+    # host, so the 'no signal propagates' half genuinely fails when broken rather than
+    # passing vacuously.
+    #
+    # WHAT THE SPAN DOES NOT PROVE, stated so nobody reads it as more than it is: the
+    # first outcome says the affected dispatch fails "with an honest delivery
+    # diagnostic". This span proves the FAILURE and the blast radius; it does not assert
+    # the diagnostic. `task.delivery=fault` is asserted next door at
+    # GuardianRunTests.swift:483, inside `never reports success for a partly delivered
+    # task` — the test belonging to the duplicate pair described further down this file.
+    # The span was kept off it deliberately rather than stretched to collect an
+    # assertion this row's own arm never makes.
     #
   - id: dispatch.start.a_large_task_to_a_dead_reader_kills_nothing
     title: A task too large for a worker that is not reading fails that dispatch and nothing else
@@ -533,11 +542,31 @@ use_cases:
       mode: none
 
     #
-    # UNBOUND — audited 2026-08-12. PROVABLE TODAY, not yet wired.
-    # `DispatcherTests :: stops before task disclosure when a credential is missing`
-    # asserts control.calls.isEmpty and records.isEmpty — nothing was told the task —
-    # which fails if the gate ever moves after the spawn.
-    # Outcome 2 (absence vs a REJECTED credential) is proved by a neighbour row, not here.
+    # BOUND 2026-08-13, AND DELIBERATELY WITHOUT A VERIFIER. Read both halves.
+    #
+    # The behaviour EXISTS and is tested. `DispatcherTests.swift:577`
+    # `stops before task disclosure when a credential is missing` asserts
+    # `control.calls.isEmpty` and `records.records.isEmpty` — nothing was told the
+    # task — which fails if the gate ever moves after the spawn. Measured passing
+    # 2026-08-13. The span is anchored across exactly that test.
+    #
+    # It has NO line in verifiers/journeys.tsv, and that is on purpose. The verifier
+    # filter matches the SOURCE FILE NAME, so the only verifier available to this row
+    # runs the whole of DispatcherTests — which houses the deliberate `unimplemented()`
+    # stub `keeps a dispatch alive after its caller exits`. That suite can therefore
+    # never report green, and a verifier line here was measured doing exactly that:
+    # `uc verify` FAILED on a row whose own test had just passed. Leaving it in place
+    # would hang a permanent red on this row for a sanctioned gap belonging to another,
+    # and send whoever chased it to the wrong place.
+    # This row is consequently BOUND but UNPROVEN, which is the honest state. It becomes
+    # verifiable when the stub is resolved, or when a verifier can name one test rather
+    # than one file. That is also why no row in the whole matrix was verified through
+    # DispatcherTests before today.
+    #
+    # Outcome 2 (absence vs a REJECTED credential) is NOT proved by this span. It is
+    # proved next door by `reports a credential source fault rather than absence`
+    # (DispatcherTests.swift:610), deliberately left outside the span because it belongs
+    # to the credential-source feature rather than to this row.
     #
   - id: dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed
     title: A missing credential fails the dispatch before the task or any secret is disclosed

@@ -485,6 +485,7 @@ struct GuardianRunTests {
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
     }
 
+//: @use-case:dispatch.start.a_large_task_to_a_dead_reader_kills_nothing
     @Test func `fails only the dispatch whose oversized task went unread`() async throws {
         // The blast radius. The EPIPE belongs to exactly one dispatch's
         // writer, and the fault it settles must land on that dispatch and no
@@ -522,6 +523,7 @@ struct GuardianRunTests {
         #expect(ignored?.state == .failed, "the one that never did pays, and only it")
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
     }
+//: @use-case:end dispatch.start.a_large_task_to_a_dead_reader_kills_nothing
 
     // MARK: The survey at the end of a run — ADR 022 clauses 7, 8, 10, 11
 

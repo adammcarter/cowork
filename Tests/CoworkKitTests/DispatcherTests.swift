@@ -572,6 +572,7 @@ struct DispatcherTests {
 
     // MARK: What the child is born with
 
+//: @use-case:dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed
     /// CLI half of ADR 006 clause 9: a missing credential stops before the
     /// process seam is touched at all — no spawn, no record, no task disclosure.
     @Test func `stops before task disclosure when a credential is missing`() async {
@@ -601,6 +602,7 @@ struct DispatcherTests {
         #expect(control.calls.isEmpty, "nothing was told the task")
         #expect(records.records.isEmpty, "a refused dispatch leaves no record")
     }
+//: @use-case:end dispatch.start.a_missing_credential_stops_before_the_task_is_disclosed
 
     /// ADR 006 clause 9 / ADR 032: "you never set this" and "the key is there
     /// and cowork could not use it" must stay different observations — they
