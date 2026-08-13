@@ -70,6 +70,17 @@ public struct Configuration: Equatable, Sendable {
         /// `credential` key, this names the URL key the secret was written under.
         /// The table and key travel; the offending bytes never do.
         case urlCarriesASecret(table: String, key: String)
+        /// A `[provider.*]` `base_url` is not an HTTP(S) endpoint. Distinct
+        /// from `urlCarriesASecret`: that names a credential in a URL this
+        /// relay can speak; this names a scheme it cannot speak at all, or
+        /// no scheme. The table and key travel; the offending bytes never do.
+        case urlIsNotAnHTTPEndpoint(table: String, key: String)
+        /// A `[cli.*]` or `[provider.*]` name cannot be rendered as one
+        /// operational row. `capabilities` prints `backend-id` raw, so a
+        /// name that `HostileScalars` would escape is refused at load.
+        /// `table` is `"cli"` or `"provider"` — never interpolated with the
+        /// name — and `name` is already `HostileScalars.escaping(...)`.
+        case backendNameCannotBeOneRow(table: String, name: String)
         /// A row tried to set something that decides what runs, who it runs as,
         /// or what is loaded before its own code (ADR 006 clause 6).
         case protectedEnvironmentKey(table: String, key: String)
@@ -385,6 +396,7 @@ public struct Configuration: Equatable, Sendable {
         var unimplemented: [Unimplemented] = []
 
         for (name, value) in document["cli"]?.table ?? [:] {
+            try refuseIfBackendNameCannotBeOneRow(name, table: "cli")
             guard let table = value.table else {
                 throw .wrongType(table: "cli", key: name, wanted: "a table")
             }
@@ -400,6 +412,7 @@ public struct Configuration: Equatable, Sendable {
             }
         }
         for (name, value) in document["provider"]?.table ?? [:] {
+            try refuseIfBackendNameCannotBeOneRow(name, table: "provider")
             guard let table = value.table else {
                 throw .wrongType(table: "provider", key: name, wanted: "a table")
             }
@@ -981,6 +994,49 @@ public struct Configuration: Equatable, Sendable {
         }
     }
 
+    /// EndpointRelay is HTTP-only: POST/GET, status from `HTTPURLResponse`,
+    /// cookies disabled. A scheme it cannot speak — or no scheme — is a
+    /// configuration error at load, not something URLSession will "just fetch".
+    /// Comparison is case-insensitive (RFC 3986); the value is not rewritten.
+    private static func refuseIfURLIsNotAnHTTPEndpoint(
+        _ value: String, table: String, key: String
+    ) throws(Invalid) {
+        if !urlIsAnHTTPEndpoint(value) {
+            throw .urlIsNotAnHTTPEndpoint(table: table, key: key)
+        }
+    }
+
+    private static func urlIsAnHTTPEndpoint(_ value: String) -> Bool {
+        guard let scheme = rfc3986Scheme(of: value) else { return false }
+        switch scheme.lowercased() {
+        case "http", "https": return true
+        default: return false
+        }
+    }
+
+    /// The scheme as written, up to the first `:`. Nil when there is none —
+    /// a path is not an HTTP endpoint. Extracted here so case-insensitivity
+    /// is this reader's, not Foundation's: `URL.scheme` is already lowercased
+    /// and would hide a `FILE://` that only our comparison is meant to catch.
+    private static func rfc3986Scheme(of value: String) -> Substring? {
+        guard let colon = value.firstIndex(of: ":") else { return nil }
+        return value[..<colon]
+    }
+
+    /// A name `capabilities` would print raw that `HostileScalars` would
+    /// escape is not a name. Checked first in both name loops so a later
+    /// refusal cannot quote the raw key. The payload is already escaped.
+    private static func refuseIfBackendNameCannotBeOneRow(
+        _ name: String, table: String
+    ) throws(Invalid) {
+        if name.unicodeScalars.contains(where: HostileScalars.requiresEscape) {
+            throw .backendNameCannotBeOneRow(
+                table: table,
+                name: HostileScalars.escaping(name)
+            )
+        }
+    }
+
     private static func urlCarriesASecret(_ value: String) -> Bool {
         if let components = URLComponents(string: value) {
             if components.user != nil || components.password != nil {
@@ -1026,6 +1082,7 @@ public struct Configuration: Equatable, Sendable {
             throw .wrongType(table: source, key: "base_url", wanted: "a string")
         }
         try refuseIfURLCarriesASecret(baseURL, table: source, key: "base_url")
+        try refuseIfURLIsNotAnHTTPEndpoint(baseURL, table: source, key: "base_url")
 
         var dialect = Provider.Dialect.openAICompatible
         if let declared = table["kind"] {
