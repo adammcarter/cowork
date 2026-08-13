@@ -1,0 +1,142 @@
+[
+  {
+    "id": "cap01",
+    "row": "capabilities.an_endpoint_row_discloses_only_observed_facts",
+    "suite": "AnEndpointRowDisclosesOnlyObservedFactsJourney",
+    "promise": "The endpoint is reported as scheme, host and port only, so userinfo, path, query and fragment never reach the caller.",
+    "rule_lives": "Capabilities.redacted(_:) — the ONLY place a base_url is reduced to three parts. The tests read the rendered row; the rule is this one return.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "return \"\\(scheme)://\\(host)\" + (parts.port.map { \":\\($0)\" } ?? \"\")",
+    "replace": "return baseURL"
+  },
+  {
+    "id": "cap02",
+    "row": "capabilities.narrowing_to_one_backend_is_a_closed_vocabulary",
+    "suite": "NarrowingCapabilitiesToOneBackendJourney",
+    "promise": "A name outside accepted-union-rejected is refused as unknownBackend rather than answered with an empty result, so a typo cannot read as an absence.",
+    "rule_lives": "The closed-vocabulary guard in rendered(narrowedTo:). Neutering it yields an empty answer instead of a refusal — exactly the 'typo reads as absence' failure the row names.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {",
+    "replace": "guard true else {"
+  },
+  {
+    "id": "cap03",
+    "row": "capabilities.a_row_never_contradicts_the_configuration_that_is_loaded",
+    "suite": "ACapabilityRowKeepsTheConfigurationsVerdictJourney",
+    "promise": "A refused row's launch preflight says it was not performed because of the configuration rejection — a rejected backend is never described by a filesystem word.",
+    "rule_lives": "rejectedCLI's constant preflight line. Replacing it with a real filesystem look is precisely the 'second opinion' the header forbids.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "\"launch-preflight: not_performed(configuration_rejected)\",",
+    "replace": "\"launch-preflight: \\(LaunchPreflight.of(name).wire)\","
+  },
+  {
+    "id": "cap04",
+    "row": "capabilities.a_row_states_evidence_and_never_a_verdict",
+    "suite": "ACapabilityRowIsEvidenceNotAVerdictJourney",
+    "promise": "The words runnable, available, usable, recommended and context_dependent appear nowhere on the wire.",
+    "rule_lives": "conversation() is where the interactive claim is worded. Planting a banned aggregate word here tests the ban at the site that produces the word, not at a string list in a test.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "var lines = [\"interactive: \\(session == nil ? \"not_declared\" : \"declared_unverified\")\",",
+    "replace": "var lines = [\"interactive: \\(session == nil ? \"not_declared\" : \"usable\")\","
+  },
+  {
+    "id": "cap05",
+    "row": "capabilities.an_endpoint_row_carries_a_live_reachability_observation",
+    "suite": "AnEndpointRowCarriesALiveReachabilityObservationJourney",
+    "promise": "Any HTTP response means reachable; 200, 401 and 3xx are carried verbatim under reachability-http and never judged.",
+    "rule_lives": "probed() — the precedence rule 'a status outranks everything that followed it'. Making a status yield to a fault code inverts that precedence.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "if let status = received.status {\n            reachability = .reachable(status: status, observedAt: Self.observedAt())",
+    "replace": "if let status = received.status, received.faultCode == nil {\n            reachability = .reachable(status: status, observedAt: Self.observedAt())"
+  },
+  {
+    "id": "cap06",
+    "row": "capabilities.a_row_that_was_not_probed_says_so",
+    "suite": "ARowThatWasNotProbedSaysSoJourney",
+    "promise": "Neither reachable listener is contacted by a row stopped before transport; each row reads not_probed with no_models_path as its closed fault word.",
+    "rule_lives": "prepared() — the pre-transport gate that decides settled-vs-pending. A settled row never enters the task group, which is what makes not_probed mean no request was made.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "guard provider.modelsPath != nil else {",
+    "replace": "if false {"
+  },
+  {
+    "id": "cap07",
+    "row": "capabilities.every_row_string_is_rendered_and_bounded",
+    "suite": "ACapabilityRowIsRenderedAndBoundedJourney",
+    "promise": "An oversized path is bounded and the row says it was truncated, so nothing a caller reads was quietly cut.",
+    "rule_lives": "Bound.pathBytes is the whole of the path bound. Raising it past any test fixture removes the truncation without touching the reporting line.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "static let pathBytes = 1024",
+    "replace": "static let pathBytes = 100_000"
+  },
+  {
+    "id": "cap08",
+    "row": "capabilities.every_row_string_is_rendered_and_bounded",
+    "suite": "ACapabilityRowIsRenderedAndBoundedJourney",
+    "promise": "Every configured value travels under a display key, wrapped in one renderer-owned isolate frame; hostile scalars arrive as visible escapes.",
+    "rule_lives": "display() is the single seam through which a backend name becomes presentation text. Bypassing RenderedField removes the escaping and the isolate frame at once.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "RenderedField(name, within: Bound.backendBytes).displayLine(\"backend\")",
+    "replace": "\"backend-display: \\(name)\""
+  },
+  {
+    "id": "cap09",
+    "row": "capabilities.a_caller_can_see_every_configured_backend_before_dispatching",
+    "suite": "CapabilitiesLooksAndDoesNotRunJourney",
+    "promise": "One row comes back for every backend in the snapshot, accepted and rejected alike.",
+    "rule_lives": "The rejected-row loop in rendered(). This is the exact defect that motivated the whole audit — deleting every rejected backend from capabilities.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "for backend in rejected.sorted() where name == nil || name == backend {",
+    "replace": "for backend in rejected.sorted() where false {"
+  },
+  {
+    "id": "cap10",
+    "row": "capabilities.a_caller_can_see_every_configured_backend_before_dispatching",
+    "suite": "CapabilitiesLooksAndDoesNotRunJourney",
+    "promise": "An accepted CLI row whose pathname names nothing reads unavailable with the reason named — the case people actually hit.",
+    "rule_lives": "acceptedCLI's preflight line is where the filesystem observation becomes a word. Freezing it to the flattering constant keeps the key and destroys the observation.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "\"launch-preflight: \\(LaunchPreflight.of(descriptor.executable).wire)\",",
+    "replace": "\"launch-preflight: candidate\","
+  },
+  {
+    "id": "cap11",
+    "row": "capabilities.a_probe_is_an_observation_and_never_re_decides_configuration",
+    "suite": "AProbeIsAnObservationAndNeverReDecidesConfigurationJourney",
+    "promise": "Configuration admission and configuration-snapshot-revision are byte-identical across both observations; probe results never enter snapshot identity.",
+    "rule_lives": "snapshotRevision's derivation. Folding a per-call value into the digest makes the revision change between two asks of one resident server holding one snapshot.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "return \"cw-snapshot-1-\" + digest(canonical)",
+    "replace": "return \"cw-snapshot-1-\" + digest(canonical + ISO8601DateFormatter().string(from: Date()))"
+  },
+  {
+    "id": "cap12",
+    "row": "capabilities.a_row_states_evidence_and_never_a_verdict",
+    "suite": "ACapabilityRowIsEvidenceNotAVerdictJourney",
+    "promise": "No row carries a verdict or other aggregate; the answer does not reorder or rank the backends by how good they look.",
+    "rule_lives": "The final ordering in rendered(). Ordering IS a ranking surface — the row names it explicitly, and the sort is the only place order is decided.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "rows.sort { $0.backend < $1.backend }",
+    "replace": "rows.sort { $0.backend > $1.backend }"
+  },
+  {
+    "id": "cap13",
+    "row": "capabilities.a_row_never_contradicts_the_configuration_that_is_loaded",
+    "suite": "ACapabilityRowKeepsTheConfigurationsVerdictJourney",
+    "promise": "A refused row carries the reader's reason word for word, and no competing reason computed here.",
+    "rule_lives": "rejectedCLI carries Configuration.unrunnableBackends' reason verbatim. Substituting a constant invented here is the 'second opinion' ADR 005 forbids.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "RenderedField(reason, within: Bound.reasonBytes)\n                .displayLine(\"configuration-rejection\"),",
+    "replace": "RenderedField(\"backend is not runnable\", within: Bound.reasonBytes)\n                .displayLine(\"configuration-rejection\"),"
+  },
+  {
+    "id": "cap14",
+    "row": "capabilities.an_unreachable_endpoint_says_which_stop_it_reached",
+    "suite": "AnUnreachableEndpointSaysWhichStopItReachedJourney",
+    "promise": "No HTTP response means unreachable with exactly one of connection_refused, timeout, host_not_found, connection_lost or transport_fault.",
+    "rule_lives": "probed() maps a transport code to Catalogue's closed vocabulary. Collapsing every code to one word destroys the distinction refused-vs-hanging the row is entirely about.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "reachability = .unreachable(fault: Catalogue.transport(code),",
+    "replace": "reachability = .unreachable(fault: Catalogue.Fault.transportFault,"
+  }
+]

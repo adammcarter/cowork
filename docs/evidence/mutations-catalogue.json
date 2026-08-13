@@ -1,0 +1,202 @@
+[
+  {
+    "id": "cat01",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "The model-count equals the number of model-id lines beneath it — a count that disagreed would say a list is complete when what a caller can see is not.",
+    "rule_lives": "Row.rendering(atMost:) decides `shown` BEFORE writing the head, because the head must state a number it cannot revise. Announcing models.count instead is the original survivor's defect; the test reads the rendered row, so the count and the lines must be compared, not just present.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            let head = head(showing: shown)",
+    "replace": "            let head = head(showing: models.count)"
+  },
+  {
+    "id": "cat02",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "Every id the endpoint listed is rendered, in the order it listed them.",
+    "rule_lives": "ModelsBody.read is the parser — a layer the row's test reaches only through the rendered answer. Dropping an unreadable member instead of failing the whole listing is 'a list with a hole in it rendered as a catalogue', which the type's own header calls the lie it exists not to tell.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            else { return .malformed }\n            ids.append(id)",
+    "replace": "            else { continue }\n            ids.append(id)"
+  },
+  {
+    "id": "cat03",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "A provider listing one id twice renders it twice, because filtering would be cowork editing the answer it was given.",
+    "rule_lives": "The parser's return is where the id sequence is fixed. De-duplicating here is invisible to any test that hand-builds a Row and asserts on rendering.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        return .listing(ids)",
+    "replace": "        return .listing(ids.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })"
+  },
+  {
+    "id": "cat04",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "Every id the endpoint listed is rendered, in the order it listed them.",
+    "rule_lives": "The rendering site fixes the ORDER of model lines. Sorting is a plausible-looking 'improvement' that silently replaces the endpoint's own ordering.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            let text = ([head] + models.prefix(shown).map { \"model-id: \\($0)\" })",
+    "replace": "            let text = ([head] + models.prefix(shown).sorted().map { \"model-id: \\($0)\" })"
+  },
+  {
+    "id": "cat05",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "A first page is refused rather than called a catalogue — the body said there are more pages and this build does not follow them.",
+    "rule_lives": "ModelsBody.read's has_more branch is the whole of the completeness rule. Ignoring the flag turns a partial listing into a claimed-complete catalogue, and nothing in the rendering changes.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        case let flag as Bool: if flag { return .incomplete }",
+    "replace": "        case _ as Bool: break"
+  },
+  {
+    "id": "cat06",
+    "row": "catalogue.an_endpoints_own_listing_comes_back_whole",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "Every id the endpoint listed is rendered — a duplicated decision key must not let a body read as complete when it says it is not.",
+    "rule_lives": "The duplicate-key scan runs BEFORE the object exists, because Foundation keeps the last of a repeated key. Disabling it is invisible to any test that does not send a body with a repeated has_more.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        if duplicated(in: data) { return .malformed }",
+    "replace": "        if false && duplicated(in: data) { return .malformed }"
+  },
+  {
+    "id": "cat07",
+    "row": "catalogue.a_listing_is_never_a_claim_about_running",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "It reads not_queried — what cowork DID — and says nothing about whether the program could have listed anything.",
+    "rule_lives": "The CLI row's listing word is set at construction. Upgrading it to `catalogue` makes cowork claim it asked a program it never contacted.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            rows.append(Row(backend: backend, listing: .notQueried, fault: nil,",
+    "replace": "            rows.append(Row(backend: backend, listing: .catalogue, fault: nil,"
+  },
+  {
+    "id": "cat08",
+    "row": "catalogue.a_listing_is_never_a_claim_about_running",
+    "suite": "ACatalogueIsWhatAnEndpointOffersJourney",
+    "promise": "The CLI row is present rather than omitted, so a caller is never left wondering whether it was considered.",
+    "rule_lives": "The CLI/rejected loop in rendered() is the only place those rows are created. Omission is the failure mode the promise is written against.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        for backend in (Array(cli) + Array(rejected)).sorted() where name == nil || name == backend {",
+    "replace": "        for backend in (Array(cli) + Array(rejected)).sorted() where false {"
+  },
+  {
+    "id": "cat09",
+    "row": "catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached",
+    "suite": "ACatalogueSaysWhyItCouldNotAnswerJourney",
+    "promise": "The words credential_missing and credential_unusable stay apart — two different fixes.",
+    "rule_lives": "listed()'s catch is where the reader's two distinct faults are turned into cowork's words. Collapsing them sends a person after the wrong problem, and the rendering is identical in shape.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "                return failed(.credentialUnusable, Self.spelled(reference))",
+    "replace": "                return failed(.credentialMissing, Self.spelled(reference))"
+  },
+  {
+    "id": "cat10",
+    "row": "catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached",
+    "suite": "ACatalogueSaysWhyItCouldNotAnswerJourney",
+    "promise": "A credential fault names the REFERENCE, never the value, because knowing a key is unset is useless without knowing which one.",
+    "rule_lives": "spelled() is the single derivation of the reference text, shared by Catalogue and Capabilities. Dropping the name keeps the fault word and destroys the only part that makes it actionable.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        \"\\(reference.form.rawValue):\\(reference.name)\"",
+    "replace": "        \"\\(reference.form.rawValue)\""
+  },
+  {
+    "id": "cat11",
+    "row": "catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached",
+    "suite": "ACatalogueSaysWhyItCouldNotAnswerJourney",
+    "promise": "Nothing the endpoint wrote — no body, no header, no URL — appears anywhere in the answer, because a hostile endpoint sees the credential cowork sent it and can reflect it straight back.",
+    "rule_lives": "The non-200 branch reports a STATUS NUMBER and nothing else. Substituting the response body is the exact secret-reflection path ADR 006 clause 4 forbids, and it is one detail argument away at all times.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        guard status == 200 else { return failed(.httpStatus, String(status)) }",
+    "replace": "        guard status == 200 else { return failed(.httpStatus, String(decoding: received.body, as: UTF8.self)) }"
+  },
+  {
+    "id": "cat12",
+    "row": "catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached",
+    "suite": "ACatalogueSaysWhyItCouldNotAnswerJourney",
+    "promise": "The fault is one word a caller can compare against a closed vocabulary — a host that does not resolve, a host that refuses and a connection lost are three different fixes.",
+    "rule_lives": "transport() is the closed mapping from Foundation's numbers to cowork's vocabulary. Collapsing one arm throws away a distinction the caller acts on.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        case NSURLErrorCannotConnectToHost: .connectionRefused",
+    "replace": "        case NSURLErrorCannotConnectToHost: .transportFault"
+  },
+  {
+    "id": "cat13",
+    "row": "catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached",
+    "suite": "ACatalogueSaysWhyItCouldNotAnswerJourney",
+    "promise": "Crossing the ingress bound is cowork's own limit and is reported as its own word, not as something the provider did.",
+    "rule_lives": "The oversize-before-faultCode ORDER is the decision, and the source comment records that this once had it backwards. Swapping the two lines restores the historical defect exactly.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        if received.oversize { return failed(.responseTooLarge) }\n        if let code = received.faultCode { return failed(Self.transport(code)) }",
+    "replace": "        if let code = received.faultCode { return failed(Self.transport(code)) }\n        if received.oversize { return failed(.responseTooLarge) }"
+  },
+  {
+    "id": "cat14",
+    "row": "catalogue.a_model_identifier_cannot_forge_a_line",
+    "suite": "AModelIdCannotForgeALineJourney",
+    "promise": "The forged field does not appear, and no second row is created.",
+    "rule_lives": "renderable() is the entire defence: the grammar is one key:value per line and an id is remote text. Allowing the control category lets a newline through and manufactures a field.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            case .control, .format, .surrogate, .privateUse, .unassigned,",
+    "replace": "            case .format, .surrogate, .privateUse, .unassigned,"
+  },
+  {
+    "id": "cat15",
+    "row": "catalogue.a_model_identifier_cannot_forge_a_line",
+    "suite": "AModelIdCannotForgeALineJourney",
+    "promise": "An ordinary space is accepted; a no-break space and an ideographic space are not, because the allowance is one character rather than a category.",
+    "rule_lives": "The single-scalar allowance is deliberately U+0020 and not the Zs category. Widening it to the category is the precise mistake the comment was written to prevent.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            if scalar == \" \" { return true }",
+    "replace": "            if scalar.properties.generalCategory == .spaceSeparator { return true }"
+  },
+  {
+    "id": "cat16",
+    "row": "catalogue.a_model_identifier_cannot_forge_a_line",
+    "suite": "AModelIdCannotForgeALineJourney",
+    "promise": "An unrenderable id fails the WHOLE backend as identifier_not_renderable — cowork's rendering policy, not a claim the endpoint's body was malformed.",
+    "rule_lives": "The fault word chosen here is an attribution: blaming the provider for cowork's own rule states something cowork has not established. The shape of the answer is unchanged, only who is blamed.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "                return failed(.identifierNotRenderable)",
+    "replace": "                return failed(.malformedBody)"
+  },
+  {
+    "id": "cat17",
+    "row": "catalogue.narrowing_narrows_the_contact_and_not_just_the_answer",
+    "suite": "NarrowingACatalogueHappensBeforeTheNetworkJourney",
+    "promise": "Exactly one connection is opened, to the endpoint that was named.",
+    "rule_lives": "Narrowing happens BEFORE anything reaches the network. Moving the filter after the await contacts every endpoint and then discards the answers — the rendered result is identical, which is exactly why only a contact-counting test can see it.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "        for backend in providers.keys.sorted() where name == nil || name == backend {\n            rows.append(await listed(backend, providers[backend]!, credentials))\n        }",
+    "replace": "        for backend in providers.keys.sorted() {\n            let row = await listed(backend, providers[backend]!, credentials)\n            if name == nil || name == backend { rows.append(row) }\n        }"
+  },
+  {
+    "id": "cat18",
+    "row": "catalogue.narrowing_narrows_the_contact_and_not_just_the_answer",
+    "suite": "NarrowingACatalogueHappensBeforeTheNetworkJourney",
+    "promise": "A name outside the snapshot is refused against a closed vocabulary, by name, with no outbound work at all.",
+    "rule_lives": "The closed-vocabulary guard in Catalogue.rendered is separate from Capabilities' own — two tools, two guards, and this is the one this row is about.",
+    "file": "Sources/CoworkKit/Catalogue.swift",
+    "find": "            guard cli.contains(name) || rejected.contains(name) || providers[name] != nil else {\n                throw .unknownBackend(named: name,",
+    "replace": "            guard true else {\n                throw .unknownBackend(named: name,"
+  },
+  {
+    "id": "cat19",
+    "row": "catalogue.the_snapshot_revision_identifies_the_row_it_answered_about",
+    "suite": "TheSnapshotRevisionIdentifiesTheRowJourney",
+    "promise": "A row that omits a path and a row spelling out the identical default are two different snapshots — the first follows whatever the default becomes and the second does not.",
+    "rule_lives": "declaredProviderPaths in the canonical digest is the ONLY thing separating a written path from a defaulted one, because Provider folds them together at initialisation. Dropping it makes two genuinely different files claim one revision.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "                + \"\\(configuration.declaredProviderPaths[name] ?? \"\")\\n\"",
+    "replace": "                + \"\\n\""
+  },
+  {
+    "id": "cat20",
+    "row": "catalogue.the_snapshot_revision_identifies_the_row_it_answered_about",
+    "suite": "TheSnapshotRevisionIdentifiesTheRowJourney",
+    "promise": "Every field that changes what a row would send changes the revision.",
+    "rule_lives": "The dialect decides the request SHAPE. The source comment records that this line was once name-and-base-URL alone and that two contracts claiming one snapshot was 'wrong in a way nothing caught' — this restores that hole for one field.",
+    "file": "Sources/CoworkKit/Capabilities.swift",
+    "find": "            canonical += \"endpoint\\t\\(name)\\t\\(provider?.baseURL ?? \"\")\\t\"\n                + \"\\(provider?.dialect.rawValue ?? \"\")\\t\"",
+    "replace": "            canonical += \"endpoint\\t\\(name)\\t\\(provider?.baseURL ?? \"\")\\t\"\n                + \"\\t\""
+  }
+]
