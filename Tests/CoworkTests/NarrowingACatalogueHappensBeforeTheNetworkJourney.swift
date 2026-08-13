@@ -1,5 +1,4 @@
 //: @use-case:catalogue.narrowing_narrows_the_contact_and_not_just_the_answer
-//: @use-case:end catalogue.narrowing_narrows_the_contact_and_not_just_the_answer
 import Foundation
 import Testing
 
@@ -185,3 +184,4 @@ struct NarrowingACatalogueHappensBeforeTheNetworkJourney {
         #expect(canaryIsAbsent)
     }
 }
+//: @use-case:end catalogue.narrowing_narrows_the_contact_and_not_just_the_answer

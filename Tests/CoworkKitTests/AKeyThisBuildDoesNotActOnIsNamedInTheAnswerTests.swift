@@ -1,4 +1,3 @@
-//: @use-case:capabilities.a_key_this_build_does_not_act_on_is_named_in_the_answer
 @testable import CoworkKit
 import Foundation
 import Testing
@@ -704,4 +703,3 @@ struct AKeyThisBuildDoesNotActOnIsNamedInTheAnswerTests {
             """)
     }
 }
-//: @use-case:end capabilities.a_key_this_build_does_not_act_on_is_named_in_the_answer

@@ -1,15 +1,3 @@
-//: @use-case:hands.one_failure_is_never_a_permanent_verdict
-//: @use-case:end hands.one_failure_is_never_a_permanent_verdict
-//: @use-case:hands.a_symlink_at_the_proof_path_is_not_proven
-//: @use-case:end hands.a_symlink_at_the_proof_path_is_not_proven
-//: @use-case:hands.an_endpoint_probed_as_provider_model_is_not_possible
-//: @use-case:end hands.an_endpoint_probed_as_provider_model_is_not_possible
-//: @use-case:hands.backend_id_is_the_full_dispatch_name
-//: @use-case:end hands.backend_id_is_the_full_dispatch_name
-//: @use-case:hands.an_unconfigured_first_segment_is_refused
-//: @use-case:end hands.an_unconfigured_first_segment_is_refused
-//: @use-case:hands.a_multi_slash_model_reaches_the_worker_whole
-//: @use-case:end hands.a_multi_slash_model_reaches_the_worker_whole
 @testable import CoworkKit
 import Foundation
 import Testing
@@ -288,6 +276,7 @@ struct HandsProveABackendCanWriteAFileTests {
         #expect(fields["hands-attempt-2"] == "wrong_content(succeeded)")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:hands.one_failure_is_never_a_permanent_verdict
 
     // MARK: 5 · one failure is not a verdict
 
@@ -348,6 +337,7 @@ struct HandsProveABackendCanWriteAFileTests {
         #expect(row(in: second)["hands-attempts"] == "1")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:end hands.one_failure_is_never_a_permanent_verdict
 
     // MARK: 7 · only the path cowork named
 
@@ -370,6 +360,7 @@ struct HandsProveABackendCanWriteAFileTests {
                 "cowork reads only the path it named")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:hands.a_symlink_at_the_proof_path_is_not_proven
 
     // MARK: 7b · a symlink is not a hand
 
@@ -399,6 +390,7 @@ struct HandsProveABackendCanWriteAFileTests {
         #expect(fields["hands-attempt-1"] != "proof(succeeded)")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:end hands.a_symlink_at_the_proof_path_is_not_proven
 
     // MARK: 8 · endpoint: not_possible, nothing started
 
@@ -586,6 +578,7 @@ struct HandsProveABackendCanWriteAFileTests {
                 "not_run under a model-bearing bare name is the defect, not the answer")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:hands.an_endpoint_probed_as_provider_model_is_not_possible
 
     // MARK: 14 · endpoint as provider/model (M2)
 
@@ -620,7 +613,9 @@ struct HandsProveABackendCanWriteAFileTests {
         #expect(fullFields["transport"] == bareFields["transport"])
         #expect(fullFields["hands-attempts"] == bareFields["hands-attempts"])
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
+//: @use-case:end hands.an_endpoint_probed_as_provider_model_is_not_possible
     }
+//: @use-case:hands.backend_id_is_the_full_dispatch_name
 
     // MARK: 15 · backend-id is the full name (M3)
 
@@ -649,7 +644,9 @@ struct HandsProveABackendCanWriteAFileTests {
                 "bare row name is not a value a caller can feed back into dispatch")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:end hands.backend_id_is_the_full_dispatch_name
 
+//: @use-case:hands.an_unconfigured_first_segment_is_refused
     // MARK: 16 · first segment unknown is still refused (M4)
 
     @Test func `a name whose first segment is not configured is refused as unknownBackend`() async throws {
@@ -670,7 +667,9 @@ struct HandsProveABackendCanWriteAFileTests {
         }
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:end hands.an_unconfigured_first_segment_is_refused
 
+//: @use-case:hands.a_multi_slash_model_reaches_the_worker_whole
     // MARK: 17 · multi-slash model stays whole on -m (first-slash split)
 
     @Test func `a multi-slash model name reaches the worker whole on -m and is proven`() async throws {
@@ -728,4 +727,5 @@ struct HandsProveABackendCanWriteAFileTests {
                 "model string must still carry an internal slash after the split")
         #expect(!FileManager.default.fileExists(atPath: Self.deletionCanary.path))
     }
+//: @use-case:end hands.a_multi_slash_model_reaches_the_worker_whole
 }

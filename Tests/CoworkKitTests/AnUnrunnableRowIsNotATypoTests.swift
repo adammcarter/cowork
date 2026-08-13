@@ -260,3 +260,4 @@ struct AnUnrunnableRowIsNotATypoTests {
             """)
     }
 }
+//: @use-case:end dispatch.profiles.a_typo_fails_loudly_and_an_outage_does_not

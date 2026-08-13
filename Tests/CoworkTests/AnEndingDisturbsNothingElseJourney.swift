@@ -1,5 +1,4 @@
 //: @use-case:dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
-//: @use-case:end dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else
 import Foundation
 import Testing
 
@@ -95,3 +94,4 @@ struct AnEndingDisturbsNothingElseJourney {
                 "and nothing was brought into existence in order to be ended")
     }
 }
+//: @use-case:end dispatch.lifecycle.an_ending_carries_its_evidence_and_disturbs_nothing_else

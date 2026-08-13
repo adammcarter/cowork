@@ -1,5 +1,4 @@
 //: @use-case:dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
-//: @use-case:end dispatch.durability.a_dispatch_directory_is_reserved_not_adopted
 import Foundation
 import Testing
 
@@ -93,3 +92,4 @@ struct DispatchDirectoryIsReservedJourney {
                 "and an identifier nobody ever reserved is told apart from it by name")
     }
 }
+//: @use-case:end dispatch.durability.a_dispatch_directory_is_reserved_not_adopted

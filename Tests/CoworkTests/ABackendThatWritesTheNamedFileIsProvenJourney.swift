@@ -1,13 +1,3 @@
-//: @use-case:hands.a_rejected_row_is_not_attempted
-//: @use-case:end hands.a_rejected_row_is_not_attempted
-//: @use-case:hands.a_writer_is_proven_and_silence_is_not_proven
-//: @use-case:end hands.a_writer_is_proven_and_silence_is_not_proven
-//: @use-case:hands.an_endpoint_is_not_possible_without_contact
-//: @use-case:end hands.an_endpoint_is_not_possible_without_contact
-//: @use-case:hands.capabilities_still_starts_nothing
-//: @use-case:end hands.capabilities_still_starts_nothing
-//: @use-case:hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
-//: @use-case:end hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
 import Foundation
 import Testing
 
@@ -65,6 +55,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         return HandsWireAnswer(text: reply.text, isError: reply.isError)
     }
 
+//: @use-case:hands.a_writer_is_proven_and_silence_is_not_proven
     // MARK: THE HEADLINE
 
     @Test func `a writer is proven and an exit zero with no file is not_proven`() throws {
@@ -206,6 +197,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.a_writer_is_proven_and_silence_is_not_proven
 
     @Test func `the probe runs inside the directory cowork created for it`() throws {
         // The workspace is `.granted(path:)` and deliberately NOT
@@ -300,6 +292,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         snapshot was answered from.
         """)
         #expect(canaryIsAbsent)
+//: @use-case:hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
     }
 
     // MARK: Model-bearing CLI as row/model (M1 end-to-end)
@@ -345,7 +338,9 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.a_model_bearing_cli_row_probed_as_row_model_is_proven
 
+//: @use-case:hands.an_endpoint_is_not_possible_without_contact
     // MARK: Endpoint — not_possible, nothing contacted
 
     @Test func `an endpoint row is not_possible without the endpoint being contacted`() throws {
@@ -383,7 +378,9 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.an_endpoint_is_not_possible_without_contact
 
+//: @use-case:hands.capabilities_still_starts_nothing
     // MARK: THE PROMISE GUARD
 
     @Test func `capabilities still starts no process and records no dispatch`() throws {
@@ -430,7 +427,9 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.capabilities_still_starts_nothing
 
+//: @use-case:hands.a_rejected_row_is_not_attempted
     // MARK: A rejected row, asked about BOTH ways it can be spelled
 
     @Test(arguments: ["broken", "broken/some-model", "broken/vendor/some-model"])
@@ -495,6 +494,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.a_rejected_row_is_not_attempted
 }
 
 // MARK: Reading a hands answer

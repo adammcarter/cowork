@@ -174,3 +174,4 @@ struct ADuplicateSelectionSurvivesTheReaderTests {
         await endEveryWorker([id])
     }
 }
+//: @use-case:end dispatch.profiles.selecting_several_is_union_and_never_an_order

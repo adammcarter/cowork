@@ -1,5 +1,4 @@
 //: @use-case:dispatch.lifecycle.a_dispatch_is_running_until_it_ends
-//: @use-case:end dispatch.lifecycle.a_dispatch_is_running_until_it_ends
 import Foundation
 import Testing
 
@@ -64,3 +63,4 @@ struct ADispatchIsRunningUntilItEndsJourney {
                 "an empty record would read as a dispatch that exists and has done nothing")
     }
 }
+//: @use-case:end dispatch.lifecycle.a_dispatch_is_running_until_it_ends

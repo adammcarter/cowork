@@ -1,5 +1,4 @@
 //: @use-case:dispatch.durability.a_record_outlives_the_process_that_wrote_it
-//: @use-case:end dispatch.durability.a_record_outlives_the_process_that_wrote_it
 import Foundation
 import Testing
 
@@ -195,3 +194,4 @@ private final class HammeringReader: @unchecked Sendable {
         while thread?.isFinished == false { usleep(1000) }
     }
 }
+//: @use-case:end dispatch.durability.a_record_outlives_the_process_that_wrote_it

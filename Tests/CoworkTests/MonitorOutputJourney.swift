@@ -1,9 +1,3 @@
-//: @use-case:monitor.a_stalled_mirror_is_never_called_a_quiet_worker
-//: @use-case:end monitor.a_stalled_mirror_is_never_called_a_quiet_worker
-//: @use-case:monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
-//: @use-case:end monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
-//: @use-case:monitor.every_ending_is_said_out_loud
-//: @use-case:end monitor.every_ending_is_said_out_loud
 import Darwin
 import Foundation
 import Testing
@@ -44,6 +38,7 @@ struct MonitorOutputJourney {
             return line.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
         }.last
     }
+//: @use-case:monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
 
     @Test func `the first line states the monitor boundary and stream`() throws {
         #expect(canaryIsAbsent)
@@ -210,6 +205,8 @@ struct MonitorOutputJourney {
         #expect(!observed.contains(task), "task text entered monitor stdout: \(observed)")
         #expect(!observed.contains(standing), "standing prose entered monitor stdout: \(observed)")
     }
+//: @use-case:end monitor.nothing_a_worker_wrote_reaches_the_monitors_stdout
+//: @use-case:monitor.every_ending_is_said_out_loud
 
     @Test(arguments: TerminalCase.allCases)
     func `every terminal state is emitted`(_ ending: TerminalCase) throws {
@@ -347,7 +344,9 @@ struct MonitorOutputJourney {
         #expect(states == ["running", "succeeded"],
                 "each observed transition must appear once and in order: \(observed)")
     }
+//: @use-case:end monitor.every_ending_is_said_out_loud
 
+//: @use-case:monitor.a_stalled_mirror_is_never_called_a_quiet_worker
     @Test func `a stalled mirror over a chatty worker is never called quiet`() throws {
         #expect(canaryIsAbsent)
         let name = "stalled-mirror"
@@ -450,4 +449,5 @@ struct MonitorOutputJourney {
         #expect(!observed.contains("quiet"),
                 "quiet is a claim about the worker, which emitted \(emissionCount) times: \(observed)")
     }
+//: @use-case:end monitor.a_stalled_mirror_is_never_called_a_quiet_worker
 }

@@ -1,5 +1,4 @@
 //: @use-case:catalogue.a_model_identifier_cannot_forge_a_line
-//: @use-case:end catalogue.a_model_identifier_cannot_forge_a_line
 import Foundation
 import Testing
 
@@ -226,3 +225,4 @@ struct AModelIdCannotForgeALineJourney {
         #expect(canaryIsAbsent)
     }
 }
+//: @use-case:end catalogue.a_model_identifier_cannot_forge_a_line

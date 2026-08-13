@@ -298,3 +298,4 @@ struct AProfileKeyMeansWhatTheFileSaysTests {
         }
     }
 }
+//: @use-case:end dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves

@@ -1,9 +1,3 @@
-//: @use-case:hands.is_served_with_backend_required
-//: @use-case:end hands.is_served_with_backend_required
-//: @use-case:hands.missing_backend_is_refused
-//: @use-case:end hands.missing_backend_is_refused
-//: @use-case:hands.undeclared_argument_is_refused_by_name
-//: @use-case:end hands.undeclared_argument_is_refused_by_name
 import Foundation
 import Testing
 
@@ -52,6 +46,7 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
                  .call(id: 2, "hands", arguments)],
                 environment: try station())[2] ?? [:]
     }
+//: @use-case:hands.is_served_with_backend_required
 
     @Test func `serves twelve tools, with hands among them`() throws {
         #expect(canaryIsAbsent)
@@ -97,7 +92,9 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.is_served_with_backend_required
 
+//: @use-case:hands.missing_backend_is_refused
     @Test func `refuses a call with no backend rather than probing every row`() throws {
         // Without this, a missing name looks like "all rows" — the shape
         // capabilities and catalogue allow, and the shape this tool forbids.
@@ -120,7 +117,9 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.missing_backend_is_refused
 
+//: @use-case:hands.undeclared_argument_is_refused_by_name
     @Test(arguments: ["backends", "Backend", "cursor", "max_rows"])
     func `refuses a key it does not declare rather than passing over it`(stray: String) throws {
         // Including the near misses and keys a caller would most plausibly
@@ -139,4 +138,5 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end hands.undeclared_argument_is_refused_by_name
 }

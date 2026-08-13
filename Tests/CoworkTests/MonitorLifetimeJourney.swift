@@ -1,5 +1,4 @@
 //: @use-case:monitor.a_worker_can_be_watched_while_it_still_works
-//: @use-case:end monitor.a_worker_can_be_watched_while_it_still_works
 import Foundation
 import Testing
 
@@ -157,3 +156,4 @@ struct MonitorLifetimeJourney {
         #expect(after == before, "the monitor is a reader and must not reconcile the record")
     }
 }
+//: @use-case:end monitor.a_worker_can_be_watched_while_it_still_works

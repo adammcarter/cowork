@@ -1,7 +1,3 @@
-//: @use-case:catalogue.an_endpoints_own_listing_comes_back_whole
-//: @use-case:end catalogue.an_endpoints_own_listing_comes_back_whole
-//: @use-case:catalogue.a_listing_is_never_a_claim_about_running
-//: @use-case:end catalogue.a_listing_is_never_a_claim_about_running
 import Foundation
 import Testing
 
@@ -42,6 +38,7 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         try endpoint.start()
         return (try stage.catalogueConfigured(stage.providerRow("served", port: endpoint.port)),
                 endpoint)
+//: @use-case:catalogue.an_endpoints_own_listing_comes_back_whole
     }
 
     @Test func `renders every model the endpoint listed, and counts what it rendered`() throws {
@@ -121,6 +118,8 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         #expect(canaryIsAbsent)
     }
 
+//: @use-case:end catalogue.an_endpoints_own_listing_comes_back_whole
+//: @use-case:catalogue.a_listing_is_never_a_claim_about_running
     @Test func `says a CLI row was never asked rather than leaving it out`() throws {
         // The third state, and it is a statement about what COWORK did — not
         // about what the CLI can do. A row left out entirely would look
@@ -145,6 +144,7 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         """)
         #expect(canaryIsAbsent)
     }
+//: @use-case:end catalogue.a_listing_is_never_a_claim_about_running
 
     // MARK: Whole, or not a catalogue at all
 
