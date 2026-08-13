@@ -186,6 +186,7 @@ use_cases:
       - "A worker that creates a DIRECTORY at the proof path comes back `hands: not_proven` with `no_file(succeeded)`. Proof is a regular file at the path cowork named; everything else that can occupy a pathname is not proof, however convincing one `stat` makes it look."
       - The probe runs with the granted probe directory as its working directory, so a worker resolving the named path from where it was started writes inside the directory cowork created and will remove.
       - "The revision `hands` opens with is the SAME word `capabilities` derives from that one configuration. One derivation and never two: two answers from one configuration disagreeing about which snapshot they came from would be a lie, and a caller comparing them would read a reload that never happened."
+      - "A writer that takes a couple of seconds about it is proven on the same terms — `proof(succeeded)`, not `not_run`. The probe judges the dispatch as its wait CAME BACK with it and never as it stood when the wait began, so a backend that thinks before it writes is judged on what it did rather than certified unable to run. Real agent CLIs are all of them slow in exactly this way."
     host_applicability:
       - host_surface: claude.cli
         supported: true

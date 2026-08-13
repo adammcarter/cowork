@@ -123,6 +123,55 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `a writer the probe genuinely has to wait for is still proven`() throws {
+        // Every writer above finishes in the time it takes to run one `printf`,
+        // so the probe's wait is over almost before it began. This one takes
+        // long enough that the wait is unmistakably a WAIT — the record is live
+        // when the probe starts holding, and terminal only when it is released.
+        //
+        // That gap is where the probe's judgement is decided. `hands` reads the
+        // ending off the record its wait CAME BACK WITH, and it reads it twice:
+        // once to insist the dispatch is terminal at all, and once to name the
+        // ending on the attempt line. A wait that answered from the snapshot it
+        // took before it started holding would hand back a record that is still
+        // running, by construction — a record already finished is returned
+        // without ever waiting — and then EVERY backend slow enough to need
+        // waiting for reads as `not_run`: never attempted, never judged, and a
+        // working agent CLI certified as unable to run at all.
+        //
+        // A slow worker is the ordinary case rather than an edge one. Real
+        // agent CLIs think for seconds before they touch a file, which is why
+        // this arm is here and not left to the fast fixtures above.
+        #expect(canaryIsAbsent)
+        let unhurried = try stage.script("unhurried-writer", """
+            \(Self.parseTask)
+            sleep 2
+            printf '%s\\n' "$nonce" > "$file"
+            """)
+        let environment = try stage.configured(
+            stage.backend("unhurried", running: unhurried))
+
+        let answer = try handsAnswer(from: environment, backend: "unhurried")
+
+        #expect(!answer.isError, "\(answer.raw.prefix(400))")
+        #expect(answer.fields["backend-id"] == "unhurried", """
+        the answer is not even about the row that was asked about: \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands"] == "proven", """
+        a worker that wrote the named file carrying the nonce was reported \
+        `\(answer.fields["hands"] ?? "nothing")` because it took a couple of seconds about it. \
+        The probe judged the dispatch as it was when the wait BEGAN rather than as it was when \
+        the wait came back: \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands-basis"] == "written_file", "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands-attempt-1"] == "proof(succeeded)", """
+        the attempt line must name the ending the probe waited for. `not_run` here would say \
+        nothing ever ran, about a worker that ran and wrote the file: \
+        \(answer.raw.prefix(400))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a directory at the proof path is not a written file`() throws {
         // The existence guard has two halves, and the silent row above reaches
         // only one: a worker that writes NOTHING is caught by `fileExists`
