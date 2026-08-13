@@ -1,9 +1,19 @@
 schema_version: 1
 # ENDPOINT PROVIDERS AND CREDENTIALS — a host, a shape, and a pointer to a secret.
 #
-# The rows mirror ProviderTests. Every row is `planned` until a performed
-# journey against the built executable verifies it; the unit tests pin the
-# decision, the journey proves the product.
+# THESE ROWS ARE NOT A MIRROR OF `ProviderTests`, AND SAYING THAT THEY WERE COST
+# SEVEN MUTATIONS. Measured 2026-08-13: `ProviderTests` answered all three
+# credential rows, ran in 0.001s, never read a configuration file, never ran a
+# dispatch and never wrote a byte — and 7 of 8 mutations planted on the product
+# sites those rows are about survived it. The one guarding disclosure asserted
+# `!"\(provider)".contains(secret)` on a struct with no field able to hold a
+# resolved value: satisfied by the type's shape, incapable of failing.
+#
+# So every credential row below now names what the BUILT EXECUTABLE does — what
+# it serves, what it presents on the wire, what word it refuses with, and what
+# reaches a surface a caller can read. The unit suite stays in each row's
+# verifier as a second layer; it pins the decision, and the journey beside it is
+# what proves the product.
 feature:
   id: dispatch.providers
   name: Endpoint providers and the credentials they point at
@@ -31,22 +41,26 @@ use_cases:
         strength: decided
         sources:
           - {kind: adr, ref: "ADR 006 clause 1 — configuration stores references; only reviewed reference forms are accepted"}
+          - {kind: measurement, ref: "2026-08-13: the parser saying `nil` is not the behaviour. A reader that asked and then used the value as a variable NAME passed every parser assertion, loaded the file and served every tool — so this row is answered by whether the built executable serves anything at all"}
     actor: A user configuring a hosted model they pay for
     intent: Name a credential in a file they can safely commit and share.
     preconditions:
       - A provider row names a credential.
-    trigger: The row's credential value is read.
+    trigger: Cowork is started on the file, and a dispatch is made against the row it declares.
     scenarios:
       - id: dispatch.providers.configuration_points_at_a_secret_and_never_holds_one.main
         kind: steps
         steps:
-          - Read a well-formed `env:NAME` reference and inspect the form and name it carries.
-          - Read values shaped like real secrets, bare words, a bearer header, an empty string, and a form with no name after it.
-          - Read reference forms that are not reviewed ones — a file path, a keychain entry, a vault path, a differently-cased form.
+          - Start cowork on a configuration whose provider row carries a literal secret — a real-shaped provider key, a bare word somebody typed, a whole authorization header — and see whether a session can be opened at all.
+          - Start it on rows carrying a reference form nobody reviewed (a file path, a keychain entry, a vault path, the reviewed form in the wrong case) and on rows naming a variable the credential file's own grammar could never define.
+          - Start it on a well-formed `env:NAME` row with that name set on the machine, dispatch, and read what cowork presented to the endpoint.
+          - Start it on the same row with nothing set under that name, and read the refusal.
     observable_outcomes:
-      - A reference is understood as a form and a name, with nothing resolved yet.
-      - A literal secret is refused outright — it can never be mistaken for a pointer to one.
-      - An unreviewed form is refused by name, so adding one stays a decision somebody makes on purpose.
+      - A value that is not a reference stops cowork serving at all — no tool is offered on top of a file it will not read, so the literal secret is never admitted and never used.
+      - An unreviewed form is refused exactly as a literal secret is, so adding a form stays a decision somebody makes on purpose rather than a string that happens to parse.
+      - A variable name the credential file could not legally define is refused too, so a reference configuration can hold is always one that file could answer — an unreachable reference would fail later wearing the words of an unset variable.
+      - A well-formed row is understood as a form and a name, observably — cowork looks that name up on the machine at the moment it needs it and presents what it found, so a row stored as anything other than its two parts reaches the endpoint with the wrong bearer token or with none.
+      - With nothing set under that name the dispatch is refused and the refusal quotes the pointer the file carries and never a value, because the file holds a name and no secret of its own.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -73,22 +87,28 @@ use_cases:
         sources:
           - {kind: adr, ref: "ADR 006 clause 3 — resolved at the last responsible moment"}
           - {kind: adr, ref: "ADR 006 clause 9 — credential absence and provider rejection are distinct observations"}
+          - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never reported as an absent credential, and every observation has exactly one answer"}
+          - {kind: measurement, ref: "2026-08-13: three things stop such a dispatch and each needs a different fix. Two are refusals before anything is sent; the third is not a refusal at all but an ending reached through the wire, so no suite that stops at the resolver can tell them apart"}
     actor: A user whose dispatch just failed and who needs to know which thing to fix
-    intent: Learn that the variable is unset, rather than guessing at the provider.
+    intent: Learn which of the three it was — nobody set it, cowork could not read the source, or the provider said no.
     preconditions:
-      - A provider names a credential the environment does not supply.
-    trigger: The provider's credential is resolved.
+      - A provider names a credential, and a listener is up so that what did or did not travel is a fact rather than an assumption.
+    trigger: A dispatch is made against that provider.
     scenarios:
       - id: dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one.main
         kind: steps
         steps:
-          - Resolve a provider whose named variable is absent from the environment.
-          - Resolve one whose named variable is present but empty.
-          - Resolve one that names no credential at all.
+          - Dispatch to a provider whose named variable nothing on the machine defines, and to one whose variable is set to nothing at all.
+          - Dispatch with a credential file that is on the machine, holds the value, and that cowork refuses to read because one bit lets the group read it.
+          - Dispatch with the credential resolved and presented, against a provider that answers 401.
+          - Dispatch to a provider row that names no credential.
     observable_outcomes:
-      - An absent variable is refused before any request exists to be rejected, and the refusal names the reference.
-      - An empty variable is treated as missing, not as a credential — otherwise an empty token is sent and the provider is blamed for refusing it.
-      - A provider needing no credential resolves to none rather than failing.
+      - An absent variable is refused with the word for absence, before any request exists to be rejected — the refusal names the reference, and the listener records nothing.
+      - An empty variable is treated as missing rather than as a credential, otherwise an empty token is sent and the provider is blamed for refusing it.
+      - A source cowork could not use answers in its own word and never as a key nobody set, so a reader is sent to the file's permissions instead of exporting a variable that is already exported.
+      - A refusal about a credential file quotes no byte of it — bytes on a file cowork refused are not yet known to be a credential, and the redaction that protects a resolved value cannot protect this one.
+      - A provider refusing the key it was given is an ordinary ending carrying that provider's own status, and not a refusal in the credential vocabulary — the key resolved, it travelled, and nothing about the machine's configuration is wrong.
+      - A provider needing no credential is dispatched rather than refused, and no authorization header is presented for it.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -102,11 +122,11 @@ use_cases:
       mode: none
 
   - id: dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
-    title: Resolving a credential leaves no trace of its value in the provider, its errors, or its identity
+    title: A credential cowork resolved reaches no surface a caller is shown, on either the process path or the endpoint path
     lifecycle: planned
     value_tier: critical
     journey_role: edge
-    usage_frequency: rare
+    usage_frequency: common
     tags: [traced, decided, adr-006, providers, security]
     extensions:
       cowork.dev/provenance:
@@ -114,23 +134,34 @@ use_cases:
         strength: decided
         sources:
           - {kind: adr, ref: "ADR 006 clause 4 — secrets enter reviewed sinks only, never diagnostics"}
+          - {kind: adr, ref: "ADR 006 clause 7 — an exact occurrence of a resolved credential is replaced before cowork persists a record, a diagnostic or a retained transcript entry, and the value is never logged to prove it"}
           - {kind: adr, ref: "ADR 006 clause 10 — credential values do not affect stable identity"}
           - {kind: adr, ref: "ADR 006 clause 2 — a reference is bound to the declaration that names it"}
+          - {kind: measurement, ref: "2026-08-13: this row previously claimed that `Provider`'s own rendering carries no value. `Provider` has no field able to hold one, so that claim was satisfied by the type's shape and could not fail — three mutations cutting the wiring, the pattern floor and the substitution loop all survived it. The claim is now about the bytes cowork writes down"}
+          - {kind: measurement, ref: "2026-08-13: the value travels from the place that resolved it to the place that writes bytes at two separate wiring sites, one per path, and a fix at either one leaves the other open — so both paths are named here rather than one standing in for the other"}
+          - {kind: existing-row, ref: dispatch.providers.a_missing_credential_is_told_apart_from_a_rejected_one}
+          - {kind: measurement, ref: "2026-08-13: what a REFUSAL discloses moved to the row above and is verified there against the built executable. It stayed here unverified while this row's verifier only ever looked at settled dispatches, which is the same shape of gap this row was repaired for"}
     actor: A user pasting a failure into an issue
     intent: Share what went wrong without sharing what it cost them.
     preconditions:
-      - A provider names a credential the environment does supply.
-    trigger: The credential is resolved and the provider is then described or compared.
+      - A backend or a provider names a credential the machine does supply, and the worker or the provider says it back.
+    trigger: The dispatch settles and every surface it produced is read.
     scenarios:
       - id: dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown.main
         kind: steps
         steps:
-          - Resolve a provider's credential, then render the provider and search the rendering for the value.
-          - Resolve the same reference from two providers and compare the two providers.
+          - Dispatch to a credited process backend whose worker prints the credential cowork placed in its environment, on each channel in turn.
+          - Read back every surface a caller can reach — the wait rendering, the status rendering, the output pages in both the text and the bytes views, the record on disk, and the sealed generation.
+          - List the dispatches from a second process, off the records on disk, exactly as a user's own `list` reads them.
+          - Do the same on the endpoint path, against a provider whose response body carries the value cowork sent it in the authorization header.
+          - Say the value three times, two of the occurrences touching, and read those surfaces again.
     observable_outcomes:
-      - The rendered provider contains the pointer and never the value, however the rendering is produced.
-      - A refusal carries the reference — a form and a variable name — and never resolved bytes, so it is safe to surface.
-      - Two providers sharing a reference each resolve independently, and resolving changes neither one's identity.
+      - No surface a caller can read carries the value, nor any run of it long enough to disclose its head — a marker quoting the head would satisfy an absence check and disclose the thing it was removing.
+      - The worker's own bytes around the value are still present at every one of those surfaces, so no absence here is satisfied by a transcript that was never written, a dispatch that was refused, or a page served empty.
+      - Cowork states how many occurrences it removed, so a caller can tell a transcript it edited from one it never touched — an absence alone reads the same either way.
+      - The listing carries no part of the value and still carries the dispatch, so a row stays metadata rather than becoming a transcript, on a path that never supervised the work.
+      - Every occurrence goes, including one sitting immediately behind another, because the scan resumes at the replacement's own end rather than one byte past the match.
+      - The same holds on the endpoint path, where the value is resolved in one place and the bytes are frozen in another — a fix covering only the process path leaves the provider's own echo of the key in the record.
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -95,9 +95,18 @@ for path in glob.glob("use-cases/*.yml"):
         if lifecycle and lifecycle.group(1) == "active" and row not in journeys:
             naked.append(row)
 
+# A verifier is a SwiftPM `--filter` REGEX, and `run.sh` says so out loud —
+# so `SuiteA|SuiteB` is one row answered at two layers, which is how a row
+# keeps a unit suite while gaining a journey. Compared whole, such a line reads
+# as a suite nobody wrote and blocks the commit that repairs the row.
+#
+# EVERY alternative has to exist, which is stricter than the whole-string
+# compare it replaces: a filter naming three suites is now three checks, and a
+# typo in any one of them silently narrows what the row is verified by.
 for slug, suite in journeys.items():
-    if suite not in suites:
-        missing.append((slug, suite))
+    for alternative in suite.split("|"):
+        if alternative.strip() not in suites:
+            missing.append((slug, alternative.strip()))
 
 if naked:
     print("✘ use-cases: row(s) marked `active` with no journey to prove them:", file=sys.stderr)

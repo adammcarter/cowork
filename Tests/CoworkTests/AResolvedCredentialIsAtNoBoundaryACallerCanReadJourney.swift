@@ -1,4 +1,5 @@
 //: @use-case:dispatch.redaction.a_resolved_credential_is_at_no_boundary_a_caller_can_read
+//: @use-case:dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
 import Foundation
 import Testing
 
@@ -130,3 +131,4 @@ struct AResolvedCredentialIsAtNoBoundaryACallerCanReadJourney {
     }
 }
 //: @use-case:end dispatch.redaction.a_resolved_credential_is_at_no_boundary_a_caller_can_read
+//: @use-case:end dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
