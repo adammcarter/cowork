@@ -1276,8 +1276,13 @@ public actor Registry {
     /// (ADR 019 clause 7). Expiry answers with the record as it is right now —
     /// the live state, never an invented ending — and cancels nothing.
     ///
-    /// `nil` means there is nothing here to wait for: no such dispatch, or a
-    /// record this store cannot read.
+    /// `nil` means this wait has no record to hand back, and NOTHING about why.
+    /// Nobody minted the identifier and the bytes are on disk unreadable both
+    /// arrive here as the same empty hand, because waiting is not the act that
+    /// can tell them apart — the deciding read is the reader's, and it makes it
+    /// for itself. A caller that treats this `nil` as "no such dispatch" is
+    /// naming the one it happened to think of, and will tell whoever asked
+    /// about a damaged record that their work never existed.
     ///
     /// **Three clauses, and the third is the one running it found** (the
     /// live-session design, v8):
@@ -1318,8 +1323,9 @@ public actor Registry {
     /// Cowork still does not decide when to give up, because it has no basis to.
     /// What it will not do is present a repeat as though nothing had happened.
     public struct Held: Sendable {
-        /// The dispatch as the store holds it now, or `nil` for one nobody
-        /// minted.
+        /// The dispatch as the store holds it now, or `nil` for one this call
+        /// came away without — which is not the same as one nobody minted, and
+        /// must not be read as it. See `wait(_:for:)`: the reader decides.
         public let record: DispatchRecord?
         /// The limit that elapsed whole, without this dispatch settling, and
         /// how many waits on it have now done so — `nil` when something other

@@ -1401,12 +1401,18 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "wait needs timeout_seconds as a number of seconds")
     }
     let held = await registry.held(DispatchID(value: value), for: limit)
-    guard held.record != nil else {
-        return failed("refused", "no such dispatch: \(value)")
-    }
     // Rendered from the store rather than from the record the wait returned, so
     // one reader decides what a dispatch looks like. A second rendering here
     // would be this file deciding something.
+    //
+    // Including what an empty hand MEANS. A wait comes back holding nothing for
+    // two opposite reasons — nobody ever minted this identifier, or the bytes
+    // are there and cannot be read — and this file asking `record != nil` could
+    // only ever answer one of them, which made a damaged record read as a
+    // dispatch that never existed and sent its caller off after a lost
+    // identifier. Handing the question to the reader is what keeps the two
+    // apart, at BOTH of the moments a wait looks: on its way in, and again
+    // after it comes back to a record that broke while somebody held for it.
     //
     // The expiry is the exception, and it is not a second rendering: it is the
     // one fact this CALL holds and the store does not — that the whole limit
