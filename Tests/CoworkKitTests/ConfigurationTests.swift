@@ -190,6 +190,7 @@ struct ConfigurationTests {
             .key(table: "cli.grok", named: "prepend_exe_dir_to_path"),
             .key(table: "cli.grok", named: "session"),
             .key(table: "cli.grok", named: "stop_reason_field"),
+            .parsedButNotPerformed(table: "cli.grok", named: "verdict"),
             .parsedButNotPerformed(table: "cli.opencode", named: "isolate"),
             .parsedButNotPerformed(table: "cli.opencode", named: "standing_file"),
         ])

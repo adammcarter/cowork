@@ -824,6 +824,21 @@ public struct Configuration: Equatable, Sendable {
             }
             verdict = read
         }
+        // `stop_reason_field` — the field this rule would read — is already
+        // named in `cliKeysNotYetBuilt`. The VALUE is the half kept quiet: a
+        // row declaring `verdict = "stop_reason"` looks implemented from every
+        // angle except the one that matters, and is then judged by the exit
+        // code — the default that line exists to replace. Said out loud so
+        // that cannot be mistaken for a decision, and never refused: the row
+        // still loads, still runs, still comes back with the rule on its
+        // descriptor. Exhaustive so a fourth rule cannot join the format
+        // without someone stating which side of that line it falls on.
+        switch verdict {
+        case .exitCode, .declaredResult:
+            break
+        case .stopReason:
+            unimplemented.append(.parsedButNotPerformed(table: source, named: "verdict"))
+        }
 
         // The row's own ceiling, or the standing one. Read as an integer of
         // seconds because that is what the format has said since the legacy,
