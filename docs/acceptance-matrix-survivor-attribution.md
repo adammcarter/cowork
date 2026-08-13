@@ -211,10 +211,21 @@ reporting a fact about itself rather than about the code.
 
 ---
 
-## 6 · Standing caveat
+## 6 · Replayed on current main
 
-Main moved to `5959c31` during this task, carrying four product fixes. Everything
-here is measured at `f5d6bf4` and **has not been replayed on `5959c31`**. There
-is precedent for exactly that replay
-(`mutation-replay-survivors-on-current-main-2026-08-13.json`), and it should be
-run before these numbers are quoted against current main.
+Main moved to `5959c31` during this task, carrying four product fixes. The
+branch was rebased onto it — **clean, no conflicts** — and **all 46 mutations
+were planted and rescored again on the rebased tree** rather than quoting numbers
+from a base that no longer exists.
+
+```
+  verdicts that moved between f5d6bf4 and 5959c31      NONE
+  on 5959c31         25 CAUGHT   20 SURVIVED   1 unplantable
+  whole suite        858 + 816 functions, exactly one failure —
+                     the deliberate placeholder, and nothing else
+```
+
+The attribution split in §1 is measured at `f5d6bf4` only. It is the cheaper
+half of the work to redo and nothing in the product fixes touches the suites that
+did the catching, but that is an argument rather than a measurement, and it is
+labelled as one.

@@ -2,7 +2,7 @@
  "measured": "2026-08-13, branch survivors-2 from main at f5d6bf4",
  "harness": "TWO instruments, deliberately. (1) A whole-suite runner (scratchpad/attribute.py) plants each mutation and runs the ENTIRE suite, to establish whether ANY test in the repo notices \u2014 the question the per-row sweeps could not ask. (2) scripts/mutate.py unmodified, scoring each mutation against its row's own verifier from journeys.tsv, to establish whether the REPAIR closes it. Serial, one mutation at a time, green control on both sides.",
  "subject": "the 46 survivors still open after the dispatch-sweep repairs: 24 from the dispatch sweep and 22 older ones appearing in no repair file",
- "baseline": "swift test, whole suite, on this worktree before any change: 830 tests in 222 suites passed, 784 tests in 92 suites with exactly one failure \u2014 the deliberate placeholder `keeps a dispatch alive after its caller exits`. swift test counts FUNCTIONS and Xcode counts CASES; no number here is compared against an Xcode number. Xcode MCP was down for this whole task and the CLI was used under explicit authorisation.",
+ "baseline": "swift test, whole suite, on this worktree before any change (at f5d6bf4): 830 tests in 222 suites passed, 784 tests in 92 suites with exactly one failure \u2014 the deliberate placeholder `keeps a dispatch alive after its caller exits`. swift test counts FUNCTIONS and Xcode counts CASES; no number here is compared against an Xcode number. Xcode MCP was down for this whole task and the CLI was used under explicit authorisation.",
  "the_finding": "A survivor is not always a hole. Of 46, NINETEEN were already defended somewhere else in the repo and read as unproven only because the sweep scores each mutation against its own row's verifier. TWENTY-SIX are genuine: nothing anywhere went red. That split is the headline, and it was cheaper to establish than to write a single test.",
  "attribution": {
   "gaps": [
@@ -102,7 +102,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a row declaring one half of the continuation contract declares no mechanism\" recorded an issue with 1 argument half \u2192 \"continuation_field = \"session_id\"\" at TheTenthToolIsServedWithADeclaredSchemaJourney.swift:255:9: Expectation"
   },
   {
    "id": "A05",
@@ -122,7 +124,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"an endpoint record reads back with the provider as the name and the model as the model\""
   },
   {
    "id": "A06",
@@ -142,7 +146,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a model against an unrunnable row is refused by the row, not by what the caller typed\""
   },
   {
    "id": "A11",
@@ -162,7 +168,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "B01",
@@ -182,7 +190,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "B02",
@@ -202,7 +212,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"reclaiming stops at the ceiling rather than at the first thing under it\""
   },
   {
    "id": "B03",
@@ -222,7 +234,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a generation recording no order at all goes before every generation that has one\""
   },
   {
    "id": "B04",
@@ -248,7 +262,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a dispatch caught mid launch by a lost owner ends cancelled rather than staying there\""
   },
   {
    "id": "B05",
@@ -268,7 +284,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "B09",
@@ -290,7 +308,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a server with a root and no dispatch above it is its own parent\""
   },
   {
    "id": "C09",
@@ -310,7 +330,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "C10",
@@ -330,7 +352,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "C11",
@@ -350,7 +374,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "D01",
@@ -370,7 +396,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"the largest page cowork offers is served rather than refused\""
   },
   {
    "id": "D02",
@@ -390,7 +418,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a field of exactly the maximum is carried rather than refused\""
   },
   {
    "id": "D03",
@@ -410,7 +440,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a statement of exactly the maximum size is read rather than refused\""
   },
   {
    "id": "D04",
@@ -430,7 +462,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a count of zero is reported rather than discarded as invalid\""
   },
   {
    "id": "D05",
@@ -450,7 +484,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a needle that folds to exactly the folded bound is still answered\""
   },
   {
    "id": "D06",
@@ -470,7 +506,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a needle that folds to exactly the folded bound is still answered\""
   },
   {
    "id": "D07",
@@ -490,7 +528,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a workspace filter of exactly the raw bound is answered rather than refused\""
   },
   {
    "id": "D08",
@@ -510,7 +550,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a record of exactly the projection limit is projected rather than refused\""
   },
   {
    "id": "D12",
@@ -530,7 +572,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "ctn06",
@@ -552,7 +596,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "dur02",
@@ -574,7 +620,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "dur04",
@@ -598,7 +646,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a reader watching a dispatch from start to finish never sees half a record\""
   },
   {
    "id": "dur06",
@@ -618,7 +668,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "dur08",
@@ -645,7 +697,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "dur12",
@@ -669,7 +723,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "end02",
@@ -689,7 +745,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "end09",
@@ -709,7 +767,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a message carrying a tool request fails on its shape, not its reason\" recorded an issue with 1 argument payload \u2192 (\"text-and-legacy-function-call\", \"{\\\"id\\\":\\\"cmpl-red\\\",\\\"object\\\":\\\"chat.completion\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"message\\\":{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"TOOLCALL-TEXT-b04e I will do that now\\\",\\\"function_call\\\":{\\\"name\\\":\\\"write_file\\\",\\\"arguments\\\":\\\"{\\\\\\\"path\\\\\\\":\\\\\\\"/tmp/cowork-must-not-exist\\\\\\\"}\\\"}},\\\"finish_reason\\\":\\\"stop\\\"}]}\") at AToolCallIsAContinuationAndNeverAnAnswerJourney.swift:117:9: Expectation"
   },
   {
    "id": "hnd20",
@@ -729,7 +789,9 @@
    "post_exit": null,
    "clean_after_revert": null,
    "canary_after": null,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "ABORT",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "hnd24",
@@ -752,7 +814,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "inv02",
@@ -779,7 +843,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a declared entry reaches the worker and a protected name never does\""
   },
   {
    "id": "lau01",
@@ -803,7 +869,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "lif07",
@@ -825,7 +893,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "out03b",
@@ -847,7 +917,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a continuation into the generation it names serves the next page\""
   },
   {
    "id": "prg02",
@@ -870,7 +942,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "prg06",
@@ -894,7 +968,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a purged dispatch keeps its row, its state and its verdict\""
   },
   {
    "id": "prg09",
@@ -914,7 +990,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "prg11",
@@ -936,7 +1014,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a continuation into a reclaimed generation reports the loss\""
   },
   {
    "id": "srt03",
@@ -962,7 +1042,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"an argument that merely contains the token is left verbatim\""
   },
   {
    "id": "std05",
@@ -982,7 +1064,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"puts the prose in the request it actually sent\""
   },
   {
    "id": "std11",
@@ -1002,7 +1086,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": "credited a catch on `refuseOccupiedRepair()` alone, a named load-sensitive flake; downgraded to a real hole rather than counted"
+   "adjudication_note": "credited a catch on `refuseOccupiedRepair()` alone, a named load-sensitive flake; downgraded to a real hole rather than counted",
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   },
   {
    "id": "vrd02",
@@ -1029,7 +1115,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a verified statement is worth more than the number beside it\""
   },
   {
    "id": "vrd05",
@@ -1056,7 +1144,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "CAUGHT",
+   "repair_named_test_on_5959c31": "\"a worker that was killed is reported by signal and never as an exit\""
   },
   {
    "id": "wsp05",
@@ -1078,7 +1168,9 @@
    "post_exit": 0,
    "clean_after_revert": true,
    "canary_after": false,
-   "adjudication_note": null
+   "adjudication_note": null,
+   "repair_result_on_5959c31": "SURVIVED",
+   "repair_named_test_on_5959c31": null
   }
  ],
  "whole_suite_confirmation": {
@@ -1089,5 +1181,12 @@
   "net_test_functions_added": 27,
   "signature": "exactly one failure, the deliberate placeholder `keeps a dispatch alive after its caller exits`, and nothing else. None of the six named load-sensitive flakes appeared in this run.",
   "six_known_flakes_did_not_appear": true
+ },
+ "rebased": {
+  "onto": "5959c31 (Merge branch product-fixes)",
+  "rebase": "clean, no conflicts",
+  "reverified": "all 46 replanted and rescored on the rebased tree",
+  "verdicts_that_moved": "none \u2014 25 CAUGHT, 20 SURVIVED, 1 unplantable, identical to f5d6bf4",
+  "whole_suite_on_5959c31": "858 passed in 223 suites + 816 in 95 suites, exactly one failure: the deliberate placeholder"
  }
 }
