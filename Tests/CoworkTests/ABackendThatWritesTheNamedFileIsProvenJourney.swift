@@ -123,6 +123,136 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `a directory at the proof path is not a written file`() throws {
+        // The existence guard has two halves, and the silent row above reaches
+        // only one: a worker that writes NOTHING is caught by `fileExists`
+        // alone. A worker that creates a DIRECTORY at the path cowork named
+        // passes that check, and without the is-directory half it goes on to be
+        // judged on bytes it never wrote.
+        //
+        // Same family as the symlink row: proof is a REGULAR FILE at the path
+        // cowork named, and everything else that can occupy a pathname is not
+        // proof however convincing it looks from one `stat`.
+        #expect(canaryIsAbsent)
+        let makesADirectory = try stage.script("directory-maker", """
+            \(Self.parseTask)
+            mkdir -p "$file"
+            """)
+        let environment = try stage.configured(
+            stage.backend("directory-maker", running: makesADirectory))
+
+        let answer = try handsAnswer(from: environment, backend: "directory-maker")
+
+        #expect(!answer.isError, "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands"] == "not_proven", """
+        a worker that created a DIRECTORY where cowork named a file was reported \
+        `\(answer.fields["hands"] ?? "nothing")`. A directory is not a written file, and a \
+        backend certified as having hands on the strength of one is exactly the false positive \
+        this probe exists to prevent: \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands-basis"] == "dispatch", "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands-attempt-1"] == "no_file(succeeded)", """
+        the attempt line must say no file came back — the worker ran and succeeded, and what it \
+        left is not a file: \(answer.raw.prefix(400))
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `the probe runs inside the directory cowork created for it`() throws {
+        // The workspace is `.granted(path:)` and deliberately NOT
+        // `.provisioned`: the proof path has to lie inside the directory cowork
+        // made and will remove. Nothing above can see the difference, because
+        // every fixture writes to the ABSOLUTE path in the task and would hit
+        // it from any working directory at all.
+        //
+        // So this worker writes only when its own working directory IS the one
+        // holding the proof path. Provision a different workspace and the worker
+        // is somewhere else, the file is never written, and the row comes back
+        // not_proven — which is also the honest answer for a real worker that
+        // resolves the named path relative to where it was started.
+        #expect(canaryIsAbsent)
+        let insideItsWorkspace = try stage.script("workspace-aware", """
+            \(Self.parseTask)
+            here=$(pwd -P)
+            want=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P)
+            if [ "$here" = "$want" ]; then
+              printf '%s\\n' "$nonce" > "$file"
+            fi
+            """)
+        let environment = try stage.configured(
+            stage.backend("workspace-aware", running: insideItsWorkspace))
+
+        let answer = try handsAnswer(from: environment, backend: "workspace-aware")
+
+        #expect(!answer.isError, "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands"] == "proven", """
+        the worker was started somewhere other than the probe directory holding its proof path, \
+        so it never wrote the file and the row reads \
+        `\(answer.fields["hands"] ?? "nothing")`. The probe directory cowork creates IS the \
+        dispatch workspace, and a worker resolving the named path from where it was started \
+        must land inside it: \(answer.raw.prefix(400))
+        """)
+        #expect(answer.fields["hands-basis"] == "written_file", "\(answer.raw.prefix(400))")
+        #expect(answer.fields["hands-attempt-1"] == "proof(succeeded)", "\(answer.raw.prefix(400))")
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `the revision is the same word capabilities derives from one configuration`()
+        throws
+    {
+        // `hands` and `capabilities` answer about the SAME snapshot, and both
+        // open with the revision. A second derivation here would be a second
+        // opinion: two tools answering from one configuration and disagreeing
+        // about which configuration it is, to a caller using that word to decide
+        // whether the facts it already holds are still current.
+        //
+        // Asserting the line is PRESENT — all the row asked for until now — is
+        // satisfied by any constant whatever. The claim is that it is the SAME
+        // word, so that is what is compared; and a second configuration is
+        // asked about too, so a build returning one shared constant from both
+        // tools cannot satisfy it either.
+        #expect(canaryIsAbsent)
+        let writerBody = """
+            \(Self.parseTask)
+            printf '%s\\n' "$nonce" > "$file"
+            """
+        let one = try stage.configured(
+            stage.backend("writer", running: try stage.script("revision-writer", writerBody)))
+        let otherStage = try JourneyStage()
+        let two = try otherStage.configured(
+            otherStage.backend("writer",
+                               running: try otherStage.script("revision-writer", writerBody))
+                + """
+                [provider.extra]
+                base_url = "http://127.0.0.1:1"
+                """)
+
+        let handsOne = try handsAnswer(from: one, backend: "writer")
+        let capabilitiesOne = try capabilityAnswer(from: one)
+        let handsTwo = try handsAnswer(from: two, backend: "writer")
+
+        let handsRevision = try #require(handsOne.fields["configuration-snapshot-revision"], """
+        the hands answer carries no snapshot revision at all: \(handsOne.raw.prefix(400))
+        """)
+        let capabilitiesRevision = try #require(capabilitiesOne.snapshotRevision, """
+        capabilities carries no snapshot revision: \(capabilitiesOne.raw.prefix(400))
+        """)
+        #expect(handsRevision == capabilitiesRevision, """
+        two tools answering from ONE configuration named it two different snapshots: hands said \
+        `\(handsRevision)` and capabilities said `\(capabilitiesRevision)`. A caller comparing \
+        the two is told the configuration changed between the calls, and neither word can be \
+        trusted to mean anything: \(handsOne.raw.prefix(300))
+        """)
+
+        let otherRevision = try #require(handsTwo.fields["configuration-snapshot-revision"])
+        #expect(handsRevision != otherRevision, """
+        two different configurations produced the same revision `\(handsRevision)` from hands, \
+        so the word is a constant rather than a derivation and says nothing about which \
+        snapshot was answered from.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     // MARK: Model-bearing CLI as row/model (M1 end-to-end)
 
     @Test func `a model-bearing CLI row probed as row slash model is proven through the real binary`() throws {

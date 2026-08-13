@@ -183,6 +183,9 @@ use_cases:
       - "The silent row comes back `hands: not_proven` with `hands-basis: dispatch` and an attempt line `no_file(succeeded)`."
       - The words cannot and absent appear nowhere in the not_proven answer — one failure is not a verdict.
       - The answer opens with `configuration-snapshot-revision:`.
+      - "A worker that creates a DIRECTORY at the proof path comes back `hands: not_proven` with `no_file(succeeded)`. Proof is a regular file at the path cowork named; everything else that can occupy a pathname is not proof, however convincing one `stat` makes it look."
+      - The probe runs with the granted probe directory as its working directory, so a worker resolving the named path from where it was started writes inside the directory cowork created and will remove.
+      - "The revision `hands` opens with is the SAME word `capabilities` derives from that one configuration. One derivation and never two: two answers from one configuration disagreeing about which snapshot they came from would be a lie, and a caller comparing them would read a reload that never happened."
     host_applicability:
       - host_surface: claude.cli
         supported: true

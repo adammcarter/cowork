@@ -260,6 +260,18 @@ struct AConfigurationSourceIsAnAbsolutePathJourney {
         \(outcomesNamed(in: answer.reply.text)). `malformed` here means the identity check never \
         happened and the parser is what refused: \(answer.reply.text.prefix(400))
         """)
+        // WHICH untrusted, and it is the whole teeth of the arm. The trust
+        // predicate has several gates and every one of them answers
+        // `untrusted`, so the word alone is satisfied by a build that never
+        // compares identities. The shared inode was reaching the
+        // reachable-by-another-party gate first, at the configuration's default
+        // 0644; the planting now holds it at 0600 so nothing earlier can refuse
+        // it, and the reason is read rather than assumed.
+        #expect(answer.reply.text.contains("one object reached under two names"), """
+        the refusal does not say these were one object, so it came from a different gate of the \
+        trust predicate and this arm is not measuring clause 9's identity check at all: \
+        \(answer.reply.text.prefix(400))
+        """)
         #expect(canaryIsAbsent)
     }
 }

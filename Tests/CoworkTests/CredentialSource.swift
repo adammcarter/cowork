@@ -225,11 +225,26 @@ extension JourneyStage {
     /// Two non-symlink basenames, every predicate satisfied, and one set of
     /// bytes expected to be valid TOML at start-up and valid credential grammar
     /// at resolution. A basename check cannot see it.
+    ///
+    /// **Mode 0600 first, and it is what makes the arm about identity.** The
+    /// trust predicate refuses a group- or world-reachable secret BEFORE it
+    /// compares identities, and the configuration is written at the default
+    /// 0644 — so the shared inode was being refused for its permissions and the
+    /// identity check was never reached at all. Both refusals are spelled
+    /// `untrusted`, so the arm passed either way and could not tell a build that
+    /// compares identities from one that does not. Measured 2026-08-13: adding
+    /// one to the credential file's inode left the journey green.
+    ///
+    /// At 0600 the object satisfies every earlier gate, and object identity is
+    /// the only thing left that can refuse it.
     func plantCredentialHardLinkedToConfiguration(
         _ environment: [String: String]
     ) throws {
+        let configuration = environment["COWORK_CONFIG"] ?? ""
+        try FileManager.default.setAttributes([.posixPermissions: 0o600],
+                                              ofItemAtPath: configuration)
         try? FileManager.default.removeItem(at: credentialFile)
-        try FileManager.default.linkItem(atPath: environment["COWORK_CONFIG"] ?? "",
+        try FileManager.default.linkItem(atPath: configuration,
                                          toPath: credentialFile.path)
     }
 
