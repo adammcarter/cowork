@@ -118,6 +118,57 @@ struct ACatalogueIsWhatAnEndpointOffersJourney {
         #expect(canaryIsAbsent)
     }
 
+    @Test func `asks the models path the row declared rather than the dialect's own`() throws {
+        // A DECLARED PATH WINS, and the WIRE is the only place that is
+        // observable from here. Every other arm in this file leaves
+        // `models_path` unwritten and takes the dialect's own `v1/models`, and
+        // the stub answers the same listing whatever resource is asked for — so
+        // all of them render a perfect catalogue against a build that discards
+        // the key entirely.
+        //
+        // A gateway that lists its models somewhere else does not. A row that
+        // declares a path and is asked at `v1/models` gets a 404, and the caller
+        // reads `unavailable` on a provider that is up, configured correctly and
+        // offering models. That is this row's own outcome — every id the
+        // endpoint listed, rendered — lost to a key the user did write.
+        #expect(canaryIsAbsent)
+        let endpoint = try StubEndpoint(stage, named: "declared-path",
+                                        replying: modelsResponse(rawIDs: Self.ids))
+        try endpoint.start()
+        defer { endpoint.stop() }
+        // Nothing like the dialect's own, so which of the two was used is legible
+        // in one line of a failure rather than inferred from a status.
+        let declared = "red/declared/models"
+        let environment = try stage.catalogueConfigured("""
+        [provider.served]
+        base_url = "http://127.0.0.1:\(endpoint.port)"
+        models_path = "\(declared)"
+
+        """)
+
+        let answer = try catalogueAnswer(from: environment)
+
+        #expect(endpoint.request.requestLine == "GET /\(declared) HTTP/1.1", """
+        the row declared `models_path = "\(declared)"` and cowork asked \
+        `\(endpoint.request.requestLine)`. A configured path silently replaced by the dialect's \
+        default addresses a resource the user never named, and against a server that holds \
+        nothing there the answer is a fault on a provider that is working: \
+        \(endpoint.request.summary)
+        """)
+        let row = try #require(answer.row("served"), """
+        no row for the one endpoint this station names, so nothing below is about a catalogue: \
+        \(answer.raw.prefix(600))
+        """)
+        #expect(row.listing == "catalogue", """
+        the endpoint answered and the row does not say so: \(row.raw)
+        """)
+        #expect(row.modelIDs == Self.ids, """
+        the ids the endpoint listed are not the ids the row rendered, in that order: \
+        \(row.modelIDs)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
 //: @use-case:end catalogue.an_endpoints_own_listing_comes_back_whole
 //: @use-case:catalogue.a_listing_is_never_a_claim_about_running
     @Test func `says a CLI row was never asked rather than leaving it out`() throws {

@@ -51,8 +51,10 @@ use_cases:
           - Ask for the catalogue against a snapshot holding one endpoint that answers a well-formed listing.
           - Read the row's `model-count` and the `model-id` lines beneath it.
           - Ask again against an endpoint whose listing is empty, and one that lists the same id twice.
+          - Ask against an endpoint whose row declares a `models_path` of its own, and read the request line that reached it.
     observable_outcomes:
       - Every id the endpoint listed is rendered, in the order it listed them.
+      - The resource asked is the one the row declared — a `models_path` in the configuration is the path contacted, never the dialect's own default put back over it. A gateway that lists its models elsewhere answers 404 at `v1/models`, so a discarded key reads as a fault on a provider that is working.
       - The `model-count` equals the number of `model-id` lines beneath it — a count that disagreed would say a list is complete when what a caller can see is not.
       - "An empty listing is a real answer — `catalogue`, `model-count: 0` — rather than a failure."
       - A provider listing one id twice renders it twice, because filtering would be cowork editing the answer it was given.
