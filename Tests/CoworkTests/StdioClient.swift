@@ -116,6 +116,62 @@ struct Outcome {
     /// Empty unless something asked for them, which today means a caller that
     /// sent a `progressToken`.
     var notifications: [[String: Any]] = []
+    /// What cowork wrote to STANDARD ERROR, when the caller asked for it.
+    ///
+    /// Empty unless `capturingStandardError` was set, because the default is
+    /// still `/dev/null` and changing that for a hundred journeys at once would
+    /// be a harness change nobody asked for.
+    ///
+    /// It exists because a REFUSAL is not a reply. Cowork that will not serve a
+    /// project exits 78 before the first tool, and the only thing it says on the
+    /// way out goes here — so a journey asserting "refused, and it named what
+    /// was wrong" has nothing to read without it.
+    var standardError: String = ""
+}
+
+/// A standard-error pipe, drained on its own thread.
+///
+/// DRAINED rather than read to EOF, and the difference is load-bearing twice
+/// over: a pipe nobody reads fills and blocks the writer, and a worker that
+/// inherited cowork's stderr keeps the write end open long after cowork has
+/// gone — so a read-to-EOF would hang the suite on exactly the journeys that
+/// need this most.
+private final class Diagnostics {
+    let pipe = Pipe()
+    private let received = Received()
+    private var text = ""
+
+    init() {
+        let received = received
+        let handle = pipe.fileHandleForReading
+        let reader = Thread {
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { received.finish(); return }
+                received.append(chunk)
+            }
+        }
+        reader.start()
+    }
+
+    /// Everything written so far, waiting briefly for the last of it.
+    ///
+    /// A process writes its complaint and exits; the reader thread appends a
+    /// moment later. Reading immediately after the reap would race that, and a
+    /// journey that failed because it looked too early would be a failure about
+    /// the harness.
+    func settled(within seconds: TimeInterval = 2) -> String {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            let (chunk, ended) = received.take()
+            if !chunk.isEmpty { text += String(decoding: chunk, as: UTF8.self) }
+            if ended { break }
+            usleep(2000)
+        }
+        let (last, _) = received.take()
+        if !last.isEmpty { text += String(decoding: last, as: UTF8.self) }
+        return text
+    }
 }
 
 /// Runs the built `cowork` and returns only its replies — the common case.
@@ -138,10 +194,31 @@ func ask(
 func converse(
     _ steps: [([Int: [String: Any]]) -> Message],
     environment: [String: String] = [:],
-    inheriting: Bool = true
+    inheriting: Bool = true,
+    currentDirectory: String? = nil
 ) throws -> [Int: [String: Any]] {
     try session(steps, environment: environment, inheriting: inheriting,
+                currentDirectory: currentDirectory, capturingStandardError: false,
                 thenClosingInput: false).replies
+}
+
+/// The same conversation, from a named WORKING DIRECTORY, keeping whatever
+/// cowork said on its way out.
+///
+/// A project's own `cowork.toml` is found relative to the directory the server
+/// was started in, and every journey before this one started cowork wherever the
+/// test bundle happened to be — so no journey in this suite could see a project
+/// file at all. The exit status and the diagnostic travel back because a project
+/// cowork refuses never answers a tool: the refusal IS the observable, and it is
+/// on stderr and in the status.
+func conversing(
+    in currentDirectory: String,
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String] = [:]
+) throws -> Outcome {
+    try session(steps, environment: environment, inheriting: true,
+                currentDirectory: currentDirectory, capturingStandardError: true,
+                thenClosingInput: false)
 }
 
 /// The same conversation, ended the way a real client ends one: by closing the
@@ -156,7 +233,9 @@ func drain(
     _ steps: [([Int: [String: Any]]) -> Message],
     environment: [String: String] = [:]
 ) throws -> Outcome {
-    try session(steps, environment: environment, inheriting: true, thenClosingInput: true)
+    try session(steps, environment: environment, inheriting: true,
+                currentDirectory: nil, capturingStandardError: false,
+                thenClosingInput: true)
 }
 
 /// One session, shared by both. A second copy of the framing and the reader
@@ -166,6 +245,8 @@ private func session(
     _ steps: [([Int: [String: Any]]) -> Message],
     environment: [String: String],
     inheriting: Bool,
+    currentDirectory: String?,
+    capturingStandardError: Bool,
     thenClosingInput: Bool
 ) throws -> Outcome {
     let cowork = Process()
@@ -176,11 +257,18 @@ private func session(
     cowork.environment = inheriting
         ? ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
         : environment
+    // WHERE cowork is started. A real client starts one per project and the
+    // project directory is that client's cwd; a journey that never set it could
+    // not put a `cowork.toml` anywhere cowork would look.
+    if let currentDirectory {
+        cowork.currentDirectoryURL = URL(fileURLWithPath: currentDirectory)
+    }
 
     let stdin = Pipe(), stdout = Pipe()
     cowork.standardInput = stdin
     cowork.standardOutput = stdout
-    cowork.standardError = FileHandle.nullDevice
+    let diagnostics = capturingStandardError ? Diagnostics() : nil
+    cowork.standardError = diagnostics?.pipe ?? FileHandle.nullDevice
     try cowork.run()
 
     // Read on another thread, for the reason `run` gives: `availableData`
@@ -249,9 +337,17 @@ private func session(
     }
 
     guard thenClosingInput else {
-        if cowork.isRunning { cowork.terminate() }
+        // A server still running was BEHAVING, and is stopped rather than
+        // reported — that is what `nil` has always meant here. One that had
+        // already left did so for a reason of its own, and losing that status
+        // is losing the whole of what a refused project looks like.
+        let leftAlone = !cowork.isRunning
+        if !leftAlone { cowork.terminate() }
         cowork.waitUntilExit()
-        return Outcome(replies: replies, exitStatus: nil, notifications: notifications)
+        return Outcome(replies: replies,
+                       exitStatus: leftAlone ? cowork.terminationStatus : nil,
+                       notifications: notifications,
+                       standardError: diagnostics?.settled() ?? "")
     }
 
     // EOF, and then patience. Cowork ends every worker it is holding before it
@@ -267,7 +363,8 @@ private func session(
     if !left { cowork.terminate() }
     cowork.waitUntilExit()
     return Outcome(replies: replies, exitStatus: left ? cowork.terminationStatus : nil,
-                   notifications: notifications)
+                   notifications: notifications,
+                   standardError: diagnostics?.settled() ?? "")
 }
 
 /// Runs the built `cowork`, sends `messages`, and reports what came back and

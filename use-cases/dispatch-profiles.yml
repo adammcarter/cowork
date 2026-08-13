@@ -281,6 +281,140 @@ use_cases:
     # coupled: the same gap exists in Dispatcher, and closing it in one place alone would
     # make the two disagree about what a project may name.
     #
+  - id: dispatch.profiles.a_project_file_is_read_from_exactly_one_place
+    title: A project's selection comes from the cowork.toml where the server was started, and from nowhere else
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-004, adr-032, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "docs/adrs/IMPLEMENTATION-GAPS.md:22 — permit ./cowork.toml to select global profiles only; do not search parent directories implicitly"}
+          - {kind: adr, ref: "ADR 004 clause 2 — the project's own file is untrusted and carries exactly one thing this build reads"}
+          - {kind: defect, ref: "measured 2026-08-13: the shipped binary reads no project file at any path — Configuration.selection(in:) has zero callers under Sources/, so there is no location rule in the product to break yet"}
+    actor: A user whose repository is checked out inside another repository
+    intent: Know exactly which file decides what this project can see.
+    preconditions:
+      - A global configuration declares profiles, and a directory above the project holds a cowork.toml of its own.
+    trigger: A server is started in the inner directory.
+    scenarios:
+      - id: dispatch.profiles.a_project_file_is_read_from_exactly_one_place.main
+        kind: steps
+        steps:
+          - Start the server in a directory whose PARENT holds a cowork.toml, and ask what it can see.
+          - Write a cowork.toml in that directory itself and ask again.
+          - Put a symlink where the project file would be, and read what the refusal says.
+    observable_outcomes:
+      - A cowork.toml in a parent directory is not read — a checkout inside another repository never inherits a narrowing nobody wrote for it, and never widens the day that outer file is deleted.
+      - The directory the server was started in has its own file read, so "the parent is not read" is never satisfied by a server that reads nothing anywhere.
+      - The root travels as a parameter rather than being read from the process, so the same rule holds for a caller that names the project some other way.
+      - A symlink where the project file should be is refused rather than followed, because a project directory is untrusted and a link there lets something the project does not contain choose which bytes cowork parses.
+      - The refusal for a link quotes no byte of what it pointed at, so declining to trust a file never becomes the way its contents are read out.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.an_unusable_project_file_costs_the_project_and_never_widens_it
+    title: A project file cowork cannot make sense of refuses service for that project, and never exposes a broader set
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-004, adr-005, profiles, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 004 clause 6 — an invalid project file may cause cowork to refuse service for that project; cowork never responds by ignoring the file and exposing a broader set"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a configuration error is a reason to refuse service rather than something to discover on the first dispatch"}
+          - {kind: adr, ref: "ADR 005 clause 3 — a closed schema; the difference between not-implemented-yet and you-misspelled-this is the whole of it"}
+          - {kind: defect, ref: "the asymmetry is why this is its own row: silence in a project file means .absent, and .absent means every backend the user has — so a project's own typo is the one mistake that can WIDEN what it reaches"}
+    actor: A user whose project file is half-written, misspelled, or newly out of step with the global one
+    intent: Find out immediately, rather than through a project that quietly sees more than it should.
+    preconditions:
+      - A global configuration declares profiles, and the project directory holds a cowork.toml that cannot be used as written.
+    trigger: The server is started in that project.
+    scenarios:
+      - id: dispatch.profiles.an_unusable_project_file_costs_the_project_and_never_widens_it.main
+        kind: steps
+        steps:
+          - Write a top-level key a project file may not carry, and read what comes back.
+          - Leave the file half-saved, then make it a directory, then make it unreadable.
+          - Select a profile the global file does not declare.
+    observable_outcomes:
+      - A key a project file may not carry is refused BY NAME rather than passed over, because a key that takes effect as silence widens the project to every backend its user has.
+      - The keys a later station will add — a project-declared provider among them — are refused by name today rather than parsed early.
+      - A file that will not parse refuses service rather than degrading to "no file", which would mean the same widening by a different route.
+      - A directory standing where the file should be, and a file cowork is not allowed to read, are told apart from an absent file and refused for what they are.
+      - A selection naming a profile nobody declared is refused at LOAD and names the profile, so it is a typo found where it was made rather than a server that starts cleanly and then refuses everything.
+      - The running server answers a refusal the way it answers every other configuration refusal — exit 78, before a single tool is served, with the offending name on standard error.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.profiles.a_grant_that_can_reach_nothing_is_refused_rather_than_silently_empty
+    title: A profile member this build could only ever expand to nothing is refused where it was written
+    lifecycle: planned
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, adr-012, profiles, diagnosability]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: defect, ref: "measured 2026-08-13: ProfileResolution.expand(.provider) reads catalogue.discovered, and Configuration.resolvedVisibility() builds its catalogue without discovered:, which defaults to [:] — so a profile writing providers = [omlx] grants NOTHING while models = [omlx/qwen] beside it works"}
+          - {kind: existing-row, ref: "dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves — the hole itself is recorded there as planned, and closing it is NOT this row's job"}
+          - {kind: defect, ref: "wiring the project's selection makes that hole REACHABLE for the first time: no shipped process ever held a selection, so no shipped process ever expanded a member. Refusing by name at load cannot mask anything a user wanted, because that configuration already grants nothing"}
+    actor: A user who wrote the one line the ADR documents for granting a whole provider
+    intent: Not spend a day suspecting the endpoint when the answer is in their own file.
+    preconditions:
+      - A provider is declared, and a profile's only member is that whole provider.
+    trigger: A project selects that profile and the server loads.
+    scenarios:
+      - id: dispatch.profiles.a_grant_that_can_reach_nothing_is_refused_rather_than_silently_empty.main
+        kind: steps
+        steps:
+          - Select a profile whose only member is a whole provider while nothing has been discovered from it.
+          - Change that one line to name an exact model of the same provider, and load again.
+    observable_outcomes:
+      - A selected profile whose grant can only expand to nothing refuses at LOAD and names both the profile and the provider, rather than serving a project that can reach no backend at all with nothing anywhere saying why.
+      - The identical file granting an exact model of that provider still loads and still grants it, so the refusal has not swallowed the spelling that works.
+      - This row is a diagnostic fence and not the fix — making a provider selector actually grant that provider's models stays owned by dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves, and the fence is withdrawn when that row is built.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.profiles.a_provider_selector_grants_the_models_that_provider_serves
     title: A profile naming a whole provider grants that provider's models, rather than granting nothing at all
     lifecycle: planned
