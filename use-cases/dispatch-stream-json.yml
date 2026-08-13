@@ -27,7 +27,8 @@ use_cases:
         steps: [Load a stream-json row, then load a misspelled delivery.]
     observable_outcomes:
       - The declared row is admitted and has no configuration-admission rejection.
-      - The misspelling is refused as unknownTaskDelivery.
+      - The misspelling is refused as unknownTaskDelivery rather than falling through to a default.
+      - A file naming a delivery cowork does not know leaves it serving nothing at all, and no worker is launched from that row.
     host_applicability: [{host_surface: claude.cli, supported: true}]
     verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
     approval_policy: {mode: none}
@@ -49,6 +50,7 @@ use_cases:
         steps: [Build an invocation with quotes, newline, backslashes, and a result-shaped substring.]
     observable_outcomes:
       - The stdin bytes are one newline-terminated JSON user-message envelope.
+      - The envelope's inner role is user and never assistant, so the worker is asked to do the task rather than told it already said it.
       - argv is exactly the row's declared array.
       - The task is one content string and cannot become a result object.
     host_applicability: [{host_surface: claude.cli, supported: true}]
@@ -118,7 +120,8 @@ use_cases:
     observable_outcomes:
       - No result falls back to exit-code-only strength and names the absence.
       - A success shows its result; an error with no result shows errors instead.
-      - session_id from that same object is the continuation handle.
+      - A result declaring an outcome and returning neither text nor errors shows no answer at all, and never the protocol's own subtype word in its place.
+      - session_id from that same object is the continuation handle, and the handle a successor is launched with is the one the last object naming the field carried — an answer that itself reads as a handle never displaces it.
     host_applicability: [{host_surface: claude.cli, supported: true}]
     verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
     approval_policy: {mode: none}
