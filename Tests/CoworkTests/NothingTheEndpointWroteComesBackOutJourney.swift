@@ -12,11 +12,23 @@ import Testing
 ///                    body into its fault hands the credential straight back to
 ///                    whoever asked for a catalogue.
 ///
-///   THE URL          `https://user:token@host/v1/private?key=…#frag` is a
-///                    legal `base_url`. Four of its five parts are places an
-///                    API key ends up, and a row reports the three that
-///                    identify the endpoint and not one part more.
+///   THE URL          `http://host/v1/private?region=…#frag` is a legal
+///                    `base_url`, and its path, its query and its fragment are
+///                    all places an API key ends up. A row reports the three
+///                    parts that identify the endpoint and not one part more.
 /// ```
+///
+/// **Userinfo is no longer one of these arms, and that is a promotion rather
+/// than a gap.** `user:token@host` and a credential-shaped query NAME like
+/// `?key=` are both refused where the file is READ now, so neither is a state
+/// this boundary can ever be handed — the load-time gate is the stronger place
+/// to stop them, and `ABrokenFileIsRefusedJourney` holds it there ("a base_url
+/// carrying the secret in its userinfo", "…in a query parameter"). What the
+/// reader still admits, deliberately, is a secret-shaped VALUE under a benign
+/// name: matching is on the query name, so `?region=t0ps3cret-catalogue` loads
+/// cleanly. That is the seam this journey is now about, and the arm that used
+/// to be `someone:` is the RESOLVED credential instead — the one secret that
+/// unavoidably reaches this boundary, because cowork itself puts it there.
 ///
 /// The reflection is STATIC rather than echoed back by the fixture, and
 /// deliberately: the journey knows the token, so the stub can be told to write
@@ -24,6 +36,14 @@ import Testing
 /// `Authorization` header on the recorded request. A shell fixture reading its
 /// own request log back into its response would prove the same thing and could
 /// fail for reasons about `nc`.
+///
+/// `urlSecret` is a file-level constant rather than a static member because
+/// `@Test(arguments:)` cannot see `Self`: spelling the same secret twice, once
+/// in the URL and once in the arm, is a mismatch nobody would notice — the arm
+/// would search the answer for a string the fixture never planted and pass
+/// forever.
+private let urlSecret = "t0ps3cret-catalogue"
+
 @Suite
 struct NothingTheEndpointWroteComesBackOutJourney {
     private let stage: JourneyStage
@@ -31,9 +51,6 @@ struct NothingTheEndpointWroteComesBackOutJourney {
     init() throws {
         stage = try JourneyStage()
     }
-
-    /// Every part of a URL that must never appear on the wire, planted in one.
-    private static let urlSecret = "t0ps3cret-catalogue"
 
     @Test func `never quotes a response body, even when the body is the credential`() throws {
         #expect(canaryIsAbsent)
@@ -74,24 +91,37 @@ struct NothingTheEndpointWroteComesBackOutJourney {
         #expect(canaryIsAbsent)
     }
 
-    @Test(arguments: ["t0ps3cret-catalogue", "someone:", "/v1/private", "key=", "frag"])
-    func `never puts a userinfo, a path or a query on the wire`(fragment: String) throws {
+    @Test(arguments: [catalogueSecret, urlSecret, "/v1/private", "region=", "frag"])
+    func `never puts a path, a query or the credential in an answer`(fragment: String) throws {
         // A `base_url` is a free string somebody wrote in a file, and every one
         // of these fragments is a place an API key is routinely found. The row
         // loses a convenience by reporting three parts; echoing the rest could
         // lose a key.
+        //
+        // The credential is the fifth arm and the only one cowork puts on the
+        // wire itself: it is resolved from the environment, sent as a bearer,
+        // and must still not come back out in the answer.
         #expect(canaryIsAbsent)
         let endpoint = try StubEndpoint(stage, named: "planted",
                                         replying: modelsResponse(rawIDs: ["red/one"]))
         try endpoint.start()
         defer { endpoint.stop() }
-        let planted = "http://someone:\(Self.urlSecret)@127.0.0.1:\(endpoint.port)"
-            + "/v1/private?key=\(Self.urlSecret)#frag"
-        let environment = try stage.catalogueConfigured(
-            stage.providerRow("served", baseURL: planted))
+        let planted = "http://127.0.0.1:\(endpoint.port)"
+            + "/v1/private?region=\(urlSecret)#frag"
+        var environment = try stage.catalogueConfigured(
+            stage.providerRow("served", baseURL: planted,
+                              credential: "env:\(catalogueCredentialName)"))
+        environment[catalogueCredentialName] = catalogueSecret
 
         let answer = try catalogueAnswer(from: environment)
 
+        // The anti-vacuity half, as the sibling test above has it: the endpoint
+        // really was handed the secret, so an absent `catalogueSecret` below is
+        // cowork withholding it rather than the fixture never having had it.
+        #expect(endpoint.request["Authorization"] == "Bearer \(catalogueSecret)", """
+        the credential never reached the endpoint, so its absence from the answer proves \
+        nothing: \(endpoint.request.summary)
+        """)
         #expect(answer.rows.count == 2, """
         the station's two backends did not both produce a row, so an absent fragment proves \
         only that nothing came back: \(answer.raw.prefix(600))

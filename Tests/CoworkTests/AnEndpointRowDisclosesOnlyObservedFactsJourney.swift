@@ -32,7 +32,11 @@ struct AnEndpointRowDisclosesOnlyObservedFactsJourney {
 
         var environment = try stage.catalogueConfigured(stage.providerRow(
             "served",
-            baseURL: "http://127.0.0.1:\(source.port)/CONFIG-PATH-7d31?key=CONFIG-QUERY-7d31",
+            // `?probe-7d31=` rather than `?key=`: a credential-shaped query
+            // NAME is refused where the file is read now, so `?key=` is a state
+            // no probe can be handed. The VALUE still arrives, under a name the
+            // reader admits, which is exactly the case this boundary must hold.
+            baseURL: "http://127.0.0.1:\(source.port)/CONFIG-PATH-7d31?probe-7d31=CONFIG-QUERY-7d31",
             credential: "env:CAPABILITY_REFLECTED_KEY"))
         environment["CAPABILITY_REFLECTED_KEY"] = secret
 
@@ -49,7 +53,8 @@ struct AnEndpointRowDisclosesOnlyObservedFactsJourney {
         #expect(target.isUp, "a redirect consumed the target listener")
 
         for planted in [secret, "CAPABILITY_REFLECTED_KEY", "REMOTE-REASON-7d31",
-                        "REMOTE-LOCATION-7d31", "CONFIG-PATH-7d31", "CONFIG-QUERY-7d31"] {
+                        "REMOTE-LOCATION-7d31", "CONFIG-PATH-7d31",
+                        "probe-7d31", "CONFIG-QUERY-7d31"] {
             #expect(!answer.raw.contains(planted),
                     "`\(planted)` crossed the capability boundary: \(answer.raw.prefix(600))")
         }

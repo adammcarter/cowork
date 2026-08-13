@@ -229,7 +229,7 @@ use_cases:
           - Inspect the row and both listeners.
     observable_outcomes:
       - The endpoint row says its launch preflight is not applicable — there is no process image — and reports the HTTP status as a live observation.
-      - The endpoint is reported as scheme, host and port only, so userinfo, path, query and fragment never reach the caller.
+      - The endpoint is reported as scheme, host and port only, so the path, query and fragment never reach the caller. Userinfo is refused at load by `dispatch.providers.a_url_that_carries_a_secret_is_refused_at_load` and is no longer a state this boundary can be handed; what still arrives here, and must still stop, is a secret-shaped VALUE under a query name the reader admits.
       - Nothing the endpoint wrote — body, header, reason phrase or redirect target — appears in any row, fault or diagnostic.
       - A redirect status is carried verbatim and its Location host is not contacted.
       - The resolved credential and its reference appear nowhere in the answer.
@@ -349,7 +349,7 @@ use_cases:
     actor: A caller whose endpoint was never asked
     intent: Know which local gate prevented the probe without blaming the host.
     preconditions:
-      - One endpoint's credential resolves to nothing, and two anthropic rows declare no models path; one of those URLs carries userinfo, a path and a fragment.
+      - One endpoint's credential resolves to nothing, and two anthropic rows declare no models path; one of those URLs carries a path, a query and a fragment.
     trigger: A caller asks for capabilities.
     scenarios:
       - id: capabilities.a_row_that_was_not_probed_says_so.main
@@ -362,7 +362,7 @@ use_cases:
       - The missing credential names its `env:NAME` reference.
       - Neither reachable listener is contacted by a row stopped before transport.
       - A not-probed row carries no live-probe basis, HTTP status or observation timestamp.
-      - The hostile endpoint is displayed as scheme and host only; userinfo and fragment values never enter the answer.
+      - The hostile endpoint is displayed as scheme and host only; its path, query and fragment values never enter the answer. Userinfo is refused at load and cannot reach this boundary.
     host_applicability:
       - host_surface: claude.cli
         supported: true
