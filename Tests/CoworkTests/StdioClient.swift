@@ -62,7 +62,13 @@ private let sigpipeIgnoredOnce: Void = {
 }()
 
 /// Where the built executable is, whether Xcode or SwiftPM built it.
-private func coworkBinary() throws -> URL {
+///
+/// Reachable from the whole suite rather than this file, because a journey that
+/// needs its own session shape — one that posts a request and carries on rather
+/// than waiting for the answer — still has to start the SAME binary. A second
+/// spelling of where that is would be a suite able to disagree with itself about
+/// what it was testing.
+func coworkBinary() throws -> URL {
     _ = sigpipeIgnoredOnce
     let packageRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()   // CoworkTests
