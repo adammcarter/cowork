@@ -192,15 +192,35 @@ use_cases:
           - Wait with no limit named at all.
           - Have several callers wait on one dispatch with different limits, and let the shortest expire.
           - Wait on a dispatch that settles between the record being read and the wait being registered.
+          - Wait on a dispatch whose ending has already won while its evidence is still being written.
           - Wait on an identifier nobody issued.
     observable_outcomes:
       - The wait returns when the dispatch is FINISHED WITH — the ending and the worker's own words both — rather than the moment the ending won, so what comes back does not materially change afterwards.
+      - A caller that meets a dispatch already inside that window — the ending committed, the evidence not yet written — is held for the evidence rather than answered at the ending, so it is never handed an outstanding settlement and no transcript on a record that changes a moment later.
       - A limit that runs out answers with the dispatch exactly as it is right now, never with an invented ending.
       - "A caller that gave up has stopped nothing: the worker is still running afterwards and reaches its own ending."
       - A caller that named no limit is still not held indefinitely; a wait with no end is a caller cowork has taken hostage.
       - One caller's limit expiring releases only that caller, never somebody else who asked for longer.
       - A dispatch that settles in the instant before the wait is registered does not leave that caller waiting out its whole limit on work that has finished.
       - An identifier nobody issued is refused by name rather than waited on.
+    # WHAT THIS ROW DELIBERATELY DOES NOT COVER — decided 2026-08-13, recorded
+    # rather than left silent.
+    #
+    # A wait re-reads the record from the store when its waiter RESUMES rather
+    # than carrying the snapshot taken before it began. That re-read is
+    # load-bearing, and not here. The `wait` TOOL uses the record it gets back
+    # for exactly one thing — deciding whether the identifier was ever issued —
+    # and then renders its answer from the store, so a stale record cannot reach
+    # a caller of this row. The one production caller that reads the returned
+    # record's own state is the `hands` probe, which judges a backend by the
+    # ending its wait came back with, so the guard is proved under
+    # hands.a_writer_is_proven_and_silence_is_not_proven against a worker slow
+    # enough that the probe genuinely has to wait.
+    #
+    # Measured, by replacing the re-read with the pre-wait snapshot: this row's
+    # journey stays green, because every answer it reads is rendered from the
+    # store, and the hands journey goes red. Widening this row's text to cover
+    # the probe would move a number without moving a promise.
     host_applicability:
       - host_surface: claude.cli
         supported: true

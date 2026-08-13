@@ -52,6 +52,95 @@ struct WaitingForAnEndingJourney {
                 "so a caller has no reason to read it again a moment later")
     }
 
+    @Test func `a wait that meets an ending whose evidence has not arrived holds for the evidence`()
+        throws
+    {
+        // The arm the test above cannot reach. Every other wait here is issued
+        // while the worker is still going, so the record it meets is live and
+        // the only way back is the settlement that releases it. This one is
+        // issued INSIDE the window where the ending has already won and the
+        // evidence has not been written — terminal on disk with `settlement:
+        // pending` — which is the only shape `wait` can get wrong by answering
+        // at the ending rather than at the end of the evidence.
+        //
+        // The window is the product's own, not a fixture's. Cowork commits an
+        // ending BEFORE it signals anything, and only then stops the worker,
+        // waits out the grace it owes it, and drains what it said. A worker
+        // that ignores SIGTERM spends that grace in full instead of collapsing
+        // it the moment it is asked to stop, which is what makes the window
+        // wide enough to knock on.
+        //
+        // What a caller loses if `wait` answers early: `output: pending`, no
+        // transcript, and an answer that materially changes a moment later —
+        // the exact thing "finished WITH" exists to prevent.
+        #expect(canaryIsAbsent)
+        let stubborn = try stage.script("stubborn", """
+        trap '' TERM
+        printf 'got this far before the ceiling'
+        n=0
+        while [ "$n" -lt 300 ]; do
+          n=$((n + 1))
+          sleep 0.1
+        done
+        """)
+        let environment = try stage.configured(
+            stage.backend("stubborn", running: stubborn, ceilingSeconds: 1))
+        let records = URL(fileURLWithPath: stage.path("dispatches"))
+        let window = SightedWindow()
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "refuse to be asked nicely", "backend": "stubborn",
+                          "workspace": NSNull()]) },
+            { replies in
+                // Knock only once the ending is committed and the evidence is
+                // still outstanding. Sighted from the store, which is the only
+                // place this window is visible from — a caller cannot ask about
+                // a state whose whole nature is that it is about to change.
+                window.wasSighted = terminalWithEvidenceOutstanding(
+                    identifier(replies[2]), under: records)
+                return .call(id: 3, "wait",
+                             ["id": identifier(replies[2]), "timeout_seconds": 30])
+            },
+            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+        ], environment: environment)
+
+        // Asserted rather than assumed. A run that never reached the window
+        // proves nothing about what `wait` does inside it, and would otherwise
+        // pass in silence.
+        #expect(window.wasSighted, """
+        the record was never seen terminal with its evidence still outstanding, so this arm \
+        never reached the window it is about
+        """)
+
+        let settled = try #require(replies[3]).text
+        #expect(settled.contains("state: timed_out"),
+                "the ending itself is reported, and by the word cowork stopped it under")
+        #expect(settled.contains("output: complete"), """
+        the wait answered at the ending rather than at the end of the evidence: a caller \
+        collecting a result is handed a settlement that is still pending, on a record that \
+        materially changes a moment later: \(settled)
+        """)
+        #expect(spokenOnStdout(settled).contains("got this far before the ceiling"), """
+        the ending came back without the worker's own words, which is half an answer handed \
+        over as a whole one: \(settled)
+        """)
+
+        // And the proof that it did not change afterwards, which is the claim
+        // the row actually makes: the same read a moment later says the same
+        // thing. Paired with the transcript above being non-empty, so two
+        // silences cannot agree with each other.
+        let later = try #require(replies[4]).text
+        #expect(!spokenOnStdout(settled).isEmpty)
+        #expect(spokenOnStdout(later) == spokenOnStdout(settled), """
+        what the wait handed back is not what the dispatch says a moment later, so the caller \
+        was answered before there was an answer: \(later)
+        """)
+        #expect(canaryIsAbsent)
+    }
+
     @Test func `a limit that runs out answers with the dispatch as it is, and stops nothing`()
         throws
     {
@@ -140,4 +229,40 @@ struct WaitingForAnEndingJourney {
         #expect(refused.text.contains("timeout_seconds"),
                 "and it did not say the spelling that would have worked: \(refused.text)")
     }
+}
+
+// MARK: The window between an ending and its evidence
+
+/// Whether the window this journey needs was actually reached. A class because
+/// it is written inside a conversation step and read after it.
+private final class SightedWindow: @unchecked Sendable {
+    var wasSighted = false
+}
+
+/// Hold until this dispatch's record is between its ending and its evidence:
+/// terminal, with the settlement still outstanding.
+///
+/// Read from the STORE, which is the only surface this window is visible on. A
+/// caller cannot be asked about it, because every caller-facing answer about it
+/// is the thing under test.
+///
+/// It gives up the moment the settlement lands rather than looping to the
+/// deadline, so a run that arrived too late reports that it missed the window
+/// instead of looking exactly like one that never had a window at all.
+private func terminalWithEvidenceOutstanding(_ id: String, under records: URL,
+                                             within seconds: TimeInterval = 30) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+        if let stored = storedRecord(id, under: records),
+           let state = stored["state"] as? String,
+           let settlement = stored["settlement"] as? String {
+            if settlement != "pending" { return false }
+            if state == "timed_out" { return true }
+        }
+        // Tight, because the window is the grace a stopped worker is owed and
+        // is measured in whole seconds only at its widest. A sleep long enough
+        // to be polite is long enough to miss it.
+        usleep(200)
+    }
+    return false
 }
