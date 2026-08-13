@@ -18,7 +18,13 @@ No unprivileged macOS mechanism provides a cgroup-equivalent that can make every
 
 1. **Every dispatch has a guardian process, and it owns no authority.** For a CLI it owns the worker process; for an endpoint it owns the local relay. It owns the transport, deadlines, kill escalation, containment verification and its own observation journal — and it owns none of the record. Ending claims and state publication belong to the station under [ADR 029](029-run-one-resident-cowork-station-per-user.md). A guardian exists for endpoint dispatches too, so that a malformed provider response kills one dispatch rather than every connected agent.
 
-2. **A dispatch is bounded by the station, not by the client that asked for it.** [ADR 029](029-run-one-resident-cowork-station-per-user.md) supersedes the previous refusal of detached work: a host may quit and its top-level dispatch keeps running, owned by the station. A worker-created dispatch remains bounded by its parent through a station-issued capability. Live work still does not survive a station epoch — collecting it tomorrow requires the station to have stayed up, and persisting live transport sessions across a restart remains a separate and much larger feature.
+2. **A dispatch is bounded by the CLIENT that asked for it, and cowork leaves no orphans.** Closing a client ends the work it started. A worker-created dispatch remains bounded by its parent through a station-issued capability, so the whole tree ends together.
+
+   **RESTORED 2026-08-13** by the owner's ruling, which also superseded [ADR 029 clause 9](029-run-one-resident-cowork-station-per-user.md). The text this replaces read: *"A dispatch is bounded by the station, not by the client that asked for it. ADR 029 supersedes the previous refusal of detached work: a host may quit and its top-level dispatch keeps running, owned by the station."*
+
+   That detour lasted only in the records. This file's own title never stopped saying **bind local worker processes to the orchestrator lifetime**, and `Sources/Cowork/main.swift` never stopped doing it — its shutdown barrier ends the registry when the server completes, because cowork's workers are its own children and leaving without ending them hands every live dispatch to nobody. The clause was the outlier, not the code.
+
+   Live work still does not survive a station epoch, and that is now a consequence rather than a caveat.
 
 3. **A death pipe detects station loss.** Each guardian inherits a read end whose writer is held by the station. EOF causes the guardian to record station loss, cancel and contain its worker, append its final observations and containment result to its journal, and exit — even when the station was killed with `SIGKILL`. It does not decide the terminal state; the next station commits that from the journal.
 

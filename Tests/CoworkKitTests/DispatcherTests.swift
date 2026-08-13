@@ -1106,7 +1106,19 @@ struct DispatcherTests {
         """)
     }
 
-    @Test func `keeps a dispatch alive after its caller exits`() { unimplemented() }
+    // REMOVED 2026-08-13. This marker demanded ADR 029 clause 9 — a top-level
+    // dispatch surviving its client's disconnection — and that clause is now
+    // SUPERSEDED by the owner's ruling that closing a client ends the work it
+    // started and cowork leaves no orphans.
+    //
+    // It was not unbuilt work. It asserted the OPPOSITE of what the product
+    // does and of what the owner wants, so building it would have been the
+    // defect. `main.swift`'s shutdown barrier already ends every live dispatch
+    // when the server completes; ADR 022 clause 2 is restored to match.
+    //
+    // This was the only `unimplemented()` in the suite and the single expected
+    // failure every gate was read against for weeks. The signature is now zero
+    // failures, and any red is a real one.
 
     @Test func `settles a record whose process never came to exist`() async throws {
         // A record left running forever is the worst ending there is: nothing
