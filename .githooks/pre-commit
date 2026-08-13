@@ -4,4 +4,17 @@
 # and does not even exist as a directory inside a worktree, where `.git` is a
 # file pointing elsewhere. That is how the first attempt at this silently
 # installed nothing.
-exec "$(git rev-parse --show-toplevel)/scripts/precommit-use-cases.sh"
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+
+# The ADR set's own structural invariants — one purpose per record, the seven
+# required sections in order, contiguous numbering, unique titles and purposes,
+# and no dangling cross-reference. The validator has existed since the set was
+# packaged and NOTHING RAN IT, so it caught nothing: measured 2026-08-13, it was
+# sitting on four errors, two of which were real defects in the records
+# (ADR 032 had no Confirmation or Provenance section, and its clause 13 cited a
+# filename that does not exist). A gate nobody runs is a gate that is already
+# open, which is the same failure the use-case check below was written for.
+python3 "$root/docs/adrs/tools/validate_adrs.py" >/dev/null
+
+exec "$root/scripts/precommit-use-cases.sh"
