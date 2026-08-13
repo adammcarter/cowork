@@ -3,7 +3,11 @@
 /// leaves a record to reconcile rather than work nobody can account for
 /// (ADR 021).
 public struct DispatchRecord: Equatable, Sendable {
-    public let id: DispatchID
+    /// `internal(set)` for exactly one caller: `Registry.admit`, re-minting after
+    /// a reserved directory turned out to be taken (ADR 021 clause 3). Read-only
+    /// to everything outside this module, because an identifier a caller could
+    /// change is not one anybody can name a dispatch by.
+    public internal(set) var id: DispatchID
     public let backend: String
     public let task: String
     /// Where the worker was put before `exec`, and nothing further: the
@@ -463,6 +467,17 @@ public struct DispatchRecord: Equatable, Sendable {
     /// nothing about ownership has not said the record is unowned. Wiping it
     /// here would let any ordinary write hand a live dispatch to the next
     /// process that came looking for unclaimed work.
+    /// This record, under another minted identifier.
+    ///
+    /// Only for a retry after the first identifier's directory turned out to
+    /// exist. Nothing else about the record moves: it is the same queued
+    /// dispatch, being written down under a name that is free.
+    func identified(as fresh: DispatchID) -> DispatchRecord {
+        var renamed = self
+        renamed.id = fresh
+        return renamed
+    }
+
     func owned(by epoch: Epoch?) -> DispatchRecord {
         guard let epoch else { return self }
         var owned = self

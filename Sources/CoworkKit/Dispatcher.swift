@@ -1029,7 +1029,12 @@ public struct Dispatcher: Sendable {
                                // inherits a workspace, never a teardown.
                                provisioned: provisioned != nil,
                                teardown: teardown,
-                               lineage: lineage))
+                               lineage: lineage),
+                // How to mint a REPLACEMENT if that directory turns out to be
+                // taken (ADR 021 clause 3). The same source the first one came
+                // from, so a retry is another identifier of the same kind
+                // rather than one from somewhere else.
+                mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))
         }
@@ -1619,7 +1624,7 @@ public struct Dispatcher: Sendable {
             // apply one to. A path echoed back would claim a worker was placed
             // somewhere, and none was.
             id = try await registry.admit(
-                DispatchRecord(id: DispatchID(), backend: name, task: task, workspace: nil,
+                DispatchRecord(id: makeDispatchID(), backend: name, task: task, workspace: nil,
                                capture: capturing ? .active
                                    : .disabled(reason: "resource_limit"),
                                // No claim and no carrier: there is no worker to
@@ -1638,7 +1643,8 @@ public struct Dispatcher: Sendable {
                                // ran — the question round 5 showed today's
                                // configuration cannot honestly answer.
                                route: .provider(name: model.provider, model: model.model),
-                               lineage: lineage))
+                               lineage: lineage),
+                mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))
         }
