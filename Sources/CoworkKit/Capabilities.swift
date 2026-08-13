@@ -188,8 +188,16 @@ public struct Capabilities: Sendable {
             return probed
         }
         rows.sort { $0.backend < $1.backend }
-        return (["configuration-snapshot-revision: \(snapshotRevision)"] + rows.map(\.text))
-            .joined(separator: "\n\n")
+        // The response-level block: the snapshot this answer came from, and the
+        // account of what that snapshot holds and this build does not act on.
+        // One block, because both are statements about the FILE rather than
+        // about any row, and rows are what the blank line separates.
+        //
+        // `visible` and never `name`: the account does not narrow. See
+        // `unimplementedAccount`.
+        let snapshot = (["configuration-snapshot-revision: \(snapshotRevision)"]
+            + unimplementedAccount(visibleTo: visible)).joined(separator: "\n")
+        return ([snapshot] + rows.map(\.text)).joined(separator: "\n\n")
     }
 
     /// One row and the name it is about, kept beside its text so narrowing and
@@ -539,6 +547,133 @@ public struct Capabilities: Sendable {
               let scheme = parts.scheme, let host = parts.host, !host.isEmpty
         else { return nil }
         return "\(scheme)://\(host)" + (parts.port.map { ":\($0)" } ?? "")
+    }
+
+    // MARK: What this build read and does not act on
+
+    /// Every key the reader recorded as unbuilt, and how many of them this
+    /// project is entitled to be told about.
+    ///
+    /// `Configuration.Unimplemented` says in its own words why it exists: a key
+    /// is "never silently dropped either, because a key the user wrote and
+    /// cowork ignored looks exactly like one that worked". Until this line the
+    /// whole mechanism was a fact cowork kept to itself — the reader recorded
+    /// every entry faithfully, and nothing in `Sources/Cowork` ever read one
+    /// back, so the only readers in the repository were the library's own tests.
+    /// A record nobody is shown is bookkeeping, not honesty.
+    ///
+    /// It belongs to `capabilities` because this is the tool that exists to
+    /// report EVIDENCE about the loaded snapshot before anything is dispatched,
+    /// and "this key of yours does nothing" is exactly that shape of fact. It
+    /// sits at RESPONSE level for the reason `configuration-snapshot-revision`
+    /// does: it is about the file this server is serving from. A `.key` on
+    /// `cli.zen` folded into zen's row would have nowhere to put an entry that
+    /// names no backend at all, and would leave the count meaning something
+    /// different in every row it appeared in.
+    ///
+    /// **One line per entry, keyed by KIND.** Three keys rather than one key
+    /// carrying an English discriminator, on the rule `Refused.message` and
+    /// `Standing.claim` already keep: a caller branches on which kind this is
+    /// without reading prose. The reason a whole row cannot run is a DETAIL of
+    /// the entry above it and gets its own key, so exactly one identifying line
+    /// is emitted per entry and a caller can check the count against them.
+    ///
+    /// **The count is over the entries actually REPORTED**, never over
+    /// `configuration.unimplemented`. A project shown `count: 4` beside two
+    /// entries has been told "there are two here you may not see" — a masked
+    /// name leaking back as a number rather than as a word, which is the leak
+    /// the masking rule exists to close wearing different clothes.
+    ///
+    /// **Said even when it is zero**, on the rule `launch-path-truncated`
+    /// already keeps: a caller that has to infer "nothing was skipped" from
+    /// silence cannot tell it from a build that forgot to say, and zero is the
+    /// one value a build is most likely to express as nothing at all.
+    ///
+    /// **It does not narrow.** `name` is not a parameter here, so a narrowed
+    /// answer cannot report a narrower account by accident: the account is the
+    /// SNAPSHOT's, exactly as the revision line is, and a caller narrowing to
+    /// `zen` is the caller who most needs to be told that `cli.zen.declare_args`
+    /// does nothing. A count that shrank when a caller narrowed would mean two
+    /// things on two calls, and a caller comparing them would read a change
+    /// nobody made.
+    private func unimplementedAccount(visibleTo visible: Set<String>?) -> [String] {
+        // ADR 011 clause 10 through a side door. A masked backend is neither
+        // enumerated nor offered, and an entry naming `cli.<masked>.declare_args`
+        // would put its name back into an enumeration it was deliberately kept
+        // out of — so an entry attributable to a masked backend is neither named
+        // nor counted. Same `visibleCLIBackends()` funnel the rows came through:
+        // a second resolution here could disagree with the one that decided
+        // which rows exist.
+        //
+        // The snapshot's own order, kept rather than recomputed. It is sorted at
+        // construction, so two reads of one file say the same thing in the same
+        // order and a caller diffing them sees no change nobody made.
+        let reported = configuration.unimplemented.filter { entry in
+            guard let backend = Self.backendNamed(by: entry) else { return true }
+            return visible?.contains(backend) ?? true
+        }
+        var lines = ["configuration-unimplemented-count: \(reported.count)"]
+        for entry in reported {
+            switch entry {
+            case let .key(table, named):
+                lines.append(Self.configuredPath(table, named)
+                    .displayLine("configuration-unimplemented-key"))
+            case let .parsedButNotPerformed(table, named):
+                lines.append(Self.configuredPath(table, named)
+                    .displayLine("configuration-unimplemented-parsed-but-not-performed"))
+            case let .backend(named, because):
+                lines.append(RenderedField(named, within: Bound.backendBytes)
+                    .displayLine("configuration-unimplemented-backend"))
+                // The reader's own words about why the row cannot run, carried
+                // across unchanged — a user told a row will not run is entitled
+                // to know why. THROUGH THE RENDERER, and this is the value that
+                // makes the rule load-bearing rather than tidy: it embeds the
+                // executable spelling somebody wrote in a file, and blocks here
+                // are separated by a blank line. Unrendered, a spelling holding
+                // a newline forges fields and whole rows — a second count and a
+                // backend nobody configured — in the one surface a caller uses
+                // to decide what to run.
+                lines.append(RenderedField(because, within: Bound.reasonBytes)
+                    .displayLine("configuration-unimplemented-backend-reason"))
+            }
+        }
+        return lines
+    }
+
+    /// The path a user would look up in their own file to find this key: the
+    /// table it was written in and the key in it.
+    ///
+    /// Rendered like every other value that came out of somebody's file. A table
+    /// key and a key name are both TOML keys, so neither could have carried a
+    /// newline into the snapshot — but the rule here is that nothing configured
+    /// travels bare except `backend-id`, which says why it is the exception, and
+    /// a second exception is how the first one stops being one.
+    private static func configuredPath(_ table: String, _ named: String) -> RenderedField {
+        RenderedField("\(table).\(named)", within: Bound.reasonBytes)
+    }
+
+    /// The backend an entry is ABOUT, or `nil` when it is about no backend.
+    ///
+    /// `.backend` carries the name directly. The other two carry the TABLE they
+    /// were written in, and every one the reader produces is built by
+    /// concatenation — `let source = "cli.\(name)"` — so the name comes back by
+    /// taking off exactly that prefix and nothing else. Lossless for any table
+    /// key, including one holding a dot: `[cli."a.b"]` records `cli.a.b`, and
+    /// this answers `a.b`, the row that was actually written, rather than `a`,
+    /// which may be a row somebody else owns and a profile separately decided
+    /// about.
+    ///
+    /// A table outside `cli.` names no backend — `[retention]` is a shape the
+    /// format already has — so no masking decision can be about it, and it is
+    /// reported under the narrowest profile there is. A profile decides which
+    /// BACKENDS a project may see; it says nothing about a key in a table that
+    /// names none.
+    private static func backendNamed(by entry: Configuration.Unimplemented) -> String? {
+        switch entry {
+        case let .backend(named, _): named
+        case let .key(table, _), let .parsedButNotPerformed(table, _):
+            table.hasPrefix("cli.") ? String(table.dropFirst("cli.".count)) : nil
+        }
     }
 
     // MARK: Provenance

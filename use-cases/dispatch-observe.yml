@@ -146,11 +146,14 @@ use_cases:
         steps:
           - Ask about an identifier that was never issued.
           - Ask about a running dispatch twice, and check it afterwards.
-          - Ask about a dispatch whose record is damaged.
+          - Ask about a dispatch whose record is damaged, through status and through wait.
+          - Damage a record while a wait on it is still in flight, and read what that wait answers.
     observable_outcomes:
       - An unknown identifier is refused by name, never answered with an empty record that might mean something.
       - Reading twice gives the same answer, and a running dispatch is still running afterwards.
       - A record cowork cannot read is a fault, not an absent dispatch — the two are different answers and only one is true.
+      - "It holds on every tool that takes an identifier, `wait` included: a wait that meets damage answers with the fault and comes back at once, never with `no such dispatch` about a record that is on disk."
+      - And it holds at BOTH moments a wait reads a record. One that was whole when the caller asked and broke while they were holding is still a fault — the read after a wait resumes is a second place the two answers can be collapsed, and hardening only the read before it leaves the caller told their work never existed.
     host_applicability:
       - host_surface: claude.cli
         supported: true

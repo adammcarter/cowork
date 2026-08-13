@@ -511,3 +511,53 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: capabilities.a_key_this_build_does_not_act_on_is_named_in_the_answer
+    title: A key the user configured and this build does not act on is named in what cowork answers, and the count is stated even when it is zero
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-005, adr-016, capabilities, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 005 clause 3 — the schema is closed: a key is acted on, reported as not-yet-built, or refused as a misspelling, and the difference between the last two is the whole of the clause"}
+          - {kind: adr, ref: "ADR 016 clause 4 — silent degradation is forbidden: a caller must never be served something narrower than it asked for without being told"}
+          - {kind: defect, ref: "measured 2026-08-13 on worktree cowork-v2-product-fixes at f5d6bf4: Configuration.Unimplemented is read only inside Sources/CoworkKit/Configuration.swift and nowhere in Sources/Cowork, so no product surface reports it. Driving the built binary with a config holding declare_args, an isolate table and a lonely standing_file, the whole capabilities answer names none of the three"}
+          - {kind: existing-row, ref: "capabilities.a_row_never_contradicts_the_configuration_that_is_loaded — the reader's verdict is reported verbatim, and what it recorded about unbuilt keys is part of that verdict"}
+    actor: A user reading their own configuration, and an orchestrating model choosing a backend from it
+    intent: Find out which of the keys I wrote this build actually acts on, before I rely on one that does nothing.
+    preconditions:
+      - The loaded snapshot holds a row with a key the format has and this build does not act on, a key read faithfully into the descriptor and performed by nobody, and a whole row the reader refused.
+    trigger: A caller asks for capabilities.
+    scenarios:
+      - id: capabilities.a_key_this_build_does_not_act_on_is_named_in_the_answer.main
+        kind: steps
+        steps:
+          - Write a configuration holding declare_args, an isolate table, a lonely standing_file, and a row whose executable cannot be resolved.
+          - Start cowork against that file and ask for capabilities.
+          - Read the response-level account and the count beside the snapshot revision.
+          - Repeat against a file this build acts on completely, and read the count.
+          - Repeat with an executable spelling engineered to end its line and write two of its own.
+    observable_outcomes:
+      - Every entry the reader recorded as unimplemented is named in the answer, by the path a user would look up in their own file.
+      - Each of the three kinds travels under its own key, so a caller branches on the kind without reading English.
+      - The count is present on every answer including zero, so absence is an assertion rather than something a caller has to interpret.
+      - The count equals the number of entries actually reported, so the number is never a side channel about entries that were withheld.
+      - The account sits at response level beside the snapshot revision, never inside a backend row, and does not change when the call is narrowed to one backend.
+      - Every free string in the account is rendered, so a configured value carrying a newline cannot forge a field or a whole row in the surface a caller uses to decide what to run.
+      - An entry attributable to a backend the selected profiles mask is neither named nor counted, and an entry that names no backend is always reported.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
