@@ -85,13 +85,14 @@ use_cases:
         steps:
           - Select two profiles and read the resulting set.
           - Select a profile whose members are declared in several different orders.
-          - Select the same profile name twice.
+          - Write the same profile name twice in the project's own file, and dispatch under it.
           - Declare two profiles under one name, and resolve whether or not either is selected.
     observable_outcomes:
       - The visible set is the union of both profiles' members.
       - A backend named by both appears once.
       - Every ordering of a profile's members means exactly the same thing — cowork never tries a first choice, falls back, or recommends.
       - Naming one profile twice is refused rather than counted, so nothing can read as weight.
+      - A repeat written in the project's own file survives the reader whole and is refused there — collapsing it before the rule sees it is what would make writing a profile twice legal and meaningless.
       - Two profiles declared under one name are refused, so which one a project gets never depends on where it sits in the file.
     host_applicability:
       - host_surface: claude.cli
@@ -106,7 +107,7 @@ use_cases:
       mode: none
 
   - id: dispatch.profiles.a_profile_keeps_up_with_the_models_a_provider_serves
-    title: A profile can name one CLI agent, one exact model, or a whole provider that keeps up with itself
+    title: A profile can name one CLI agent, one exact model, one model on one worker row, or a whole provider that keeps up with itself
     lifecycle: planned
     value_tier: core
     journey_role: golden
@@ -132,11 +133,17 @@ use_cases:
           - Select a profile naming an exact CLI backend.
           - Select one naming a whole provider, then add a model to that provider and resolve again.
           - Select one naming a single exact model of a provider serving several.
+          - Write a whole-provider grant in a file that also declares a worker row of that same name, and dispatch to the name.
+          - Grant one model on one worker row, spelled the way the product documents it, and dispatch to it.
     observable_outcomes:
       - A named CLI agent is visible and nothing else joins it.
       - Including a provider includes every model it is currently serving.
       - A newly loaded model joins the profile with nobody editing it.
       - Naming one model is not naming its provider — its siblings stay out.
+      - The key a member is written under decides what kind of thing it grants — a whole-provider grant reaches the endpoint's models and never the worker row that happens to share the provider's name.
+      - A whole-provider grant is valid whether or not any worker row of that name exists — reading it as a worker row would refuse a file that has no mistake in it.
+      - A grant of one model on one worker row splits at the first slash only, so a model whose own name carries slashes can be authorised at all.
+      - The endpoint spelling beside it still refuses more than one slash — the two keys answer the same text differently on purpose.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -176,11 +183,16 @@ use_cases:
           - Select a profile name that does not exist.
           - Declare a profile naming an unconfigured CLI backend or an undeclared provider, including one that is not even selected.
           - Select a profile naming an exact model the server has not loaded, and one naming a provider serving nothing.
+          - Name a row the reader rejected for its executable, beside a row that runs, and dispatch to each in turn.
+          - Grant one model on a worker row and the same model on a declared provider, and read what each says about being there right now.
     observable_outcomes:
       - A misspelled profile name is refused, rather than resolving to an empty world or a full one.
       - A profile naming a backend that is not configured is refused by name — even a profile nobody has selected yet, so the typo is found where it was made.
       - A model the server has not loaded is reported unavailable rather than dropped, keeping "not loaded" distinct from "never configured".
       - A provider serving nothing is still valid configuration; an outage is never a syntax error.
+      - A row this build cannot run keeps its name, so a profile naming it is answered as an unrunnable row rather than as a spelling mistake.
+      - And the project keeps the backends that do work — a rejected row never takes its neighbours down with it.
+      - A model on a worker row is reported available, because nothing discovers a spawned process; claiming an outage there would be cowork stating what it never went and found out.
     host_applicability:
       - host_surface: claude.cli
         supported: true
