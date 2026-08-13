@@ -1,5 +1,3 @@
-//: @use-case:dispatch.invocation.the_backends_own_environment_wins
-//: @use-case:end dispatch.invocation.the_backends_own_environment_wins
 import CoworkKit
 import Foundation
 import Testing
@@ -135,6 +133,7 @@ struct InvocationTests {
                 "the stream protocol is newline-delimited")
     }
 
+//: @use-case:dispatch.invocation.the_backends_own_environment_wins
     // MARK: The environment
 
     @Test func `carries the descriptor's environment entries`() {
@@ -208,6 +207,7 @@ struct InvocationTests {
         no search path at all.
         """)
     }
+//: @use-case:end dispatch.invocation.the_backends_own_environment_wins
 }
 
 /// Reading a descriptor out of the real cowork TOML.

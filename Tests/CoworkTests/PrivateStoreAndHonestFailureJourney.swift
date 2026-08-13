@@ -1,5 +1,4 @@
 //: @use-case:dispatch.durability.the_store_is_private_and_honest_about_failure
-//: @use-case:end dispatch.durability.the_store_is_private_and_honest_about_failure
 import Foundation
 import Testing
 
@@ -103,3 +102,4 @@ struct PrivateStoreAndHonestFailureJourney {
                 "and it must never be dressed up as the identifier having meant nothing")
     }
 }
+//: @use-case:end dispatch.durability.the_store_is_private_and_honest_about_failure

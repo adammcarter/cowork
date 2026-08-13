@@ -1,5 +1,4 @@
 //: @use-case:dispatch.redaction.an_endpoint_credential_the_provider_echoed_is_redacted
-//: @use-case:dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown
 import Foundation
 import Testing
 
@@ -91,4 +90,3 @@ struct AnEndpointCredentialTheProviderEchoedIsRedactedJourney {
     }
 }
 //: @use-case:end dispatch.redaction.an_endpoint_credential_the_provider_echoed_is_redacted
-//: @use-case:end dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown

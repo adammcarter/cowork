@@ -1,5 +1,4 @@
 //: @use-case:dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for
-//: @use-case:end dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for
 import Foundation
 import Testing
 
@@ -141,3 +140,4 @@ struct ARowNeverReceivesAShapeItDidNotAskForJourney {
         #expect(canaryIsAbsent)
     }
 }
+//: @use-case:end dispatch.providers.a_row_never_receives_a_request_shape_it_did_not_ask_for

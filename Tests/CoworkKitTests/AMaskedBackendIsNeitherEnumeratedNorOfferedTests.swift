@@ -1,6 +1,3 @@
-//: @use-case:capabilities.a_masked_backend_is_neither_enumerated_nor_offered
-//: @use-case:catalogue.a_masked_backend_is_neither_listed_nor_offered
-//: @use-case:hands.a_masked_backend_is_refused_rather_than_probed
 @testable import CoworkKit
 import Foundation
 import Testing
@@ -74,6 +71,8 @@ import Testing
 /// credentials in the fixture are obvious fakes.
 @Suite
 struct AMaskedBackendIsNeitherEnumeratedNorOfferedTests {
+
+//: @use-case:capabilities.a_masked_backend_is_neither_enumerated_nor_offered
 
     // MARK: The fixture
 
@@ -595,6 +594,9 @@ struct AMaskedBackendIsNeitherEnumeratedNorOfferedTests {
             """)
     }
 
+//: @use-case:end capabilities.a_masked_backend_is_neither_enumerated_nor_offered
+//: @use-case:catalogue.a_masked_backend_is_neither_listed_nor_offered
+
     // MARK: catalogue · listing
 
     @Test(arguments: everyRow)
@@ -712,6 +714,9 @@ struct AMaskedBackendIsNeitherEnumeratedNorOfferedTests {
             `catalogue` resolved the credential of a masked endpoint: \(watcher.unlockedReferences)
             """)
     }
+
+//: @use-case:end catalogue.a_masked_backend_is_neither_listed_nor_offered
+//: @use-case:hands.a_masked_backend_is_refused_rather_than_probed
 
     // MARK: hands
 
@@ -837,6 +842,4 @@ struct AMaskedBackendIsNeitherEnumeratedNorOfferedTests {
     }
 }
 
-//: @use-case:end capabilities.a_masked_backend_is_neither_enumerated_nor_offered
-//: @use-case:end catalogue.a_masked_backend_is_neither_listed_nor_offered
 //: @use-case:end hands.a_masked_backend_is_refused_rather_than_probed
