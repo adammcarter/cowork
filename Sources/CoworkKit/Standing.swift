@@ -56,7 +56,13 @@ public enum StandingProse {
     /// The caller's prose, or why it cannot be carried. Answered BEFORE any
     /// side effect — no file, no spawn, no request.
     public static func admitting(_ text: String) throws(Refusal) -> String {
-        guard !text.isEmpty else { throw .empty }
+        // BLANK IS NOT PRESENT. `isEmpty` alone admitted a rule set made of
+        // spaces, and the worker was handed a file of whitespace on every turn
+        // — instructions that instruct nothing, which is the shape this refusal
+        // exists to catch.
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw .empty
+        }
         let bytes = text.utf8.count
         // `<=`, deliberately. A bound refuses what is OVER it and nothing else;
         // an off-by-one here silently denies the largest legal payload.
