@@ -1,0 +1,32 @@
+[
+  {
+    "id": "m1-red01",
+    "row": "dispatch.providers.a_resolved_secret_stays_out_of_everything_that_is_shown",
+    "suite": "ProviderTests|AResolvedSecretIsAtNoSurfaceThatIsShownJourney|AResolvedCredentialIsAtNoBoundaryACallerCanReadJourney|AnEndpointCredentialTheProviderEchoedIsRedactedJourney|ALongerCredentialWinsTheMatchItShouldHaveHadTests",
+    "promise": "A credential never appears in captured output, including the tail of a longer secret that shares a shorter one's prefix.",
+    "rule_lives": "matchLength returns the FIRST full match, so correctness depends entirely on patterns being sorted longest-first in init. Remove the sort and the shorter pattern wins, publishing the longer secret's tail.",
+    "file": "Sources/CoworkKit/Redaction.swift",
+    "find": "        patterns = kept.sorted { $0.count > $1.count }",
+    "replace": "        patterns = kept"
+  },
+  {
+    "id": "m1-rec01",
+    "row": "dispatch.workspace.a_crash_mid_reclaim_is_finished_on_the_next_start",
+    "suite": "APreSpawnRefusalLeavesNoDirectoryJourney",
+    "promise": "Only a directory cowork created is cowork's to remove; a path whose inode identity disagrees with the record is refused.",
+    "rule_lives": "The identity comparison in reclaim is the only thing standing between a swapped path and a delete of the wrong tree.",
+    "file": "Sources/CoworkKit/WorkspaceProvisioning.swift",
+    "find": "              recordedIdentity == workspace.identity else {",
+    "replace": "              recordedIdentity == recordedIdentity else {"
+  },
+  {
+    "id": "m1-std01",
+    "row": "dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts",
+    "suite": "ProseThatInstructsNothingOrOverrunsIsRefusedJourney",
+    "promise": "Prose that instructs nothing is refused before any side effect - and a rule made of spaces instructs nothing.",
+    "rule_lives": "Standing.admitting trims before testing empty. Without the trim a whitespace-only rule set is admitted and the worker is handed a file of spaces on every turn.",
+    "file": "Sources/CoworkKit/Standing.swift",
+    "find": "        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {\n            throw .empty\n        }",
+    "replace": "        guard !text.isEmpty else { throw .empty }"
+  }
+]

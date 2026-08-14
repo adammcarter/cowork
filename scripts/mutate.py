@@ -17,11 +17,12 @@ import time
 import os
 import re
 
-# The worktree being measured. A hardcoded path measured the tree the harness
-# was WRITTEN in rather than the one the caller is repairing — silently, and
-# with every number still looking plausible. `MUT_REPO` names it; the default
-# is only a default.
-REPO = os.environ.get("MUT_REPO", "/Users/adamcarter/repos/cowork-v2-survivors")
+# The worktree being measured. `MUT_REPO` names it. When unset, the repository
+# that holds this script — parent of `scripts/` — not a hardcoded path that
+# can outlive the tree it named.
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_DEFAULT_REPO = os.path.dirname(_SCRIPT_DIR)
+REPO = os.environ.get("MUT_REPO", _DEFAULT_REPO)
 CANARY = "/tmp/cowork-must-not-exist"
 
 
