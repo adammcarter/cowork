@@ -1063,13 +1063,26 @@ public struct Configuration: Equatable, Sendable {
         }
     }
 
-    /// The scheme as written, up to the first `:`. Nil when there is none —
+    /// The scheme as written, up to the `://`. Nil when there is none —
     /// a path is not an HTTP endpoint. Extracted here so case-insensitivity
     /// is this reader's, not Foundation's: `URL.scheme` is already lowercased
     /// and would hide a `FILE://` that only our comparison is meant to catch.
+    ///
+    /// **`://` and not the first `:`, and that is a fix rather than a
+    /// preference.** This reader used to stop at the colon while
+    /// `urlCarriesASecret`'s fallback looked for an authority after `://`. Two
+    /// notions of a URL inside one check, and a credential fell between them:
+    /// `https:user:secret@host` was an HTTP endpoint by this function and had
+    /// no authority by that one, so `URLComponents` saw an opaque path with no
+    /// user or password, nothing inspected the `@`, and the secret LOADED.
+    /// Measured before the change: `https:user:secret@host` and
+    /// `https:/user:secret@host` both passed both gates.
+    ///
+    /// Requiring `://` also matches what the relay can actually fetch, so a
+    /// value this now refuses was never one that would have worked.
     private static func rfc3986Scheme(of value: String) -> Substring? {
-        guard let colon = value.firstIndex(of: ":") else { return nil }
-        return value[..<colon]
+        guard let separator = value.range(of: "://") else { return nil }
+        return value[..<separator.lowerBound]
     }
 
     /// A name `capabilities` would print raw that `HostileScalars` would

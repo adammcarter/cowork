@@ -382,7 +382,8 @@ public struct Role: Equatable, Sendable {
             throw .nameClaimsThePrefix
         }
 
-        guard let description = document["description"]?.string, !description.isEmpty else {
+        guard let description = document["description"]?.string,
+              !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw .missingDescription
         }
         let descriptionBytes = description.utf8.count
@@ -410,7 +411,13 @@ public struct Role: Equatable, Sendable {
             standing = nil
         case let value?:
             guard let prose = value.string else { throw .unknownKey("standing") }
-            guard !prose.isEmpty else { throw .emptyStanding }
+            // PRESENT AND BLANK IS NOT PRESENT. `isEmpty` alone let a
+            // whitespace-only rule set through, and the worker was handed a
+            // file of spaces on every turn — a shape `dispatch` already
+            // refuses by name as `standing.empty`. One rule, two entrances.
+            guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw .emptyStanding
+            }
             let standingBytes = prose.utf8.count
             guard standingBytes <= templateCeilingBytes else {
                 throw .oversizedStanding(bytes: standingBytes)
@@ -459,7 +466,8 @@ public struct Role: Equatable, Sendable {
                 throw .slotNameIsADispatchChoice(name)
             }
             guard seen.insert(name).inserted else { throw .duplicateSlot(name) }
-            guard let description = table["description"]?.string, !description.isEmpty else {
+            guard let description = table["description"]?.string,
+                  !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw .slotWithoutDescription(name)
             }
             guard description.utf8.count <= descriptionCeilingBytes else {
