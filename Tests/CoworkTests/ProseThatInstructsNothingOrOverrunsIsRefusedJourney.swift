@@ -12,6 +12,9 @@ import Testing
 /// ```
 ///   empty        an instruction that instructs nothing. There is no worker
 ///                for whom writing an empty file is the requested outcome.
+///   whitespace   the same refusal. Trim is the whole rule: spaces, tabs and
+///                newlines instruct nothing, and `isEmpty` alone would admit
+///                them and hand the worker a file of spaces on every turn.
 ///   over 64 KiB  refused, never trimmed — ADR 025 clause 2 forbids partial
 ///                delivery, and a truncated RULE is worse than an absent one:
 ///                "never delete without asking" cut in half is an instruction
@@ -71,6 +74,28 @@ struct ProseThatInstructsNothingOrOverrunsIsRefusedJourney {
             """)
         #expect(!stage.witness("never-empty").ran,
                 "a worker was started for a dispatch that was refused")
+
+        #expect(nothingWasInterpreted, theCanaryWasCreated)
+    }
+
+    @Test func `refuses standing prose made only of whitespace, before any worker starts`() throws {
+        #expect(nothingWasInterpreted, theCanaryWasAlreadyThere)
+
+        let outcome = try standingDispatch("work", to: "rules", prose: "   \n\t  ",
+                                           in: try configured("never-whitespace"))
+
+        #expect(outcome.wasRefused, """
+            whitespace-only standing prose was accepted, so a worker is being handed a file of \
+            spaces and a caller believes rules are in force: \(outcome.status)
+            """)
+        #expect(outcome.refusal.contains("standing.empty"), """
+            the refusal does not name WHICH rule turned it down, so a caller cannot branch on \
+            it without reading English: \(outcome.refusal)
+            """)
+        let witness = stage.witness("never-whitespace")
+        #expect(!witness.ran, "a worker was started for a dispatch that was refused")
+        #expect(witness.prose == nil,
+                "and nothing was written for it either: \(witness.summary)")
 
         #expect(nothingWasInterpreted, theCanaryWasCreated)
     }
