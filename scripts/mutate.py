@@ -99,6 +99,21 @@ def one(mut, verbose=True):
     suite = verifier_for(row) or mut["suite"]
     rec = {"id": mut.get("id"), "row": row, "suite": suite, "file": path}
 
+    # An EQUIVALENT mutant changes no observable behaviour, so no test can catch
+    # it and running it reports SURVIVED forever. Counting that as a survivor
+    # makes the milestone's one number — mutation survival — permanently wrong in
+    # the pessimistic direction, and invites somebody to "fix" it by writing a
+    # test that cannot fail, which is worse than no test because it is counted.
+    #
+    # Marking one is a CLAIM and the dangerous direction is obvious: it is the
+    # move that makes an inconvenient survivor disappear. So the entry has to
+    # carry the measurement that earns it, in `equivalent_evidence`, and it is
+    # reported here rather than silently skipped.
+    if mut.get("equivalent"):
+        rec["result"] = "EQUIVALENT"
+        rec["why"] = mut.get("equivalent_evidence", "MARKED EQUIVALENT WITH NO EVIDENCE")
+        return rec
+
     if os.path.exists(CANARY):
         rec["result"] = "ABORT"; rec["why"] = "canary present before"; return rec
     if not tree_clean():
@@ -189,8 +204,16 @@ if __name__ == "__main__":
               f"             red: {witness[:150]}", flush=True)
     caught = sum(1 for r in results if r["result"] == "CAUGHT")
     surv = sum(1 for r in results if r["result"] == "SURVIVED")
-    other = [r for r in results if r["result"] not in ("CAUGHT", "SURVIVED")]
-    print(f"\n== planted {len(results)}  caught {caught}  survived {surv}  "
-          f"other {len(other)}", flush=True)
+    equiv = [r for r in results if r["result"] == "EQUIVALENT"]
+    other = [r for r in results
+             if r["result"] not in ("CAUGHT", "SURVIVED", "EQUIVALENT")]
+    # Equivalents are OUT of the planted denominator — nothing was planted for
+    # them — and named separately so the survival number is read against the
+    # mutations that could actually have been caught.
+    print(f"\n== planted {len(results) - len(equiv)}  caught {caught}  survived {surv}  "
+          f"other {len(other)}  equivalent {len(equiv)}", flush=True)
     for r in other:
         print(f"   {r['result']}: {r.get('id')} {r.get('why','')}", flush=True)
+    for r in equiv:
+        print(f"   EQUIVALENT: {r.get('id')} {r['row']}\n"
+              f"      {r.get('why','')[:300]}", flush=True)
