@@ -272,6 +272,60 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         #expect(!FileManager.default.fileExists(atPath: canary))
     }
 
+    @Test func `a stranded tree whose recorded identity disagrees is still there when cowork serves`() throws {
+        // Same staging as the arm above — that one is the control proving this
+        // sweep DOES delete when the identities agree. The one difference: the
+        // dispatch record carries a FileIdentity that disagrees with the one
+        // `provision` wrote (same device, an inode that is not this directory's).
+        // `recordedIdentity == workspace.identity` in reclaim is the only thing
+        // between those untrusted bytes and deleting a tree cowork did not create.
+        #expect(!FileManager.default.fileExists(atPath: canary))
+        let environment = try configured()
+        let store = try FileSystemDispatchRecords(root: records)
+        let root = try WorkspaceRoot(at: workspaces)
+
+        let id = DispatchID(value: "d_STARTUP_DISAGREEING_IDENTITY")
+        let workspace = try root.provision(for: id)
+        let forged = FileIdentity(device: workspace.identity.device,
+                                  inode: workspace.identity.inode &+ 1)
+        try #require(forged.device == workspace.identity.device
+                     && forged.inode != workspace.identity.inode, """
+            the forged identity does not disagree on inode, so this arm stages nothing the \
+            comparison can refuse
+            """)
+        try #require(FileManager.default.fileExists(atPath: workspace.path.path), """
+            the directory was never staged, so a survival assertion would pass on an empty world
+            """)
+        _ = try store.write(DispatchRecord(
+            id: id, backend: "absent", task: "work",
+            workspace: ResolvedWorkspace(path: workspace.path.path,
+                                         identity: forged),
+            provisioned: true))
+        // Launch authorised, spawn never registered: the crash window this
+        // pass exists for.
+        _ = try store.launching(id, owner: nil)
+
+        let whenServing = Box<Bool>()
+        _ = try converse([
+            { _ in .initialize },
+            { _ in
+                whenServing.value = FileManager.default.fileExists(atPath: workspace.path.path)
+                return .initialized
+            },
+            { _ in .request(id: 2, method: "tools/list") },
+        ], environment: environment)
+
+        #expect(whenServing.value == true, """
+            a dispatch record whose identity disagrees with the provision record was treated as \
+            licence to delete the directory that still stood at that path
+            """)
+        #expect(FileManager.default.fileExists(atPath: workspace.path.path), """
+            and the directory is gone after the conversation too — the sweep deleted a tree \
+            whose recorded identity was not its own
+            """)
+        #expect(!FileManager.default.fileExists(atPath: canary))
+    }
+
     // MARK: Whose directory the record says it is
 
     /// Whose directory a dispatch was to run in, as the CALLER asked for it.
