@@ -382,23 +382,24 @@ public struct Role: Equatable, Sendable {
             throw .nameClaimsThePrefix
         }
 
-        guard let description = document["description"]?.string,
-              !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        // ABSENT and BLANK are the same answer here — both are `missingDescription`
+        // — but they are still two different findings, so the key's absence is
+        // decided first and the prose question is asked of a value that exists.
+        guard let description = document["description"]?.string else {
             throw .missingDescription
         }
-        let descriptionBytes = description.utf8.count
-        guard descriptionBytes <= descriptionCeilingBytes else {
-            throw .oversizedDescription(bytes: descriptionBytes)
+        switch UsableProse.judging(description, ceiling: descriptionCeilingBytes) {
+        case .blank: throw .missingDescription
+        case let .oversized(bytes): throw .oversizedDescription(bytes: bytes)
+        case .usable: break
         }
 
         let slots = try declaredSlots(document["slot"])
 
-        guard !template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw .emptyTemplate
-        }
-        let templateBytes = template.utf8.count
-        guard templateBytes <= templateCeilingBytes else {
-            throw .oversizedTemplate(bytes: templateBytes)
+        switch UsableProse.judging(template, ceiling: templateCeilingBytes) {
+        case .blank: throw .emptyTemplate
+        case let .oversized(bytes): throw .oversizedTemplate(bytes: bytes)
+        case .usable: break
         }
 
         // PRESENT AND EMPTY IS NOT ABSENT. A role with no `standing` key has no
@@ -411,18 +412,14 @@ public struct Role: Equatable, Sendable {
             standing = nil
         case let value?:
             guard let prose = value.string else { throw .unknownKey("standing") }
-            // PRESENT AND BLANK IS NOT PRESENT. `isEmpty` alone let a
-            // whitespace-only rule set through, and the worker was handed a
-            // file of spaces on every turn — a shape `dispatch` already
-            // refuses by name as `standing.empty`. One rule, two entrances.
-            guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw .emptyStanding
+            // PRESENT AND BLANK IS NOT PRESENT — the same rule `dispatch`
+            // refuses by name as `standing.empty`, and now literally the same
+            // code answering it. One rule, two entrances, one place to correct.
+            switch UsableProse.judging(prose, ceiling: templateCeilingBytes) {
+            case .blank: throw .emptyStanding
+            case let .oversized(bytes): throw .oversizedStanding(bytes: bytes)
+            case .usable: standing = prose
             }
-            let standingBytes = prose.utf8.count
-            guard standingBytes <= templateCeilingBytes else {
-                throw .oversizedStanding(bytes: standingBytes)
-            }
-            standing = prose
         }
 
         // A placeholder with no slot behind it is a hole that could never be
@@ -466,12 +463,13 @@ public struct Role: Equatable, Sendable {
                 throw .slotNameIsADispatchChoice(name)
             }
             guard seen.insert(name).inserted else { throw .duplicateSlot(name) }
-            guard let description = table["description"]?.string,
-                  !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard let description = table["description"]?.string else {
                 throw .slotWithoutDescription(name)
             }
-            guard description.utf8.count <= descriptionCeilingBytes else {
-                throw .oversizedDescription(bytes: description.utf8.count)
+            switch UsableProse.judging(description, ceiling: descriptionCeilingBytes) {
+            case .blank: throw .slotWithoutDescription(name)
+            case let .oversized(bytes): throw .oversizedDescription(bytes: bytes)
+            case .usable: break
             }
             // Absent means REQUIRED. A slot declared at all is normally one the
             // template cannot do without, and a default of optional would let a

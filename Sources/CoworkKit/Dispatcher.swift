@@ -587,7 +587,7 @@ public struct Dispatcher: Sendable {
         // BLANK IS NOT A TASK. A task of spaces reached a worker, which then
         // had nothing to do and no way to say so, and cowork recorded an
         // ordinary dispatch over it.
-        guard !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard UsableProse.judging(task) == .usable else {
             throw .refused(.emptyTask)
         }
         // The teardown declaration gate, with the other argument-shape refusals
@@ -1334,7 +1334,7 @@ public struct Dispatcher: Sendable {
         // BLANK IS NOT A TASK. A task of spaces reached a worker, which then
         // had nothing to do and no way to say so, and cowork recorded an
         // ordinary dispatch over it.
-        guard !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard UsableProse.judging(task) == .usable else {
             throw .refused(.emptyTask)
         }
         // A fact about the PROSE ITSELF, so it is decided here — beside the

@@ -24,9 +24,9 @@
     "row": "dispatch.standing.empty_or_oversized_prose_is_refused_before_any_worker_starts",
     "suite": "ProseThatInstructsNothingOrOverrunsIsRefusedJourney",
     "promise": "Prose that instructs nothing is refused before any side effect - and a rule made of spaces instructs nothing.",
-    "rule_lives": "Standing.admitting trims before testing empty. Without the trim a whitespace-only rule set is admitted and the worker is handed a file of spaces on every turn.",
+    "rule_lives": "StandingProse.admitting asks UsableProse, which trims before testing empty. Reverting this call site to a bare isEmpty admits a whitespace-only rule set and the worker is handed a file of spaces on every turn. Re-anchored when the seven prose sites were collapsed onto one validator; the rule it tests is unchanged.",
     "file": "Sources/CoworkKit/Standing.swift",
-    "find": "        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {\n            throw .empty\n        }",
-    "replace": "        guard !text.isEmpty else { throw .empty }"
+    "find": "public static func admitting(_ text: String) throws(Refusal) -> String {\n        // The question \u2014 does this say anything, and does it fit \u2014 is\n        // `UsableProse`'s, so this entrance cannot drift from the six others\n        // that ask it. The ANSWER stays here: a caller of `admitting` branches\n        // on `Refusal`, and handing it another type's vocabulary would make it\n        // parse somebody else's words to learn about its own prose.\n        switch UsableProse.judging(text, ceiling: ceilingBytes) {\n        case .blank:\n            throw .empty\n        case let .oversized(bytes):\n            throw .tooLarge(bytes: bytes, ceiling: ceilingBytes)\n        case .usable:\n            return text\n        }",
+    "replace": "public static func admitting(_ text: String) throws(Refusal) -> String {\n        // The question \u2014 does this say anything, and does it fit \u2014 is\n        // `UsableProse`'s, so this entrance cannot drift from the six others\n        // that ask it. The ANSWER stays here: a caller of `admitting` branches\n        // on `Refusal`, and handing it another type's vocabulary would make it\n        // parse somebody else's words to learn about its own prose.\n        guard !text.isEmpty else { throw .empty }\n        let bytes = text.utf8.count\n        guard bytes <= ceilingBytes else {\n            throw .tooLarge(bytes: bytes, ceiling: ceilingBytes)\n        }\n        return text"
   }
 ]
