@@ -94,16 +94,6 @@ public actor Registry {
     }
 
     private let records: any DispatchRecords
-    /// Where the store's blocking, barrier-issuing work runs.
-    ///
-    /// Not this actor's executor, which is the whole point: an install issues
-    /// three whole-device cache barriers, and running them here holds the actor
-    /// — and therefore `status`, `list` and `wait` for every unrelated dispatch
-    /// — until a drive answers. Durability is untouched by this; only the
-    /// thread that waits for it changes. See `RecordExecutor`, and
-    /// `ConcurrentWriterExclusionTests` for the exclusion that lets it be
-    /// concurrent.
-    private let barriers: RecordExecutor
     /// Where sealed generations live, or `nil` for a store with no root.
     private let outputRoot: URL?
     /// The most every sealed generation under that root may occupy between
@@ -268,17 +258,11 @@ public actor Registry {
     /// without one acquires no filesystem authority merely by existing, the
     /// same rule the dispatcher's `workspaceRoot` keeps. The composition root
     /// wires the real one.
-    ///
-    /// `barriers` is where the store's blocking flushes run. It defaults to the
-    /// shared executor; a test hands its own in when it needs to hold a flush
-    /// open and ask this actor something while it is held.
     public init(records: any DispatchRecords, owner: Epoch, outputRoot: URL? = nil,
                 sealedCeiling: Int = RetentionBudget.default.sealedBytesTotal,
                 sealedAge: Int = RetentionBudget.default.ttlSeconds,
-                teardown: TeardownRunner? = nil,
-                barriers: RecordExecutor = .shared) {
+                teardown: TeardownRunner? = nil) {
         self.records = records
-        self.barriers = barriers
         self.owner = owner
         self.outputRoot = outputRoot
         self.sealedCeiling = sealedCeiling
@@ -322,40 +306,6 @@ public actor Registry {
         return minted
     }
 
-    // MARK: -
-
-    /// Run one of the store's blocking calls somewhere other than here.
-    ///
-    /// Every store mutation issues device barriers, and on this actor's
-    /// executor each one holds the actor for as long as the drive takes —
-    /// which is what made `status` for an unrelated dispatch wait behind
-    /// another dispatch's flush. The store is handed IN rather than captured,
-    /// so what crosses to the other executor is one `Sendable` reference and
-    /// whatever the caller explicitly passed; reaching back into this actor's
-    /// mutable state from over there would be a data race Swift 6 is right to
-    /// refuse.
-    ///
-    /// **Awaiting this is a suspension point, and this actor is reentrant
-    /// across it.** That is safe for the thing that matters — which claim wins
-    /// an ending — because the decision is not made here: the store makes it
-    /// under that dispatch's own lock, generation-checked, refusing a second
-    /// ending by name (ADR 018 clause 5, ADR 021 clause 7). A second caller
-    /// admitted during the suspension therefore races on disk, where the race
-    /// is already settled correctly, rather than in memory where it would not
-    /// be.
-    private func offloaded<T: Sendable>(
-        _ work: @escaping @Sendable (any DispatchRecords) throws -> T) async throws -> T {
-        let store = records
-        return try await barriers.run { try work(store) }
-    }
-
-    /// The same, for a store call whose failure is reported by returning.
-    private func offloaded<T: Sendable>(
-        _ work: @escaping @Sendable (any DispatchRecords) -> T) async -> T {
-        let store = records
-        return await barriers.run { work(store) }
-    }
-
     /// Write a dispatch down before anything is spawned, and answer with the
     /// identifier callers will name it by.
     ///
@@ -363,8 +313,8 @@ public actor Registry {
     /// published on the strength of a write that did not happen is a dispatch
     /// the caller can ask about and cowork has no record of (ADR 016 clause 10).
     @discardableResult
-    public func admit(_ record: DispatchRecord) async throws -> DispatchID {
-        try await admit(record, mintingWith: { DispatchID() })
+    public func admit(_ record: DispatchRecord) throws -> DispatchID {
+        try admit(record, mintingWith: { DispatchID() })
     }
 
     /// The same admission, saying how to mint a REPLACEMENT identifier.
@@ -385,7 +335,7 @@ public actor Registry {
     /// one the store made in the first place.
     @discardableResult
     public func admit(_ record: DispatchRecord,
-                      mintingWith mint: @Sendable () -> DispatchID) async throws -> DispatchID {
+                      mintingWith mint: @Sendable () -> DispatchID) throws -> DispatchID {
         guard !stopping else {
             // Refused rather than accepted into a registry that is leaving.
             // Shutdown has already taken its snapshot, so a dispatch written
@@ -398,13 +348,7 @@ public actor Registry {
         var attempting = record
         for remaining in stride(from: attempts - 1, through: 0, by: -1) {
             do {
-                // The install — and the three device barriers inside it — runs
-                // off this actor, so the control plane keeps answering while
-                // the drive is being waited on. `writing` is a `let` because
-                // the work crosses executors and a captured `var` would not.
-                let writing = attempting
-                let epoch = owner
-                let durability = try await offloaded { try $0.write(writing, owner: epoch) }
+                let durability = try records.write(attempting, owner: owner)
                 if case let .notCommitted(because) = durability {
                     throw DispatchRecordFault.cannotWrite(because)
                 }
@@ -429,9 +373,8 @@ public actor Registry {
     /// a worker holds the task, and that is a different decision from one that
     /// was never installed at all.
     @discardableResult
-    public func handedOver(_ id: DispatchID) async throws -> Durability {
-        let epoch = owner
-        return try await offloaded { try $0.start(id, owner: epoch) }
+    public func handedOver(_ id: DispatchID) throws -> Durability {
+        try records.start(id, owner: owner)
     }
 
     /// What claiming a standing carrier for one dispatch came to.
