@@ -81,7 +81,13 @@ public enum SealedTranscriptAge {
     static func expire(under root: URL, olderThan age: Int,
                        now: Int = Int(Date().timeIntervalSince1970)) {
         for occupant in SealedOutputQuota.occupants(under: root)
-        where expired(occupant, olderThan: age, now: now) {
+        where expired(occupant, olderThan: age, now: now)
+            // ADR 020 clause 12, ADR 021 clause 15. An old transcript belonging
+            // to a record that still carries a containment, persistence or
+            // output fault is EXACTLY the one somebody will ask for, and age is
+            // no reason to lose it. The quota holds the same files for the same
+            // clause; this is the second door into the same room.
+            && !occupant.holdsUnresolvedEvidence {
             _ = occupant.file.withUnsafeFileSystemRepresentation { path -> Bool in
                 guard let path else { return false }
                 return Darwin.unlink(path) == 0

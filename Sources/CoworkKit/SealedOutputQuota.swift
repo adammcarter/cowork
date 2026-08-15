@@ -86,6 +86,18 @@ enum SealedOutputQuota {
         /// records none. Never the filesystem's time, which is one `touch`
         /// away from anything at all.
         let sealedAt: Int?
+        /// Whether the RECORD this generation belongs to still carries evidence
+        /// nobody has resolved — a containment, persistence or output fault, or
+        /// a dispatch that has not ended at all.
+        ///
+        /// ADR 020 clause 12 and ADR 021 clause 15 both say the same thing in
+        /// their own words: *"retention cleanup is not allowed to erase
+        /// unresolved evidence"*. Until 2026-08-15 neither sweep read it. They
+        /// ordered by seal sequence and by age alone, so **the transcript
+        /// somebody was going to need was deleted by exactly the rule that
+        /// deletes a routine success** — a dispatch that ended `containment:
+        /// fault` was reclaimed the moment it happened to be the oldest.
+        let holdsUnresolvedEvidence: Bool
         /// Whether a reader could ever reach it. A `.g_….partial` left behind
         /// by an interrupted seal is referenced by nothing and readable by
         /// nobody, and is occupying the ceiling exactly as much as a published
@@ -132,6 +144,11 @@ enum SealedOutputQuota {
             // The store's own `.committed` and `.epochs` have no `output/` in
             // them, so they fall out here rather than needing a name check.
             guard let names = try? manager.contentsOfDirectory(atPath: home.path) else { continue }
+            // ONCE PER DISPATCH, not once per generation: the answer is a
+            // property of the record, and a sweep that re-read it for every
+            // file would pay the decode again for nothing.
+            let unresolved = holdsUnresolvedEvidence(
+                at: root.appendingPathComponent(dispatch))
             for name in names {
                 let file = home.appendingPathComponent(name)
                 // `lstat`, never `stat`. A symlink occupies a link's worth of
@@ -152,10 +169,77 @@ enum SealedOutputQuota {
                                       sequence: manifest?.sequence,
                                       version: manifest?.version,
                                       sealedAt: manifest?.sealedAtUnixSeconds,
+                                      holdsUnresolvedEvidence: unresolved,
                                       published: published))
             }
         }
         return found
+    }
+
+    /// Whether the record in this dispatch's directory still holds evidence
+    /// nobody has resolved.
+    ///
+    /// Read from the record and nowhere else, and the two absences are
+    /// deliberately opposite answers:
+    ///
+    /// ```
+    ///   no record at all    reclaimable — output referenced by nothing is not
+    ///                       evidence OF anything, and holding it for ever
+    ///                       would make the ceiling unenforceable against junk
+    ///   a record cowork
+    ///   cannot decode       HELD — that is itself an unresolved persistence
+    ///                       problem, and deleting on the strength of not
+    ///                       understanding a file is exactly backwards
+    /// ```
+    ///
+    /// `persistence_uncertain` is held as well as `persistence_fault`: the
+    /// clause's own title says UNRESOLVED evidence rather than faulted
+    /// evidence, and "the disk could not promise this survived" is precisely
+    /// unresolved.
+    static func holdsUnresolvedEvidence(at directory: URL) -> Bool {
+        let file = directory.appendingPathComponent("record.json")
+        guard let bytes = try? Data(contentsOf: file) else { return false }
+        guard let record = try? JSONDecoder().decode(StoredEvidence.self, from: bytes) else {
+            return true
+        }
+        return record.holdsUnresolvedEvidence
+    }
+
+    /// The four fields this question needs, and not one more.
+    ///
+    /// Deliberately NOT the store's own `Stored` shape. A sweep has no business
+    /// failing because a field it never reads changed, and decoding the whole
+    /// record to ask one question would couple retention to every future schema
+    /// edit. Every field is optional and an absent one reads as unresolved, so
+    /// a record from a build that did not write it is HELD rather than deleted.
+    private struct StoredEvidence: Decodable {
+        let state: String?
+        let containment: String?
+        let settlement: String?
+        let capture: CaptureFace?
+
+        /// `capture` is an enum with associated values on the way in; all this
+        /// needs is whether the tag says fault.
+        struct CaptureFace: Decodable {
+            let fault: Bool
+            init(from decoder: Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                let text = (try? container.decode(String.self))
+                    ?? (try? container.decode([String: String].self))?.keys.first
+                    ?? ""
+                fault = text.contains("fault")
+            }
+        }
+
+        var holdsUnresolvedEvidence: Bool {
+            guard let state, DispatchState(rawValue: state)?.isTerminal == true else { return true }
+            if containment == "fault" { return true }
+            if settlement == "persistence_fault" || settlement == "persistence_uncertain" {
+                return true
+            }
+            if capture?.fault == true { return true }
+            return false
+        }
     }
 
     /// What the sealed generations occupy on this root, in bytes.
@@ -200,6 +284,13 @@ enum SealedOutputQuota {
         guard usage > ceiling else { return usage }
         for occupant in occupants.sorted(by: { $0.reclamationOrder < $1.reclamationOrder }) {
             guard usage > ceiling else { break }
+            // ADR 020 clause 12, ADR 021 clause 15. Held rather than deleted,
+            // and the ceiling goes unmet rather than the evidence going: a
+            // ceiling is a disk policy and this is somebody's only account of
+            // what went wrong. The returned usage is what the root will still
+            // report, so a caller that cares can see the ceiling was not
+            // reached — silence there would be its own quiet failure.
+            if occupant.holdsUnresolvedEvidence { continue }
             let removed = occupant.file.withUnsafeFileSystemRepresentation { path -> Bool in
                 guard let path else { return false }
                 return Darwin.unlink(path) == 0
