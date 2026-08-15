@@ -11,10 +11,11 @@ import Testing
 ///
 /// **Why this is a unit test and not a journey.** The shipped product resolves
 /// at most ONE credential per dispatch — `Descriptor.resolvedCredential` and
-/// `Provider.resolvedCredential` are both `String?`, and both construction
-/// sites in `Dispatcher` wrap that single optional in a one-element array. A
-/// one-element array is already sorted, so no configuration a person can write
-/// reaches this comparison, and no journey through the real binary can either.
+/// `Provider.resolvedCredential` are both `String?`, and
+/// `CredentialRedaction.resolved(_:)` wraps that single optional in a
+/// one-element array. A one-element array is already sorted, so no
+/// configuration a person can write reaches this comparison, and no journey
+/// through the real binary can either.
 /// The redaction journey measured 2026-08-13 could not distinguish the two
 /// orderings for exactly that reason: its fixture resolves one credential, and
 /// the ordering was argued rather than asserted.
