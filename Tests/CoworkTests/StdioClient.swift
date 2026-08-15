@@ -108,6 +108,13 @@ private final class Received: @unchecked Sendable {
             return (buffer, ended)
         }
     }
+
+    /// Whether stdout has closed, WITHOUT consuming what is buffered.
+    ///
+    /// Asked after the conversation, where the answer decides whether a status
+    /// is kept or thrown away, and `take()` there would swallow a reply nobody
+    /// had read yet.
+    var hasEnded: Bool { lock.withLock { ended } }
 }
 
 /// What one run of the server came to.
@@ -347,7 +354,21 @@ private func session(
         // reported — that is what `nil` has always meant here. One that had
         // already left did so for a reason of its own, and losing that status
         // is losing the whole of what a refused project looks like.
-        let leftAlone = !cowork.isRunning
+        //
+        // STDOUT EOF IS THE DECISION, AND `isRunning` IS NOT. A child closes
+        // its pipes as it dies but stays `isRunning` until it has been reaped,
+        // so sampling liveness the instant EOF arrives lands inside a window —
+        // microseconds unloaded, far wider on a busy machine — where the server
+        // has already refused and is not yet reaped. Reading `isRunning` there
+        // terminates a dying server and reports `nil`, discarding the very 78 a
+        // refusal exists to produce. Measured: the A13 project-file journey
+        // passed 20 times alone and failed once inside a full-suite run, with
+        // its stderr line present and nothing served — the refusal had happened
+        // and only the status was lost.
+        //
+        // So EOF means on its way out, and the wait costs microseconds. It is
+        // the rule the closing-input path below already uses, for this reason.
+        let leftAlone = received.hasEnded || !cowork.isRunning
         if !leftAlone { cowork.terminate() }
         cowork.waitUntilExit()
         return Outcome(replies: replies,
