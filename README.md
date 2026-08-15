@@ -1,0 +1,151 @@
+# cowork
+
+**One MCP server that lets a coding agent hand work to another one.**
+
+Your agent calls `dispatch`, cowork launches a second agent — a different CLI, a
+different model, on a workspace you choose — and hands back what it did. The
+worker runs contained: its own throwaway config directory, and no reach back into
+the session that spawned it.
+
+```
+   your agent  ──dispatch──▶  cowork  ──▶  claude / codex / grok / opencode
+                                      └─▶  any HTTP model endpoint
+                  ◀──result───
+```
+
+Not yet public. **v0.1.0** · Swift 6.2 · macOS 14+
+
+---
+
+## Why
+
+Delegating to a subagent inside one host gives you the host's model, the host's
+permissions, and the host's context window. Cowork moves the work out: a
+different agent entirely, on its own process, with a directory boundary and a
+credential boundary you set.
+
+Three things fall out of that:
+
+| | |
+|---|---|
+| **Containment** | A worker gets a fresh `0700` config directory per dispatch, seeded only with what you explicitly named. Removed on every exit path — success, failure, timeout. |
+| **Honest verdicts** | A result carries how strongly it is known. There is no "clean" case for a check nothing performed. |
+| **No per-agent code** | Cowork cannot recognise an agent, so it can never mis-recognise one. Every backend is a row in your TOML. |
+
+---
+
+## Install
+
+```sh
+git clone git@github.com:adammcarter/cowork.git && cd cowork
+./scripts/install.sh
+```
+
+Installs to `~/.cowork/bin/cowork`, carries the Swift runtime dylib beside it,
+re-signs, then **starts the binary and asks it for its tool list**. An install
+that cannot answer that has not succeeded — copying alone voids the code
+signature and macOS answers with a silent SIGKILL.
+
+Then point your host at it as a stdio MCP server:
+
+```json
+{ "mcpServers": { "cowork": { "command": "/Users/you/.cowork/bin/cowork" } } }
+```
+
+---
+
+## Configure
+
+Cowork ships **no built-in agents**. `~/.cowork/config.toml` is the whole truth:
+how to launch a backend, where the task goes, how to read the answer, and which
+verdict rule judges it.
+
+```toml
+[cli.codex]
+executable    = "~/.local/bin/codex"
+args          = ["exec", "--dangerously-bypass-approvals-and-sandbox"]
+task_delivery = "stdin_raw"
+output        = "raw"
+verdict       = "exit_code"
+
+  [cli.codex.isolate]           # the ONLY reason a worker sees a credential
+  var  = "CODEX_HOME"
+  seed = "~/.codex/auth.json"
+
+[provider.anthropic]            # a model over HTTP — no process, no filesystem
+base_url   = "https://api.anthropic.com"
+kind       = "anthropic"
+chat_path  = "v1/messages"
+credential = "env:ANTHROPIC_API_KEY"    # a pointer, never the secret
+```
+
+Dispatch a CLI by row name (`codex`), an endpoint as `provider/model`
+(`anthropic/some-model`).
+
+**`examples/config.toml` is the real reference** — four worked CLI shapes and two
+endpoint dialects, each carrying the measurement that justifies its keys.
+
+CLI rows are global-only. A project's `cowork.toml` may dispatch any of them by
+name but may not declare one, so a cloned repo cannot introduce an executable.
+
+---
+
+## The tools
+
+```
+  START      dispatch · resume            launch work, or continue it
+  TALK       reply · finish               multi-turn, when the backend supports it
+  WATCH      status · wait · output · list
+  STOP       cancel
+  ASK        capabilities · catalogue · hands
+```
+
+The three ASK tools make three deliberately different claims, weakest first:
+
+| | |
+|---|---|
+| `capabilities` | this row is reachable and admitted |
+| `catalogue` | this endpoint **says** it serves these models — a listing is never proof the login is entitled to one |
+| `hands` | this backend actually **wrote a file** — cowork ran a worker and read the file back |
+
+Trust `capabilities` over anything written down anywhere, including this README.
+A row can exit 0 having done nothing, which is why `hands` exists.
+
+**Roles** turn a prompt template into its own tool. Drop a `.role` file in
+`~/.cowork/roles` and it appears as `role_<name>` with typed slots, so the
+calling model picks the right one from its description rather than being told.
+A project's `.cowork/roles` works the same way — surfacing as
+`project_role_<name>`, and only once you enable that project by name.
+
+---
+
+## Design rules
+
+These are load-bearing, not aspiration:
+
+- **Cowork never states what it has not established.** Absent evidence is never
+  filled in with success.
+- **Nothing is inferred from a row's name.** Behaviour comes from declared keys.
+- **A capability that is wired but unverifiable says so** — e.g. cowork can write
+  standing instructions for a worker, and can never watch it read them, so it
+  reports `cli.standing-unverified` rather than claiming the prose landed.
+
+The reasoning behind every decision lives in `docs/adrs/adrs/` — 35 records
+carrying 394 numbered clauses the code is judged against, one by one.
+
+---
+
+## Development
+
+`AGENTS.md` is the entry point — the eleven-station loop, who does what, and the
+invariants. `docs/superpowers/LOOP.md` has the full detail and the bug each
+station exists to prevent.
+
+```sh
+swift build            # or open Package.swift in Xcode
+swift test             # the behavioural suite
+uc scan --json         # the use-case acceptance matrix
+```
+
+Green unit tests are a signal, not acceptance. `use-cases.yml` is the gate: every
+behaviour is a row, and a row is verified by driving the real binary.
