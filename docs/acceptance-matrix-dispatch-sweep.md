@@ -261,6 +261,23 @@ difference appears only after a power cut. Worse, the mutation also deletes the
 `ENOTSUP` branch that carries the honesty half, so the reporting the row promises
 goes with it. **A one-line regression here is invisible to all 2199 cases.**
 
+> **Updated 2026-08-15 — `dur06` is retired as an EQUIVALENT MUTANT, and its
+> stated reason is spent.** It was recorded unkillable *for want of a seam*.
+> That seam now exists: `FileSystemDispatchRecords` observes every barrier it
+> issues, by name and in order, and `BarrierObservationTests` pins one `install`
+> at four named barriers and a whole journey at twenty. The harness has teeth —
+> reordering the marker pair, a one-line change at the same layer, goes red on
+> both tests. It still cannot see `dur06`, and now for a measured reason rather
+> than an absent one: an observation seam records which site issued a barrier,
+> and both syscalls issue one barrier at the same site in the same position. The
+> two residual differences are unusable — latency (~1168x, the flake the seam
+> exists to avoid) and `ENOTSUP` (unreachable on the test volume). Control and
+> counts: `docs/evidence/mutation-dur06-equivalence-control-2026-08-15.json`.
+>
+> **What is no longer true is the sentence above about the regression being
+> invisible.** Adding, removing, or reordering a barrier is now caught. Only the
+> choice of syscall is not.
+
 **`dur04` — atomic rename versus in-place write is only half-observable.**
 `HammeringReader` is the only witness and it *skips absent files and skips
 `data.isEmpty`* — precisely excluding the `O_TRUNC` window it exists to catch —
