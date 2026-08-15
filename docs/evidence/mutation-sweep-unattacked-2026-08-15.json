@@ -8,22 +8,22 @@
     {
       "id": "cf01",
       "file": "Sources/CoworkKit/CaseFolding.swift",
-      "rule_lives": "folded(_:) — the only lookup into the generated fold table",
+      "rule_lives": "folded(_:) \u2014 the only lookup into the generated fold table",
       "promise": "Two spellings that differ only by case are one name.",
       "find": "table[scalar.value]",
       "replace": "nil",
       "verdict": "CAUGHT",
-      "caught_by": "TaskMatchingIsCanonicalCaselessJourney — 4 tests red: ss/sigma/Cherokee, NFD, Turkic I, locale independence"
+      "caught_by": "TaskMatchingIsCanonicalCaselessJourney \u2014 4 tests red: ss/sigma/Cherokee, NFD, Turkic I, locale independence"
     },
     {
       "id": "cf02",
       "file": "Sources/CoworkKit/CaseFolding.swift",
-      "rule_lives": "the expansions loop — the multi-scalar folds a run table cannot express",
+      "rule_lives": "the expansions loop \u2014 the multi-scalar folds a run table cannot express",
       "promise": "A fold that produces more than one scalar still folds.",
       "find": "for (source, targets) in expansions {",
       "replace": "for (source, targets) in [] as [(UInt32, [UInt32])] {",
       "verdict": "CAUGHT",
-      "caught_by": "TaskMatchingIsCanonicalCaselessJourney — 2 tests red, both naming the ss case specifically"
+      "caught_by": "TaskMatchingIsCanonicalCaselessJourney \u2014 2 tests red, both naming the ss case specifically"
     },
     {
       "id": "eb01",
@@ -38,21 +38,21 @@
     {
       "id": "eb02",
       "file": "Sources/CoworkKit/ExecutionBound.swift",
-      "rule_lives": "the default grace, consumed at Guardian.swift:855 — await waitForChange(orAfter: bound.grace)",
+      "rule_lives": "the default grace, consumed at Guardian.swift:855 \u2014 await waitForChange(orAfter: bound.grace)",
       "promise": "ADR 022 clause 6: SIGTERM, a bounded grace, then SIGKILL. The window exists so a worker can flush a partial answer and stop the children it started.",
       "find": "grace: Duration = .seconds(2)",
       "replace": "grace: Duration = .seconds(0)",
       "verdict": "SURVIVED",
-      "survived_against": "the whole suite — 2888 tests green with the window deleted",
+      "survived_against": "the whole suite \u2014 2888 tests green with the window deleted",
       "why_it_survived": "GuardianRunTests/`asks a worker to stop before making it` exists for this exact rule and passed. Its worker answers the instant SIGTERM lands (trap 'echo stopping-cleanly; exit 0' TERM), so with a zero grace the TERM-then-KILL escalation is a race the shell wins often enough to stay green. The test reads as a guard on the WINDOW and is really a guard on the SIGNAL.",
       "why_it_matters": "Every production bound takes the default. Configuration.swift:924 constructs ExecutionBound(total:) and never passes a grace; ExecutionBound.default does the same; no test anywhere passes one. So the unguarded number is the one every worker on the machine actually gets.",
-      "repair": "Tests/CoworkKitTests/TheGraceIsLongEnoughToBeUsedTests.swift — two tests. One pins the default value as the decision it is. The other cannot be passed by luck: its worker sleeps 0.3s inside the TERM trap before answering, so a zero window kills it mid-sentence. Verified red under eb02 and green with it reverted.",
+      "repair": "Tests/CoworkKitTests/TheGraceIsLongEnoughToBeUsedTests.swift \u2014 two tests. One pins the default value as the decision it is. The other cannot be passed by luck: its worker sleeps 0.3s inside the TERM trap before answering, so a zero window kills it mid-sentence. Verified red under eb02 and green with it reverted.",
       "repair_verified": true
     },
     {
       "id": "ro01",
       "file": "Sources/CoworkKit/Role.swift",
-      "rule_lives": "parse(_:origin:) — the fence stopping a role name from claiming a tool namespace prefix",
+      "rule_lives": "parse(_:origin:) \u2014 the fence stopping a role name from claiming a tool namespace prefix",
       "promise": "A role cannot name itself so that it becomes a tool somebody else already owns.",
       "find": "for prefix in Origin.allCases.map(\\.prefix) where name.hasPrefix(prefix) { throw .nameClaimsThePrefix }",
       "replace": "removed",
@@ -62,16 +62,31 @@
     {
       "id": "pc01",
       "file": "Sources/CoworkKit/ProjectConfiguration.swift",
-      "rule_lives": "read(projectRoot:) — the lstat fence and O_NOFOLLOW, together",
+      "rule_lives": "read(projectRoot:) \u2014 the lstat fence and O_NOFOLLOW, together",
       "promise": "A project directory is untrusted, so a link there must not let something outside the project decide which bytes cowork parses.",
       "find": "the lstat S_IFLNK refusal, plus O_NOFOLLOW on the open",
       "replace": "both removed",
       "verdict": "CAUGHT",
-      "caught_by": "AProjectFileIsReadFromExactlyOnePlaceTests/`refuses a symlink where the project file should be` — and its message names the consequence rather than the mechanism"
+      "caught_by": "AProjectFileIsReadFromExactlyOnePlaceTests/`refuses a symlink where the project file should be` \u2014 and its message names the consequence rather than the mechanism"
+    },
+    {
+      "id": "lt01",
+      "file": "Sources/CoworkKit/LaunchToken.swift",
+      "rule_lives": "LaunchToken.init() \u2014 the mint, one value per AUTHORISATION",
+      "promise": "A token ties a spawn to the attempt that permitted it, so a guardian left over from an earlier attempt cannot register itself over a slot it no longer owns.",
+      "find": "value = \"l_\" + UUID().uuidString",
+      "replace": "value = \"l_00000000-0000-4000-8000-000000000000\"",
+      "verdict": "SURVIVED",
+      "survived_against": "the whole suite \u2014 2890 tests green with every attempt sharing one token",
+      "why_it_survived": "LaunchHandshakeTests/`a registration nobody authorised is refused` hands in LaunchToken(value: \"not-ours\"). A string nobody minted never matches whatever the mint produces, so the assertion holds whether the mint is unique per attempt or constant. It proves cowork refuses an obvious FORGERY and says nothing about telling two attempts apart.",
+      "repair": "Tests/CoworkKitTests/AStaleGuardianCannotTakeALiveSlotTests.swift \u2014 `two authorisations never share a token`, which the mutation fails. Verified red under lt01 and green with it reverted.",
+      "repair_verified": true,
+      "finding_worth_more_than_the_mutation": "Chasing it showed the stale-guardian scenario is NOT REACHABLE through this API. Registry.authorizeLaunch asks the store to install `launching`, and the store installs nothing for a second authorisation of one dispatch \u2014 so the second attempt returns persistenceFault rather than holding a token. LaunchToken's documentation describes a risk the design already forecloses a layer down. A second test pins that foreclosure, so if it ever stops holding the gap becomes visible rather than silent.",
+      "deliberately_not_written": "A test that manufactures two live authorisations by reaching past the store. It would assert against a state cowork cannot produce, which is how a suite acquires tests that can never fail."
     }
   ],
   "not_mutated": {
-    "Sources/CoworkKit/RecordDurability.swift": "declarations only — Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
+    "Sources/CoworkKit/RecordDurability.swift": "declarations only \u2014 Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
     "remaining": [
       "Sources/CoworkKit/DispatchRecords.swift",
       "Sources/CoworkKit/Roles.swift",
@@ -79,15 +94,14 @@
       "Sources/CoworkKit/InMemoryDispatchRecords.swift",
       "Sources/CoworkKit/ProcessEndingEvidence.swift",
       "Sources/CoworkKit/CompletedRun.swift",
-      "Sources/CoworkKit/LaunchToken.swift",
       "Sources/CoworkKit/DispatchID.swift"
     ]
   },
   "standing": {
-    "attacked_this_sweep": 5,
+    "attacked_this_sweep": 6,
     "caught": 4,
-    "survived": 1,
-    "survivor_repaired": 1,
-    "files_still_unattacked": 8
+    "survived": 2,
+    "survivors_repaired": 2,
+    "files_still_unattacked": 7
   }
 }
