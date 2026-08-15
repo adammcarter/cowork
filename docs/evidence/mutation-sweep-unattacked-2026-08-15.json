@@ -150,6 +150,26 @@
       "why_it_matters": "The store would say a worker is running that nothing authorised, and every later reader \u2014 status, list, ownership reconciliation \u2014 takes that at face value.",
       "repair": "Tests/CoworkKitTests/ASpawnNobodyAuthorisedInstallsNothingTests.swift \u2014 three tests: a queued record refuses and stays queued, an authorised one installs and moves to running (so the guard cannot be satisfied by refusing everything), and a settled one THROWS rather than being reopened.",
       "repair_verified": true
+    },
+    {
+      "id": "di01",
+      "file": "Sources/CoworkKit/DispatchID.swift",
+      "rule_lives": "DispatchID.init() \u2014 the mint",
+      "promise": "Every dispatch gets an identifier of its own.",
+      "find": "value = \"d_\" + UUID().uuidString",
+      "replace": "a single constant value",
+      "verdict": "CAUGHT",
+      "caught_by": "DispatcherTests/`never mints the same identifier twice`"
+    },
+    {
+      "id": "cr01",
+      "file": "Sources/CoworkKit/CompletedRun.swift",
+      "rule_lives": "init \u2014 the assignment of the two captured channels",
+      "promise": "ADR 020 clause 2: a CLI's channels are captured SEPARATELY rather than flattened into one invented transcript. What a worker said on stdout is not what it said on stderr.",
+      "find": "self.standardOutput = standardOutput; self.standardError = standardError",
+      "replace": "the two swapped",
+      "verdict": "CAUGHT",
+      "caught_by": "175 tests across both targets \u2014 the most emphatic catch of the sweep. Every journey that reads what a worker said goes red at once, which is what a load-bearing value type should do."
     }
   ],
   "not_mutated": {
@@ -160,11 +180,12 @@
     ]
   },
   "standing": {
-    "attacked_this_sweep": 11,
-    "caught": 5,
+    "attacked_this_sweep": 13,
+    "caught": 7,
     "survived": 6,
     "survivors_repaired": 6,
-    "files_still_unattacked": 2
+    "files_still_unattacked": 0
   },
-  "pattern": "All six survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL not the WINDOW; the launch-token test guards against FORGERY not staleness; the timeout tests guard the JUDGEMENT not the PROJECTION feeding it; the workspace test guards that two identities DIFFER not that anything reads them; the launch-window default was never reachable through an existing conformer; and the in-memory handshake is a SECOND COPY of a rule tested only in the first. Six independent confirmations of the project's own second mutation rule: break it where the rule LIVES, not where the test already looks."
+  "pattern": "All six survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL not the WINDOW; the launch-token test guards against FORGERY not staleness; the timeout tests guard the JUDGEMENT not the PROJECTION feeding it; the workspace test guards that two identities DIFFER not that anything reads them; the launch-window default was never reachable through an existing conformer; and the in-memory handshake is a SECOND COPY of a rule tested only in the first. Six independent confirmations of the project's own second mutation rule: break it where the rule LIVES, not where the test already looks.",
+  "closed": "Every one of the thirteen files that had never been attacked now has at least one mutation recorded against it, except RecordDurability, which is recorded as having no rule to break rather than skipped silently: it is declarations only, where a mutation is a compile error or a different type, never a different behaviour."
 }
