@@ -117,6 +117,56 @@ final class OpenDirectory: @unchecked Sendable {
     }
 }
 
+/// What a workspace grant BOUGHT, which is not the same fact as where it
+/// pointed (ADR 014 clause 10).
+///
+/// A path alone reads as containment. ADR 014 clause 3 says plainly that it is
+/// not — *"V1 does not prevent the same-UID worker from reading or writing
+/// elsewhere and does not call this a sandbox"* — so a caller deciding what to
+/// trust a worker with was reading a line that promised more than cowork did.
+/// The word beside the path is the correction.
+///
+/// **There is exactly one value, and that is the finding rather than an
+/// oversight.** ADR 014 clause 5 gives endpoints a second semantics,
+/// `tool_confined`, where cowork-owned file tools may reach beneath the grant
+/// and nowhere else. Those tools are ADR 010's closed set, and **ADR 010 is not
+/// built** — so this build refuses an endpoint dispatch that names a workspace
+/// at all, by name and with its reasons:
+///
+/// ```
+///   a workspace is the directory a WORKER is started in, and omlx/qwen starts
+///   none: a model dispatch is one request to a configured host.
+/// ```
+///
+/// A `tool_confined` case here would therefore be a value no dispatch could
+/// ever carry, describing a boundary nothing enforces. That is the overclaim
+/// this type exists to prevent, so it is absent until the tools are real, and
+/// the journey that proved the refusal is the thing standing in its place.
+///
+/// Derived from the ROUTE, never from the name or the model. A `[cli.*]` row
+/// that declares `model_args` runs a local process whatever model it names, so
+/// a derivation keyed off "has a model" would get the weaker case backwards.
+public enum WorkspaceSemantics: String, Equatable, Sendable {
+    /// A local worker, started in the grant. Not a boundary: it is where the
+    /// process began and nothing stops it leaving.
+    case cwdOnly = "cwd_only"
+
+    /// What this route's grant bought, or nothing at all.
+    ///
+    /// `nil` wherever a claim would be invented rather than derived: no grant
+    /// was made; the record predates routes being written down and cannot say
+    /// which transport ran; or the route is an endpoint, which in this build
+    /// cannot hold a grant and must not be given a word describing one.
+    public static func of(route: DispatchRoute,
+                          workspace: ResolvedWorkspace?) -> WorkspaceSemantics? {
+        guard workspace != nil else { return nil }
+        switch route {
+        case .exactCLI, .modelCLI: return .cwdOnly
+        case .provider, .unrecorded: return nil
+        }
+    }
+}
+
 /// What makes a directory *that* directory, rather than whatever now answers
 /// to its name.
 public struct FileIdentity: Equatable, Sendable {

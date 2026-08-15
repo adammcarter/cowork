@@ -600,3 +600,54 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.workspace.a_grant_says_what_it_bought_and_not_only_where_it_pointed
+    title: A workspace grant reports what it actually bought, and an endpoint that can hold no grant is refused one rather than given a word for it
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-014, adr-011, workspace, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 014 clause 10 — the grant is observable: dispatch and status identify the path and the transport-specific semantics"}
+          - {kind: adr, ref: "ADR 014 clause 3 — a CLI workspace is a cwd grant only, and V1 does not call it a sandbox"}
+          - {kind: adr, ref: "ADR 011 clause 6 — the interface reports conditional workspace differences rather than flattening them"}
+    actor: An orchestrating agent deciding what it is safe to hand a worker
+    intent: Learn whether the directory it granted is a boundary anything enforces, or only the place the worker began.
+    preconditions:
+      - cowork is running with both a CLI row and a provider row configured.
+    trigger: An absolute workspace path is granted to a CLI dispatch and read back, and the same path is offered to an endpoint dispatch.
+    scenarios:
+      - id: dispatch.workspace.a_grant_says_what_it_bought_and_not_only_where_it_pointed.main
+        kind: steps
+        steps:
+          - Dispatch to a CLI row with a workspace, and read the status.
+          - Offer the same workspace to a provider row, and read the refusal.
+          - Dispatch to a CLI row that declares model_args, naming a model, and read the status.
+          - Dispatch to the same CLI row with an explicit null workspace, and read the status.
+    observable_outcomes:
+      # The defect this row exists for was a CONFLATION, not a missing field: a
+      # path alone reads as containment, and ADR 014 clause 3 says plainly that
+      # it is not one.
+      - "A CLI dispatch holding a grant reports `workspace-semantics: cwd_only` beside the path \u2014 the place the worker started, which ADR 014 clause 3 states plainly is not a sandbox and does not stop a same-UID worker reading or writing elsewhere."
+      # Found by driving the real binary, and it reshaped the change. A unit
+      # test over a constructed record rendered `tool_confined` quite happily
+      # for a record shape no dispatch can produce.
+      - "An endpoint dispatch offered a workspace is REFUSED, and told why: a workspace is the directory a worker is started in, and a model dispatch starts none. ADR 014 clause 5's `tool_confined` rests on ADR 010's file tools, which are not built, so no endpoint grant \u2014 and no word describing one \u2014 exists to report."
+      - "A `[cli.*]` row that declares model_args is still a local worker, so naming a model does not promote its grant to a confined one \u2014 the semantics is read off the recorded ROUTE, never off the presence of a model or the shape of a backend name."
+      - "A dispatch that was granted no workspace reports `workspace: none applied` and NO semantics line at all. A record written before routes were stored says nothing either. Silence is the answer wherever a value would be invented rather than derived, because a guessed boundary is worse than an absent one."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

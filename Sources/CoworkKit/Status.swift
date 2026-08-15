@@ -46,6 +46,15 @@ public struct DispatchStatus: Equatable, Sendable {
     /// is precisely the row where a reconstructed one would look plausible and
     /// be a model nobody chose.
     public let model: String?
+    /// What the workspace grant BOUGHT on the transport that ran — a starting
+    /// directory, or a boundary the tool surface enforces. `nil` where no grant
+    /// was made, and where a pre-route record cannot say which transport ran.
+    ///
+    /// Derived at construction from the route and the grant together, for the
+    /// same reason `model` is: a reader that re-derived it from the backend
+    /// NAME would be reconstructing, and reconstruction can disagree with what
+    /// actually ran.
+    public let workspaceSemantics: WorkspaceSemantics?
     /// Whether COWORK created this dispatch's directory, the teardown the
     /// caller declared, and what happened about it — the three facts the
     /// teardown lines are derived from. Every line they produce is
@@ -81,6 +90,7 @@ public struct DispatchStatus: Equatable, Sendable {
                 standing: StandingEvidence?, continuation: ContinuationEvidence?,
                 usage: UsageEvidence? = nil,
                 model: String? = nil,
+                workspaceSemantics: WorkspaceSemantics? = nil,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
                 teardownFact: TeardownFact? = nil,
@@ -103,6 +113,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.standing = standing
         self.continuation = continuation
         self.model = model
+        self.workspaceSemantics = workspaceSemantics
         self.provisioned = provisioned
         self.teardown = teardown
         self.teardownFact = teardownFact
@@ -264,6 +275,17 @@ public extension DispatchStatus {
         // say: it applied no directory-changing action, and whatever the worker
         // can reach it could reach anyway.
         lines.append("workspace: \(workspace?.path ?? "none applied")")
+        // The path alone conflated two different grants. A local worker and an
+        // endpoint handed the same directory rendered identically, while only
+        // one of them is enforced by anything — so the line that reads as
+        // containment was the one that promised least.
+        //
+        // Conditional, and silent in exactly the two cases where a value would
+        // be invented: no grant, and a record from before routes were written
+        // down. A guessed boundary is worse than an absent one.
+        if let workspaceSemantics {
+            lines.append("workspace-semantics: \(workspaceSemantics.rawValue)")
+        }
         if let expiry {
             // What the CALL established, not what the record says. A wait that
             // reaches its ceiling has learned something it did not know when it
@@ -834,6 +856,10 @@ public struct Status: Sendable {
             // stored, and the one thing that tells a model somebody named apart
             // from a row somebody named whole.
             model: record.route.model,
+            // The same route, answering a different question: not which model
+            // ran, but what the directory it was given actually bought.
+            workspaceSemantics: WorkspaceSemantics.of(route: record.route,
+                                                      workspace: record.workspace),
             provisioned: record.provisioned,
             teardown: record.teardown,
             teardownFact: record.teardownFact,
