@@ -1218,7 +1218,7 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
     // learn the difference.
     let declared: Set<String> = ["task", "backend", "workspace", "interactive", "standing",
                                  "teardown"]
-    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
                       "dispatch reads `task`, `backend`, `workspace`, `interactive`, "
                       + "`standing` and `teardown`; `\(stray)` is not an argument it declares")
@@ -1470,7 +1470,7 @@ func unusable(_ id: DispatchID) async -> CallTool.Result? {
 
 func replied(_ arguments: [String: Value]) async -> CallTool.Result {
     let declared: Set<String> = ["id", "expected_turn_id", "message"]
-    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
                       "reply reads `id`, `expected_turn_id` and `message`; `\(stray)` is not "
                       + "an argument it declares")
@@ -1517,7 +1517,7 @@ func replied(_ arguments: [String: Value]) async -> CallTool.Result {
 
 func finished(_ arguments: [String: Value]) async -> CallTool.Result {
     let declared: Set<String> = ["id", "expected_turn_id"]
-    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
                       "finish reads `id` and `expected_turn_id`; `\(stray)` is not an "
                       + "argument it declares")
@@ -1540,6 +1540,17 @@ func finished(_ arguments: [String: Value]) async -> CallTool.Result {
     case let .failure(refusal):
         return failed("refused", refusal.message)
     }
+}
+
+/// `status` at its own boundary: its declared vocabulary, refused by name, and
+/// then the shared rendering every reader of a record uses.
+func statusRefusingStrayArguments(_ arguments: [String: Value]) -> CallTool.Result {
+    let declared: Set<String> = ["id"]
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "status reads `id`; `\(stray)` is not an argument it declares")
+    }
+    return reported(arguments)
 }
 
 func reported(_ arguments: [String: Value],
@@ -1574,7 +1585,7 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
     // another tool spells it, would get the whole root back and never know.
     let declared: Set<String> = ["scope", "cursor", "max_rows", "id", "state", "backend",
                                  "task", "workspace"]
-    if let stray = arguments.keys.first(where: { !declared.contains($0) }) {
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
         return failed("refused",
                       "list reads `scope`, `cursor`, `max_rows` and the filters `id`, "
                       + "`state`, `backend`, `task` and `workspace`; `\(stray)` is not "
@@ -1716,7 +1727,7 @@ func enumerated(_ arguments: [String: Value]) async -> CallTool.Result {
     // the silent degradation ADR 016 clause 4 forbids: a caller that asked for a
     // narrowing cowork does not offer would get the whole snapshot back and
     // never know.
-    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+    if let stray = arguments.keys.sorted().first(where: { $0 != "backend" }) {
         return failed("refused",
                       "capabilities reads `backend` and nothing else; `\(stray)` is not "
                       + "an argument it declares")
@@ -1743,7 +1754,7 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
     // Same rule as `capabilities`, and it matters more here: a caller who asked
     // to narrow the CONTACT and had the key silently ignored would have every
     // configured endpoint contacted on their behalf without knowing.
-    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+    if let stray = arguments.keys.sorted().first(where: { $0 != "backend" }) {
         return failed("refused",
                       "catalogue reads `backend` and nothing else; `\(stray)` is not "
                       + "an argument it declares")
@@ -1767,7 +1778,7 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
 func proven(_ arguments: [String: Value]) async -> CallTool.Result {
     // Same refusal-by-name rule as `catalogue`. A stray key accepted and ignored
     // would let a caller believe they narrowed a probe that never read the key.
-    if let stray = arguments.keys.first(where: { $0 != "backend" }) {
+    if let stray = arguments.keys.sorted().first(where: { $0 != "backend" }) {
         return failed("refused",
                       "hands reads `backend` and nothing else; `\(stray)` is not "
                       + "an argument it declares")
@@ -1788,6 +1799,14 @@ func proven(_ arguments: [String: Value]) async -> CallTool.Result {
 }
 
 func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
+    // Same defect, same file. `cancel` declared a closed schema and enforced
+    // nothing, so a caller could ask it to `force` and be told the dispatch was
+    // cancelled without ever learning no such argument exists.
+    let declared: Set<String> = ["id"]
+    if let stray = arguments.keys.sorted().first(where: { !declared.contains($0) }) {
+        return failed("refused",
+                      "cancel reads `id`; `\(stray)` is not an argument it declares")
+    }
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "cancel needs an id, as a string")
     }
@@ -1918,7 +1937,14 @@ func paged(_ arguments: [String: Value]) -> CallTool.Result {
 await server.withMethodHandler(CallTool.self) { request in
     switch request.name {
     case "dispatch": await dispatched(request.arguments ?? [:])
-    case "status": reported(request.arguments ?? [:])
+    case "status":
+        // THE BOUNDARY IS THE TOOL, NOT THE RENDERER. `reported` is shared by
+        // status, cancel and wait, and wait legitimately carries its own
+        // `timeout_seconds` — so a closed-schema check placed inside the
+        // renderer refuses arguments its other two callers are entitled to.
+        // Measured: 294 tests went red. The rule belongs where the tool's
+        // vocabulary is declared, which is here.
+        statusRefusingStrayArguments(request.arguments ?? [:])
     case "list": listed(request.arguments ?? [:])
     case "capabilities": await enumerated(request.arguments ?? [:])
     case "catalogue": await catalogued(request.arguments ?? [:])
