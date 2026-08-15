@@ -79,6 +79,37 @@ public struct CredentialRedaction: Equatable, Sendable {
     /// resolved, and the case that costs the capture path exactly nothing.
     public static let none = CredentialRedaction(values: [])
 
+    /// The one construction site for a dispatch's resolved credential.
+    ///
+    /// Both transports obtain a `String?` meaning the same thing — the one
+    /// value cowork resolved for this launch, or nil — and both used to wrap
+    /// that optional themselves:
+    ///
+    /// ```
+    ///   process path    Descriptor.resolvedCredential, after the value
+    ///                   has been placed in the child's environment
+    ///   endpoint path   Provider.resolvedCredential, after the value
+    ///                   has been written into the request
+    /// ```
+    ///
+    /// The two paths RESOLVE in different places and FREEZE in different
+    /// places, and that difference is real. What is not real, and what a
+    /// second `init(values:)` call site would keep pretending, is that they
+    /// DERIVE a redaction differently. A fix to how a resolved optional
+    /// becomes a `CredentialRedaction` is made once and applies to both. A
+    /// third transport that constructed its own would be the next copy of the
+    /// comment this method retired: "redacted here rather than inheriting a
+    /// fix made over there."
+    ///
+    /// `nil` is no redaction, which is `none`: cowork resolved nothing, so
+    /// there is nothing clause 7 asks it to replace. `init(values:)` remains
+    /// the public constructor for a list, because the longest-first rule is
+    /// tested with more than one value and no dispatch currently produces
+    /// more than one.
+    public static func resolved(_ credential: String?) -> CredentialRedaction {
+        credential.map { CredentialRedaction(values: [$0]) } ?? .none
+    }
+
     /// Build a redaction over the values cowork resolved.
     ///
     /// Everything too short is dropped HERE, once, so no other layer has to

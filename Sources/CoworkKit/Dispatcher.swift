@@ -1185,8 +1185,7 @@ public struct Dispatcher: Sendable {
                                 // 7). Taken off THIS descriptor, so a follow-up
                                 // and a first dispatch each redact the value
                                 // their own worker was handed.
-                                redacting: CredentialRedaction(
-                                    values: backend.resolvedCredential.map { [$0] } ?? []),
+                                redacting: .resolved(backend.resolvedCredential),
                                 handOverBound: handOverBound)
         do {
             try await guardian.start()
@@ -1753,12 +1752,12 @@ public struct Dispatcher: Sendable {
         // between authorising one and knowing it went out is a state of its own.
         // The value cowork resolved a few lines up and put in the request's own
         // Authorization header, travelling to the rings that will hold whatever
-        // comes back (ADR 006 clause 7). This path resolves elsewhere and
-        // freezes elsewhere than the process path, so it is redacted here
-        // rather than inheriting a fix made over there.
+        // comes back (ADR 006 clause 7). This path still resolves elsewhere
+        // and freezes elsewhere than the process path; it no longer redacts
+        // elsewhere — CredentialRedaction.resolved is the one construction
+        // site, so a fix there is a fix here.
         let relay = EndpointRelay(sending: request, retaining: capturing ? ringBytes : 0,
-                                  redacting: CredentialRedaction(
-                                      values: credential.map { [$0] } ?? []))
+                                  redacting: .resolved(credential))
         await registry.attach(relay, to: id)
 
         switch await registry.registerSpawn(id, token: token) {
