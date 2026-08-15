@@ -1,0 +1,93 @@
+{
+  "sweep": "the thirteen files with zero mutation coverage",
+  "date": "2026-08-15",
+  "commit": "b3359c9",
+  "why": "M1 closed at 0 survivors across 54 of 67 product files. This sweep attacks the 13 nobody had ever broken. Ordered by blast radius, not alphabetically.",
+  "correction": "An earlier reading of this gap said 47 files. That counted mutations-m1-full.json alone and missed every other evidence file; measured across all of docs/evidence/*.json the figure is 13.",
+  "mutations": [
+    {
+      "id": "cf01",
+      "file": "Sources/CoworkKit/CaseFolding.swift",
+      "rule_lives": "folded(_:) — the only lookup into the generated fold table",
+      "promise": "Two spellings that differ only by case are one name.",
+      "find": "table[scalar.value]",
+      "replace": "nil",
+      "verdict": "CAUGHT",
+      "caught_by": "TaskMatchingIsCanonicalCaselessJourney — 4 tests red: ss/sigma/Cherokee, NFD, Turkic I, locale independence"
+    },
+    {
+      "id": "cf02",
+      "file": "Sources/CoworkKit/CaseFolding.swift",
+      "rule_lives": "the expansions loop — the multi-scalar folds a run table cannot express",
+      "promise": "A fold that produces more than one scalar still folds.",
+      "find": "for (source, targets) in expansions {",
+      "replace": "for (source, targets) in [] as [(UInt32, [UInt32])] {",
+      "verdict": "CAUGHT",
+      "caught_by": "TaskMatchingIsCanonicalCaselessJourney — 2 tests red, both naming the ss case specifically"
+    },
+    {
+      "id": "eb01",
+      "file": "Sources/CoworkKit/ExecutionBound.swift",
+      "rule_lives": "the default grace",
+      "promise": "A worker gets a bounded window between being asked to stop and being made to.",
+      "find": "grace: Duration = .seconds(2)",
+      "replace": "grace: Duration = .seconds(600)",
+      "verdict": "ABANDONED",
+      "note": "Not a result. A 600s grace makes every cancellation test WAIT ten minutes rather than fail, which turns the suite into a hang instead of a red. Replaced by eb02, which moves the number the other way."
+    },
+    {
+      "id": "eb02",
+      "file": "Sources/CoworkKit/ExecutionBound.swift",
+      "rule_lives": "the default grace, consumed at Guardian.swift:855 — await waitForChange(orAfter: bound.grace)",
+      "promise": "ADR 022 clause 6: SIGTERM, a bounded grace, then SIGKILL. The window exists so a worker can flush a partial answer and stop the children it started.",
+      "find": "grace: Duration = .seconds(2)",
+      "replace": "grace: Duration = .seconds(0)",
+      "verdict": "SURVIVED",
+      "survived_against": "the whole suite — 2888 tests green with the window deleted",
+      "why_it_survived": "GuardianRunTests/`asks a worker to stop before making it` exists for this exact rule and passed. Its worker answers the instant SIGTERM lands (trap 'echo stopping-cleanly; exit 0' TERM), so with a zero grace the TERM-then-KILL escalation is a race the shell wins often enough to stay green. The test reads as a guard on the WINDOW and is really a guard on the SIGNAL.",
+      "why_it_matters": "Every production bound takes the default. Configuration.swift:924 constructs ExecutionBound(total:) and never passes a grace; ExecutionBound.default does the same; no test anywhere passes one. So the unguarded number is the one every worker on the machine actually gets.",
+      "repair": "Tests/CoworkKitTests/TheGraceIsLongEnoughToBeUsedTests.swift — two tests. One pins the default value as the decision it is. The other cannot be passed by luck: its worker sleeps 0.3s inside the TERM trap before answering, so a zero window kills it mid-sentence. Verified red under eb02 and green with it reverted.",
+      "repair_verified": true
+    },
+    {
+      "id": "ro01",
+      "file": "Sources/CoworkKit/Role.swift",
+      "rule_lives": "parse(_:origin:) — the fence stopping a role name from claiming a tool namespace prefix",
+      "promise": "A role cannot name itself so that it becomes a tool somebody else already owns.",
+      "find": "for prefix in Origin.allCases.map(\\.prefix) where name.hasPrefix(prefix) { throw .nameClaimsThePrefix }",
+      "replace": "removed",
+      "verdict": "CAUGHT",
+      "caught_by": "ARoleIsDataAndItsSlotsAreClosedTests/`refuses a name that cannot be one tool`(name: \"role_review\")"
+    },
+    {
+      "id": "pc01",
+      "file": "Sources/CoworkKit/ProjectConfiguration.swift",
+      "rule_lives": "read(projectRoot:) — the lstat fence and O_NOFOLLOW, together",
+      "promise": "A project directory is untrusted, so a link there must not let something outside the project decide which bytes cowork parses.",
+      "find": "the lstat S_IFLNK refusal, plus O_NOFOLLOW on the open",
+      "replace": "both removed",
+      "verdict": "CAUGHT",
+      "caught_by": "AProjectFileIsReadFromExactlyOnePlaceTests/`refuses a symlink where the project file should be` — and its message names the consequence rather than the mechanism"
+    }
+  ],
+  "not_mutated": {
+    "Sources/CoworkKit/RecordDurability.swift": "declarations only — Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
+    "remaining": [
+      "Sources/CoworkKit/DispatchRecords.swift",
+      "Sources/CoworkKit/Roles.swift",
+      "Sources/CoworkKit/Workspace.swift",
+      "Sources/CoworkKit/InMemoryDispatchRecords.swift",
+      "Sources/CoworkKit/ProcessEndingEvidence.swift",
+      "Sources/CoworkKit/CompletedRun.swift",
+      "Sources/CoworkKit/LaunchToken.swift",
+      "Sources/CoworkKit/DispatchID.swift"
+    ]
+  },
+  "standing": {
+    "attacked_this_sweep": 5,
+    "caught": 4,
+    "survived": 1,
+    "survivor_repaired": 1,
+    "files_still_unattacked": 8
+  }
+}
