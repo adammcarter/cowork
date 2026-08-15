@@ -27,8 +27,16 @@ public final class WorkspaceRoot: @unchecked Sendable {
     private let quarantineDescriptor: Int32
     private let reclaimingDescriptor: Int32
     private let operationLock = NSLock()
+    /// Records each disk barrier as it is issued. A test seam, inert when
+    /// nothing is injected — production passes nothing and the six
+    /// `F_FULLFSYNC` calls are unchanged. Observes rather than controls:
+    /// whether a barrier runs is not this closure's to decide, and a test that
+    /// could skip one would be changing durability under another name.
+    private let observingBarriers: (@Sendable (WorkspaceBarrier) -> Void)?
 
-    public init(at root: URL) throws {
+    public init(at root: URL,
+                observingBarriers: (@Sendable (WorkspaceBarrier) -> Void)? = nil) throws {
+        self.observingBarriers = observingBarriers
         let normalizedRoot = root.standardizedFileURL
         try FileManager.default.createDirectory(at: normalizedRoot,
                                                 withIntermediateDirectories: true,
@@ -77,7 +85,22 @@ public final class WorkspaceRoot: @unchecked Sendable {
 
         // The name is durable before the directory exists.  The identity is
         // then installed immediately after mkdir/fstat, before it is returned.
-        try writeRecord(ProvisionRecord(id: name, identity: nil), named: recordName, exclusively: true)
+        //
+        // The claim record's own bytes look redundant, and by the usual test
+        // they are: its only field is a copy of the file's name, and its
+        // `identity` is nil by construction, which every reader refuses exactly
+        // as it refuses an undecodable record.  Flushing them is not about the
+        // bytes.  It is the last point at which a filesystem that cannot
+        // promise the device (`ENOTSUP` on a network mount) is discovered
+        // BEFORE the exclusive rename makes the claim permanent.  MEASURED
+        // 2026-08-15: made to fail here, provisioning leaves nothing behind and
+        // the id provisions again; made to fail one line later, at the
+        // directory flush, the record survives and that dispatch id is refused
+        // forever.  ADR 027 clause 7 is true because of where this barrier sits,
+        // so do not move it or drop it.
+        try writeRecord(ProvisionRecord(id: name, identity: nil), named: recordName,
+                        exclusively: true,
+                        issuing: .provisionClaim, then: .provisionClaimDirectory)
         guard mkdirat(rootDescriptor, name, 0o700) == 0 else {
             throw WorkspaceProvisioningError.operation("creating workspace")
         }
@@ -89,7 +112,8 @@ public final class WorkspaceRoot: @unchecked Sendable {
         }
         let identity = Self.identity(of: attributes)
         try writeRecord(ProvisionRecord(id: name, identity: Identity(identity)),
-                        named: recordName, exclusively: false)
+                        named: recordName, exclusively: false,
+                        issuing: .provisionIdentity, then: .provisionIdentityDirectory)
         return ProvisionedWorkspace(id: id, path: workspaceURL(named: name), identity: identity)
     }
 
@@ -203,7 +227,8 @@ public final class WorkspaceRoot: @unchecked Sendable {
             return existing == record
         }
         do {
-            try writeRecord(record, named: name, exclusively: true)
+            try writeRecord(record, named: name, exclusively: true,
+                            issuing: .condemnation, then: .condemnationDirectory)
             return true
         } catch {
             return false
@@ -230,8 +255,14 @@ public final class WorkspaceRoot: @unchecked Sendable {
         return try? JSONDecoder().decode(Record.self, from: bytes)
     }
 
+    /// One record, installed the only way the three call sites install one:
+    /// stage it, flush its bytes, rename it into place, flush the directory
+    /// that names it. `issuing` and `then` name which pair of barriers that is,
+    /// and are reported to the observer only after the drive has acknowledged.
     private func writeRecord<Record: Encodable>(_ record: Record, named name: String,
-                                                 exclusively: Bool) throws {
+                                                 exclusively: Bool,
+                                                 issuing recordBarrier: WorkspaceBarrier,
+                                                 then directoryBarrier: WorkspaceBarrier) throws {
         let payload = try JSONEncoder().encode(record)
         let staging = ".workspace-stage-\(UUID().uuidString)"
         let descriptor = openat(rootDescriptor, staging,
@@ -244,7 +275,7 @@ public final class WorkspaceRoot: @unchecked Sendable {
         }
 
         try Self.writeAll(payload, to: descriptor)
-        try Self.flush(descriptor, description: "record")
+        try flush(descriptor, description: "record", issuing: recordBarrier)
         if exclusively {
             guard Self.renameExclusive(from: rootDescriptor, staging, to: rootDescriptor, name) == 0 else {
                 throw WorkspaceProvisioningError.operation("installing record")
@@ -255,7 +286,7 @@ public final class WorkspaceRoot: @unchecked Sendable {
             }
         }
         shouldRemoveStaging = false
-        try Self.flush(rootDescriptor, description: "record directory")
+        try flush(rootDescriptor, description: "record directory", issuing: directoryBarrier)
     }
 
     // MARK: - Descriptor-relative reclamation
@@ -405,10 +436,12 @@ public final class WorkspaceRoot: @unchecked Sendable {
         }
     }
 
-    private static func flush(_ descriptor: Int32, description: String) throws {
+    private func flush(_ descriptor: Int32, description: String,
+                       issuing barrier: WorkspaceBarrier) throws {
         guard fcntl(descriptor, F_FULLFSYNC) != -1 else {
             throw WorkspaceProvisioningError.operation("flushing \(description)")
         }
+        observingBarriers?(barrier)
     }
 
     private static func isDirectory(_ attributes: stat) -> Bool {

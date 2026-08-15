@@ -125,3 +125,40 @@ public enum Barrier: String, Sendable, Equatable, CaseIterable {
     /// The shared `.committed/` directory that names the marker.
     case markerDirectory
 }
+
+/// Test seam only. Which disk barrier the workspace root just issued.
+///
+/// Its own vocabulary rather than more cases on `Barrier`, because these are a
+/// different store's sites. The record store flushes one dispatch's state; this
+/// flushes the two records that decide whether a directory may be created and
+/// whether it may be deleted. Sharing one enum would make `allCases` a lie for
+/// both.
+///
+/// Six, in three pairs. Every pair is the same idiom — the staged record's
+/// bytes, then the root directory that names it — and each pair guards a
+/// different decision:
+///
+/// - `provisionClaim*` takes the name exclusively, before the directory exists.
+/// - `provisionIdentity*` records the device and inode a later reclaim compares
+///   by, which is what keeps one dispatch's directory from being another's
+///   (ADR 027 clause 2).
+/// - `condemnation*` records the authorization `sweep` requires before it will
+///   delete anything at all.
+///
+/// Observes rather than controls: adding, removing, or moving a barrier is a
+/// durability decision this type must not make. Production never constructs an
+/// observer and never injects one.
+public enum WorkspaceBarrier: String, Sendable, Equatable, CaseIterable {
+    /// The claim record's bytes, before the exclusive rename that takes the name.
+    case provisionClaim
+    /// The root directory, so the claimed name survives the crash.
+    case provisionClaimDirectory
+    /// The identity record's bytes — the device and inode reclaim compares by.
+    case provisionIdentity
+    /// The root directory, so the name points at the identity and not the claim.
+    case provisionIdentityDirectory
+    /// The condemnation record's bytes, before the workspace becomes sweepable.
+    case condemnation
+    /// The root directory, so the authorization to delete survives the crash.
+    case condemnationDirectory
+}
