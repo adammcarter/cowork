@@ -618,6 +618,22 @@ struct GuardianRunTests {
         try await a.start()
         try await b.start()
 
+        // WAIT FOR THE NEIGHBOUR TO BE VISIBLE BEFORE TOUCHING ANYTHING.
+        //
+        // `start()` returns once the spawn is issued; `pgrep` cannot see the
+        // process until its `exec` has replaced the argument list the marker
+        // travels in. Sampling before that returns "0" — indistinguishable
+        // from "the survey killed it" — and this test failed exactly that way
+        // under full-suite load on 2026-08-15 while passing in isolation.
+        //
+        // A test whose red means EITHER "the rule broke" OR "the machine was
+        // busy" is worse than no test: it teaches its own failures to be
+        // explained away. So the precondition is asserted, not assumed.
+        #expect(appeared(markerB), """
+        the neighbour's worker never became visible, so nothing below could \
+        distinguish a survey that spared it from one that killed it.
+        """)
+
         let containmentA = await a.terminate(.cancelled)
         let neighbourSurvived = survivors(matching: markerB)
         _ = await b.terminate(.cancelled)   // the neighbour is cleaned up either way
@@ -677,6 +693,24 @@ struct GuardianRunTests {
     /// How many processes still answer to this marker. Asked of the system
     /// rather than of cowork, because what is being checked is precisely what
     /// cowork's own bookkeeping cannot see.
+    /// Whether a marked worker has become visible to `pgrep` yet, within a
+    /// deadline generous enough for a loaded machine.
+    ///
+    /// The deadline is not a retry that hides a failure: it bounds a
+    /// PRECONDITION, and when it expires the test says the precondition was
+    /// never met rather than reporting the rule as broken. Measured on this
+    /// machine, a spawn becomes visible in single-digit milliseconds; five
+    /// seconds is the load allowance, and the suite has been seen to deschedule
+    /// a test for six to fourteen seconds under parallel load.
+    private func appeared(_ marker: String, within seconds: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if survivors(matching: marker) != "0" { return true }
+            usleep(5_000)
+        }
+        return false
+    }
+
     private func survivors(matching marker: String) -> String {
         let counting = Process()
         counting.executableURL = URL(fileURLWithPath: "/bin/sh")

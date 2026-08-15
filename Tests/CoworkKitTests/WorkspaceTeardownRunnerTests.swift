@@ -140,8 +140,22 @@ struct WorkspaceTeardownRunnerTests {
         let fact = await runner(deadline: .milliseconds(300)).tearDown(record)
         let elapsed = began.duration(to: .now)
 
-        #expect(elapsed < .seconds(10),
-                "the deadline is real: a wedged hook cannot hold teardown open for its sleep")
+        // The bound's ONE job is to separate "the 300ms deadline fired" from
+        // "the hook's own 60-second sleep finished". Ten seconds did that and
+        // also failed on a busy machine — measured at 10.81s during a
+        // full-suite run on 2026-08-15 while passing in isolation.
+        //
+        // A red that means EITHER "the deadline is fake" OR "the machine was
+        // loaded" is worse than no assertion: it teaches its own failures to be
+        // explained away, and this suite deschedules a test for six to fourteen
+        // seconds under parallel load. Thirty keeps a 2x margin under the sleep
+        // it must be distinguished from and a 20x allowance over the deadline
+        // itself, so it can only fail for the reason it names.
+        //
+        // The rule is really proved by `deadlineExpired` below — this is the
+        // guard against a deadline that is recorded but never enforced.
+        #expect(elapsed < .seconds(30),
+                "the deadline is real: a wedged hook cannot hold teardown open for its 60s sleep")
         #expect(fact.hook?.deadlineExpired == true, "the kill is recorded as the deadline's")
         #expect(fact.reclaim == .removed, "an overrunning hook does not stop the reclaim")
         #expect(!FileManager.default.fileExists(atPath: directory.path))

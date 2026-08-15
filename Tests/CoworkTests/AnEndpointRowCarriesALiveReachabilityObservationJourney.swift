@@ -73,6 +73,21 @@ struct AnEndpointRowCarriesALiveReachabilityObservationJourney {
         try endpoint.start()
         defer { endpoint.stop() }
 
+        // ASSERT THE STUB IS LISTENING BEFORE ASKING ANYTHING ABOUT IT.
+        //
+        // `start()` returns once the server shell is launched; the socket is
+        // bound a moment later. A probe that arrives first gets
+        // `connection_refused` — which is a true observation about a port that
+        // was not open, and says NOTHING about the precedence rule under test.
+        // This test failed exactly that way under full-suite load on
+        // 2026-08-15 while passing in isolation.
+        //
+        // A red that means EITHER "the rule broke" OR "the machine was busy"
+        // is worse than no test: it teaches its own failures to be explained
+        // away. The precondition is asserted rather than assumed, and it fails
+        // in its own words when the stub is what went wrong.
+        #expect(endpoint.isUp, "the stub never bound its port: \(endpoint.trouble)")
+
         let answer = try capabilityAnswer(from: try stage.catalogueConfigured(
             stage.providerRow("served", port: endpoint.port)))
         let row = try #require(answer.row("served"), "\(answer.raw.prefix(600))")
