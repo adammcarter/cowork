@@ -83,6 +83,20 @@
       "repair_verified": true,
       "finding_worth_more_than_the_mutation": "Chasing it showed the stale-guardian scenario is NOT REACHABLE through this API. Registry.authorizeLaunch asks the store to install `launching`, and the store installs nothing for a second authorisation of one dispatch \u2014 so the second attempt returns persistenceFault rather than holding a token. LaunchToken's documentation describes a risk the design already forecloses a layer down. A second test pins that foreclosure, so if it ever stops holding the gap becomes visible rather than silent.",
       "deliberately_not_written": "A test that manufactures two live authorisations by reaching past the store. It would assert against a state cowork cannot produce, which is how a suite acquires tests that can never fail."
+    },
+    {
+      "id": "pe01",
+      "file": "Sources/CoworkKit/ProcessEndingEvidence.swift",
+      "rule_lives": "CompletedRun.ending \u2014 the one place a run becomes evidence, used on the real path at Registry.swift:1945",
+      "promise": "The projection throws the TRANSCRIPTS away and nothing else. Every ending fact survives it, including whether cowork's own ceiling is why the worker stopped.",
+      "find": "reachedDeadline: reachedDeadline",
+      "replace": "reachedDeadline: false",
+      "verdict": "SURVIVED",
+      "survived_against": "the whole suite \u2014 2892 tests green with the deadline fact silently dropped",
+      "why_it_survived": "Every suite that cares about timing out constructs ProcessEndingEvidence DIRECTLY. VerdictTests passes one in; GuardianPhaseTests builds its own. Both sit downstream of the projection and are blind to it. Every test of this rule looked one step past where the rule lives.",
+      "why_it_matters": "This is the worst of the three. A worker cowork killed at its ceiling would be recorded `failed` rather than `timed_out`, so a caller loses the difference between 'your work ran out of time' and 'your work broke'. CompletedRun's own comment says the two fields are separate precisely because 'a report that conflated them would name the wrong cause'.",
+      "repair": "Tests/CoworkKitTests/TheEndingProjectionCarriesEveryFactTests.swift \u2014 four tests at the projection boundary. One asserts the fact survives, one asserts the CONSEQUENCE (the narrowed evidence is still judged timed_out, so a projection that kept the flag somewhere the verdict cannot read it still fails), one asserts the other direction so a hardcoded `true` cannot pass, and one pins every remaining ending fact by name.",
+      "repair_verified": true
     }
   ],
   "not_mutated": {
@@ -92,16 +106,16 @@
       "Sources/CoworkKit/Roles.swift",
       "Sources/CoworkKit/Workspace.swift",
       "Sources/CoworkKit/InMemoryDispatchRecords.swift",
-      "Sources/CoworkKit/ProcessEndingEvidence.swift",
       "Sources/CoworkKit/CompletedRun.swift",
       "Sources/CoworkKit/DispatchID.swift"
     ]
   },
   "standing": {
-    "attacked_this_sweep": 6,
+    "attacked_this_sweep": 7,
     "caught": 4,
-    "survived": 2,
-    "survivors_repaired": 2,
-    "files_still_unattacked": 7
-  }
+    "survived": 3,
+    "survivors_repaired": 3,
+    "files_still_unattacked": 6
+  },
+  "pattern": "All three survivors are the same shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL rather than the WINDOW; the launch-token test guards against an obvious FORGERY rather than against staleness; the timeout tests guard the JUDGEMENT rather than the PROJECTION that feeds it. In every case the test sits one step to the side of where the rule lives, which is exactly what this project's second mutation rule warns about."
 }
