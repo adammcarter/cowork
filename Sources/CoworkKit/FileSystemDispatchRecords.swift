@@ -39,6 +39,12 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// Whether reconciliation writes down which locks it took. A test seam,
     /// off by default, and nothing in the product reads it.
     private let recordingLockOrder: Bool
+    /// Records each disk barrier as it is issued. A test seam, inert when
+    /// nothing is injected — production passes nothing and the four
+    /// `F_FULLFSYNC` calls are unchanged. Observes rather than controls:
+    /// whether a barrier runs is not this closure's to decide, and a test that
+    /// could skip one would be changing durability under another name.
+    private let observingBarriers: (@Sendable (Barrier) -> Void)?
 
     /// Where commitment is attested. It sits beside the dispatch directories
     /// rather than inside them because a reader asking "is this generation
@@ -50,11 +56,13 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     private var order: [LockTaken] = []
 
     public init(root: URL, flushingDirectory: FlushOutcome = .succeeding,
-                locking: Locking = .advisory, recordingLockOrder: Bool = false) throws {
+                locking: Locking = .advisory, recordingLockOrder: Bool = false,
+                observingBarriers: (@Sendable (Barrier) -> Void)? = nil) throws {
         self.root = root
         self.directoryFlush = flushingDirectory
         self.locking = locking
         self.recordingLockOrder = recordingLockOrder
+        self.observingBarriers = observingBarriers
         do {
             try FileManager.default.createDirectory(
                 at: root, withIntermediateDirectories: true,
@@ -91,6 +99,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         directoryFlush = .succeeding
         locking = .advisory
         recordingLockOrder = false
+        observingBarriers = nil
     }
 
     /// The directory first, the lock second — the one place in this store where
@@ -768,7 +777,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             else {
                 throw DispatchRecordFault.cannotWrite("staging \(record.id.value)")
             }
-            try flush(staged)
+            try flush(staged, issuing: .stagedRecord)
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
         } catch let fault as DispatchRecordFault {
             try? FileManager.default.removeItem(at: staged)
@@ -809,8 +818,8 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
         // The marker and then its directory, for the same reason the record and
         // then its own: a name that exists only in cache proves nothing.
-        try flush(marker)
-        try flush(directory)
+        try flush(marker, issuing: .marker)
+        try flush(directory, issuing: .markerDirectory)
     }
 
     /// The dispatch directory's flush, which a test can steer.
@@ -822,7 +831,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     private func flushDirectory(_ url: URL) throws {
         switch directoryFlush {
         case .succeeding:
-            try flush(url)
+            try flush(url, issuing: .dispatchDirectory)
         case .failing:
             throw DispatchRecordFault.cannotWrite("flushing \(url.path): the device refused")
         case .unsupported:
@@ -849,7 +858,11 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// `ENOTSUP` is a fact about the store and travels out like any other
     /// failure. Falling back here would be the same untruth in a quieter form:
     /// the weaker guarantee, still called durable, with nobody told.
-    private func flush(_ url: URL) throws {
+    ///
+    /// `issuing` names which of the four sites this is, and is reported to the
+    /// observer after the drive has acknowledged. The seam watches; it does
+    /// not decide whether this call runs.
+    private func flush(_ url: URL, issuing barrier: Barrier) throws {
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else {
             throw DispatchRecordFault.cannotWrite("opening \(url.path) to flush: errno \(errno)")
@@ -863,6 +876,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             guard failure != ENOTSUP else { throw Self.cannotPromiseTheDevice(url.path) }
             throw DispatchRecordFault.cannotWrite("flushing \(url.path): errno \(failure)")
         }
+        observingBarriers?(barrier)
     }
 
     /// One wording for a filesystem that cannot make the drive promise the

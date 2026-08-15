@@ -100,3 +100,25 @@ public enum FlushOutcome: Sendable {
     /// cannot promise the device has to say so.
     case unsupported
 }
+
+/// Test seam only. Which disk barrier the store just issued.
+///
+/// Named for what they protect, not numbered, so a test that asserts the
+/// sequence is asserting the rule. Four sites, and the order is the design:
+/// the staged record's bytes, then the dispatch directory that names them,
+/// then the commitment marker, then the marker directory that names that.
+///
+/// Observes rather than controls. `FlushOutcome` already steers whether the
+/// directory flush works; adding, removing, or moving a barrier is a
+/// durability decision this type must not make. Production never constructs
+/// an observer and never injects one.
+public enum Barrier: String, Sendable, Equatable, CaseIterable {
+    /// The staged record file's bytes, before the rename that makes them visible.
+    case stagedRecord
+    /// The dispatch directory, after the rename, so the name is on the drive too.
+    case dispatchDirectory
+    /// The zero-byte commitment marker's inode.
+    case marker
+    /// The shared `.committed/` directory that names the marker.
+    case markerDirectory
+}
