@@ -10,12 +10,25 @@ one points at.
   │  1 · docs/superpowers/HANDOFF-*.md ....... what is TRUE right now.   │
   │       the plan says what was intended; the handoff says what shipped │
   │       its "what to check first" list is your queue                   │
+  │       LOCAL ONLY — see below. no handoff on a fresh clone.           │
   │                                                                      │
   │  2 · docs/superpowers/LOOP.md ............ HOW work is done here.    │
   │       eleven stations, wake → sign-off, and the reason each one      │
   │       exists is a bug that got through without it                    │
   └──────────────────────────────────────────────────────────────────────┘
 ```
+
+**Everything under `docs/superpowers/` except `LOOP.md` is untracked**, along with
+`docs/evidence/`, `docs/audits/` and the loose plans and matrices in `docs/`.
+Specs, adversarial rounds, plans, handoffs and sweep output are what a session
+produced while building something — they are not this product's documentation,
+and by v0.1.0 there were 155 of them against 55 decision records.
+
+They are still written to the same paths and git history still holds every one.
+What changes is that a clone has only `docs/adrs/` and `LOOP.md`, so **a fresh
+checkout has no handoff and step 1 above has nothing to read** — start from
+`LOOP.md` and the task at hand instead of hunting for a file that was never
+pushed.
 
 ## The process, in one screen
 

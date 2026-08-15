@@ -23,3 +23,35 @@ showcase-runs/
 .runner/
 default.profraw
 .dogfood/
+
+# ── Working documents. Never in git. ─────────────────────────────────────────
+#
+# These are what a SESSION produced while building something — a spec it argued
+# out, the adversarial rounds against that spec, a plan, a handoff to the next
+# session, the raw output of a mutation sweep. They were never product
+# documentation, and 155 of them had accumulated to 2.9 MB by v0.1.0, dwarfing
+# the 55 decision records that ARE the documentation.
+#
+# They still live on disk, and git history still holds every one — this stops
+# them growing forever in a repo that has to be readable by someone arriving
+# cold. Two things stay tracked, deliberately, and each is named below rather
+# than left to a rule someone would have to reverse-engineer.
+#
+# Same shape as .claude/ above: git cannot descend into an excluded directory,
+# so the CONTENTS are excluded and what must survive is negated back.
+docs/superpowers/*
+# LOOP.md is the repo's process contract, not a session's output. AGENTS.md and
+# README.md both send a reader here on their first screen, so a clone without it
+# has instructions pointing at nothing.
+!docs/superpowers/LOOP.md
+docs/evidence/
+docs/audits/
+docs/acceptance-matrix-*.md
+docs/decisions-to-audit.md
+docs/implementation-loop.md
+docs/milestone-*-plan.md
+docs/overnight-plan.md
+#
+# docs/adrs/ is NOT here. The decision records are the reasoning behind the
+# product and the thing its clauses are judged against — the one part of docs/
+# that a reader who never met this repo actually needs.
