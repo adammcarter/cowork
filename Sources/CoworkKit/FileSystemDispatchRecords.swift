@@ -40,7 +40,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// off by default, and nothing in the product reads it.
     private let recordingLockOrder: Bool
     /// Records each disk barrier as it is issued. A test seam, inert when
-    /// nothing is injected — production passes nothing and the four
+    /// nothing is injected — production passes nothing and the three
     /// `F_FULLFSYNC` calls are unchanged. Observes rather than controls:
     /// whether a barrier runs is not this closure's to decide, and a test that
     /// could skip one would be changing durability under another name.
@@ -816,9 +816,19 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         else {
             throw DispatchRecordFault.cannotWrite("marking \(id.value).\(generation.value)")
         }
-        // The marker and then its directory, for the same reason the record and
-        // then its own: a name that exists only in cache proves nothing.
-        try flush(marker, issuing: .marker)
+        // The directory, and not the marker itself. A name that exists only in
+        // cache proves nothing, so the directory holding the name is flushed —
+        // but the file under that name is zero bytes and says everything it says
+        // by existing, so flushing its own inode promised nothing the directory
+        // flush does not already promise. It was habit, not durability.
+        //
+        // Nothing is lost by dropping it. ADR 018 clause 17 pins the ORDER, that
+        // the marker is written only after the record and its directory have
+        // flushed, and never the marker's own durability; the record reached the
+        // device two barriers ago, before this file existed, so no crash can
+        // leave this name behind without the record it vouches for. A marker
+        // that does not survive reads as absent, and absent means uncertain —
+        // the direction clause 17 requires every error to point.
         try flush(directory, issuing: .markerDirectory)
     }
 
@@ -859,7 +869,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// failure. Falling back here would be the same untruth in a quieter form:
     /// the weaker guarantee, still called durable, with nobody told.
     ///
-    /// `issuing` names which of the four sites this is, and is reported to the
+    /// `issuing` names which of the three sites this is, and is reported to the
     /// observer after the drive has acknowledged. The seam watches; it does
     /// not decide whether this call runs.
     private func flush(_ url: URL, issuing barrier: Barrier) throws {

@@ -16,9 +16,14 @@ struct BarrierObservationTests {
             .appendingPathComponent("barrier-\(UUID().uuidString)")
     }
 
-    /// The four barriers one successful `install` issues, in issue order.
+    /// The three barriers one successful `install` issues, in issue order.
+    ///
+    /// It was four until 2026-08-15. The zero-byte marker's own inode was
+    /// flushed between the two below, and protected nothing the directory flush
+    /// did not already protect: the marker means what it means by its NAME, and
+    /// a name is made durable by flushing the directory holding it.
     private static let oneInstall: [Barrier] = [
-        .stagedRecord, .dispatchDirectory, .marker, .markerDirectory
+        .stagedRecord, .dispatchDirectory, .markerDirectory
     ]
 
     private func store(observing log: IssuedBarriers) throws -> FileSystemDispatchRecords {
@@ -27,7 +32,7 @@ struct BarrierObservationTests {
 
     // MARK: One install
 
-    @Test func `one install issues four named barriers in order`() throws {
+    @Test func `one install issues three named barriers in order`() throws {
         let log = IssuedBarriers()
         let records = try store(observing: log)
 
@@ -40,6 +45,49 @@ struct BarrierObservationTests {
             return
         }
         #expect(log.issued == Self.oneInstall)
+    }
+
+    // MARK: The order ADR 018 clause 17 requires
+
+    /// The marker is written only AFTER the record and its directory have
+    /// flushed — and the barrier sequence alone stopped proving that when the
+    /// marker's own barrier was removed.
+    ///
+    /// File creation is not a barrier event, so an implementation that marked
+    /// FIRST and flushed afterwards would issue the same three names in the same
+    /// order and pass the test above. What still separates the two is the moment
+    /// commitment becomes VISIBLE, so that is what this samples: a second reader,
+    /// holding none of the writer's memory, asked at every barrier. It must not
+    /// be able to say `committed` until the record and its directory are both on
+    /// the device.
+    ///
+    /// This is a stronger reading of clause 17 than the removed barrier gave,
+    /// because it observes the marker's real effect rather than a flush that
+    /// happened to follow it.
+    @Test func `commitment becomes visible only after the record and its directory have flushed`() throws {
+        let reader = try FileSystemDispatchRecords(root: root)
+        let id = DispatchID(value: "d_ORDER")
+        let witness = ConcludedAtEachBarrier()
+        let records = try FileSystemDispatchRecords(
+            root: root,
+            observingBarriers: { witness.record($0, reader.persistence(of: id)) })
+
+        let durability = try records.write(
+            DispatchRecord(id: id, backend: "b", task: "t", workspace: nil))
+
+        guard case .committed = durability else {
+            Issue.record("an ordinary write was not committed: \(durability)")
+            return
+        }
+        #expect(witness.seen == [
+            Concluded(at: .stagedRecord, reader: .uncertain),
+            Concluded(at: .dispatchDirectory, reader: .uncertain),
+            Concluded(at: .markerDirectory, reader: .committed),
+        ], """
+        commitment must not be provable until the record and its directory have \
+        both reached the device (ADR 018 clause 17), and must be provable once \
+        the marker's directory has: \(witness.seen)
+        """)
     }
 
     // MARK: A whole dispatch through the Registry
@@ -67,9 +115,10 @@ struct BarrierObservationTests {
         await registry.settleEvidence(id, output: nil, containment: .unchecked,
                                       sawEOF: .unknown)
 
-        // 20 is the number this test measured: five installs, four named
-        // barriers each. Replace it only by measuring again.
-        #expect(log.issued.count == 20)
+        // 15 is the number this test measured: five installs, three named
+        // barriers each. It was 20 while the marker's own inode was flushed.
+        // Replace it only by measuring again.
+        #expect(log.issued.count == 15)
         #expect(log.issued == Array(repeating: Self.oneInstall, count: 5).flatMap { $0 })
     }
 }
@@ -87,6 +136,31 @@ private final class IssuedBarriers: @unchecked Sendable {
     }
 
     var issued: [Barrier] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+}
+
+/// One barrier, and what a separate reader could prove at the instant it fired.
+private struct Concluded: Equatable {
+    let at: Barrier
+    let reader: Persistence
+}
+
+/// The same serialisation as `IssuedBarriers`, carrying the reader's verdict
+/// alongside each barrier.
+private final class ConcludedAtEachBarrier: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Concluded] = []
+
+    func record(_ barrier: Barrier, _ persistence: Persistence) {
+        lock.lock()
+        defer { lock.unlock() }
+        recorded.append(Concluded(at: barrier, reader: persistence))
+    }
+
+    var seen: [Concluded] {
         lock.lock()
         defer { lock.unlock() }
         return recorded

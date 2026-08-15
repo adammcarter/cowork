@@ -104,9 +104,14 @@ public enum FlushOutcome: Sendable {
 /// Test seam only. Which disk barrier the store just issued.
 ///
 /// Named for what they protect, not numbered, so a test that asserts the
-/// sequence is asserting the rule. Four sites, and the order is the design:
+/// sequence is asserting the rule. Three sites, and the order is the design:
 /// the staged record's bytes, then the dispatch directory that names them,
-/// then the commitment marker, then the marker directory that names that.
+/// then the directory that names the commitment marker.
+///
+/// The marker's own inode was a fourth site until 2026-08-15. It protected
+/// nothing: the marker is zero bytes and means what it means by its name, and a
+/// name is made durable by flushing the directory holding it, which is the site
+/// below. Removed as habit rather than durability.
 ///
 /// Observes rather than controls. `FlushOutcome` already steers whether the
 /// directory flush works; adding, removing, or moving a barrier is a
@@ -117,8 +122,6 @@ public enum Barrier: String, Sendable, Equatable, CaseIterable {
     case stagedRecord
     /// The dispatch directory, after the rename, so the name is on the drive too.
     case dispatchDirectory
-    /// The zero-byte commitment marker's inode.
-    case marker
     /// The shared `.committed/` directory that names the marker.
     case markerDirectory
 }
