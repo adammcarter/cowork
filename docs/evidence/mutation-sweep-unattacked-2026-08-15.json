@@ -97,25 +97,47 @@
       "why_it_matters": "This is the worst of the three. A worker cowork killed at its ceiling would be recorded `failed` rather than `timed_out`, so a caller loses the difference between 'your work ran out of time' and 'your work broke'. CompletedRun's own comment says the two fields are separate precisely because 'a report that conflated them would name the wrong cause'.",
       "repair": "Tests/CoworkKitTests/TheEndingProjectionCarriesEveryFactTests.swift \u2014 four tests at the projection boundary. One asserts the fact survives, one asserts the CONSEQUENCE (the narrowed evidence is still judged timed_out, so a projection that kept the flag somewhere the verdict cannot read it still fails), one asserts the other direction so a hardcoded `true` cannot pass, and one pins every remaining ending fact by name.",
       "repair_verified": true
+    },
+    {
+      "id": "rs01",
+      "file": "Sources/CoworkKit/Roles.swift",
+      "rule_lives": "projectRoles(root:trusted:) \u2014 the gate that only serves a project's roles once the user has enabled that project",
+      "promise": "A project's own role files are untrusted until the user says otherwise, and trusting one project does not trust its neighbour.",
+      "find": "guard enabled.contains(canonical) else { return nil }",
+      "replace": "removed",
+      "verdict": "CAUGHT",
+      "caught_by": "ARoleDirectoryFailsClosedTests/`reads no project roles until the user enables that project` \u2014 both arms, including the neighbour case"
+    },
+    {
+      "id": "ws01",
+      "file": "Sources/CoworkKit/Workspace.swift",
+      "rule_lives": "ResolvedWorkspace.== \u2014 two grants are the same grant when they name the same DIRECTORY OBJECT",
+      "promise": "A matching pathname is not a matching directory. The identity is read off the open descriptor precisely so that what answers to the string now stops mattering.",
+      "find": "lhs.path == rhs.path && lhs.identity == rhs.identity",
+      "replace": "lhs.path == rhs.path",
+      "verdict": "SURVIVED",
+      "survived_against": "FileSystemWorkspacesTests and WorkspaceProvisioningTests \u2014 33 tests green with identity ignored",
+      "why_it_survived": "`tells two different directories apart by identity` resolves two grants at two DIFFERENT PATHS, so path equality separates them without identity ever being consulted. It proves the identities differ; it cannot notice that nothing reads them. The case that matters \u2014 ONE pathname, TWO directories \u2014 was never constructed anywhere in the repository.",
+      "why_it_matters": "That case is the whole reason identity exists. A directory replaced between one resolution and the next would compare EQUAL, and a swapped directory would read as the same grant.",
+      "repair": "Tests/CoworkKitTests/OneNameIsNotOneDirectoryTests.swift \u2014 four tests: one pathname with two inodes, the same inode on two devices, the positive case so an always-false equality cannot pass, and the handle's deliberate exclusion.",
+      "repair_verified": true
     }
   ],
   "not_mutated": {
     "Sources/CoworkKit/RecordDurability.swift": "declarations only \u2014 Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
     "remaining": [
       "Sources/CoworkKit/DispatchRecords.swift",
-      "Sources/CoworkKit/Roles.swift",
-      "Sources/CoworkKit/Workspace.swift",
       "Sources/CoworkKit/InMemoryDispatchRecords.swift",
       "Sources/CoworkKit/CompletedRun.swift",
       "Sources/CoworkKit/DispatchID.swift"
     ]
   },
   "standing": {
-    "attacked_this_sweep": 7,
-    "caught": 4,
-    "survived": 3,
-    "survivors_repaired": 3,
-    "files_still_unattacked": 6
+    "attacked_this_sweep": 9,
+    "caught": 5,
+    "survived": 4,
+    "survivors_repaired": 4,
+    "files_still_unattacked": 4
   },
-  "pattern": "All three survivors are the same shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL rather than the WINDOW; the launch-token test guards against an obvious FORGERY rather than against staleness; the timeout tests guard the JUDGEMENT rather than the PROJECTION that feeds it. In every case the test sits one step to the side of where the rule lives, which is exactly what this project's second mutation rule warns about."
+  "pattern": "All four survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL rather than the WINDOW; the launch-token test guards against an obvious FORGERY rather than against staleness; the timeout tests guard the JUDGEMENT rather than the PROJECTION that feeds it; the workspace test guards that two identities DIFFER rather than that anything reads them. In every case the test sits one step to the side of where the rule lives, which is exactly what this project's second mutation rule warns about."
 }
