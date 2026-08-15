@@ -121,23 +121,37 @@
       "why_it_matters": "That case is the whole reason identity exists. A directory replaced between one resolution and the next would compare EQUAL, and a swapped directory would read as the same grant.",
       "repair": "Tests/CoworkKitTests/OneNameIsNotOneDirectoryTests.swift \u2014 four tests: one pathname with two inodes, the same inode on two devices, the positive case so an always-false equality cannot pass, and the handle's deliberate exclusion.",
       "repair_verified": true
+    },
+    {
+      "id": "dr01",
+      "file": "Sources/CoworkKit/DispatchRecords.swift",
+      "rule_lives": "the protocol's DEFAULT launching(_:owner:) \u2014 the answer inherited by any store that keeps no launch window",
+      "promise": "An authorisation nobody recorded must refuse the launch. A store that cannot hold `launching` stops the spawn rather than quietly permitting one nothing could later account for.",
+      "find": ".notCommitted(\"... no launch was authorised\")",
+      "replace": ".committed(Generation(value: 1))",
+      "verdict": "SURVIVED",
+      "survived_against": "the whole suite \u2014 2900 tests green with the default failing OPEN",
+      "why_it_survived": "Both stores in the repository implement `launching` themselves, so the default is UNREACHABLE today and no existing test could have exercised it. It is a defaulted SAFETY DIRECTION on a public protocol, inherited by any store written later that does not think about launch windows.",
+      "why_it_matters": "For an argv backend the spawn IS the disclosure of the task, and no later kill takes it back. A default that fails open would disclose a task on the strength of a record nobody kept \u2014 and a future conformer would inherit that silently.",
+      "repair": "Tests/CoworkKitTests/AStoreWithNoLaunchWindowFailsClosedTests.swift \u2014 a MinimalStore implementing only what the protocol has no default for, so both answers under test are the inherited ones. Three tests: launching refuses and names the dispatch, spawned refuses too, and the two refusals are different sentences so a reader can tell which call produced one.",
+      "repair_verified": true,
+      "note": "Recorded as SURVIVED rather than EQUIVALENT. It is unreachable through today's conformers, which is why nothing caught it \u2014 but the behaviour is public API and reachable by construction, and the test constructs it."
     }
   ],
   "not_mutated": {
     "Sources/CoworkKit/RecordDurability.swift": "declarations only \u2014 Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
     "remaining": [
-      "Sources/CoworkKit/DispatchRecords.swift",
       "Sources/CoworkKit/InMemoryDispatchRecords.swift",
       "Sources/CoworkKit/CompletedRun.swift",
       "Sources/CoworkKit/DispatchID.swift"
     ]
   },
   "standing": {
-    "attacked_this_sweep": 9,
+    "attacked_this_sweep": 10,
     "caught": 5,
-    "survived": 4,
-    "survivors_repaired": 4,
-    "files_still_unattacked": 4
+    "survived": 5,
+    "survivors_repaired": 5,
+    "files_still_unattacked": 3
   },
   "pattern": "All four survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL rather than the WINDOW; the launch-token test guards against an obvious FORGERY rather than against staleness; the timeout tests guard the JUDGEMENT rather than the PROJECTION that feeds it; the workspace test guards that two identities DIFFER rather than that anything reads them. In every case the test sits one step to the side of where the rule lives, which is exactly what this project's second mutation rule warns about."
 }
