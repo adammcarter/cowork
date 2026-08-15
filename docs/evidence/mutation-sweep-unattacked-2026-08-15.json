@@ -136,22 +136,35 @@
       "repair": "Tests/CoworkKitTests/AStoreWithNoLaunchWindowFailsClosedTests.swift \u2014 a MinimalStore implementing only what the protocol has no default for, so both answers under test are the inherited ones. Three tests: launching refuses and names the dispatch, spawned refuses too, and the two refusals are different sentences so a reader can tell which call produced one.",
       "repair_verified": true,
       "note": "Recorded as SURVIVED rather than EQUIVALENT. It is unreachable through today's conformers, which is why nothing caught it \u2014 but the behaviour is public API and reachable by construction, and the test constructs it."
+    },
+    {
+      "id": "im01",
+      "file": "Sources/CoworkKit/InMemoryDispatchRecords.swift",
+      "rule_lives": "spawned(_:owner:) \u2014 the `state == .launching` precondition",
+      "promise": "A registration requires an authorisation that actually happened. `queued` means nobody holds task content; moving straight to `running` claims a worker nothing permitted.",
+      "find": "guard existing.state == .launching else { return .notCommitted(...) }",
+      "replace": "removed",
+      "verdict": "SURVIVED",
+      "survived_against": "the whole suite \u2014 2903 tests green with the precondition gone",
+      "why_it_survived": "LaunchHandshakeTests proves this rule thoroughly and proves it against FileSystemDispatchRecords. The in-memory store implements the same handshake SEPARATELY and nothing asked it the same question. Two implementations of one rule, one of them tested.",
+      "why_it_matters": "The store would say a worker is running that nothing authorised, and every later reader \u2014 status, list, ownership reconciliation \u2014 takes that at face value.",
+      "repair": "Tests/CoworkKitTests/ASpawnNobodyAuthorisedInstallsNothingTests.swift \u2014 three tests: a queued record refuses and stays queued, an authorised one installs and moves to running (so the guard cannot be satisfied by refusing everything), and a settled one THROWS rather than being reopened.",
+      "repair_verified": true
     }
   ],
   "not_mutated": {
     "Sources/CoworkKit/RecordDurability.swift": "declarations only \u2014 Generation, Durability, SawEOF, containment. There is no rule here to break: a mutation produces a compile error or a different type, not a different behaviour. Recorded rather than skipped silently.",
     "remaining": [
-      "Sources/CoworkKit/InMemoryDispatchRecords.swift",
       "Sources/CoworkKit/CompletedRun.swift",
       "Sources/CoworkKit/DispatchID.swift"
     ]
   },
   "standing": {
-    "attacked_this_sweep": 10,
+    "attacked_this_sweep": 11,
     "caught": 5,
-    "survived": 5,
-    "survivors_repaired": 5,
-    "files_still_unattacked": 3
+    "survived": 6,
+    "survivors_repaired": 6,
+    "files_still_unattacked": 2
   },
-  "pattern": "All four survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL rather than the WINDOW; the launch-token test guards against an obvious FORGERY rather than against staleness; the timeout tests guard the JUDGEMENT rather than the PROJECTION that feeds it; the workspace test guards that two identities DIFFER rather than that anything reads them. In every case the test sits one step to the side of where the rule lives, which is exactly what this project's second mutation rule warns about."
+  "pattern": "All six survivors are one shape: a test that reads as a guard on the rule and is really a guard on something adjacent. The stop-grace test guards the SIGNAL not the WINDOW; the launch-token test guards against FORGERY not staleness; the timeout tests guard the JUDGEMENT not the PROJECTION feeding it; the workspace test guards that two identities DIFFER not that anything reads them; the launch-window default was never reachable through an existing conformer; and the in-memory handshake is a SECOND COPY of a rule tested only in the first. Six independent confirmations of the project's own second mutation rule: break it where the rule LIVES, not where the test already looks."
 }
