@@ -126,7 +126,8 @@ public enum Roles {
         for file in entries.sorted() where file.hasSuffix(suffix) {
             let path = (directory as NSString).appendingPathComponent(file)
             do {
-                parsed.append(try Role.parse(try text(at: path), origin: origin))
+                parsed.append(try Role.parse(try text(at: path, origin: origin),
+                                             origin: origin))
             } catch let refused as Role.Refused {
                 rejected.append(RejectedRole(file: file, why: refused.description))
             } catch let unreadable as Unreadable {
@@ -193,7 +194,7 @@ public enum Roles {
     /// directory may be a project's, and a link there would let something
     /// outside the project decide which bytes cowork parses into a tool
     /// description the orchestrating model then reads.
-    private static func text(at path: String) throws -> String {
+    private static func text(at path: String, origin: Role.Origin) throws -> String {
         var link = stat()
         if lstat(path, &link) == 0, (link.st_mode & S_IFMT) == S_IFLNK {
             throw Unreadable(why: "role.symlink: a role directory is not trusted to point "
@@ -208,6 +209,37 @@ public enum Roles {
         var facts = stat()
         guard fstat(descriptor, &facts) == 0, (facts.st_mode & S_IFMT) == S_IFREG else {
             throw Unreadable(why: "role.not-a-regular-file")
+        }
+        // ADR 005 clause 6: *"The global configuration AND GLOBAL ROLE FILES
+        // must be owned by the current UID and must not be group- or
+        // world-writable."* The configuration half was enforced from the start
+        // and this half was not — `ConfigurationSource` walks from `/` checking
+        // every ancestor, and a role file two directories down was checked for
+        // being a symlink, a regular file, small enough and valid UTF-8, and
+        // for nothing about who may write it.
+        //
+        // A global role is the one trusted input that reaches BOTH ends: it
+        // becomes a tool description the orchestrating model reads when it
+        // decides what to do, AND standing prose ADR 025 delivers to the worker
+        // verbatim on every turn. Anything that can rewrite one file can
+        // therefore write instructions to both.
+        //
+        // PROJECT roles are deliberately not held to this. Their directory is
+        // untrusted by design and gated instead by ADR 013 clause 8 — the user
+        // enables a project by name — and a checkout that happens to be
+        // group-writable is a normal thing that gate already accounts for.
+        // Being stricter than the clause here would refuse ordinary work.
+        if origin == .global {
+            guard facts.st_uid == getuid() else {
+                throw Unreadable(why: "role.not-owned: a global role file must belong to the "
+                    + "account cowork runs as, and this one belongs to uid \(facts.st_uid)")
+            }
+            guard facts.st_mode & (S_IWGRP | S_IWOTH) == 0 else {
+                throw Unreadable(why: "role.writable-by-another: mode "
+                    + "0\(String(facts.st_mode & 0o7777, radix: 8)). A global role is both a "
+                    + "tool description the orchestrator reads and standing prose the worker "
+                    + "is handed verbatim, so anyone who may write it may instruct both")
+            }
         }
         guard facts.st_size <= fileCeilingBytes else {
             throw Unreadable(why: "role.file-too-large: \(facts.st_size) bytes, over "
