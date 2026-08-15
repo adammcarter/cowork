@@ -201,4 +201,64 @@ struct OneValidatorOwnsUsableProseTests {
             try Role.parse(text, origin: .global)
         }
     }
+
+    // MARK: The ceiling, which one validator now shares
+
+    /// Collapsing seven copies into one concentrates the blast radius: the
+    /// comparison that decides "does it fit" is now a SINGLE line standing
+    /// under five entrances. An off-by-one there does not break one of them,
+    /// it quietly denies the largest legal payload at all five at once.
+    ///
+    /// Every ceiling test that existed asserted `ceiling + 1` is refused, and
+    /// that assertion passes whether the bound is `>` or `>=`. The inclusive
+    /// edge is the half nobody was testing, so it is the half that could move.
+    @Test(arguments: [1, 2, 64, 65_536])
+    func `admits prose of exactly the ceiling and refuses one byte past it`(ceiling: Int) {
+        #expect(UsableProse.judging(String(repeating: "x", count: ceiling),
+                                    ceiling: ceiling) == .usable, """
+        \(ceiling) bytes against a \(ceiling)-byte ceiling was refused. A bound refuses what is \
+        OVER it and nothing else; this is the largest legal payload.
+        """)
+        #expect(UsableProse.judging(String(repeating: "x", count: ceiling + 1),
+                                    ceiling: ceiling) == .oversized(bytes: ceiling + 1), """
+        \(ceiling + 1) bytes against a \(ceiling)-byte ceiling was admitted.
+        """)
+    }
+
+    /// Measured in UTF-8 BYTES rather than characters, because bytes are what
+    /// is written to the worker's file and put on an endpoint's wire. A
+    /// character count would bound a different thing than the one that
+    /// overruns — and for any non-ASCII prose the two disagree.
+    @Test func `measures the ceiling in bytes rather than characters`() {
+        // Four characters, eight UTF-8 bytes.
+        let prose = "é€"                     // 2 chars: 2 + 3 = 5 bytes
+        #expect(prose.count == 2 && prose.utf8.count == 5, "fixture drifted")
+        #expect(UsableProse.judging(prose, ceiling: 4) == .oversized(bytes: 5), """
+        A 5-byte value passed a 4-byte ceiling, so the bound is counting characters. The file \
+        written and the request sent are measured in bytes.
+        """)
+        #expect(UsableProse.judging(prose, ceiling: 5) == .usable)
+    }
+
+    /// No ceiling means the site genuinely has none — the two task guards bound
+    /// nothing — rather than that its bound was forgotten. Worth pinning
+    /// because the ceiling is an optional argument, and a default that started
+    /// bounding tasks would refuse long briefs nobody agreed to refuse.
+    @Test func `bounds nothing when no ceiling is supplied`() {
+        #expect(UsableProse.judging(String(repeating: "x", count: 5_000_000)) == .usable, """
+        An unbounded call refused a large task. `dispatch` and `followUp` pass no ceiling, so a \
+        default bound here would silently cap every task in the product.
+        """)
+    }
+
+    /// Blank outranks oversized. Both sites that can answer either one decided
+    /// it in this order before the collapse, so a reordering would change which
+    /// refusal a caller is told for a megabyte of spaces.
+    @Test func `answers blank rather than oversized for a large blank value`() {
+        #expect(UsableProse.judging(String(repeating: " ", count: 5_000), ceiling: 10) == .blank, """
+        A large whitespace-only value was called oversized. It says nothing, and that is the \
+        finding the caller needs — every entrance decided it in that order before this type \
+        existed.
+        """)
+    }
 }
