@@ -2,6 +2,21 @@ import CoworkKit
 import Foundation
 import MCP
 
+/// The one place this build states which release it is.
+///
+/// ADR 024 clause 5: *"Release identity is single-sourced. The tag, embedded
+/// binary version, published checksum, and release manifest must agree before
+/// publication."* Until 2026-08-15 it did not agree with itself: `git tag` said
+/// `v0.1.0` and this literal said `0.0.1`, so the binary a user installed
+/// reported a release that was never cut.
+///
+/// A CONSTANT rather than a literal in the server descriptor, because the
+/// agreement c5 asks for is between this value and the tag — and a value with a
+/// name is one `scripts/install.sh` can compare against `git describe` before
+/// it publishes anything. A literal buried in a call site is one nothing can
+/// check.
+let coworkReleaseVersion = "0.1.0"
+
 let commandArguments = Array(CommandLine.arguments.dropFirst())
 if commandArguments.first == "monitor" {
     exit(MonitorDirective.run(arguments: commandArguments))
@@ -298,7 +313,7 @@ let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: c
 
 let server = Server(
     name: "cowork",
-    version: "0.0.1",
+    version: coworkReleaseVersion,
     capabilities: .init(tools: .init())
 )
 

@@ -107,4 +107,22 @@ case "$answer" in
 esac
 
 version="$(printf '%s' "$answer" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' | tail -1)"
+
+# ADR 024 clause 5: "Release identity is single-sourced. The tag, embedded
+# binary version, published checksum, and release manifest must agree before
+# publication."
+#
+# Checked HERE rather than in a test, because the disagreement is between the
+# binary and the REPOSITORY, and no unit test can see a tag. On 2026-08-15 the
+# tag said v0.1.0 and the binary said 0.0.1 - so an install reported a release
+# that had never been cut, and nothing anywhere could notice.
+#
+# A warning and not a refusal: installing from an untagged working tree is the
+# normal case during development, and a hard stop would make the check
+# something people route around. It refuses only when both exist and DISAGREE.
+tagged="$(git -C "$(dirname "$0")/.." describe --tags --abbrev=0 2>/dev/null || true)"
+if [ -n "$tagged" ] && [ -n "$version" ] && [ "${tagged#v}" != "$version" ]; then
+    die "release identity disagrees with itself: the tag says ${tagged} and the binary answers ${version}. ADR 024 clause 5 requires they agree before publication - fix coworkReleaseVersion in Sources/Cowork/main.swift, or cut the tag this build actually is."
+fi
+
 printf '\n✓ %s — answered as cowork %s\n' "$bin/cowork" "${version:-?}"
