@@ -87,3 +87,63 @@ WHAT YOU CAN RUN: entitlement, billing and whether a key exists on this machine
 are all invisible to a model list and surface only by dispatching."*
 
 The tool's own caveat, confirmed by accident, twice, in one afternoon.
+
+---
+
+# The CLI transport, live — added 14:29 BST
+
+The gap named above is now half closed: a **real agent process on this machine**,
+spawned by the shipped binary into a directory cowork provisioned for it.
+
+`claude`, with `workspace: "provisioned"`.
+
+```
+  state: succeeded
+  verdict: succeeded (declared)          <- a STRONGER strength than the
+                                            endpoint's finish_reason_only
+  containment: clean                     <- cowork searched and found no
+                                            survivor, rather than assuming
+  workspace: /Users/adamcarter/.cowork/dispatches/workspaces/d_E44C3D78-…
+  output: complete
+  usage: not_reported                    usage-source: cli.usage_not_supported
+  continuation-handle: present           continuation-witness: proven
+  output-dropped-bytes: 59733            <- bounded capture, SAID OUT LOUD
+```
+
+**And the work was actually done**, which is the half that matters — an exit
+code with no file is not proof:
+
+```
+  -rw-r--r--  18 bytes  proof.txt
+  GATE4-CLI-7c30-OK
+```
+
+Three things worth naming, each cowork being careful rather than convenient:
+
+- **`succeeded (declared)`, not `exit_code_only`.** The worker declared its own
+  outcome and cowork recorded which channel that came from.
+- **`containment: clean`** is a search that ran and found nothing, never a
+  constant. ADR 022's whole point.
+- **`output-dropped-bytes: 59733`.** Nearly 60 KB of the agent's chatter was
+  bounded away, and the record says exactly how much rather than presenting a
+  truncated transcript as whole.
+
+## Two honest observations
+
+**The agent's environment left a directory the task did not ask for.** The task
+said *"do not create anything else"*, and a `.remember/` directory appeared
+beside `proof.txt`. It is the agent's own session hooks, not the agent obeying
+or disobeying — and a `SessionEnd` hook failed outright on stderr
+(`node: command not found`) without touching the verdict. Cowork judged the
+work, not the noise around it, which is right.
+
+**THE INSTALLED BINARY IS TEN COMMITS BEHIND MAIN.** `~/.cowork/bin/cowork` was
+built at 04:45 today; main is now `bf069d1`. The visible tell is in the status
+above: there is no `workspace-semantics:` line, because that behaviour landed at
+`b3359c9` this afternoon.
+
+So this whole live pass proves the binary **as shipped this morning**, which is
+the honest thing for it to prove and worth stating rather than quietly
+re-installing mid-evidence. Everything since is covered by 2,906 tests and by
+the mutation sweep, and by nothing live. The next live pass should run against a
+freshly installed binary and say so.
