@@ -30,6 +30,27 @@ import Testing
 /// worker for entirely different work claimed to be one snapshot, to a caller
 /// using the word to decide whether the facts it holds are still current.
 ///
+/// **THE CREDENTIAL PAIR, added 2026-08-16, and the asymmetry it closes.** The
+/// same function's `[provider.*]` block already digests the credential
+/// REFERENCE, and says in its own comment why: two files naming different
+/// credentials are two snapshots. A `[cli.*]` row carries the same pair —
+/// `credential` says where cowork READS the secret, `credential_env` says which
+/// child-environment key it is WRITTEN under — and both were invisible to the
+/// derivation, one line away from the provider block that covered them. Two CLI
+/// configurations handing a worker a different secret, or the same secret under
+/// a different variable, therefore claimed to be one snapshot. The pair decides
+/// which authority the worker acts with and which name it finds it by, so a row
+/// whose pair moved is asking for different work in the strongest sense there
+/// is: the same command, run as somebody else.
+///
+/// **THE REFERENCE AND NEVER THE VALUE**, which is the third test below rather
+/// than a comment. A digest is opaque, so nothing about looking at one says
+/// whether a secret went into it — but the CONSEQUENCE is observable from
+/// outside: two servers holding the same file, whose environments hold different
+/// secrets under the named variable, must say the same word. A build that
+/// digested what the reference resolves to fails exactly there, and a resolved
+/// secret in a digest is a secret in a sink it may not enter (ADR 006 clause 4).
+///
 /// **WHY THIS SUITE IS NOT CIRCULAR.** It never greps the canonical string and
 /// never asserts on the digest's contents. Either would restate the
 /// implementation back to itself, and would stay green against a build that
@@ -66,22 +87,40 @@ struct TheSnapshotRevisionCoversWhatACLIRowAsksForJourney {
         ("task_delivery", #"task_delivery = "argv""#),
         ("output", #"output = "raw""#),
         ("verdict", #"verdict = "exit_code""#),
+        // Both halves of the credential pair, because the reader refuses a row
+        // that declares one without the other — so neither can be varied from a
+        // settled row that carries only the other one.
+        ("credential", #"credential = "env:AGENT_TOKEN""#),
+        ("credential_env", #"credential_env = "AGENT_TOKEN""#),
     ]
+
+    /// The name the settled row reads its secret from, and a value for it. The
+    /// value exists only so the secrecy case below has something that COULD
+    /// leak: nothing in `capabilities` resolves a CLI row's credential, so a
+    /// build that digested the reference alone never reads it.
+    private static let secretVariable = "AGENT_TOKEN"
 
     /// The revision of the settled row with at most one key's line replaced,
     /// from one whole cowork process reading one whole configuration file.
+    ///
+    /// `holding` puts values into the ENVIRONMENT of the cowork process rather
+    /// than into its configuration file, which is the only way to vary what a
+    /// reference resolves to while keeping the file byte-identical.
     private func revision(in stage: JourneyStage? = nil,
-                          varying change: (key: String, line: String)? = nil) throws -> String? {
+                          varying change: (key: String, line: String)? = nil,
+                          holding secrets: [String: String] = [:]) throws -> String? {
         let body = Self.settledRow.map { entry in
             guard let change, change.key == entry.key else { return entry.line }
             return change.line
         }.joined(separator: "\n")
-        return try capabilityAnswer(from: try (stage ?? self.stage).configured("""
+        var environment = try (stage ?? self.stage).configured("""
         [cli.agent]
         executable = "/bin/sh"
         \(body)
 
-        """)).snapshotRevision
+        """)
+        for (key, value) in secrets { environment[key] = value }
+        return try capabilityAnswer(from: environment).snapshotRevision
     }
 
     /// One case per key, so the set does not rot one arm at a time. Four
@@ -97,6 +136,17 @@ struct TheSnapshotRevisionCoversWhatACLIRowAsksForJourney {
          "output", #"output = "json_field""#),
         ("what counts as success at all",
          "verdict", #"verdict = "declared_result""#),
+        // The credential pair, on the same rule the `[provider.*]` block one
+        // line away already keeps. The REFERENCE moves here and the secret does
+        // not appear anywhere: what changes is which credential the row names.
+        ("which credential the row hands the worker",
+         "credential", #"credential = "env:OTHER_TOKEN""#),
+        // The other half, and it is a genuinely different fact rather than a
+        // second spelling of the first: the same secret, written into the
+        // worker's environment under a different name, is a worker that finds
+        // it somewhere else — or does not find it at all.
+        ("which environment key the worker's secret arrives under",
+         "credential_env", #"credential_env = "AGENT_ALT_TOKEN""#),
     ])
     func `changes when a CLI row changes what it asks the worker to do`(
         what: String, key: String, altered: String
@@ -148,6 +198,37 @@ struct TheSnapshotRevisionCoversWhatACLIRowAsksForJourney {
         snapshots: `\(one)` and `\(other)`. A revision that moves when nothing about the \
         contract moved is not an identity — it tells a caller its facts are stale every time it \
         asks, which makes the word useless exactly as fast as a constant would.
+        """)
+        #expect(canaryIsAbsent)
+    }
+
+    @Test func `names the credential a row points at and never the secret behind it`() throws {
+        // THE HALF THAT KEEPS THE CASE ABOVE HONEST. "A different credential is
+        // a different revision" is satisfied by a build that digests what the
+        // reference RESOLVES to — and such a build would put a live secret into
+        // a word cowork prints in every `status` reply, which is the one place
+        // ADR 006 clause 4 says a resolved value may never go.
+        //
+        // A digest is opaque, so no assertion on the word itself can tell which
+        // of the two went in. The CONSEQUENCE can: two servers holding the same
+        // configuration file, whose environments hold different secrets under
+        // the name that file points at, must say the same word. Only a build
+        // that read the value fails here.
+        #expect(canaryIsAbsent)
+        let here = try JourneyStage()
+        let there = try JourneyStage()
+
+        let first = try revision(in: here, holding: [Self.secretVariable: "sk-one-11111111"])
+        let second = try revision(in: there, holding: [Self.secretVariable: "sk-two-22222222"])
+
+        let one = try #require(first, "no revision came back for the settled row")
+        let other = try #require(second, "no revision came back for its twin holding another secret")
+        #expect(one == other, """
+        two servers holding the SAME configuration, differing only in what the credential it names \
+        resolves to, claim to be two snapshots: `\(one)` and `\(other)`. The revision therefore \
+        moves with a secret's value, which means the secret is inside a word cowork quotes in \
+        every reply — and a caller is told its facts went stale because somebody rotated a key \
+        that the configuration it is checking never mentioned.
         """)
         #expect(canaryIsAbsent)
     }

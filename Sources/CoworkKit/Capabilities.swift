@@ -741,7 +741,34 @@ public struct Capabilities: Sendable {
                 + "\((descriptor?.arguments ?? []).joined(separator: "\u{1F}"))\t"
                 + "\(descriptor?.taskDelivery.rawValue ?? "")\t"
                 + "\(descriptor?.output.rawValue ?? "")\t"
-                + "\(descriptor?.verdict.rawValue ?? "")\n"
+                + "\(descriptor?.verdict.rawValue ?? "")\t"
+                // WHICH AUTHORITY THE ROW RUNS UNDER, and this closed an
+                // asymmetry inside this one function rather than a gap at its
+                // edge. The `[provider.*]` block below already digests its
+                // credential reference, and says why in its own words: two files
+                // naming different credentials are two snapshots. A `[cli.*]`
+                // row carries the same pair and neither half reached this line,
+                // so two configurations handing a worker a DIFFERENT SECRET —
+                // or the same secret under a different variable — claimed to be
+                // one snapshot. Reproduced 2026-08-16 by driving the built
+                // binary: both pairs served `cw-snapshot-1-5dfb87dbd6081386`.
+                //
+                //   credential      where cowork reads the secret from
+                //   credential_env  which key the worker finds it under
+                //
+                // Both, and neither standing in for the other: the reader
+                // refuses a half-declared pair precisely because the source name
+                // and the destination name are two different facts, and a
+                // derivation folding them together would undo that.
+                //
+                // THE REFERENCE AND NEVER THE VALUE, on the same rule and for
+                // the same reason the provider line gives: this word is quoted
+                // in every `status` reply, and a resolved secret in a digest is
+                // a secret in a sink it may not enter (ADR 006 clause 4). The
+                // reference is also what actually distinguishes two
+                // configurations — a rotated key is the same file.
+                + "\(descriptor.flatMap(\.credential).map { "\($0.form.rawValue):\($0.name)" } ?? "")\t"
+                + "\(descriptor?.credentialEnvironmentKey ?? "")\n"
         }
         for name in configuration.unrunnableBackends.keys.sorted() {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"

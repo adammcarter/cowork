@@ -221,12 +221,15 @@ use_cases:
         sources:
           - {kind: defect, ref: "REPRODUCED against the built binary 2026-08-16: four pairs of configurations differing only in `args`, only in `task_delivery`, only in `output`, or only in `verdict` each served the identical cw-snapshot-1-52667441b5076057, while a `model_args` control moved it — so the canonical rendering could move and simply did not for these four"}
           - {kind: defect, ref: "Capabilities.snapshotRevision(of:) canonicalised a CLI row as its name, executable, session driver and model arguments alone; the four keys that decide what the worker is run with, how the prompt reaches it, how its answer is read and what counts as success were absent"}
+          - {kind: defect, ref: "REPRODUCED 2026-08-16 by driving the built binary: two configurations differing only in a `[cli.*]` row's `credential`, and two differing only in its `credential_env`, each served the identical cw-snapshot-1-5dfb87dbd6081386 — an asymmetry inside one function, because the `[provider.*]` block two lines away already digested its credential reference and said in its own comment that two files naming different credentials are two snapshots"}
+          - {kind: adr, ref: "ADR 006 clause 4 — a resolved credential may not enter a diagnostic sink, and the revision is quoted in every status reply, so the REFERENCE is digested and never the value"}
           - {kind: adr, ref: "ADR 005 clause 8 — a record stores the snapshot digest as the evidence a finished dispatch is explained by, so a digest blind to what the row does explains the wrong thing"}
           - {kind: existing-row, ref: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about}
     actor: A caller checking whether the facts it holds about a backend are still current
     intent: Detect that the CLI row behind an answer now asks the worker for different work.
     preconditions:
       - Two configurations differ in exactly one key of one `[cli.*]` row, everything else byte-identical.
+      - For the secrecy half, the two configurations are byte-identical and the two SERVERS differ — each environment holds a different secret under the variable the `credential` reference names.
     trigger: A caller compares the `configuration-snapshot-revision` an answer carried against the one a server serves now.
     scenarios:
       - id: dispatch.configuration.the_snapshot_revision_covers_what_a_cli_row_asks_the_worker_to_do.main
@@ -234,13 +237,18 @@ use_cases:
         steps:
           - Serve an answer against a settled CLI row, then against the same row with only `args` changed, only `task_delivery`, only `output`, only `verdict`.
           - Do the same for the model mechanism — a row that declares no `model_args`, one that names a different flag, one that spells the model into the argument differently.
+          - Do the same for the credential pair — the same row naming a different `credential` reference, and the same row writing the same secret under a different `credential_env` key.
           - Write one settled row into two files at two different paths, with two different record roots, and serve an answer from each.
+          - Serve an answer from two servers holding that same file whose environments hold DIFFERENT secrets under the variable the file's `credential` names.
     observable_outcomes:
       - Changing what the process is actually run with (`args`) changes the revision.
       - Changing how the prompt reaches the process (`task_delivery`) changes the revision.
       - Changing how the answer is read out of what the worker printed (`output`) changes the revision.
       - Changing what counts as success at all (`verdict`) changes the revision.
       - Changing whether a row takes a model at dispatch time, which flag carries it, or how it is spelled into the argument changes the revision, because it changes which names a caller may ask for.
+      - Changing which credential a CLI row hands the worker (`credential`) changes the revision, because the same command run under a different authority is a different contract.
+      - Changing which environment key the worker's secret arrives under (`credential_env`) changes the revision, because a worker that finds its secret somewhere else, or not at all, is not doing the same work.
+      - Rotating the secret the reference points at does NOT change the revision — the word names the credential the row points at and never the value behind it, so a digest cowork quotes in every reply can never carry a resolved secret.
       - Two byte-identical files at two different paths produce the SAME revision, so the word is a function of what the configuration says and never of where it lives or when it was asked for.
     host_applicability:
       - host_surface: claude.cli
