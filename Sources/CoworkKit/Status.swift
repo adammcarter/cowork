@@ -212,6 +212,28 @@ public extension DispatchStatus {
     /// which facts appear, in what order, and how absence is spelt — and a
     /// decision made inside the MCP layer is one no test below the transport
     /// can reach.
+    ///
+    /// **HOW TO READ A FENCE, AND IT IS THE SAME RULE AS `next:` BEING LINE ONE.**
+    /// A reply ends in up to three fenced blocks — `--- standing ---`,
+    /// `--- stdout ---` / `--- stderr ---`, `--- liveness ---`, then
+    /// `--- task ---` — and every one of them but the liveness block renders
+    /// SOMEBODY ELSE'S BYTES, verbatim and multi-line. So a caller can write the
+    /// literal line `--- liveness ---` into its standing prose, and a worker can
+    /// write it onto stdout, and a task can carry it. Cowork's fence is
+    /// authoritative for exactly one reason: it is the LAST one.
+    ///
+    /// A consumer therefore **strips the exact task first — everything from the
+    /// last `--- task ---` on, which is caller bytes under no restriction at all
+    /// — and then takes the LAST occurrence of the fence it wants.** A consumer
+    /// that splits on the FIRST reads a caller's text as cowork's, and nothing
+    /// in the reply looks wrong while it does: a forgery spelt in cowork's own
+    /// words is indistinguishable from cowork's own block by construction.
+    /// Measured, the first draft of the test that proves this was satisfied by
+    /// the forged block.
+    ///
+    /// Same shape as the control region at the top. `next:` is trustworthy
+    /// because nothing can get above line one; a fence is trustworthy because
+    /// nothing of cowork's is written below it.
     var rendered: String { rendered(after: nil) }
 
     /// The most `Character`s of a task the head carries. The user's number, and
@@ -500,41 +522,6 @@ public extension DispatchStatus {
                 lines.append("standing.cleanup=\(cleanup.rawValue)")
             }
         }
-        // WHAT THE MIRROR PUBLISHED, AND NOT ONE WORD MORE.
-        //
-        // Present only for a dispatch that has not ended — `Status.of` reads the
-        // state first and hands no liveness at all for a terminal one, because
-        // `Registry.swift:1117` deletes `live/` at settlement and the window
-        // between a terminal state appearing and the directory going is mean
-        // 37.5ms, with 11 of 12 measured rounds catching a PARTIALLY deleted
-        // `live/`. A reader there would report "no output yet" about a dispatch
-        // that wrote 500 bytes and succeeded.
-        //
-        // The vocabulary is the MONITOR's, word for word (`LiveMirror.swift:424`
-        // and `:431`), and deliberately not a second dialect: a user reading a
-        // status and a user watching a monitor must not end up disagreeing about
-        // the same dispatch.
-        //
-        // Notice what is absent. There is no "elapsed since dispatch" and no
-        // "how long it has held this state" — `record.json` has 22 top-level
-        // keys and not one of them is temporal, so both would be cowork stating
-        // what it never established. And there is no arrival clock: see
-        // `MirrorLiveness` for the three mechanisms that refuted it.
-        if let liveness {
-            lines.append("worker-output: " + (liveness.isSilent
-                ? "no output yet: nothing written on either channel"
-                : "stdout \(liveness.stdoutBytesRead) B stderr \(liveness.stderrBytesRead) B"))
-            lines.append("mirror-published-ago: \(Self.seconds(liveness.publishedAgo))s")
-            // A FROZEN BEAT WINS and nothing is said about the worker. The
-            // account is the only evidence there is, and a mirror that has
-            // stopped publishing is reporting nothing about anybody — calling a
-            // wedged flusher a silent worker is the exact confusion this
-            // vocabulary exists to end.
-            lines.append("mirror: " + (liveness.isStale
-                ? "stale: the mirror account did not advance; "
-                    + "nothing is known about the worker"
-                : "live"))
-        }
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
@@ -592,6 +579,79 @@ public extension DispatchStatus {
                 lines.append("--- stderr ---")
                 lines.append(output.standardError.text)
             }
+        }
+        // WHAT THE MIRROR PUBLISHED, AND NOT ONE WORD MORE.
+        //
+        // Present only for a dispatch that has not ended — `Status.of` reads the
+        // state first and hands no liveness at all for a terminal one, because
+        // `Registry.swift:1117` deletes `live/` at settlement and the window
+        // between a terminal state appearing and the directory going is mean
+        // 37.5ms, with 11 of 12 measured rounds catching a PARTIALLY deleted
+        // `live/`. A reader there would report "no output yet" about a dispatch
+        // that wrote 500 bytes and succeeded.
+        //
+        // The vocabulary is the MONITOR's, word for word (`LiveMirror.swift:485`
+        // and `:492`), and deliberately not a second dialect: a user reading a
+        // status and a user watching a monitor must not end up disagreeing about
+        // the same dispatch.
+        //
+        // Notice what is absent. There is no "elapsed since dispatch" and no
+        // "how long it has held this state" — `record.json` has 22 top-level
+        // keys and not one of them is temporal, so both would be cowork stating
+        // what it never established. And there is no arrival clock: see
+        // `MirrorLiveness` for the three mechanisms that refuted it.
+        //
+        // DOWN HERE, BELOW EVERY OTHER BLOCK, AND BEHIND A FENCE OF ITS OWN —
+        // and that is the whole of what separates this from the rest of the
+        // reply. `mirror-published-ago` is a LIVE CLOCK: it is
+        // `now − mtime(<channel>.account)` computed at render time
+        // (`MirrorLiveness.swift:170`), so two reads of one running dispatch
+        // that nothing else touched differ once more than TWENTY MILLISECONDS
+        // separates them. Measured, that silently broke a whole-reply byte
+        // equality assertion about one run in five, and a defect that reads as
+        // flakiness is the class that survives review. Every other line above is
+        // a fact about the dispatch; these vary with the reading. A reader that
+        // wants "did anything change?" compares the region above the fence.
+        //
+        // A BOUNDARY rather than a filter over key names, because a filter
+        // naming today's three lines is correct exactly until a fourth joins
+        // them and then rots in silence. What is excluded is a REGION, and this
+        // function decides what goes in it.
+        //
+        // AND THE POSITION IS WHAT MAKES THE BOUNDARY SAFE TO TRUST. A fence
+        // above `--- standing ---` or the two channels would leave somebody
+        // else's verbatim bytes below it, so a caller writing the literal line
+        // `--- liveness ---` into its standing prose could put arbitrary text
+        // outside the compared region — or be mistaken for cowork's own block
+        // outright. Cowork's fence is authoritative ONLY because it is LAST.
+        //
+        // Nothing is lost by sitting under the transcript, because there is
+        // never a transcript to sit under: liveness is rendered only for a
+        // dispatch that has NOT ended, and `output` is settled at the ending, so
+        // the two are mutually exclusive by construction. Standing prose is
+        // frozen at dispatch and cannot move afterwards. The region above the
+        // fence is therefore genuinely invariant rather than invariant by
+        // convention.
+        //
+        // NO BLOCK, NO FENCE. A fence with nothing under it would be cowork
+        // announcing a region it has nothing to put in, and the simpler rule is
+        // the one a reader can act on: a reply with no fence has no clock in it
+        // and every byte of it is comparable.
+        if let liveness {
+            lines.append("--- liveness ---")
+            lines.append("worker-output: " + (liveness.isSilent
+                ? "no output yet: nothing written on either channel"
+                : "stdout \(liveness.stdoutBytesRead) B stderr \(liveness.stderrBytesRead) B"))
+            lines.append("mirror-published-ago: \(Self.seconds(liveness.publishedAgo))s")
+            // A FROZEN BEAT WINS and nothing is said about the worker. The
+            // account is the only evidence there is, and a mirror that has
+            // stopped publishing is reporting nothing about anybody — calling a
+            // wedged flusher a silent worker is the exact confusion this
+            // vocabulary exists to end.
+            lines.append("mirror: " + (liveness.isStale
+                ? "stale: the mirror account did not advance; "
+                    + "nothing is known about the worker"
+                : "live"))
         }
         // THE EXACT TASK, GENUINELY LAST — after every field cowork writes and
         // after the worker's own channels, and only when a caller asked for it
