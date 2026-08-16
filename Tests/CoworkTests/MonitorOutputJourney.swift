@@ -32,6 +32,41 @@ struct MonitorOutputJourney {
         return nil
     }
 
+    /// The `flush-sequence` an account states once it reflects a REAL FLUSH
+    /// that has settled: non-zero `bytes-read`, and the same sequence read
+    /// twice with a gap between.
+    ///
+    /// NOT the first account that exists, and the difference is a fixture
+    /// defect rather than a preference. `LiveMirror.start` resumes a
+    /// one-second `pulse` at `deadline: .now()`, and `beat` publishes both
+    /// accounts whatever the worker did — so an account now appears at
+    /// `flush-sequence: 0` before a single byte has been flushed, where before
+    /// the heartbeat an account could only exist downstream of a real flush.
+    /// A baseline sampled there is a number the prime flush is still about to
+    /// move, and `initialSequence == finalSequence` below would then read a
+    /// MOVING FIXTURE as a flusher that never wedged. Measured: 2 of 9
+    /// unmutated runs sampled `0` and finished at `1`.
+    ///
+    /// This changes only WHEN the baseline is taken. The three assertions this
+    /// row exists for are untouched, and the stall assertion keeps its full
+    /// force: the worker is blocked on the gate from `prime` until the FIFO is
+    /// in place, so nothing can move the sequence between this reading and the
+    /// stall.
+    private func flushedSequence(at file: URL, within seconds: TimeInterval = 15) -> String? {
+        let deadline = Date().addingTimeInterval(seconds)
+        var previous: String?
+        while Date() < deadline {
+            let text = account(at: file, within: 0.1)
+            guard (UInt64(field("bytes-read", in: text) ?? "") ?? 0) > 0,
+                  let sequence = field("flush-sequence", in: text)
+            else { usleep(50_000); continue }
+            if previous == sequence { return sequence }
+            previous = sequence
+            usleep(200_000)
+        }
+        return previous
+    }
+
     private func field(_ name: String, in account: String?) -> String? {
         account?.split(separator: "\n").compactMap { line -> String? in
             guard line.hasPrefix("\(name):") else { return nil }
@@ -407,7 +442,7 @@ struct MonitorOutputJourney {
                 let id = minted(replies, at: 2)
                 let live = records.appendingPathComponent(id).appendingPathComponent("live")
                 let accountFile = live.appendingPathComponent("stdout.account")
-                initialSequence = field("flush-sequence", in: account(at: accountFile))
+                initialSequence = flushedSequence(at: accountFile)
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-monitor")),
