@@ -205,20 +205,34 @@ public enum MonitorDirective {
 
         let root = URL(fileURLWithPath: asked.root)
         let index = root.appendingPathComponent(".monitors").appendingPathComponent(asked.token)
-        guard let named = try? String(contentsOf: index, encoding: .utf8) else {
-            // SAID, not silent. A token naming no index is the shape an endpoint
-            // dispatch used to mint, and answering it with nothing but a status
-            // number sent a reader looking for a fault in the worker.
-            FileHandle.standardError.write(Data((
+        guard let named = try? String(contentsOf: index, encoding: .utf8),
+              !named.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // SAID, not silent — and said on STDOUT.
+            //
+            // Which descriptor is not a detail. Line one of this stream is the
+            // only line a reader may take as cowork speaking, and a reader
+            // capturing this command is capturing its stdout; a diagnostic on
+            // the other descriptor is one most callers never see. Measured
+            // today: written to stderr, the row requiring this line found not
+            // one byte — the exact silence it exists to forbid, reintroduced by
+            // a rewrite of the surrounding function.
+            //
+            // An index that exists but holds nothing is the same fault as one
+            // that does not exist: in both, this token names nothing to watch.
+            standardOutputLine(
                 "monitor: no dispatch is indexed under this token — it names nothing to watch: "
-                + "\(HostileScalars.escaping(asked.token)) under \(root.path)\n").utf8))
+                + "\(HostileScalars.escaping(asked.token)) under \(root.path)")
             return 66
         }
         let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !identifier.isEmpty else { return 66 }
 
         return Monitor(root: root, id: DispatchID(value: identifier), bound: asked.bound,
                        every: asked.every, include: asked.include, emit: asked.emit).observe()
+    }
+
+    /// One line on the descriptor a caller of this command is capturing.
+    private static func standardOutputLine(_ text: String) {
+        FileHandle.standardOutput.write(Data((text + "\n").utf8))
     }
 
     /// The command deliberately has one narrow duration spelling: it is a
