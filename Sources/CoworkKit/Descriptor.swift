@@ -19,7 +19,13 @@ public struct Descriptor: Equatable, Sendable {
     /// How the answer is read out of what the worker printed. A closed set:
     /// configuration selects a reviewed extractor and can never author one
     /// (ADR 007 clause 2).
-    public enum Output: String, Equatable, Sendable {
+    ///
+    /// `Codable` because a SETTLEMENT records which extractor replaced the
+    /// retained transcript, and a reader is told that from the record rather
+    /// than from today's configuration file. Deriving it at read time would be
+    /// cowork describing a past dispatch with a present file — the same class of
+    /// claim `configuration-snapshot-revision` exists to make checkable.
+    public enum Output: String, Equatable, Sendable, Codable {
         case raw
         case jsonField = "json_field"
         case streamJSONResult = "stream_json_result"

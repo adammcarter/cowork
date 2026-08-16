@@ -549,6 +549,30 @@ public extension DispatchStatus {
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
+        // WHICH ANSWER THIS SURFACE IS SERVING, in the same word `output` uses
+        // for the same question.
+        //
+        // `status` and `output` answer "what did the worker say?" and, for a row
+        // with a configured extractor, they answer it with different bytes.
+        // Measured against the built binary at `ba886c6`, one settled
+        // `stream_json_result` dispatch: 48 bytes here against 258 there. Both
+        // were honest about themselves and neither named the difference, so a
+        // caller comparing them could not tell design from defect.
+        //
+        // ONE VOCABULARY, deliberately. A second dialect would be two surfaces
+        // able to disagree about the words for their own disagreement, which is
+        // the defect wearing a hat — the same reason the liveness block borrows
+        // the monitor's words rather than inventing its own.
+        //
+        // Stated ALWAYS rather than only when an extractor ran. A line that
+        // appeared only on the interesting case would make its absence the
+        // claim, and absence is the one thing a reader cannot trust: nothing
+        // renders it, so anybody else's bytes can supply it.
+        if let output {
+            lines.append("served: " + (output.extractedBy.map {
+                "extracted_answer (\($0.rawValue))"
+            } ?? "transcript"))
+        }
         // Usage immediately after output, and only when an observation was
         // recorded. `nil` renders no usage lines at all so a pre-feature record
         // stays byte-identical; an observed `not_reported` still speaks.

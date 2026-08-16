@@ -590,9 +590,40 @@ public struct RetainedOutput: Equatable, Sendable, Codable {
     public let standardOutput: Transcript
     public let standardError: Transcript
 
-    public init(standardOutput: Transcript, standardError: Transcript = Transcript(text: "")) {
+    /// WHICH REVIEWED EXTRACTOR REPLACED THE TRANSCRIPT HERE, or `nil` when
+    /// nothing did and these bytes are the worker's as captured.
+    ///
+    /// **Two tools answered the same question differently and neither said so.**
+    /// Measured against the built binary at `ba886c6`, one settled
+    /// `stream_json_result` dispatch: `status` served 48 bytes — the extracted
+    /// answer — and `output` served 258, the raw stream-json transcript with its
+    /// progress lines. `Registry.retainedOutput` replaces what is RETAINED;
+    /// `Registry.seal` writes the guardian's RAW capture into the generation the
+    /// `output` tool pages from. Both are honest about themselves, and no field
+    /// on either surface named the difference — so a caller comparing them had
+    /// nothing to tell design from defect.
+    ///
+    /// They are not made to agree, because agreeing means one of them stops
+    /// being served and both are wanted: the raw transcript is the only place
+    /// the worker's progress stream survives, and the extracted answer is the
+    /// only thing usable as an answer.
+    ///
+    /// **RECORDED RATHER THAN DERIVED, and that is the load-bearing part.** A
+    /// configuration file can change between a dispatch settling and a caller
+    /// reading it — a server holds its snapshot for life — so deriving this from
+    /// today's descriptor would be describing a past dispatch with a present
+    /// file. This is a fact about what cowork DID, and it belongs with the
+    /// bytes it describes.
+    ///
+    /// Optional, so a record written before this field existed decodes to `nil`
+    /// and reads as an untouched transcript, which is exactly what it holds.
+    public let extractedBy: Descriptor.Output?
+
+    public init(standardOutput: Transcript, standardError: Transcript = Transcript(text: ""),
+                extractedBy: Descriptor.Output? = nil) {
         self.standardOutput = standardOutput
         self.standardError = standardError
+        self.extractedBy = extractedBy
     }
 
     /// Whether everything the worker said was kept. Independent of whether the

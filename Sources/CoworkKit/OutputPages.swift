@@ -214,6 +214,21 @@ public struct OutputPages: Sendable {
         // fell in its own slice — and a number that shrank as a caller paged
         // backwards would be a different claim on every page.
         fields.append(("redactions", "\(extent.redactions ?? 0)"))
+        // WHICH ANSWER THIS SURFACE IS SERVING, in the same word `status` uses
+        // for the same question.
+        //
+        // ALWAYS `transcript`, and that is a fact about this tool rather than a
+        // constant nobody thought about: a page serves the SEALED GENERATION,
+        // which is the guardian's raw capture as the worker wrote it. No
+        // extractor reaches it. `status` renders the RETAINED output, which an
+        // extractor may have replaced, and it says `extracted_answer` when one
+        // did — so two readings that agree here really are the same bytes, and
+        // two that differ have said out loud that they differ.
+        //
+        // Measured against the built binary at `ba886c6`: for one settled
+        // `stream_json_result` dispatch this surface served 258 bytes and
+        // `status` served 48, and nothing on either named the difference.
+        fields.append(("served", "transcript"))
 
         var text: String?
         if request.asText {

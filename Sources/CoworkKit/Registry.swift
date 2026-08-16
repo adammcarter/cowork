@@ -2019,7 +2019,18 @@ public actor Registry {
                                        // with the count rather than being lost
                                        // at the extraction (ADR 006 clause 7).
                                        redactions: run.standardOutput.redactions),
-            standardError: run.standardError)
+            standardError: run.standardError,
+            // WHAT COWORK DID TO THE TRANSCRIPT, recorded beside the bytes it
+            // did it to. `output` pages the raw capture sealed elsewhere in this
+            // file, so these two surfaces genuinely serve different bytes — and
+            // until this was written down, neither said so. Recorded here rather
+            // than derived at read time because a configuration file can change
+            // between a settlement and a reader.
+            // MEASURED, pinning this to `nil`: the journey's extracted arm
+            // reddens — both surfaces say `transcript` while the bytes differ —
+            // and its raw arm stays green. The word is tracking the bytes rather
+            // than the arm's name.
+            extractedBy: output)
     }
 
     /// The ending a cancellation commits. `cancelled.requested` says who asked,

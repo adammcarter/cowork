@@ -828,3 +828,52 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.output.status_and_output_say_which_answer_they_are_serving
+    title: status and output each say which answer they are serving, in one vocabulary
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, output, integrity, adr-020, adr-007]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16, measured against the built binary at `ba886c6`: for one settled `stream_json_result` dispatch, `status` served 48 bytes — the extracted answer plus the continuation line — and `output` served 258, the raw stream-json transcript with its progress lines. No field on either surface named the difference"}
+          - {kind: measurement, ref: "2026-08-16: `Registry.retainedOutput` replaces the retained transcript with the extractor's `result` field, and that is what `status` renders. `Registry.seal` writes the guardian's RAW capture into the sealed generation `OutputPages` pages from. Two different values from the same run, deliberately, and separately honest — `output`'s own `bytes-retained` matches what it serves"}
+          - {kind: decided, ref: "2026-08-16: they are NOT made to agree. Agreeing means one of them stops being served and both are wanted — the raw transcript is the only place the worker's progress stream survives, and the extracted answer is the only thing usable as an answer. Deleting either loses evidence"}
+          - {kind: decided, ref: "2026-08-16: ONE vocabulary across both surfaces. A second dialect would be two surfaces able to disagree about the words for their own disagreement, which is the defect wearing a hat — the same reason the liveness block borrows the monitor's words rather than inventing its own"}
+          - {kind: decided, ref: "2026-08-16: the fact is RECORDED at settlement rather than derived at read time. A configuration file can change between a dispatch settling and a caller reading it — a server holds its snapshot for life — so deriving it from today's descriptor would describe a past dispatch with a present file"}
+          - {kind: decided, ref: "2026-08-16: stated ALWAYS rather than only when an extractor ran. A line appearing only on the interesting case makes its ABSENCE the claim, and absence is the one thing a reader cannot trust — nothing renders it, so anybody else's bytes can supply it. See `dispatch.observe.a_key_cowork_did_not_state_reads_as_absent`"}
+    actor: A caller reading a worker's answer from whichever tool it reached for
+    intent: Know whether the bytes in front of it are the whole transcript or an extracted answer.
+    preconditions:
+      - "One CLI row declaring `output = \"stream_json_result\"`, and one declaring no extractor at all."
+      - The worker prints the same two stream-json lines in both cases, so the only difference between the runs is what the configuration asks cowork to do with them.
+    trigger: A caller reads one settled dispatch through `status` and through `output`.
+    scenarios:
+      - id: dispatch.output.status_and_output_say_which_answer_they_are_serving.main
+        kind: steps
+        steps:
+          - Dispatch to a row with a configured extractor, settle it, and read both surfaces.
+          - Dispatch the same worker to a row with no extractor, settle it, and read both surfaces.
+          - Compare the bytes each surface served, and compare the word each uses to describe itself.
+    observable_outcomes:
+      - Both surfaces state which answer they are serving, in the same key and the same vocabulary.
+      - "`output` always describes itself as the transcript, because it pages the sealed capture as the worker wrote it and no extractor reaches that."
+      - "`status` describes itself as an extracted answer, naming the extractor, exactly when one replaced the transcript."
+      - The two words are equal precisely when the two surfaces served the same bytes — so a caller comparing them can tell agreement from a difference that was designed.
+      - A row with no extractor has both surfaces agreeing in word and in bytes, which is what proves the word tracks what was served rather than which row it was.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
