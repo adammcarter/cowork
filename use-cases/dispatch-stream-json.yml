@@ -125,3 +125,51 @@ use_cases:
     host_applicability: [{host_surface: claude.cli, supported: true}]
     verification_policy: {mode: requirements, requirements: [{evidence_kind: live_demo, required_verifiers: [journey], minimum_count: 1}]}
     approval_policy: {mode: none}
+
+  - id: dispatch.stream_json.a_configured_extractor_runs_whatever_judges_the_ending
+    title: The extractor a row configures runs whatever rule judges that row's ending
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, output, verdict, stream-json, configuration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16: `Guardian.swift:1021` parses the stream-json result only when `verdictRule == .declaredResult`, and `Registry.swift:1985` `retainedOutput` then guards on `output == .streamJSONResult, let streamResult`. A row pairing `output = \"stream_json_result\"` with `verdict = \"exit_code\"` loads clean, reports nothing unimplemented, runs, and keeps the raw protocol frames"}
+          - {kind: measurement, ref: "2026-08-16: the repository documents the defect against itself — `examples/config.toml:46-59` names `Guardian.swift`, says the parse is \"gated on the verdict rule rather than on the declared output shape\", and prices the consequence"}
+          - {kind: measurement, ref: "2026-08-16: the user's own `cursor` row in `~/.cowork/config.toml` is configured exactly that way and its answers come back as JSONL frames"}
+          - {kind: measurement, ref: "2026-08-16: `Configuration.swift:908-913` is this repository's own convention for a key it parses and does not act on — `verdict = \"stop_reason\"` is reported as `parsedButNotPerformed`. This pairing gets no such line, so the silence is the defect and not the frames"}
+          - {kind: decided, ref: "2026-08-16: the gate WIDENS rather than moves. `verdict = \"declared_result\"` needs the parsed result to judge with (`Registry.swift:1949` and `:1957`), so a fix that replaced the verdict-rule gate with an output-shape gate would silently stop judging a `declared_result` row whose output is raw — and every `declared_result` fixture in the suite also declares `stream_json_result`, so nothing would have caught it"}
+          - {kind: measurement, ref: "2026-08-16: `Guardian` already holds `outputKind` (`Guardian.swift:316`) beside `verdictRule` (`:310`), frozen at launch for exactly this reason, so the widened gate needs no new state"}
+    actor: A caller configuring a streaming CLI whose ending is honestly judged by its exit status
+    intent: Read the worker's answer rather than the wire it arrived on.
+    preconditions:
+      - "A CLI row declaring `output = \"stream_json_result\"` and `verdict = \"exit_code\"`."
+    trigger: The dispatch settles and the caller reads the answer surface.
+    scenarios:
+      - id: dispatch.stream_json.a_configured_extractor_runs_whatever_judges_the_ending.main
+        kind: steps
+        steps:
+          - Run a stream-json worker that emits a progress frame and a final result frame, and exits zero.
+          - Read the settled answer surface.
+          - "Run a second row declaring `verdict = \"declared_result\"` with `output = \"raw\"`, whose worker exits zero and declares `is_error: true`, and read its ending."
+    observable_outcomes:
+      - The answer surface holds the worker's `result` field, so the configured extractor ran.
+      - No protocol framing survives in the answer surface, because a substring match on the answer is satisfied by the whole unread wire and proves nothing on its own.
+      - "The verdict still comes from the exit status — `succeeded (exit_code_only)` — because `output` says how the answer is read and never what decides the ending."
+      - "A `declared_result` row keeps its parsed result whatever its `output` says: a worker exiting zero while declaring an error still ends `failed (declared)`."
+      - "A `raw` row keeps its transcript byte for byte, so `output` is never made to mean nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

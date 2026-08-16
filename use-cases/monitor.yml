@@ -791,3 +791,141 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: monitor.an_arrival_count_moves_only_on_the_channel_that_received_bytes
+    title: A channel's arrival count moves when that channel receives bytes, and never when the other one does
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, monitor, mirror, integrity]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16: `LiveMirror.swift:127` publishes `flush-sequence` and `last-arrival-flush` from the SAME variable, so the field named for arrival carries no arrival information whatever"}
+          - {kind: measurement, ref: "2026-08-16: that variable — `sequence`, declared at `LiveMirror.swift:35` — belongs to the MIRROR and not to a channel. `flush()` bumps it for whichever channel moved (`:100`) and `beat()` republishes both accounts (`:84`), so a channel that has never received a byte publishes a non-zero arrival count the moment the other channel receives one"}
+          - {kind: measurement, ref: "2026-08-16, driving the shipped binary: a worker writing eleven bytes to stdout alone produced `last-arrival-flush: 1` AND `flush-sequence: 1` in stderr's account, whose own `bytes-read` was 0. The same held with the channels swapped"}
+          - {kind: decided, ref: "2026-08-16: `flush-sequence` is fixed by the same change and is not a widening of scope. `LiveMirror.swift:40` and this file's own `the_flusher_publishes_its_own_liveness` row both say it moves \"when and only when a channel's read moved\", and a mirror-wide counter cannot mean that. Moving `sequence` onto `Channel` settles both fields at once"}
+    actor: A reader deciding whether a worker has gone quiet on one channel
+    intent: Tell a silent channel from a busy one.
+    preconditions:
+      - A dispatch is running with a live mirror and both channel accounts published.
+    trigger: The worker writes to exactly one channel and the reader reads both accounts.
+    scenarios:
+      - id: monitor.an_arrival_count_moves_only_on_the_channel_that_received_bytes.main
+        kind: steps
+        steps:
+          - Run a worker that writes a known number of bytes to one channel and then holds still.
+          - Wait for the speaking channel's account to report those bytes.
+          - Read the silent channel's account, republished on a beat after the write, so what it says was published after the event and not before it.
+          - Repeat with the channels swapped.
+    observable_outcomes:
+      - "The speaking channel's `last-arrival-flush` has moved, because bytes really arrived there."
+      - "The silent channel's `last-arrival-flush` is still zero, because nothing arrived there — a counter that reports the other channel's arrivals is worse than none."
+      - "The silent channel's `flush-sequence` is still zero, because its read never moved, which is the only thing that field has ever claimed to mean."
+      - Both arms are asserted, because an arm that only watched the silent channel would pass on a build that published zero everywhere.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.a_command_is_minted_only_where_there_is_something_to_watch
+    title: Cowork mints a monitor command only for a dispatch that has a mirror to watch
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, monitor, endpoint, integrity]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16, measured against the built binary: the command minted into an ENDPOINT dispatch's reply produced zero bytes and exited 66"}
+          - {kind: measurement, ref: "2026-08-16: `Registry.swift:276` `prepareLiveMirror` is what writes `.monitors/<token>`, the file the command resolves, and it is called from exactly one place — `Dispatcher.swift:1087`, on the process path. An endpoint dispatch never reaches it"}
+          - {kind: measurement, ref: "2026-08-16: the two mint sites disagree. `Status.swift:273` gates on `!state.isTerminal`; `main.swift:1126` inside `directing(_:)` mints unconditionally, with no gate at all"}
+          - {kind: measurement, ref: "2026-08-16, driving the shipped binary through the MCP conversation: `.monitors/<token>` was confirmed present for a CLI dispatch and absent for an endpoint dispatch, and both replies carried the same `monitor: ` line"}
+          - {kind: decided, ref: "2026-08-16: the gate is whether the token resolves under the SAME records root the command itself would use. `MonitorDirective.rendered(for:)` already resolves that root from `COWORK_RECORDS` or `~/.cowork/dispatches` (`LiveMirror.swift:157`), so mint and command cannot disagree — and neither mint site needs its own rule"}
+          - {kind: decided, ref: "2026-08-16: the same gate closes a second hole nobody had staged. `Registry.swift:288` `removeLiveArtifacts` deletes the token at settlement, so a dispatch that ended between its launch and its mint reply would otherwise be handed a command that was dead before it was written"}
+    actor: An agent handed a command and told to run it
+    intent: Never be given an instruction that cannot work.
+    preconditions:
+      - One station holding a CLI row and an endpoint provider, so the two kinds are compared side by side.
+    trigger: The caller dispatches to each and reads the reply cowork minted.
+    scenarios:
+      - id: monitor.a_command_is_minted_only_where_there_is_something_to_watch.main
+        kind: steps
+        steps:
+          - Dispatch to a CLI backend and read whether the token index resolves and whether the reply carries a monitor command.
+          - Dispatch to an endpoint backend and read the same two facts.
+    observable_outcomes:
+      - "A dispatch whose `.monitors/<token>` resolves carries a `monitor: ` line, because a build that removed the line everywhere would take the feature away rather than fix it."
+      - "A dispatch whose `.monitors/<token>` does not resolve carries none, because a minted command is an instruction and cowork does not instruct a caller to run what it has established cannot work."
+      - Whether the token resolves is read off the filesystem rather than assumed from the backend's kind, so a change that gave endpoints a mirror fails this as a fixture rather than passing it as a verdict.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.a_command_that_cannot_watch_says_so_rather_than_exiting_in_silence
+    title: A monitor command that cannot resolve its token says why instead of exiting silently
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, monitor, diagnostics, integrity]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16: `MonitorDirective.run` answers an unresolvable token with `return 66` and not one byte — `LiveMirror.swift:170` for a token file it cannot read, `:172` for one that is empty"}
+          - {kind: measurement, ref: "2026-08-16, driving the shipped binary: a command copied from a live dispatch's reply and run after that dispatch settled emitted zero bytes and exited 66. `Registry.swift:288` `removeLiveArtifacts` deletes the token at settlement, so this is the ordinary end of every dispatch and not an exotic staging"}
+          - {kind: measurement, ref: "2026-08-16: no mint-side gate can reach this caller, which is why both halves are needed. A caller who copied the command while it worked still holds it afterwards"}
+          - {kind: decided, ref: "2026-08-16: the spelling follows the two that already exist next door. `observe()` says `monitor: records root unavailable: <path>` before its own 66 (`LiveMirror.swift:285`), and `record unavailable: <id>` is stated for a token that resolves to no record. Only the token that resolves to nothing was silent"}
+          - {kind: decided, ref: "2026-08-16: the line names the TOKEN and the RECORDS ROOT, because a root the caller got wrong and a dispatch that has ended are the two things a reader has to tell apart, and neither is recoverable from the other"}
+    actor: An agent running a command it was given earlier
+    intent: Learn why the watch cannot start, rather than reading silence.
+    preconditions:
+      - A dispatch was minted a monitor command while it was live, and has since settled.
+    trigger: The caller runs the copied command.
+    scenarios:
+      - id: monitor.a_command_that_cannot_watch_says_so_rather_than_exiting_in_silence.main
+        kind: steps
+        steps:
+          - Dispatch a worker, copy the minted command, then cancel and settle the dispatch.
+          - Confirm the token index no longer resolves.
+          - Run the copied command and read every byte it emitted and the status it exited with.
+    observable_outcomes:
+      - It emits at least one line, because silence from a watch reads exactly like work still in progress — the failure this whole feature exists to prevent.
+      - "The diagnostic is on cowork's own control line, the way `records root unavailable` already is, because line one is the only line in this stream a reader may take as cowork speaking."
+      - It names which token could not be resolved, so a caller holding several copied commands can tell which one died.
+      - It names which records root it looked in, so a root the caller got wrong is distinguishable from a dispatch that has ended.
+      - "It exits 66, a records fault — the same status an identifier naming no record already gets, and never a code that could read as an ending."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
