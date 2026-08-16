@@ -29,6 +29,23 @@ struct UnknownIdentifierJourney {
         stage = try JourneyStage()
     }
 
+    /// Hold until cowork's mirror has published an account for this dispatch,
+    /// which is the precondition for a reply carrying a liveness block at all.
+    ///
+    /// A bounded poll rather than a sleep: a sleep long enough to be safe under
+    /// load is a sleep paid on every green run, and one short enough not to be
+    /// is the flake it was meant to remove.
+    private static func waitForMirror(of id: String, in environment: [String: String]) {
+        guard let root = environment["COWORK_RECORDS"] else { return }
+        let account = URL(fileURLWithPath: root).appendingPathComponent(id)
+            .appendingPathComponent("live").appendingPathComponent("stdout.account")
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: account.path) { return }
+            usleep(20_000)
+        }
+    }
+
     @Test func `an identifier nobody issued is refused by name on every tool that takes one`()
         throws
     {
@@ -63,7 +80,25 @@ struct UnknownIdentifierJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "keep going", "backend": "slow", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in
+                // STAGED BEFORE THE FIRST READ, and the bracket is the point.
+                //
+                // The block this test steps over exists only once cowork's own
+                // mirror has published an account, and the mirror beats on its
+                // own clock. Read immediately after `dispatch` returns, the
+                // first status can arrive before the first publication — and the
+                // staging assertion below then fails while nothing whatever is
+                // wrong with the product.
+                //
+                // Measured on byte-identical code: green in isolation, green in
+                // a whole suite at 18:26, red in the same suite at 21:13 under
+                // heavier load. So the fixture waits for its own precondition
+                // and names the machine when it cannot get one — the discipline
+                // `ARecordChangesOnlyWhenItsDispatchDoesJourney` already carries,
+                // and which this file was missed out of when that one was fixed.
+                Self.waitForMirror(of: identifier(replies[2]), in: environment)
+                return .call(id: 3, "status", ["id": identifier(replies[2])])
+            },
             { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
