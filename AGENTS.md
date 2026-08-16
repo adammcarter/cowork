@@ -85,9 +85,11 @@ edit a repo.
       a flake is red you have not diagnosed yet, not red you may keep.
 
   COWORK NEVER STATES WHAT IT HAS NOT ESTABLISHED
-      a verdict carries its STRENGTH. containment has no `clean` case,
-      because nothing performs that check. absent evidence is never
-      filled in with success. this rule has killed more bad design in
+      a verdict carries its STRENGTH. absent evidence is never filled
+      in with success. `containment: clean` is NARROW and EARNED — the
+      declared discovery mechanisms ran and found no verified survivor
+      (`Status.swift:185`, ADR 022 clause 11) — and is never a synonym
+      for "nothing went wrong". this rule has killed more bad design in
       this repo than any other.
 
   NO PER-AGENT CODE, EVER
