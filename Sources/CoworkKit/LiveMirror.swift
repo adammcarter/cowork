@@ -245,7 +245,15 @@ private struct Monitor {
         // LINE ONE, unprefixed and byte-unchanged. It is the control region:
         // the only line in this stream a reader may take as cowork instructing
         // them, and everything below it is dated evidence.
-        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(live.appendingPathComponent("stdout").path)")
+        //
+        // The path is ESCAPED, and this line is why the profile matters rather
+        // than a place it happens to apply. The identifier is a path COMPONENT
+        // here, so a control scalar inside it lands in the one line that tells a
+        // reader never to filter this stream — the worst position in the file
+        // for a forged line to appear. Ordinary text passes through
+        // `HostileScalars.escaping` untouched, so this line stays byte-identical
+        // for every identifier that is one.
+        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(HostileScalars.escaping(live.appendingPathComponent("stdout").path))")
 
         let start = Date()
         /// One dated line. Every line after the boundary statement carries the
@@ -257,8 +265,14 @@ private struct Monitor {
             line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + text)
         }
 
+        // ESCAPED, like every other rendering of this value. The identifier is
+        // resolved from `.monitors/<token>` — a FILE — so it is caller-supplied
+        // in exactly the way a backend name is, and this site is reached
+        // precisely when the record cannot be read, which is the state a planted
+        // identifier produces. Guarding only the site that needs a readable
+        // record would guard the one an attacker never arrives at.
         guard let opening = try? store.record(id) else {
-            say("record unavailable: \(id.value)", at: start)
+            say("record unavailable: \(HostileScalars.escaping(id.value))", at: start)
             return 66
         }
         // THE HEADER, and its keys are a CLOSED set on purpose. This command
@@ -293,7 +307,7 @@ private struct Monitor {
 
         while true {
             guard let record = try? store.record(id) else {
-                say("record unavailable: \(id.value)")
+                say("record unavailable: \(HostileScalars.escaping(id.value))")
                 return 66
             }
             let now = Date()

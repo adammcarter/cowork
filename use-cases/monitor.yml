@@ -744,3 +744,48 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: monitor.an_unresolvable_identifier_cannot_forge_a_line_of_the_monitors_own
+    title: An identifier the root cannot resolve can never write a line of cowork's own either
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, monitor, security, integrity]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-08-16: found while hardening the backend-name row and confirmed by running the command. The identifier is resolved from `.monitors/<token>` — a FILE — so it is caller-supplied in exactly the way a backend name is, by anyone who can write inside the records root. Three sites render it and only one escaped it"}
+          - {kind: measurement, ref: "2026-08-16: the arrangement was the worst of the three possible ones. The guarded site (the `dispatch:` header line) is reached only when the record opens cleanly; BOTH unguarded sites are the `record unavailable` lines, reached precisely when it does not — which is the state a planted identifier produces. The guarded site was the one an attacker never arrives at"}
+          - {kind: measurement, ref: "2026-08-16: the red run also surfaced a third site nobody had counted — the BOUNDARY STATEMENT. The identifier is a path component in `stream: <root>/<id>/live/stdout`, so a planted line feed split cowork's own control line, the one that tells a reader never to filter this stream. Worse than either `record unavailable` site and invisible until the value was actually planted"}
+          - {kind: decided, ref: "2026-08-16: escaping is applied to the whole rendered path rather than to the component, because `HostileScalars.escaping` passes ordinary text through untouched — so the boundary statement stays byte-identical for every identifier that is one, and the row asserting it whole is unaffected"}
+    actor: An agent reading a monitor's stream as instruction, having been told never to filter it
+    intent: Trust that every line in the stream was written by cowork.
+    preconditions:
+      - The token index a monitor resolves holds an identifier carrying a line feed, a carriage return, and a forged state and verdict.
+    trigger: The monitor resolves that identifier and finds no record under it.
+    scenarios:
+      - id: monitor.an_unresolvable_identifier_cannot_forge_a_line_of_the_monitors_own.main
+        kind: steps
+        steps:
+          - Plant a forged identifier in the token index before the monitor starts, because the index is read once on the way in.
+          - Run the minted command and read every byte it emitted, and the status it exited with.
+    observable_outcomes:
+      - The caller still gets to see which identifier could not be resolved, so the defence is not achieved by hiding the fact.
+      - The hostile scalars appear as visible escapes rather than as bytes, on both lines that state the value.
+      - The boundary statement stays one line, so cowork's own control region cannot be split by a value from a file.
+      - No forged state or verdict line appears anywhere else in the stream.
+      - An identifier naming no record exits 66, a records fault, rather than any code that would read as an ending.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
