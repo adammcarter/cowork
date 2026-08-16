@@ -296,6 +296,36 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         }
     }
 
+    // MARK: The directory is never listed
+
+    @Test func `rename temps, a rotation copy and write-then-rename debris change nothing`() throws {
+        #expect(canaryIsAbsent)
+        // Measured in a real `live/`: Foundation's own `stdout.sb-eb45c177-WbqpsT`,
+        // LiveMirror's `.{channel}.account.<UUID>` temps, and `<channel>.0`
+        // rotation copies (`LiveMirror.swift:115-118`). A reader that LISTS the
+        // directory to find its channels finds files that are not channels; one
+        // that `stat`s two fixed paths cannot.
+        let clean = try plantRunning(10, stdoutBytesRead: 137, stderrBytesRead: 41)
+        let littered = try plantRunning(11, stdoutBytesRead: 137, stderrBytesRead: 41, debris: true)
+
+        let answers = try statuses(of: [clean, littered])
+        let tidy = try #require(answers[clean])
+        let messy = try #require(answers[littered])
+
+        #expect(fact(Self.outputKey, in: messy) == fact(Self.outputKey, in: tidy), """
+            debris in the mirror directory changed what a caller is told about the worker: \
+            \(fact(Self.outputKey, in: messy) ?? "nothing") against \
+            \(fact(Self.outputKey, in: tidy) ?? "nothing")
+            """)
+        #expect(fact(Self.mirrorKey, in: messy) == fact(Self.mirrorKey, in: tidy),
+                "debris changed the mirror's liveness: \(messy)")
+        #expect(fact(Self.outputKey, in: messy) == "stdout 137 B stderr 41 B",
+                "and neither reading is the right one: \(messy)")
+    }
+
+//: @use-case:end dispatch.observe.status_says_what_the_mirror_published_and_no_more
+
+//: @use-case:dispatch.observe.a_one_shot_reader_never_claims_a_silence_it_did_not_watch
     // MARK: The one age a single read can establish
 
     @Test func `a fresh mirror reads as live and a half-minute-old one reads as stale, in the monitor's words`() throws {
@@ -396,33 +426,6 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
                 "a mirror clamped to zero age is not stale: \(text)")
     }
 
-    // MARK: The directory is never listed
-
-    @Test func `rename temps, a rotation copy and write-then-rename debris change nothing`() throws {
-        #expect(canaryIsAbsent)
-        // Measured in a real `live/`: Foundation's own `stdout.sb-eb45c177-WbqpsT`,
-        // LiveMirror's `.{channel}.account.<UUID>` temps, and `<channel>.0`
-        // rotation copies (`LiveMirror.swift:115-118`). A reader that LISTS the
-        // directory to find its channels finds files that are not channels; one
-        // that `stat`s two fixed paths cannot.
-        let clean = try plantRunning(10, stdoutBytesRead: 137, stderrBytesRead: 41)
-        let littered = try plantRunning(11, stdoutBytesRead: 137, stderrBytesRead: 41, debris: true)
-
-        let answers = try statuses(of: [clean, littered])
-        let tidy = try #require(answers[clean])
-        let messy = try #require(answers[littered])
-
-        #expect(fact(Self.outputKey, in: messy) == fact(Self.outputKey, in: tidy), """
-            debris in the mirror directory changed what a caller is told about the worker: \
-            \(fact(Self.outputKey, in: messy) ?? "nothing") against \
-            \(fact(Self.outputKey, in: tidy) ?? "nothing")
-            """)
-        #expect(fact(Self.mirrorKey, in: messy) == fact(Self.mirrorKey, in: tidy),
-                "debris changed the mirror's liveness: \(messy)")
-        #expect(fact(Self.outputKey, in: messy) == "stdout 137 B stderr 41 B",
-                "and neither reading is the right one: \(messy)")
-    }
-
     // MARK: The three ages that are not knowable from one read
 
     @Test func `no reply states how long the worker has been quiet, or in this state, or since dispatch`() throws {
@@ -456,4 +459,4 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
     }
 }
 
-//: @use-case:end dispatch.observe.status_says_what_the_mirror_published_and_no_more
+//: @use-case:end dispatch.observe.a_one_shot_reader_never_claims_a_silence_it_did_not_watch

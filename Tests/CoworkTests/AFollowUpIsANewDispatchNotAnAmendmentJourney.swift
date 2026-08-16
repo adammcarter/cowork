@@ -119,12 +119,53 @@ struct AFollowUpIsANewDispatchNotAnAmendmentJourney {
                 transcripts: joining them would invent a conversation nobody can page \
                 through: \(next.status)
                 """)
-        #expect(fact("task", in: next.status) == followUpPayload("\(subject), turn two"),
+        // THE CALL CHANGED, AND THE CLAIM DID NOT — and this is the one of the
+        // three where that mattered, because nothing else in this repository
+        // proves it.
+        //
+        // It read `fact("task", …)` off the reply `followedUp` already had,
+        // because `Status.swift:327` stated a bare `task:` on every reply. That
+        // key is REMOVED, not renamed and not aliased: what a default reply now
+        // carries is a bounded, escaped HEAD, and a head is not the caller's
+        // bytes. Comparing a head against the payload would pass here only
+        // because this payload happens to be 57 ASCII characters — it would stop
+        // proving anything the moment somebody lengthened the fixture, which is
+        // the quietest way for a claim to stop being tested.
+        //
+        // So the exact bytes are asked for by name, in a second read. The claim
+        // is the one it always was, proved on the same evidence it always used:
+        // the follow-up's own record holds the task its CALLER gave, and never
+        // the predecessor's. Byte-for-byte now, where `fact` compared one line.
+        //
+        // (`standing` is named in the prose below and asserted on its own at
+        // `inherits the backend and the workspace and nothing else`; nothing
+        // here is carrying that claim.)
+        let exact = try statusOf(identifier(next.reply), in: environment,
+                                 detail: "with_full_task")
+        #expect(exactTask(in: exact) == followUpPayload("\(subject), turn two"),
                 """
                 the task is the caller's NEW one, never inherited — and `standing` prose is \
                 not inherited either, because rules that silently survived a dispatch \
-                boundary are rules nobody chose: \(next.status)
+                boundary are rules nobody chose: \(exact)
                 """)
+        #expect(exactTask(in: exact) != followUpPayload("\(subject), turn one"),
+                """
+                and it is specifically not the PREDECESSOR'S. Asserted on its own because \
+                equality above could be satisfied by a build that got the right answer for \
+                the wrong reason, and inheritance is the failure this row exists to catch: \
+                \(exact)
+                """)
+        // The DEFAULT reply — the one a caller reads without asking for anything
+        // — must not show the predecessor's task either. The exact-bytes read
+        // above proves what the record HOLDS; this proves what a caller is
+        // SHOWN, and a build that bounded the head off the wrong string would
+        // pass the first and fail this.
+        let head = try #require(fact("task-display", in: next.status),
+                                "the follow-up's reply states no bounded head: \(next.status)")
+        #expect(head.contains("turn two"),
+                "the head a caller reads is not the follow-up's own task: \(next.status)")
+        #expect(!head.contains("turn one"),
+                "the head a caller reads carries the PREDECESSOR'S task: \(next.status)")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 

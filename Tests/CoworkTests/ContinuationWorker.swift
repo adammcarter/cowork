@@ -420,11 +420,25 @@ func followedUp(_ predecessor: String, task: String,
 }
 
 /// One dispatch read back under a configuration that may since have changed.
-func statusOf(_ id: String, in environment: [String: String]) throws -> String {
-    try converse([
+///
+/// `detail` is OPTIONAL and unset by default, so every one of the nineteen
+/// journeys that already calls this sends the byte-identical call it always
+/// sent. That is deliberate rather than tidy: several of them compare a
+/// rendering captured before an operation with one captured after, and a helper
+/// that quietly started asking for more would change both sides of a comparison
+/// whose whole point is that nothing changed.
+///
+/// Pass `"with_full_task"` to read the exact task back. It is the only way to:
+/// the default reply carries a bounded, escaped head, and a journey that needs
+/// the caller's own bytes byte-for-byte has to ask for them by name.
+func statusOf(_ id: String, in environment: [String: String],
+              detail: String? = nil) throws -> String {
+    var arguments: [String: Any] = ["id": id]
+    if let detail { arguments["detail"] = detail }
+    return try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "status", ["id": id]) },
+        { _ in .call(id: 2, "status", arguments) },
     ], environment: environment)[2]?.text ?? ""
 }
 

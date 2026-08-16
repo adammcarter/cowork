@@ -96,15 +96,30 @@ struct LookalikeDispatchesAreBothReturnedJourney {
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+            // THE CALL CHANGED, AND THE CLAIM DID NOT.
+            //
+            // This asked plain `status`, because `Status.swift:327` put the whole
+            // task in every reply raw. The default now carries a bounded head and
+            // the exact bytes are asked for by name. The claim is word for word
+            // the one it always was — a bounded preview is honest only while the
+            // exact text is somewhere a caller can GO for it — and `status` is
+            // still that one place. The row promises a caller has somewhere to
+            // go, not that it arrives there without asking.
+            { replies in .call(id: 4, "status",
+                               ["id": identifier(replies[2]), "detail": "with_full_task"]) },
         ], environment: environment)
 
         let read = try #require(ran[4]).text
-        #expect(read.contains(Self.one),
+        #expect(exactTask(in: read) == Self.one,
                 """
                     a bounded preview is only an honest answer while the exact text is \
                     somewhere a caller can go for it — otherwise `list` sends them nowhere
                     """)
+        // NEW, and it is what keeps "somewhere a caller can go" from resting on
+        // the caller having read the tool description: the call that gets there
+        // is IN the reply it already holds.
+        #expect(fact("task-info", in: read)?.contains(#""tool":"status""#) == true,
+                "the reply does not carry the call that fetches the exact text: \(read)")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 }

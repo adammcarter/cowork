@@ -390,6 +390,29 @@ func spokenByCowork(_ text: String) -> Substring {
     return text[text.startIndex..<(cut ?? text.endIndex)]
 }
 
+/// The exact task a reply carried, or `nil` if it carried none.
+///
+/// The INVERSE of the cut above, and it lives here for the reason the cut does:
+/// two spellings of "where cowork stops speaking" would be two journeys able to
+/// disagree about what they read, and an inverse spelled somewhere else is the
+/// same defect facing the other way.
+///
+/// Everything after the LAST fence, byte for byte and to the end of the reply.
+/// The last one, because the task is genuinely last — nothing cowork writes
+/// comes after it, which is what leaves a caller's bytes with nothing below them
+/// to forge. Taking the first would find a role reply's `--- standing ---`
+/// neighbour if one were ever added above it.
+///
+/// A DEFAULT reply has no fence and answers `nil`, which is the honest answer:
+/// the exact text is asked for by name (`detail: "with_full_task"`), and a
+/// helper that fell back to the bounded head would let a journey believe it had
+/// read exact bytes when it had read 280 escaped characters.
+func exactTask(in text: String) -> String? {
+    let fence = "\n--- task ---\n"
+    guard let range = text.range(of: fence, options: .backwards) else { return nil }
+    return String(text[range.upperBound...])
+}
+
 /// The value of one `key: value` line that COWORK stated.
 ///
 /// Exact and case-sensitive, and it matches a WHOLE key: `turn-id` must never

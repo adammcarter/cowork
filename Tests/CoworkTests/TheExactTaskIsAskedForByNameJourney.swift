@@ -262,6 +262,18 @@ struct TheExactTaskIsAskedForByNameJourney {
                 "and name the tool whose vocabulary it is: \(refused.text)")
     }
 
+//: @use-case:end dispatch.observe.the_exact_task_is_asked_for_by_name
+
+// THE SPLIT THIS SPAN COVERS, AND IT IS DELIBERATE. The row says all FOUR
+// readers pay the same bounded price. `status`, `wait` and `cancel` are proved
+// against a plain dispatch; `finish` cannot be, because `main.swift:1595` calls
+// `registry.finishSession` and a dispatch with no session gets a refusal
+// instead of a rendering. So `finish` is proved against a live
+// `cowork-session-v1` worker in the second test below. BOTH tests are inside
+// this span: a span holding only the first would bind a four-tool row to
+// three-tool evidence, which is the row misleading its next reader in exactly
+// the place they would trust it.
+//: @use-case:dispatch.observe.every_reader_of_a_record_pays_the_same_bounded_price
     // MARK: One bounded price, and one tool that can answer for the rest
 
     @Test func `status, wait and cancel all pay the same bounded price and all point at status`() throws {
@@ -407,6 +419,9 @@ struct TheExactTaskIsAskedForByNameJourney {
                 "and what came back is not the exact task")
     }
 
+//: @use-case:end dispatch.observe.every_reader_of_a_record_pays_the_same_bounded_price
+
+//: @use-case:dispatch.observe.a_task_cannot_forge_the_fields_below_it
     // MARK: Nothing below the task to forge
 
     @Test func `a task cannot forge a verdict, and under the fence there is nothing below it`() throws {
@@ -458,4 +473,4 @@ struct TheExactTaskIsAskedForByNameJourney {
     }
 }
 
-//: @use-case:end dispatch.observe.the_exact_task_is_asked_for_by_name
+//: @use-case:end dispatch.observe.a_task_cannot_forge_the_fields_below_it

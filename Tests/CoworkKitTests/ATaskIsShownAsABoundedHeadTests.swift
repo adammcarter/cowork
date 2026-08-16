@@ -363,6 +363,27 @@ struct ATaskIsShownAsABoundedHeadTests {
         }
     }
 
+//: @use-case:end dispatch.observe.the_task_is_a_bounded_head_with_its_exact_counts
+
+// EVERYTHING BELOW THIS LINE IS DELIBERATELY UNBOUND, and that is a statement
+// about evidence rather than an omission. Unbound is not unrun: `journeys.tsv`
+// sends `a_task_cannot_forge_the_fields_below_it` to
+// `ATaskIsShownAsABoundedHeadTests|TheExactTaskIsAskedForByNameJourney`, so
+// every test below still executes when that row is verified.
+//
+// The forgery row is ANCHORED IN THE JOURNEY instead. `uc` permits one file per
+// slug, and the choice between the two is not a coin toss: `run.sh` says in its
+// own words that a unit suite proves the rule rather than the running product,
+// and one of that row's promises — that under `detail: with_full_task` the exact
+// task is genuinely LAST, with nothing cowork wrote after it — can only be
+// observed on the wire. A binding anchored here would put the row's name on the
+// weaker of the two proofs it has.
+//
+// The pointer below is proved on the wire for the same reason. The last two are
+// GUARDS on behaviour that is already correct — a reader with no root, and the
+// three ages nothing on the record could establish — and the rows they guard are
+// proved against the built binary in `StatusSaysWhatTheMirrorPublishedJourney`.
+
     // MARK: A task cannot forge the fields below it
 
     /// Tasks that forge by carrying a LINE FEED, which is the only scalar a
@@ -504,5 +525,3 @@ struct ATaskIsShownAsABoundedHeadTests {
         }
     }
 }
-
-//: @use-case:end dispatch.observe.the_task_is_a_bounded_head_with_its_exact_counts

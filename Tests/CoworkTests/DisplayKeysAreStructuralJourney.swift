@@ -97,7 +97,18 @@ struct DisplayKeysAreStructuralJourney {
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+            // THE CALL CHANGED, AND THE CLAIM DID NOT.
+            //
+            // This asked plain `status` and found the exact task in the default
+            // reply, because `Status.swift:327` put the whole task there raw. It
+            // does not any more: the default carries a bounded, escaped head and
+            // the exact bytes are asked for by name. The claim this test makes —
+            // that a backslash task READS DIFFERENTLY in `list` than the exact
+            // value behind `status` — is unchanged; only where `status` keeps
+            // that exact value has moved.
+            { replies in .call(id: 4, "status",
+                               ["id": identifier(replies[2]), "detail": "with_full_task"]) },
+            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
         let id = identifier(ran[2])
 
@@ -111,8 +122,20 @@ struct DisplayKeysAreStructuralJourney {
                 "the rendering equals the operational value, so nothing distinguishes them")
         #expect(row["task-truncated"] == "false",
                 "transformed is not truncated: every raw scalar is represented")
-        #expect(try #require(ran[4]).text.contains(task),
+        #expect(exactTask(in: try #require(ran[4]).text) == task,
                 "the exact task — one backslash each — is not behind status")
+        // NEW, and the reason the update is a strengthening rather than a
+        // repair: the contrast this test was written to prove now exists INSIDE
+        // one `status` reply as well as between `list` and `status`. The head a
+        // caller reads by default doubles the backslashes exactly as a list row
+        // does; the exact value, asked for by name, does not. A build that
+        // rendered the head raw would satisfy the assertion above and fail here.
+        let byDefault = try #require(ran[5]).text
+        #expect(fact("task-display", in: byDefault)
+            == "\u{2068}" + #"ESCAPE JOURNEY: render C:\\temp\\new exactly once"# + "\u{2069}",
+                "the default head does not double the backslashes: \(byDefault)")
+        #expect(exactTask(in: byDefault) == nil,
+                "the default reply carries the exact task after all, so nothing was bounded")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 
