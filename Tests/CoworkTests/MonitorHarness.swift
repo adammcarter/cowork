@@ -19,16 +19,25 @@ final class MonitorProcess {
     private let outputFile: URL
     private let outputHandle: FileHandle
 
-    init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false) throws {
+    /// - Parameters:
+    ///   - unbounded: strip a trailing `--for` from the minted line, whatever it
+    ///     says. Harmless once the minted line no longer carries one.
+    ///   - boundedTo: run under THIS bound instead of whatever was minted. The
+    ///     bounded form is an opt-in a caller supplies, so a journey about it has
+    ///     to be able to supply one rather than inherit a default that may not be
+    ///     there. Given as the argv spelling — `"1s"`, `"0s"`.
+    init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false,
+         boundedTo boundArgument: String? = nil) throws {
         guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
             .first(where: { $0.hasPrefix("monitor: ") })
         else { throw MonitorHarnessError.commandMissing(rendering) }
 
         var command = String(line.dropFirst("monitor: ".count))
-        if unbounded,
+        if unbounded || boundArgument != nil,
            let bound = command.range(of: #" --for [^ ]+$"#, options: .regularExpression) {
             command.removeSubrange(bound)
         }
+        if let boundArgument { command += " --for \(boundArgument)" }
 
         self.outputFile = outputFile
         FileManager.default.createFile(atPath: outputFile.path, contents: nil)

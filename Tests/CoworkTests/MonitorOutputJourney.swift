@@ -336,9 +336,20 @@ struct MonitorOutputJourney {
         ], environment: environment)
 
         let settled = try #require(replies[4]).text
+        // Read PAST the elapsed prefix every line after the boundary statement
+        // carries. This is a reader catching up with the line format and not an
+        // assertion changing its mind: `states` is still every transition the
+        // monitor emitted, in the order it emitted them, and the two `#expect`s
+        // below are unchanged. Left as it was, `hasPrefix("state: ")` would
+        // match nothing at all and this row would fail on parsing while the
+        // behaviour it exists for was perfectly correct — the worst way for a
+        // test to go red, because the obvious fix is to weaken it.
         let states = observed.split(separator: "\n").compactMap { line -> String? in
-            guard line.hasPrefix("state: ") else { return nil }
-            return String(line.dropFirst("state: ".count))
+            let body = line.hasPrefix("t+")
+                ? Substring(line.drop(while: { $0 != " " }).dropFirst())
+                : line
+            guard body.hasPrefix("state: ") else { return nil }
+            return String(body.dropFirst("state: ".count))
         }
         #expect(settled.contains("state: succeeded"), "the fixture must settle: \(settled)")
         #expect(states == ["running", "succeeded"],

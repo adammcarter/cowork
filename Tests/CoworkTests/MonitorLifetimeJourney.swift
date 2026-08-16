@@ -93,7 +93,15 @@ struct MonitorLifetimeJourney {
                 "the monitor emitted nothing during the minute: \(linesAtAttach) -> \(linesAfterMinute)")
         #expect(settled.contains("state: cancelled"), "the fixture must settle: \(settled)")
         #expect(exitedAfterSettlement, "the monitor must end once the dispatch settles")
-        #expect(exitStatus == 0, "a normally settled monitor exits zero")
+        // ONE, and this fixture CANCELS. The monitor's exit status now carries
+        // the verdict rather than reporting only that the command itself ran, so
+        // zero means `succeeded` and nothing else — a caller writing
+        // `monitor && next` is entitled to have the `&&` mean what it reads
+        // like. Measured on the binary before this change: succeeded, failed and
+        // cancelled ALL exited zero, so this line used to pass for a reason that
+        // had nothing to do with the ending. This is the agreed contract
+        // arriving, not an assertion relaxed to fit a build.
+        #expect(exitStatus == 1, "a cancelled dispatch is not a success")
         #expect(observed.contains("state: cancelled"),
                 "the ending, not a timer, must be the monitor's last event: \(observed)")
     }

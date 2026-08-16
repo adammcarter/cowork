@@ -341,6 +341,7 @@ struct LiveMirrorJourney {
         #expect(malformed == 0, "atomic replacement exposes no missing or torn account")
     }
 
+//: @use-case:monitor.the_flusher_publishes_its_own_liveness
     @Test func `the account carries exactly the decided vocabulary`() throws {
         #expect(canaryIsAbsent)
         let pids = stage.path("account-fields-pids")
@@ -361,14 +362,91 @@ struct LiveMirrorJourney {
 
         let fields = account.map(accountFields) ?? [:]
         let keys = Set(fields.keys)
+        // `mirror-heartbeat` joins the vocabulary rather than riding on an
+        // existing field. `flush-sequence` means one thing — the channel's read
+        // actually moved — and a reader downstream tells a wedged flusher from a
+        // quiet worker only if those two facts stay apart. The subset guard below
+        // is the reason this is an EXTENSION and not a loosening: the account is
+        // still a closed set, and a build may still invent nothing.
         let required: Set<String> = [
             "bytes-read", "mirror-bytes", "mirror-gap-bytes", "mirror-generation",
-            "flush-sequence", "last-arrival-flush", "stream",
+            "flush-sequence", "last-arrival-flush", "stream", "mirror-heartbeat",
         ]
         #expect(required.isSubset(of: keys))
         #expect(keys.isSubset(of: required.union(["mirror-gap-at"])),
                 "an account may repeat mirror-gap-at and may invent no other field")
     }
+
+    /// The flusher's OWN liveness, published on a beat of its own.
+    ///
+    /// Every field beside it moves only when a worker moves, so a mirror whose
+    /// flusher has wedged and a worker that simply has not written a byte yet
+    /// produce a byte-identical account — and there is no reader anywhere that
+    /// can tell them apart from it. Measured live: a healthy dispatch was
+    /// reported as a stalled mirror once a minute for nine minutes on exactly
+    /// that ambiguity.
+    ///
+    /// So the flusher publishes every second whatever the worker did, on BOTH
+    /// channels, and `mirror-heartbeat` counts the publications. Two properties
+    /// are load-bearing together and neither is enough alone:
+    ///
+    ///   * the heartbeat MOVES with no bytes at all, which is what makes "the
+    ///     flusher is running" observable,
+    ///   * `flush-sequence` DOES NOT, which is what keeps "the worker wrote
+    ///     something" a separate fact — a heartbeat folded into it would report
+    ///     a wedged flusher as a busy one, and the stall canary in
+    ///     `MonitorOutputJourney` is the proof that it would.
+    @Test func `the flusher publishes a heartbeat while the worker writes nothing`() throws {
+        #expect(canaryIsAbsent)
+        let pids = stage.path("heartbeat-pids")
+        defer {
+            stopSurvivors(processesRecorded(in: pids, within: 0.1))
+            #expect(canaryIsAbsent)
+        }
+        var first: String?
+        var second: String?
+        var errorAccount: String?
+
+        _ = try run("heartbeat", worker: """
+        printf '%s\n' "$$" > '\(pids)'
+        sleep 8
+        """, finish: .cancel) { id, records, _, _ in
+            let file = live("stdout.account", id: id, records: records)
+            first = waitForAccount(at: file, for: 4)
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline { usleep(50_000) }
+            second = try? String(contentsOf: file, encoding: .utf8)
+            errorAccount = try? String(
+                contentsOf: live("stderr.account", id: id, records: records), encoding: .utf8)
+        }
+
+        let before = accountFields(try #require(first, """
+            an account must exist for a worker that has written nothing, or its \
+            absence is the only evidence a reader has and it is unreadable
+            """))
+        let after = accountFields(try #require(second, "the account must still be there"))
+
+        #expect(before["bytes-read"]?.last == "0" && after["bytes-read"]?.last == "0",
+                "the fixture must write nothing at all")
+        let beat = (Int(before["mirror-heartbeat"]?.last ?? ""),
+                    Int(after["mirror-heartbeat"]?.last ?? ""))
+        let beforeBeat = try #require(beat.0, "the account must carry a heartbeat")
+        let afterBeat = try #require(beat.1)
+        #expect(afterBeat > beforeBeat, """
+            the heartbeat must advance on its own beat — over roughly three \
+            seconds it went \(beforeBeat) -> \(afterBeat)
+            """)
+        #expect(before["flush-sequence"]?.last == after["flush-sequence"]?.last, """
+            `flush-sequence` still means the channel's read moved and nothing \
+            else; a heartbeat riding on it would report a wedged flusher as busy
+            """)
+        #expect(errorAccount != nil, """
+            both channels are published on the beat: a monitor cannot report a \
+            worker that speaks only on stderr from an account that never exists
+            """)
+    }
+
+//: @use-case:end monitor.the_flusher_publishes_its_own_liveness
 
     @Test(arguments: manifestCases)
     func `the live and sealed byte accounts agree at seal`(_ sample: ManifestCase) throws {
