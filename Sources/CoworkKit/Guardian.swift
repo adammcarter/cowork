@@ -1018,7 +1018,26 @@ public actor Guardian {
         // a partial capture while it is in flight.
         let sawEOF = harvest()
         await releaseStreams()
-        let streamResult = verdictRule == .declaredResult
+        // PARSED FOR EITHER REASON, because two different configured things
+        // want it and each is enough on its own.
+        //
+        // `output = "stream_json_result"` names the reviewed extractor that
+        // lifts the answer out of the frames; `verdict = "declared_result"`
+        // judges the ending from the same parse. This used to ask only the
+        // second question, so a row pairing the extractor with `verdict =
+        // "exit_code"` loaded clean, reported nothing unimplemented, and
+        // silently handed its caller raw protocol frames.
+        //
+        // WIDENED RATHER THAN MOVED, and that distinction is load-bearing.
+        // Replacing this with `outputKind == .streamJSONResult` alone would
+        // stop judging a `declared_result` row whose output is `raw` — and no
+        // fixture in this suite would have caught it, because every other
+        // `declared_result` row here also declares the extractor.
+        //
+        // Both read off the guardian, where they were frozen at launch beside
+        // each other, so settlement asks the configuration that admitted this
+        // worker rather than one that may have moved since.
+        let streamResult = outputKind == .streamJSONResult || verdictRule == .declaredResult
             ? frozen.flatMap { StreamJSONResult.parsing($0.standardOutput.bytes) }
             : nil
         let final = FinalStatus(exit: exit, reachedDeadline: reachedDeadline,
