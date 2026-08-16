@@ -580,6 +580,45 @@ func liveMirrorFile(_ name: String, of id: String, under records: URL) -> URL {
         .appendingPathComponent(name)
 }
 
+/// Whether cowork's mirror has PUBLISHED for this dispatch yet, waited for on
+/// the filesystem rather than in the reply.
+///
+/// **The signal has to be one no caller can write, which is why it is a file and
+/// not a line.** A journey that asks "has cowork published a liveness block?" by
+/// reading the reply cannot answer it on a dispatch whose caller supplied a
+/// forged `--- liveness ---` — telling cowork's block from the caller's is the
+/// very thing such a journey is there to measure, so using the reply as the
+/// gate would make the test assume its own conclusion. `live/<channel>.account`
+/// is written by `LiveMirror.publish` under cowork's own records and is
+/// therefore outside anything a caller can reach.
+///
+/// **The window is real and it is small.** Measured on this machine three times
+/// against the built binary at `c1daf6b`, from the dispatch directory appearing
+/// to the first account file appearing: 49.7 ms, 44.0 ms, 46.0 ms. `dispatch`
+/// answers while the work runs, by design, so a `status` sent immediately after
+/// it lands inside that window or outside it depending on nothing but how loaded
+/// the machine is. `Status.swift` renders liveness only when
+/// `MirrorLiveness.liveness(of:)` finds an account to read, and it finds none in
+/// there — so cowork writes no fence, the caller's forged one is the last one,
+/// and a reader taking the last fence takes the caller's.
+///
+/// `false` means the mirror never published inside the bound, which is a fact
+/// about THIS MACHINE and never about the build. A caller of this helper says so
+/// in its failure message.
+func waitForMirrorPublication(of id: String, under records: URL,
+                              within seconds: TimeInterval = 15) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    let accounts = ["stdout.account", "stderr.account"]
+        .map { liveMirrorFile($0, of: id, under: records) }
+    while Date() < deadline {
+        if accounts.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+            return true
+        }
+        usleep(2_000)
+    }
+    return false
+}
+
 /// Every distinct state a live file passed through while it was being written.
 ///
 /// SAMPLED rather than read once at the end, because a credential that appeared

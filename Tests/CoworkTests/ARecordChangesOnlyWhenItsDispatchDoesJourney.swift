@@ -238,13 +238,40 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
         let environment = try stage.configured(stage.standingBackend(
             "rules", running: try stage.lingeringStandingWorker("rules", holdingSeconds: 8)))
 
+        // WHETHER COWORK'S MIRROR HAD PUBLISHED BEFORE THE FIRST READ, held so
+        // the failure below can name the machine rather than the product.
+        //
+        // Measured against the built binary at `c1daf6b`, three runs, from the
+        // dispatch directory appearing to the first account file appearing:
+        // 49.7 ms, 44.0 ms, 46.0 ms. `dispatch` answers while the work runs, by
+        // design, so a `status` sent straight afterwards lands inside that window
+        // or outside it depending on nothing but how loaded the machine is.
+        // Inside it, cowork renders NO liveness block at all — `Status.swift`
+        // hands one only when `MirrorLiveness.liveness(of:)` finds an account to
+        // read. Then the caller's forged fence is the last one, `livenessBlock`
+        // returns the caller's three lines, and this test fails blaming a build
+        // that did nothing wrong. It passed most of the time, which is the worst
+        // rate there is: a defect that reads as flakiness is the class that
+        // survives review, and this suite has already lost one round to exactly
+        // that shape.
+        //
+        // Waited for on the FILESYSTEM and never in the reply. Asking the reply
+        // "has cowork published?" is the very question this test exists to
+        // answer, so gating on it would let the test assume its own conclusion —
+        // and would report a real regression as a machine problem, which is the
+        // one direction a bracket must never fail in.
+        var published = false
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
                          ["task": "CHANGES JOURNEY: with rules", "backend": "rules",
                           "workspace": NSNull(), "standing": forged]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in
+                let id = identifier(replies[2])
+                published = waitForMirrorPublication(of: id, under: self.records)
+                return .call(id: 3, "status", ["id": id])
+            },
             { replies in
                 Thread.sleep(forTimeInterval: Self.gap)
                 return .call(id: 4, "status", ["id": identifier(replies[2])])
@@ -253,6 +280,14 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
 
         let minted = try #require(ran[2])
         #expect(!minted.isError, "the fixture never dispatched: \(minted.text)")
+        #expect(published, """
+            cowork's mirror published no account for this dispatch within 15 seconds, so the \
+            reply below carries no liveness block cowork wrote — and there is nothing for the \
+            measurement to tell a caller's forgery apart from. THIS IS A FACT ABOUT THIS \
+            MACHINE, not about the build: the worker holds for 8 seconds, and the mirror \
+            normally publishes within 50 ms of the dispatch directory existing. Look at what \
+            else is running on the machine before looking at the product.
+            """)
         let once = try #require(ran[3]).text
         #expect(fact("state", in: once) == "running" || fact("state", in: once) == "launching",
                 "the staging holds: the dispatch is still live and carries a block: \(once)")
