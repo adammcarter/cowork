@@ -75,9 +75,14 @@ edit a repo.
 
 ```
   THE BASELINE NEVER MOVES
-      the failing count is deliberate `unimplemented()` placeholders.
-      a change in it means a decision moved BY ACCIDENT — stop and find
-      it. never adjust a test to restore the number.
+      the suite carries ZERO deliberate failures. ANY RED IS A REAL ONE
+      — stop and find it, and never adjust a test to restore a number.
+      measured 2026-08-16 on 9828d56: 3039 parameterised cases, 3038
+      green. `unimplemented()` appears once in the whole tree and it is
+      inside a comment. the one red was `ARecordChangesOnlyWhenIts
+      DispatchDoes/"standing prose carrying the fence..."`, which passes
+      when re-run alone — a load-sensitive FLAKE, and a real defect too.
+      a flake is red you have not diagnosed yet, not red you may keep.
 
   COWORK NEVER STATES WHAT IT HAS NOT ESTABLISHED
       a verdict carries its STRENGTH. containment has no `clean` case,
