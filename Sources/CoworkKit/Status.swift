@@ -439,7 +439,7 @@ public extension DispatchStatus {
         // two callers compose two different calls. It names `status` however this
         // reply was produced, because `status` is the tool that answers — prior
         // art for a reply naming another tool is the monitor's terminal block at
-        // `LiveMirror.swift:352`.
+        // `LiveMirror.swift:413`.
         lines.append("task-info: "
             + Self.call("status", ["id": id.value,
                                    "detail": TaskDetail.withFullTask.rawValue]))
@@ -1105,7 +1105,17 @@ public struct Status: Sendable {
             configurationSnapshotRevision: record.configurationSnapshotRevision,
             role: record.role,
             // THE STATE IS READ FIRST, and a terminal record is not looked at.
-            // The same rule `Monitor` enforces at `LiveMirror.swift:371`:
+            //
+            // `Monitor` enforces the same rule, and since
+            // `0b60571 refactor: the monitor's judgement leaves the loop so a
+            // table can prove it` it enforces it through a DECISION TABLE rather
+            // than a `!terminalSeen` guard: `LiveMirror.swift:432` reads the
+            // mirror only under `decision == .watch(statingMirrorFacts: true)`
+            // with an `observedState` in hand. So "is this dispatch still going"
+            // is answered in one place there and the reading hangs off the
+            // answer. The line here is the same judgement, made where a record
+            // is read instead of where a loop is driven.
+            //
             // `Registry.swift:1117` deletes `live/` at settlement, so anything
             // read there is a race with a deletion and never a fact about a
             // worker. Measured, the window is mean 37.5ms wide and 11 of 12

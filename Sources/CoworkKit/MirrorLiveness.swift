@@ -43,7 +43,7 @@ public struct MirrorLiveness: Equatable, Sendable {
     /// The MINIMUM, because `publish()` writes both accounts inside one beat, so
     /// the fresher of the two IS the most recent beat either channel witnessed —
     /// the same fact `Monitor` reads by taking `.max()` over the heartbeat
-    /// counters (`LiveMirror.swift:223`); a later counter and a smaller age are
+    /// counters (`LiveMirror.swift:268`); a later counter and a smaller age are
     /// two spellings of one statement. The maximum would call a healthy mirror
     /// stale on the strength of whichever channel happened to be written
     /// microseconds later, and a dispatch whose stderr never moves would go
@@ -75,7 +75,7 @@ public struct MirrorLiveness: Equatable, Sendable {
 
     /// How long a beat may stand still before the flusher is named stalled.
     ///
-    /// `Monitor.stallAfter` (`LiveMirror.swift:233`), DUPLICATED rather than
+    /// `Monitor.stallAfter` (`LiveMirror.swift:278`), DUPLICATED rather than
     /// shared, deliberately and temporarily: `stallAfter` is `private static` on
     /// a private type, and one number in two places is better than widening a
     /// monitor's internals to reach it. Measured, a healthy mirror never exceeded
