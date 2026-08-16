@@ -534,16 +534,9 @@ public extension DispatchStatus {
         lines += teardownLines
         lines += continuationLines
 
-        // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
-        // later reader can see what constraints the work was done under.
-        //
-        // In a labelled block like the two channels below, and for the same
-        // reason: it is somebody else's multi-line text, and folded onto a
-        // `key: value` line it would be a value that can forge fields.
-        if let standing {
-            lines.append("--- standing ---")
-            lines.append(standing.prose)
-        }
+        // WHAT COWORK ESTABLISHED ABOUT THE OUTPUT, STATED BEFORE ANY OF IT IS
+        // SHOWN — and above the standing block for the same reason it is above
+        // the two channel fences below. See the rule stated at the block itself.
         if let output {
             // Loss before content, so a reader cannot take the tail for the
             // whole answer without having been told (ADR 020 clause 5).
@@ -569,6 +562,39 @@ public extension DispatchStatus {
             if redactions > 0 {
                 lines.append("output-redactions: \(redactions)")
             }
+        }
+        // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
+        // later reader can see what constraints the work was done under.
+        //
+        // In a labelled block like the two channels below, and for the same
+        // reason: it is somebody else's multi-line text, and folded onto a
+        // `key: value` line it would be a value that can forge fields.
+        //
+        // THE RULE THIS BLOCK IS THE FIRST OF, AND IT ADMITS EXACTLY ONE
+        // EXCEPTION. Every field cowork states sits ABOVE every block a caller
+        // supplied, and no cowork key may be rendered between them. The one
+        // deliberate exception is the liveness block, which is last on purpose
+        // and behind a fence of its own — its reason is written out where it is
+        // rendered, below.
+        //
+        // Nothing closes a caller block. `--- standing ---` opens the caller's
+        // verbatim multi-line prose and there is no banner that ends it, so a
+        // `key: value` line rendered afterwards is a line the caller could have
+        // written first. Every reader in this repository takes the FIRST
+        // statement of a key, which means a cowork key placed below here is not
+        // merely hard to find — it is the caller's to state. That is why
+        // `output-dropped-bytes`, `output-not-text` and `output-redactions` are
+        // rendered above rather than beside the bytes they describe: they were
+        // once below, and the caller's prose could state all three.
+        //
+        // A key added here later goes ABOVE this line. There is no test that
+        // can catch it going below, because the failure looks exactly like a
+        // reply the caller happened to write.
+        if let standing {
+            lines.append("--- standing ---")
+            lines.append(standing.prose)
+        }
+        if let output {
             // Labelled and kept apart, because which channel said a thing is
             // part of what it means (ADR 020 clause 2).
             if !output.standardOutput.text.isEmpty {
