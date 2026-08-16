@@ -93,23 +93,45 @@ public struct Capabilities: Sendable {
 
     private let configuration: Configuration
     private let probe: @Sendable (Provider, String?) async -> EndpointRelay.Received
+    /// How to ask, at ANSWER TIME, whether the file this snapshot came from
+    /// still holds these bytes.
+    ///
+    /// A closure rather than the source itself, so this type keeps knowing
+    /// nothing about descriptors and directory walks, and so a test can state a
+    /// freshness without a filesystem. Asked afresh on every answer, because the
+    /// question is about NOW: a server that looked once at startup would be
+    /// making exactly the stale claim this line exists to retire.
+    ///
+    /// `nil` when nobody supplied a way to look — and then the answer says that
+    /// rather than saying `unchanged`, because ADR 001 clause 7 forbids
+    /// reporting a check that was never made.
+    private let lookAtTheFile: (@Sendable () -> ConfigurationSource.Freshness)?
 
-    public init(configuration: Configuration) {
-        self.init(configuration: configuration) { provider, credential in
+    public init(configuration: Configuration,
+                lookingAt source: ConfigurationSource? = nil) {
+        var look: (@Sendable () -> ConfigurationSource.Freshness)?
+        if let source {
+            look = { source.freshness() }
+        }
+        let probe: @Sendable (Provider, String?) async -> EndpointRelay.Received = {
+            provider, credential in
             switch EndpointRelay.modelsRequest(to: provider, credential: credential,
                                                timeout: EndpointRelay.probeSeconds) {
             case let .request(request): await EndpointRelay.received(sending: request)
             case .unbuildable: EndpointRelay.Received(status: nil, body: Data(),
-                                                     oversize: false, faultCode: nil)
+                                                      oversize: false, faultCode: nil)
             }
         }
+        self.init(configuration: configuration, lookAtTheFile: look, probe: probe)
     }
 
     /// The same, with the probe substituted — for tests that must prove an
     /// endpoint was or was not consulted at all.
     init(configuration: Configuration,
+         lookAtTheFile: (@Sendable () -> ConfigurationSource.Freshness)? = nil,
          probe: @escaping @Sendable (Provider, String?) async -> EndpointRelay.Received) {
         self.configuration = configuration
+        self.lookAtTheFile = lookAtTheFile
         self.probe = probe
     }
 
@@ -195,9 +217,50 @@ public struct Capabilities: Sendable {
         //
         // `visible` and never `name`: the account does not narrow. See
         // `unimplementedAccount`.
-        let snapshot = (["configuration-snapshot-revision: \(snapshotRevision)"]
+        // WHETHER THE SNAPSHOT BEING QUOTED IS STILL WHAT IS ON DISK, beside the
+        // word that quotes it — because the two facts are only useful together.
+        //
+        // A server acquires its configuration ONCE and holds it for its whole
+        // life, which is deliberate: re-resolving the pathname is what would let
+        // another party choose which file the name means. So an edit to
+        // `~/.cowork/config.toml` reaches no running server, and a dozen of them
+        // can be live on one machine each quoting a revision from whenever it
+        // started. Nothing said so, and a reader comparing the revision against
+        // the file in front of them could not tell which of the two was stale.
+        //
+        // DETECT AND SAY, never reload. Reloading would change what a running
+        // server does underneath dispatches already launched against the old
+        // snapshot — a much larger change, and a worse one.
+        let snapshot = (["configuration-snapshot-revision: \(snapshotRevision)",
+                         "configuration-file: " + Self.said(lookAtTheFile?())]
             + unimplementedAccount(visibleTo: visible)).joined(separator: "\n")
         return ([snapshot] + rows.map(\.text)).joined(separator: "\n\n")
+    }
+
+    /// What a reader is told about the file, in words that say what was
+    /// established rather than what would be reassuring.
+    ///
+    /// Every branch opens with the word a caller keys off — `unchanged`,
+    /// `changed`, `unknown` — and then explains itself, so a machine can read
+    /// the prefix and a person can read the rest.
+    ///
+    /// `nil` and `unreadable` are kept APART from `unchanged` deliberately.
+    /// Folding either into it would be cowork reporting a check it did not make,
+    /// which is the fault ADR 001 clause 7 names, pointing the other way.
+    private static func said(_ freshness: ConfigurationSource.Freshness?) -> String {
+        switch freshness {
+        case .unchanged:
+            "unchanged: this snapshot is what is on disk now"
+        case .changed:
+            "changed: the file has been edited since this server read it, and this server is "
+                + "still running the snapshot above — restart it to pick the edit up"
+        case let .unreadable(because):
+            "unknown: the file could not be read to compare (\(because)), so whether this "
+                + "snapshot is current has not been established"
+        case nil:
+            "unknown: this server was given no way to look, so whether this snapshot is "
+                + "current has not been established"
+        }
     }
 
     /// One row and the name it is about, kept beside its text so narrowing and

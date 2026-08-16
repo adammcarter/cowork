@@ -131,6 +131,67 @@ public struct ConfigurationSource: Sendable {
     /// establishes nothing.
     let identity: FileIdentity
 
+    /// Whether the file this snapshot was read from still holds these bytes.
+    ///
+    /// **A cowork server acquires its configuration once and holds it for its
+    /// whole life, and that is deliberate rather than an oversight** — the
+    /// directory handle above says why, and re-resolving the pathname is exactly
+    /// what would let another party choose which file the name means. Nothing
+    /// here reloads anything.
+    ///
+    /// What this adds is the ADMISSION. A dozen servers can be running on one
+    /// machine, each holding whatever the file said when it started; an edit
+    /// reaches none of them, and every one keeps quoting its snapshot revision
+    /// as though it described something current. ADR 001 clause 7 — "nobody
+    /// looked" is not nothing — applies just as much to "this is what I read
+    /// some hours ago".
+    public enum Freshness: Equatable, Sendable {
+        /// The bytes on disk are the bytes in this snapshot.
+        case unchanged
+        /// They are not. This server is still running the old ones.
+        case changed
+        /// Nobody could look, and that is its own answer rather than either of
+        /// the two above. A missing or unreadable file must never be reported as
+        /// `unchanged`, which would be cowork claiming a check it did not make.
+        case unreadable(because: String)
+    }
+
+    /// Look at the file again and say whether it still matches.
+    ///
+    /// **Through the DIRECTORY HANDLE THIS SOURCE ALREADY HOLDS**, never by
+    /// resolving the pathname a second time. The walk that opened that handle is
+    /// the whole of what entitles cowork to this file, and re-walking would give
+    /// a party who rearranged the directories in between a say in what is read.
+    ///
+    /// **The BYTES, and never the modification time or the inode.** A `touch`, a
+    /// `chmod`, an editor writing the same content back, and a checkout
+    /// restoring an identical file all move those and change nothing a reader
+    /// cares about. A line that cried stale for them is a line readers learn to
+    /// ignore, which converts the real warning into noise — so the comparison is
+    /// on content, and an identical rewrite reads `unchanged`.
+    public func freshness() -> Freshness {
+        let name = (path as NSString).lastPathComponent
+        let file = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard file >= 0 else {
+            return .unreadable(because: String(cString: strerror(errno)))
+        }
+        defer { close(file) }
+        guard let bytes = Self.wholeFile(file) else {
+            return .unreadable(because: String(cString: strerror(errno)))
+        }
+        guard let now = String(bytes: bytes, encoding: .utf8) else {
+            // Not text any more. That is a change, and a definite one — there is
+            // no reading of it under which these are still the same bytes.
+            return .changed
+        }
+        // MEASURED, comparing `identity` here instead of the bytes: the
+        // journey's `rewrittenIdentically` arm reddens and its other two stay
+        // green. A build that watches the filesystem's bookkeeping rather than
+        // the content passes two arms out of three, which is exactly why that
+        // arm exists.
+        return now == text ? .unchanged : .changed
+    }
+
     /// Why a name is not a configuration source. Every one of them is refused
     /// BY NAME, before the file is parsed.
     public enum Refused: Error, Equatable, Sendable, CustomStringConvertible {

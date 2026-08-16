@@ -261,3 +261,52 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.configuration.a_server_says_whether_its_snapshot_is_still_on_disk
+    title: A running server says whether the configuration it is quoting is still the one on disk
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, configuration, integrity, adr-001, adr-032]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16: roughly a dozen cowork servers run on one developer machine at once, each holding whatever `~/.cowork/config.toml` said when it started. An edit reaches none of them, every one keeps quoting `configuration-snapshot-revision` as though it described something current, and nothing said so"}
+          - {kind: measurement, ref: "2026-08-16: `main.swift` acquires a `ConfigurationSource` once at startup and holds it for the process lifetime. That is deliberate and stays — `ConfigurationSource` says at the held directory handle that re-resolving the pathname is exactly what would let another party choose which file the name means"}
+          - {kind: adr, ref: "ADR 001 clause 7 — \"nobody looked\" is not nothing. It applies just as much to \"this is what I read some hours ago\""}
+          - {kind: decided, ref: "2026-08-16: DETECT AND SAY, never reload. Reloading would change what a running server does underneath dispatches already launched against the old snapshot — a much larger change and a worse one — and would mean re-resolving the path the walk exists to pin"}
+          - {kind: decided, ref: "2026-08-16: the comparison is on BYTES and never on the modification time or the inode. A touch, a chmod, an editor writing the same content back, and a checkout restoring an identical file all move those and change nothing a reader cares about. A line that cried stale for them is one readers learn to ignore, which converts the real warning into noise"}
+          - {kind: decided, ref: "2026-08-16: scoped to `capabilities`, where a server describes ITSELF. A `status` reply's snapshot revision is a historical fact about the dispatch that ran — correctly frozen, and correctly not a claim about now — so a live staleness clock there would answer a question nobody asked"}
+          - {kind: decided, ref: "2026-08-16: `unreadable` and `no way to look` are kept apart from `unchanged`. Folding either into it would be cowork reporting a check it did not make, which is ADR 001 clause 7's fault pointing the other way"}
+    actor: An operator or agent deciding whether a running server has their latest configuration
+    intent: Tell a snapshot that is current from one that is hours old.
+    preconditions:
+      - A cowork server started against a configuration file it can still reach through the directory handle it holds.
+    trigger: The file is edited, or replaced with identical content, or left alone, while the server keeps running.
+    scenarios:
+      - id: dispatch.configuration.a_server_says_whether_its_snapshot_is_still_on_disk.main
+        kind: steps
+        steps:
+          - Ask a running server for its capabilities and read what it says about the file.
+          - Edit the configuration on disk without restarting the server.
+          - Ask the same server again, in the same session, and read both the file line and the snapshot revision.
+    observable_outcomes:
+      - The answer states whether the file still holds the bytes this snapshot was read from, beside the revision that quotes it.
+      - An edit made while the server runs is reported as changed, and the answer says the server is still running the old snapshot and what to do about it.
+      - "A file replaced with byte-identical content reads as unchanged, because nothing a reader cares about differs — the answer is about content, not about the filesystem's bookkeeping."
+      - "The snapshot revision does NOT move across the edit: the server detected and said, and did not reload."
+      - A file that cannot be read to compare reads as unknown rather than as unchanged, because a check that was not made is not a passing check.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

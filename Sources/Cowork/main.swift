@@ -258,7 +258,11 @@ let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath
 /// 2), which is what entitles a capability row to report the reader's verdict
 /// verbatim: a second read here could contradict the configuration this server
 /// is actually dispatching against.
-let capabilities = Capabilities(configuration: configuration)
+// The SOURCE travels with the configuration, so `capabilities` can look at the
+// file again before it quotes the snapshot it read at startup. This server never
+// reloads — the descriptor above is held for the process lifetime on purpose —
+// so the only honest thing it can do about an edit is notice one and say so.
+let capabilities = Capabilities(configuration: configuration, lookingAt: source)
 /// The same snapshot again, for the tool that reads the complete model listing
 /// rather than only the reachability evidence. Both endpoint tools use the
 /// dispatcher's own credential resolution and not a second one: a probe or a
