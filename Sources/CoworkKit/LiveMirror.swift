@@ -280,10 +280,15 @@ private struct Monitor {
     let id: DispatchID
     let bound: TimeInterval?
 
-    /// How long a beat may stand still before the flusher is named stalled. The
-    /// beat is one second; five is comfortably past any scheduling jitter and
-    /// far inside the minute between progress lines.
-    private static let stallAfter: TimeInterval = 5
+    /// How long a beat may stand still before the flusher is named stalled is
+    /// `MirrorLiveness.stallAfter`, and this type used to carry its own copy of
+    /// the number. The duplication was deliberate and declared temporary: the
+    /// value was `private static` on a private type, so nothing outside could
+    /// reach it, and one number in two places was the lesser cost until both
+    /// surfaces had landed. They have, and `MirrorLiveness.stallAfter` is
+    /// public, so the copy is gone and a status and a monitor now cannot
+    /// disagree about when a flusher stalled — which is the only thing the
+    /// duplication ever risked.
 
     func observe() -> Int32 {
         let store: FileSystemDispatchRecords
@@ -459,7 +464,7 @@ private struct Monitor {
                     }
                 }
                 let stalled = reading.present
-                    && now.timeIntervalSince(heartbeatMovedAt) >= Self.stallAfter
+                    && now.timeIntervalSince(heartbeatMovedAt) >= MirrorLiveness.stallAfter
 
                 // OFF THE CADENCE. A first arrival after a long silence is the
                 // single most informative event in a watch, and holding it to the

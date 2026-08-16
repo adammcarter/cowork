@@ -75,11 +75,17 @@ public struct MirrorLiveness: Equatable, Sendable {
 
     /// How long a beat may stand still before the flusher is named stalled.
     ///
-    /// `Monitor.stallAfter` (`LiveMirror.swift:278`), DUPLICATED rather than
-    /// shared, deliberately and temporarily: `stallAfter` is `private static` on
-    /// a private type, and one number in two places is better than widening a
-    /// monitor's internals to reach it. Measured, a healthy mirror never exceeded
-    /// 1.03s of account age, so five seconds never false-alarms.
+    /// THE ONE STATEMENT OF THE RULE, and `Monitor` (`LiveMirror.swift`) now
+    /// reads it here. It briefly held a private copy of the same number — a
+    /// duplication taken deliberately, and declared temporary in both files,
+    /// because this value could not be reached from a `private static` on a
+    /// private type until both surfaces had landed. Both have. A status and a
+    /// monitor answer "has the flusher stopped?" from the same number, which is
+    /// what stops two readers of one dispatch disagreeing about it.
+    ///
+    /// The beat is one second. Measured, a healthy mirror never exceeded 1.03s
+    /// of account age, so five is comfortably past any scheduling jitter, never
+    /// false-alarms, and stays far inside the minute between progress lines.
     public static let stallAfter: TimeInterval = 5
 }
 
