@@ -150,7 +150,7 @@ use_cases:
           - Damage a record while a wait on it is still in flight, and read what that wait answers.
     observable_outcomes:
       - An unknown identifier is refused by name, never answered with an empty record that might mean something.
-      - Reading twice gives the same answer, and a running dispatch is still running afterwards.
+      - "Reading twice gives the same answer, and a running dispatch is still running afterwards. `The same answer` means every byte a read could possibly have affected: for an ended dispatch that is the whole reply, and for a live one it is everything above the fence that opens the clock-driven region. Byte-equality of the WHOLE reply was the original implementation of this promise and was correct only while nothing in a reply varied with anything but the dispatch; a status about a live worker now legitimately carries a clock, and `dispatch.observe.a_reply_changes_only_when_its_dispatch_does` states what holds inside that region. The claim here is unchanged — the assumption underneath it expired."
       - A record cowork cannot read is a fault, not an absent dispatch — the two are different answers and only one is true.
       - "It holds on every tool that takes an identifier, `wait` included: a wait that meets damage answers with the fault and comes back at once, never with `no such dispatch` about a record that is on disk."
       - And it holds at BOTH moments a wait reads a record. One that was whole when the caller asked and broke while they were holding is still a fault — the read after a wait resumes is a second place the two answers can be collapsed, and hardening only the read before it leaves the caller told their work never existed.
@@ -510,6 +510,56 @@ use_cases:
       - A mirror that has not published inside the stall window reads as stale, in the monitor's own words, including that nothing is known about the worker — because a wedged flusher and a silent worker are indistinguishable from outside, and calling one the other is the confusion that vocabulary exists to end.
       - Stale and quiet are different answers, and only one of them is reachable from a single read.
       - An age never renders negative. A file whose modification time came from a rename, or a clock that stepped backwards, reads as zero rather than as a worker that spoke in the future — a negative age is worse than silence, because a reader will believe it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.a_reply_changes_only_when_its_dispatch_does
+    title: A reply changes when the dispatch changes and never because somebody read it, with the one clock-driven region fenced off where a reader can step over it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, scar, observe, truthfulness, liveness, idempotence]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Measured against the built binary: once the liveness block existed, two reads of one RUNNING dispatch differed whenever more than 20 milliseconds separated them, and `mirror-published-ago` was the only line that differed. `MirrorLiveness.swift:170` computes it as `max(0, Date().timeIntervalSince(written))` at render time, so it is a clock and not a record field"}
+          - {kind: defect, ref: "It reached a green gate. `dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing` was VERIFIED_LOCAL on a journey that failed about one run in five — it passed the full run before the run that caught it. A defect that reads as flakiness is the class that survives review"}
+          - {kind: defect, ref: "A sweep of every test comparing two renderings of one record found five that are correct for the SAME undocumented reason — the dispatch is terminal, so no liveness block exists: `StatusTests.swift:150`, `TheFirstEndingIsTheEndingJourney.swift:90`, `AFollowUpIsANewDispatchNotAnAmendmentJourney.swift:93`, `EvidenceIsSettledOnceJourney.swift:141`. Nothing stated that invariant, so a build rendering liveness for a terminal dispatch would break four tests at once, each reading as an unrelated flake"}
+          - {kind: defect, ref: "`Status.swift:558` renders standing prose VERBATIM and multi-line, so a caller can write the literal line `--- liveness ---` into it. Cowork's own fence is authoritative only by being LAST — the same property `--- task ---` already relies on"}
+          - {kind: existing-row, ref: "dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing — this row carries the half that byte-equality could no longer state"}
+          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
+    actor: An orchestrating agent that polls, caches, or compares two readings
+    intent: Trust that a difference between two readings means the work moved.
+    preconditions:
+      - A dispatch exists, running or ended.
+    trigger: It is read twice, with time passing in between.
+    scenarios:
+      - id: dispatch.observe.a_reply_changes_only_when_its_dispatch_does.main
+        kind: steps
+        steps:
+          - Read a dispatch that has already ended, twice, with a real gap between the reads.
+          - Read a running dispatch whose mirror published once and has not published since, twice, with a real gap.
+          - Compare what each pair agrees on and what it does not.
+          - Read a running dispatch whose caller wrote cowork's own fence into its standing instructions.
+    observable_outcomes:
+      - A dispatch that has ended reads identically however long a caller waits between the two reads — every byte, with nothing stepped over. Its mirror is gone, so there is no clock left in the answer and none is needed.
+      - "A running dispatch's reply has exactly one region that varies with time, and it is FENCED rather than scattered: a reader that wants a comparable answer steps over one labelled block instead of knowing which key names happen to be volatile today. A reader that had to name the keys would be wrong the first time a fourth was added, and wrong silently."
+      - Everything above that fence is byte-identical across two reads while the dispatch itself does not change — including a caller's own standing prose, which is compared like any other value rather than excluded.
+      - "Inside the fence the split is honest: what cowork read out of the mirror account does not move while the mirror publishes nothing, and the one field that is a clock reading moves forwards by the time that actually passed. It never moves backwards, never stands still, and never moves because somebody read it."
+      - A caller that writes the fence into its own standing instructions cannot move the boundary, cannot make its own text be read as cowork's liveness, and cannot make two reads of an unchanged dispatch disagree. Cowork's fence is the last one, below every block whose contents came from somebody else.
+      - "The one thing this row does NOT claim: that a running dispatch's whole reply is stable. It is not, and it must not be — a reply that stated a mirror age and kept it the same across a minute would be stating a number it had stopped reading."
     host_applicability:
       - host_surface: claude.cli
         supported: true

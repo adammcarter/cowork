@@ -71,7 +71,40 @@ struct UnknownIdentifierJourney {
 
         let once = try #require(replies[3]).text
         let twice = try #require(replies[4]).text
-        #expect(once == twice, "reading is not a way of changing anything")
+        // THE CLAIM IS UNCHANGED. THE ASSUMPTION UNDER IT EXPIRED.
+        //
+        // This compared the two replies WHOLE, and that was the right
+        // implementation of "reading changes nothing" for exactly as long as
+        // nothing in a reply varied with anything but the dispatch. A status
+        // about a LIVE dispatch now carries a liveness block, and one line of it
+        // — how long ago cowork's own mirror last published — is a clock read at
+        // render time (`MirrorLiveness.swift:170`,
+        // `max(0, Date().timeIntervalSince(written))`).
+        //
+        // Measured, driving the built binary: two reads of one running dispatch
+        // differ once more than TWENTY MILLISECONDS separates them, and the
+        // difference is that line alone. Inside the suite this failed about one
+        // run in five — which is the shape that matters here, because a defect
+        // that reads as flakiness is the one that survives review. It passed the
+        // run before the one that caught it.
+        //
+        // So the comparison moves to the region above the fence, and it is a
+        // BOUNDARY rather than a list of key names: a filter naming today's three
+        // lines would rot the first time a fourth was added, and would rot
+        // silently. What is still asserted is what was always meant — reading is
+        // not a way of changing anything — over every byte whose value a read
+        // could possibly have affected.
+        //
+        // What this no longer covers is covered better, not dropped: whole-reply
+        // equality including the block is asserted where it is actually true, in
+        // `ARecordChangesOnlyWhenItsDispatchDoesJourney`.
+        #expect(timeInvariant(once) == timeInvariant(twice),
+                "reading is not a way of changing anything")
+        #expect(livenessBlock(in: once) != nil, """
+            the staging holds: this dispatch is live and its reply carries a liveness block, so \
+            the assertion above is genuinely stepping over something rather than comparing two \
+            replies that never had a fence in them: \(once)
+            """)
         #expect(twice.contains("state: running") || twice.contains("state: launching"))
 
         // The dispatch reaches the ending it was always going to reach, which

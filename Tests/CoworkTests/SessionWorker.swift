@@ -413,6 +413,60 @@ func exactTask(in text: String) -> String? {
     return String(text[range.upperBound...])
 }
 
+/// The fence opening the part of a reply that varies with the CLOCK rather than
+/// with the dispatch.
+let livenessFence = "--- liveness ---"
+
+/// Everything a reply says that does NOT vary with time — the region two reads
+/// of one unchanged dispatch must agree on, byte for byte.
+///
+/// A BOUNDARY, deliberately, and not a list of key names. A filter naming
+/// `worker-output`, `mirror-published-ago` and `mirror` would be correct exactly
+/// until a fourth line joined the block, and it would fail silently then: the new
+/// key would be compared, the comparison would flake, and the flake would read as
+/// a race in whatever was being tested. A fence cannot rot that way, because what
+/// is excluded is a REGION and the renderer decides what goes in it.
+///
+/// **It takes the LAST fence, and that is load-bearing rather than defensive.**
+/// `--- standing ---` renders a caller's prose verbatim and multi-line, so a
+/// caller who writes `--- liveness ---` into their standing instructions writes a
+/// line cowork's own is otherwise indistinguishable from. Cowork writes its fence
+/// after every caller-supplied block, so the last one is cowork's — the same
+/// reasoning `exactTask` uses for `--- task ---`.
+///
+/// The exact task is removed FIRST: it is caller bytes under no restriction at
+/// all, and a task carrying the fence would otherwise win the last-occurrence
+/// contest outright.
+///
+/// A reply with no liveness block has no fence, and every byte of it is
+/// comparable. That is the honest answer rather than a special case.
+func timeInvariant(_ text: String) -> String {
+    var body = text
+    if let task = body.range(of: "\n--- task ---\n", options: .backwards) {
+        body = String(body[..<task.lowerBound])
+    }
+    guard let fence = body.range(of: "\n\(livenessFence)\n", options: .backwards) else {
+        return body
+    }
+    return String(body[..<fence.lowerBound])
+}
+
+/// The liveness block's own lines, fence excluded. `nil` when there is none,
+/// which is a different answer from an empty block.
+func livenessBlock(in text: String) -> [String]? {
+    var body = text
+    if let task = body.range(of: "\n--- task ---\n", options: .backwards) {
+        body = String(body[..<task.lowerBound])
+    }
+    guard let fence = body.range(of: "\n\(livenessFence)\n", options: .backwards) else {
+        return nil
+    }
+    return String(body[fence.upperBound...])
+        .split(separator: "\n", omittingEmptySubsequences: false)
+        .map(String.init)
+        .filter { !$0.isEmpty }
+}
+
 /// The value of one `key: value` line that COWORK stated.
 ///
 /// Exact and case-sensitive, and it matches a WHOLE key: `turn-id` must never
