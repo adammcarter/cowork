@@ -715,7 +715,33 @@ public struct Capabilities: Sendable {
                 // model at dispatch time changes which CONTRACT a row speaks —
                 // `zen` starts being refused and `zen/<model>` starts working —
                 // so two files that differ there are two snapshots.
-                + "\((descriptor?.modelArguments ?? []).joined(separator: "\u{1F}"))\n"
+                + "\((descriptor?.modelArguments ?? []).joined(separator: "\u{1F}"))\t"
+                // WHAT THE ROW ASKS THE WORKER TO DO, which this line used to
+                // say nothing about at all. Reproduced against the built binary
+                // 2026-08-16: two files differing only in one of the four keys
+                // below each served `cw-snapshot-1-52667441b5076057` — one word
+                // for four different contracts, quoted in every `status` reply
+                // as the identity of the configuration that authorised the work.
+                //
+                // Each decides something a caller can observe, and none is a
+                // question of how the file is spelled:
+                //
+                //   args            what the process is actually run with
+                //   task_delivery   how the prompt reaches the process at all
+                //   output          how the answer is read out of its bytes
+                //   verdict         what counts as success in the first place
+                //
+                // `args` takes the SAME unit separator `model_args` does, and
+                // for its own reason rather than by imitation: joined on nothing
+                // or on a space, `["ab", "c"]` and `["a", "bc"]` render
+                // identically, so two rows launching different commands would
+                // collide — and argv is the field most likely to hold arbitrary
+                // text. The other three are single values from closed sets, so
+                // a tab between them is separator enough.
+                + "\((descriptor?.arguments ?? []).joined(separator: "\u{1F}"))\t"
+                + "\(descriptor?.taskDelivery.rawValue ?? "")\t"
+                + "\(descriptor?.output.rawValue ?? "")\t"
+                + "\(descriptor?.verdict.rawValue ?? "")\n"
         }
         for name in configuration.unrunnableBackends.keys.sorted() {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"

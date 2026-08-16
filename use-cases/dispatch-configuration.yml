@@ -206,3 +206,50 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.configuration.the_snapshot_revision_covers_what_a_cli_row_asks_the_worker_to_do
+    title: Two CLI rows that ask a worker for different work never claim to be one snapshot
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-005, adr-007, configuration, provenance]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "REPRODUCED against the built binary 2026-08-16: four pairs of configurations differing only in `args`, only in `task_delivery`, only in `output`, or only in `verdict` each served the identical cw-snapshot-1-52667441b5076057, while a `model_args` control moved it — so the canonical rendering could move and simply did not for these four"}
+          - {kind: defect, ref: "Capabilities.snapshotRevision(of:) canonicalised a CLI row as its name, executable, session driver and model arguments alone; the four keys that decide what the worker is run with, how the prompt reaches it, how its answer is read and what counts as success were absent"}
+          - {kind: adr, ref: "ADR 005 clause 8 — a record stores the snapshot digest as the evidence a finished dispatch is explained by, so a digest blind to what the row does explains the wrong thing"}
+          - {kind: existing-row, ref: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about}
+    actor: A caller checking whether the facts it holds about a backend are still current
+    intent: Detect that the CLI row behind an answer now asks the worker for different work.
+    preconditions:
+      - Two configurations differ in exactly one key of one `[cli.*]` row, everything else byte-identical.
+    trigger: A caller compares the `configuration-snapshot-revision` an answer carried against the one a server serves now.
+    scenarios:
+      - id: dispatch.configuration.the_snapshot_revision_covers_what_a_cli_row_asks_the_worker_to_do.main
+        kind: steps
+        steps:
+          - Serve an answer against a settled CLI row, then against the same row with only `args` changed, only `task_delivery`, only `output`, only `verdict`.
+          - Do the same for the model mechanism — a row that declares no `model_args`, one that names a different flag, one that spells the model into the argument differently.
+          - Write one settled row into two files at two different paths, with two different record roots, and serve an answer from each.
+    observable_outcomes:
+      - Changing what the process is actually run with (`args`) changes the revision.
+      - Changing how the prompt reaches the process (`task_delivery`) changes the revision.
+      - Changing how the answer is read out of what the worker printed (`output`) changes the revision.
+      - Changing what counts as success at all (`verdict`) changes the revision.
+      - Changing whether a row takes a model at dispatch time, which flag carries it, or how it is spelled into the argument changes the revision, because it changes which names a caller may ask for.
+      - Two byte-identical files at two different paths produce the SAME revision, so the word is a function of what the configuration says and never of where it lives or when it was asked for.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
