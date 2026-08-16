@@ -13,6 +13,56 @@
 #
 # The four rows below are the four shapes cowork supports, one each. They are also
 # the shapes its wire tests are pinned against.
+#
+# ---------------------------------------------------------------------------
+# BEFORE YOU COPY A ROW: the output format you ask a CLI for decides whether
+# anything can be watched while it works.
+#
+# Most agent CLIs offer a buffered non-interactive format and a streaming one.
+# They finish identically, and they are NOT interchangeable to cowork:
+#
+#   buffered (`--output-format text`, and most single-object `json` modes)
+#       nothing reaches stdout until the process exits. The live mirror is never
+#       written, so `monitor` reports a mirror that has not advanced for the
+#       whole run and `status` says `output: pending` throughout. A worker
+#       thinking hard for twenty minutes looks exactly like a wedged one.
+#
+#   streaming (`--output-format stream-json`, often with a partial-output flag)
+#       frames arrive as the worker works. The mirror advances, `monitor` reports
+#       real progress, and the final `result` frame still carries the whole
+#       answer — plus, usually, the session handle.
+#
+# Measured on 2026-08-16 with `cursor-agent` on one trivial prompt: `text`
+# printed once at exit, nothing before it; `stream-json --stream-partial-output`
+# printed ten frames in 6.6s — `system/init`, `thinking` deltas, `assistant`
+# text deltas, then `{"type":"result","subtype":"success","result":…,
+# "session_id":…}`.
+#
+# So prefer the streaming format wherever the CLI has one. The price of the
+# buffered choice is not a lost answer — it is a whole dispatch nobody can see
+# into. Where a CLI genuinely offers no streaming format, say so in a comment on
+# the row, so the next reader knows the silence was priced rather than missed.
+#
+# WHAT STREAMING COSTS, AND THE COUPLING THAT MAKES IT COST THAT. A streaming row
+# puts protocol frames on stdout, so the retained transcript is frames rather
+# than prose unless something extracts the answer back out. `output =
+# "stream_json_result"` is that extractor — but measured on 2026-08-16, it is
+# performed ONLY when the row also declares `verdict = "declared_result"`
+# (Guardian.swift, where the parse is gated on the verdict rule rather than on
+# the declared output shape). A row pairing `stream_json_result` with
+# `verdict = "exit_code"` loads clean, reports nothing unimplemented, and keeps
+# the raw frames — which also fills `status`'s 2 KB preview with frame noise
+# instead of the end of the answer.
+#
+# Until that gate moves, a streaming row on `exit_code` is a real trade: live
+# visibility during the run, a noisier answer at the end of it. Take it
+# deliberately, and read the answer with `output` rather than `status`.
+#
+# `continuation_field` is cheap to add on any streaming row whose result frame
+# names its session, and worth adding: it records the handle. It does NOT entitle
+# the row to `resume_args` — reading an id back is not proof that resuming
+# rejoins the thread. Declare that after a resume has been run.
+# ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
 # Shape 1: stream-json in and out. The task is a JSON user-message envelope on
