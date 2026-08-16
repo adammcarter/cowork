@@ -245,7 +245,11 @@ let dispatcher = Dispatcher(
 /// is compared against a record's owner and never written anywhere. It is what
 /// tells a teardown this run began and has not finished apart from one a run
 /// that is gone left behind — one started stage, two honest words.
-let status = Status(records: records, owner: ownership.epoch)
+/// The live-mirror reader is handed over HERE and nowhere else, because this is
+/// where the store with a root is: `DispatchRecords` has none, so a reader that
+/// cannot look says nothing rather than guessing at a worker.
+let status = Status(records: records, owner: ownership.epoch,
+                    liveMirror: FileSystemLiveMirrorReader(records: records))
 let listing = Listing(records: records, owner: ownership.epoch)
 /// The bytes live under the same root the records do — one records root is one
 /// trust domain, ownership- and symlink-checked before a single tool is served.
@@ -624,7 +628,31 @@ extension ToolVocabulary {
 
     static let status = ToolVocabulary(
         tool: "status",
-        properties: [("id", identifierProperty)],
+        properties: [
+            ("id", identifierProperty),
+            // DECLARED HERE AND ON NO OTHER TOOL.
+            //
+            // `wait`, `cancel` and `finish` render through the same `reported()`,
+            // so they already carry the bounded head, its counts and the pointer
+            // — and they do NOT gain this argument. `list`'s bounded preview is
+            // an honest answer only while the exact text is behind ONE tool it
+            // can name, and `wait` is polled hardest of the four. One schema
+            // grows instead of four, and ADR 033 clause 6's test is met: a
+            // question ABOUT a dispatch is an argument to a dispatch tool, never
+            // a thirteenth tool.
+            ("detail", .object([
+                "type": .string("string"),
+                "enum": .array(TaskDetail.allCases.map { .string($0.rawValue) }),
+                "description": .string(
+                    "How much of the task to send back. `status_only` "
+                    + "is the default: a bounded head of the task, its "
+                    + "exact character counts, and the call that "
+                    + "fetches the rest. `with_full_task` adds the "
+                    + "exact task, last, after everything cowork "
+                    + "wrote. A spelling outside these two is refused "
+                    + "rather than read as the default."),
+            ])),
+        ],
         required: ["id"])
 
     static let cancel = ToolVocabulary(
@@ -1602,22 +1630,75 @@ func finished(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
-/// `status` at its own boundary: its declared vocabulary, refused by name, and
-/// then the shared rendering every reader of a record uses.
+/// The most bytes of a `detail` spelling a refusal will quote back.
+///
+/// `with_full_task` is fourteen, so this exists only so a refusal never carries
+/// a caller's payload back into its own log — the same discipline
+/// `scopeSpellingBytes` and `ListFilter`'s state bound are there for.
+let detailSpellingBytes = 64
+
+/// `status` at its own boundary: its declared vocabulary, refused by name, its
+/// one closed-value argument decided, and then the shared rendering every reader
+/// of a record uses.
+///
+/// **The value check is HERE and not in `reported()`,** which is the same ruling
+/// `main.swift`'s closed-schema check already lives by: a check attached below
+/// the boundary inherits the union of what every caller accepts, and `reported`
+/// is shared with `wait`, `cancel` and `finish`. Putting one there once turned
+/// 294 tests red. `detail` is `status`'s argument, so it is decided at `status`'s
+/// own entry point.
 func statusRefusingStrayArguments(_ arguments: [String: Value]) -> CallTool.Result {
     if let refusal = ToolVocabulary.status.refusing(arguments) { return refusal }
-    return reported(arguments)
+    let detail: TaskDetail
+    switch arguments["detail"] {
+    // SAYING NOTHING IS THE HEAD. The default has to be the cheap answer: the
+    // whole reason this argument exists is that every reader of a record was
+    // paying for the whole task, and a default of `with_full_task` would leave
+    // all four of them paying it.
+    case .none:
+        detail = .statusOnly
+    case let .string(spelling)?:
+        guard spelling.utf8.count <= detailSpellingBytes else {
+            return failed("refused",
+                          "a detail of \(spelling.utf8.count) bytes is neither of the two "
+                          + "words; status reads detail as exactly "
+                          + ToolVocabulary.english(TaskDetail.allCases.map(\.rawValue)))
+        }
+        // NAMED, never quietly defaulted. A caller that asked for something
+        // cowork does not offer and was handed the head anyway would believe it
+        // was holding the whole task and act on 280 characters of it — and the
+        // value it typed is the one thing that tells it which argument was
+        // wrong.
+        guard let named = TaskDetail(rawValue: spelling) else {
+            return failed("refused",
+                          "`\(spelling)` is not a detail; status reads detail as exactly "
+                          + "`\(TaskDetail.statusOnly.rawValue)` — the bounded head of the "
+                          + "task with its counts, which is also what saying nothing means "
+                          + "— or `\(TaskDetail.withFullTask.rawValue)`, which adds the "
+                          + "exact task last")
+        }
+        detail = named
+    default:
+        return failed("refused",
+                      "status needs detail as a string, exactly "
+                      + ToolVocabulary.english(TaskDetail.allCases.map(\.rawValue)))
+    }
+    return reported(arguments, detail: detail)
 }
 
 func reported(_ arguments: [String: Value],
-              after expiry: DispatchStatus.WaitExpiry? = nil) -> CallTool.Result {
+              after expiry: DispatchStatus.WaitExpiry? = nil,
+              detail: TaskDetail = .statusOnly) -> CallTool.Result {
     guard case let .string(value)? = arguments["id"] else {
         return failed("refused", "status needs an id, as a string")
     }
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
-        // where it can be tested without a transport.
-        return succeeded(try status.of(value).rendered(after: expiry))
+        // where it can be tested without a transport. That includes WHERE the
+        // exact task goes when one was asked for: this file passes the decision
+        // along and does not make it.
+        return succeeded(try status.of(value)
+            .rendered(after: expiry, includingExactTask: detail == .withFullTask))
     } catch let refusal as Status.Refused {
         switch refusal {
         case let .noSuchDispatch(id): return failed("refused", "no such dispatch: \(id.value)")

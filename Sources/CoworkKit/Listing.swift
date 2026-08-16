@@ -78,7 +78,7 @@ public struct RenderedField: Equatable, Sendable {
     }
 
     /// The most bytes one token can be: `\u{10FFFF}`, ten of them.
-    private static let largestTokenBytes = 10
+    fileprivate static let largestTokenBytes = 10
 
     private static func requiresEscape(_ scalar: Unicode.Scalar) -> Bool {
         HostileScalars.requiresEscape(scalar)
@@ -97,6 +97,134 @@ public struct RenderedField: Equatable, Sendable {
         default: 4
         }
     }
+
+    /// What ONE scalar costs on the wire once rendered: a whole escape token,
+    /// or its own UTF-8 bytes. The unit the byte budget is spent in, measured
+    /// rather than rendered, so nothing here builds a string it will throw away.
+    fileprivate static func escapedWidth(of scalar: Unicode.Scalar) -> Int {
+        requiresEscape(scalar) ? escapeToken(scalar).utf8.count : utf8Width(scalar)
+    }
+
+    /// What one whole `Character` costs, which is the sum of its scalars' —
+    /// and the number a grapheme-boundary walk has to look at BEFORE it appends
+    /// anything, because a grapheme is not a bounded unit.
+    fileprivate static func escapedWidth(of character: Character) -> Int {
+        character.unicodeScalars.reduce(0) { $0 + escapedWidth(of: $1) }
+    }
+}
+
+public extension RenderedField {
+    /// Which of the two bounds stopped a head — said out loud, because a caller
+    /// handed 280 whole characters and one that ran out of bytes inside a single
+    /// grapheme are in different situations and only one of them can ask for
+    /// more of the same kind.
+    enum Bound: String, Equatable, Sendable {
+        /// Nothing was left out: the whole text is represented.
+        case none
+        /// The character count stopped it — the ordinary case for ordinary text.
+        case characters
+        /// The byte budget stopped it, which on this walk can only happen inside
+        /// one pathological `Character`.
+        case bytes
+    }
+
+    /// The OPENING of a caller's text, bounded twice and rendered through the
+    /// one renderer — plus the two facts about the cut that a reader cannot
+    /// derive from the rendering itself.
+    ///
+    /// A second walk rather than a second escape grammar, and deliberately not a
+    /// change to `RenderedField`'s own initialiser: `list`'s cutting behaviour is
+    /// pinned by the scar at `EscapedListRenderingTests.swift:439` and must not
+    /// move. The two walks answer different questions. `list` bounds a preview in
+    /// BYTES and cuts between scalars, because a row's budget is a byte budget
+    /// and nothing else. `status` bounds a head in CHARACTERS, because
+    /// recognition is what a head is for and 280 characters is what a person was
+    /// promised — and then in bytes as well, because 280 characters is not a
+    /// bound at all: one grapheme can carry ten thousand combining marks
+    /// (`use-cases/dispatch-enumeration.yml:1067`), so a pure character walk is
+    /// unbounded in exactly the case that matters.
+    ///
+    /// The order is the rule. A whole `Character` is appended only while BOTH
+    /// bounds still allow it, so no grapheme is ever cut in half — there is no
+    /// spelling of half a family emoji that is honest. The one exception is the
+    /// pathological one: if the FIRST `Character` alone will not fit the byte
+    /// budget, the walk falls back to `list`'s scalar-token walk INSIDE that one
+    /// character, which is what guarantees progress and terminates a combining
+    /// flood. Nothing whole was represented there, so `charactersRepresented` is
+    /// zero and the caller is told that the one character it has is partial.
+    ///
+    /// It holds a `RenderedField` and renders through it rather than beside it.
+    /// The raw prefix goes in through the ONE way in, under a budget it provably
+    /// fits, so the escaped bytes are the shipped renderer's and this type adds
+    /// no second grammar that could drift from it. `RenderedField.truncated` is
+    /// deliberately not forwarded: it would say `false` about a head that was
+    /// cut, because the cut happened before the text reached it.
+    struct BoundedHead: Equatable, Sendable {
+        private let field: RenderedField
+        /// How many WHOLE `Character`s of the raw text the head represents.
+        /// Whole, because a partial grapheme is not a represented one — reporting
+        /// a partial as represented would tell a caller it is holding a character
+        /// it is not.
+        public let charactersRepresented: Int
+        /// Which bound stopped it, or `none` when nothing did.
+        public let boundBy: Bound
+
+        init(_ raw: String, characters: Int, within budget: Int) {
+            var prefix = String.UnicodeScalarView()
+            var spent = 0
+            var taken = 0
+            var bound = Bound.none
+
+            for character in raw {
+                // The CHARACTER bound first, checked before the next character
+                // is measured: a head that has taken everything it was asked for
+                // is finished whatever the next character costs.
+                if taken == characters { bound = .characters; break }
+                let width = RenderedField.escapedWidth(of: character)
+                // BEFORE appending, never after. A budget checked after the fact
+                // is a budget already overspent, and the whole point of the byte
+                // cap is that a single grapheme can overspend it by twenty
+                // thousand bytes.
+                if spent + width > budget {
+                    bound = .bytes
+                    // Only when nothing whole has been taken. Otherwise the head
+                    // simply ends at the last character that fit, which is the
+                    // honest cut; falling back here would split a grapheme that
+                    // had a whole-character boundary available right behind it.
+                    if taken == 0 {
+                        for scalar in character.unicodeScalars {
+                            let scalarWidth = RenderedField.escapedWidth(of: scalar)
+                            guard spent + scalarWidth <= budget else { break }
+                            prefix.append(scalar)
+                            spent += scalarWidth
+                        }
+                    }
+                    break
+                }
+                prefix.append(contentsOf: character.unicodeScalars)
+                spent += width
+                taken += 1
+            }
+
+            // Through the one way in, under a budget the prefix provably fits —
+            // `spent` is what it costs, measured by the same arithmetic the
+            // renderer spends in — so the renderer cuts nothing and the bytes on
+            // the wire are its own. The floor is its precondition: a budget below
+            // one whole token is refused, and a head this short has nothing left
+            // to cut anyway.
+            field = RenderedField(String(prefix),
+                                  within: max(spent, RenderedField.largestTokenBytes))
+            charactersRepresented = taken
+            boundBy = bound
+        }
+
+        /// The head's one wire line: `<name>-display: ⟨FSI⟩…⟨PDI⟩`.
+        ///
+        /// Forwarded rather than exposing the field, for the reason `wire` is
+        /// `fileprivate`: a reader that could take the text back out could feed
+        /// it through a renderer a second time.
+        func displayLine(_ name: String) -> String { field.displayLine(name) }
+    }
 }
 
 /// The escape PROFILE, in one place, because two of them is how a character
@@ -104,11 +232,21 @@ public struct RenderedField: Equatable, Sendable {
 ///
 /// `RenderedField` is the whole double-escaping defence for `list` and
 /// `capabilities` — one way in, one framed way out, and no function over
-/// arbitrary strings exposed in between. `status` cannot use it: its grammar
-/// promises `backend: <the exact name>` and a caller reads those values back,
-/// so a bidi frame and a `-display` key would change what the surface means.
-/// What it can and must share is the classification, so a scalar that is
-/// hostile in a list row is hostile in a status too.
+/// arbitrary strings exposed in between.
+///
+/// **`status` uses it for the task head and for nothing else, and the split is
+/// the point.** `backend:`, `workspace:` and the identifiers still cannot go
+/// through it: that grammar promises `backend: <the exact name>`, a caller reads
+/// those values back and hands them to `dispatch`, and a bidi frame or a
+/// `-display` key would change what those lines MEAN. They take
+/// `escaping(_:)` below — the same classification, no bound and no frame.
+///
+/// The task is the one field on that surface where none of that holds. It is
+/// already `task-display:` under a `-display` key, it is bounded, and the exact
+/// text is asked for by name rather than copied off a line — so it is a
+/// rendering that announces itself as one, and the frame is exactly what it
+/// needs. What every field here shares either way is the classification, so a
+/// scalar that is hostile in a list row is hostile in a status too.
 enum HostileScalars {
     /// The v5 escape profile, as a PROPERTY SET rather than a list — `Cc`,
     /// `Cf`, `Zl`, `Zp`, `Default_Ignorable_Code_Point`, noncharacters, and the

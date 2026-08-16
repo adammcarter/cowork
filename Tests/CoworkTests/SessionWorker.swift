@@ -355,11 +355,22 @@ func openingASession(task: String, backend: String)
 /// assertion that most needs to be able to see a foreign key would silently
 /// stop being able to.
 ///
-/// One residual, stated rather than hidden: `task:` renders a caller's task
-/// verbatim and is printed BEFORE `state:`, so a task carrying a newline and a
-/// well-formed line could still forge one. No fixture here puts an unvalidated
-/// payload in a task; the payloads a test cannot control the shape of are the
-/// REPLIES, and those come back through stdout, which this cut removes.
+/// **The residual this note used to carry is GONE, and it was real.** It read:
+/// `task:` renders a caller's task verbatim, so a task carrying a newline and a
+/// well-formed line could still forge one. Measured on the build before this
+/// change, it did — the first `verdict:` a reader took off a default `status`
+/// was the CALLER'S, on a dispatch that had failed. `status` no longer states a
+/// bare `task:` at all: the default carries a bounded head rendered through the
+/// shipped escape grammar, where a newline arrives as a visible `\u{A}` and
+/// cannot open a line, and the exact bytes come back only when they are asked
+/// for by name and only LAST, behind `--- task ---` — which is one of the
+/// banners this cut already stops at.
+///
+/// So every key this helper reads is now one cowork wrote, whatever a fixture
+/// puts in a task. What the cut is still for is the REPLIES: those come back
+/// through stdout, in the same `key: value` grammar, and a worker echoing
+/// `state: succeeded` would otherwise be indistinguishable from cowork saying
+/// it.
 ///
 /// **Internal rather than private, because a journey now asserts on the REGION
 /// and not only on a key inside it.** "Cowork never writes a continuation

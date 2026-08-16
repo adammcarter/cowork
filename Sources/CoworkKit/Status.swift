@@ -1,3 +1,28 @@
+/// How much of the task a reader wants back — the whole of what `status`'s
+/// `detail` argument selects between.
+///
+/// TWO SPELLINGS AND NO THIRD, in one place, because the tool's schema, its
+/// refusal and the pointer the reply carries all have to agree about what they
+/// are. Three copies of two strings is how a caller is offered a value the
+/// handler does not read.
+///
+/// `statusOnly` is the DEFAULT, and it is what saying nothing has to mean: a
+/// caller that mistyped what it wanted must meet a refusal rather than be handed
+/// the head and told nothing, or it will believe it is holding the whole task
+/// and act on 280 characters of it.
+///
+/// Declared on `status` ALONE. `wait`, `cancel` and `finish` share `reported()`
+/// so they get the bounded head, the counts and the pointer for free — but they
+/// do not gain the argument, because `list`'s bounded preview is honest only
+/// while the exact text is behind ONE tool, and `wait` is polled hardest of the
+/// four.
+public enum TaskDetail: String, CaseIterable, Sendable {
+    /// The bounded head, its counts and the pointer. What saying nothing means.
+    case statusOnly = "status_only"
+    /// The same reply, and the exact task last behind a fence.
+    case withFullTask = "with_full_task"
+}
+
 /// What cowork will tell a caller about one dispatch (ADR 016 clause 2).
 ///
 /// It reports what the record knows and, just as importantly, marks what
@@ -13,6 +38,12 @@ public struct DispatchStatus: Equatable, Sendable {
     /// and a byte length are told apart nowhere else. A bounded preview is
     /// only an honest answer while the exact text is somewhere a caller can
     /// go for it.
+    ///
+    /// **It is rendered as a bounded head by default and whole only when asked
+    /// for by name.** The exact text is still reachable and still reachable from
+    /// exactly one tool, so `list`'s claim holds literally; what changed is that
+    /// a reader is no longer handed a median 2,905 characters of it on every
+    /// poll, by four tools that share one renderer.
     public let task: String
     /// Where the worker was put before `exec`. Not where it is: cowork's reach
     /// ends at `exec` and the executable may `chdir` immediately after.
@@ -78,6 +109,14 @@ public struct DispatchStatus: Equatable, Sendable {
     /// which is the truthful reading: a reader that cannot say the work is
     /// its own must not claim anything is still happening.
     public let ownedByTheReadingRun: Bool
+    /// What ONE read of the live mirror established, or `nil` when nothing was
+    /// read — because the dispatch has ended, because there is no mirror, or
+    /// because the reader had no way to look at one.
+    ///
+    /// `nil` renders no liveness lines at all. A reader that cannot look must
+    /// say nothing rather than report `no output yet` about a worker nobody
+    /// looked for, which would be cowork stating what it never established.
+    public let liveness: MirrorLiveness?
 
     /// Written out rather than left to the memberwise one, so `model` and the
     /// teardown facts can be DEFAULTED: a dispatch that named none is the
@@ -96,7 +135,9 @@ public struct DispatchStatus: Equatable, Sendable {
                 teardownFact: TeardownFact? = nil,
                 ownedByTheReadingRun: Bool = false,
                 configurationSnapshotRevision: String? = nil,
-                role: RoleProvenance? = nil) {
+                role: RoleProvenance? = nil,
+                liveness: MirrorLiveness? = nil) {
+        self.liveness = liveness
         self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
         self.id = id
@@ -173,6 +214,20 @@ public extension DispatchStatus {
     /// can reach.
     var rendered: String { rendered(after: nil) }
 
+    /// The most `Character`s of a task the head carries. The user's number, and
+    /// recognition is the head's only job — 280 characters is enough of a task
+    /// to know which one it is.
+    static let taskHeadCharacters = 280
+    /// The most escaped BYTES the head may occupy.
+    ///
+    /// 280 characters escaped worst case is 280 × 10 = 2,800 bytes —
+    /// `\u{10FFFF}` is the largest token — so for ordinary text the character
+    /// bound always binds first and this one only ever fires inside a
+    /// multi-scalar grapheme. That is the intent rather than an accident of the
+    /// numbers: characters govern the normal case, bytes govern the pathological
+    /// one, and the reply says which of the two stopped it.
+    static let taskHeadBytes = 4096
+
     /// The same rendering, plus what a `wait` established by holding to its
     /// ceiling — which is a fact only `wait` holds and no reader of the record
     /// can recover.
@@ -180,7 +235,12 @@ public extension DispatchStatus {
     /// A parameter rather than a second rendering in the transport, on the rule
     /// this file already keeps: what a caller is told is decided where it can be
     /// tested without one.
-    func rendered(after expiry: WaitExpiry?) -> String {
+    ///
+    /// `includingExactTask` is the second such parameter and it is the whole of
+    /// what `status(detail: "with_full_task")` buys. Here rather than in the
+    /// transport for the same reason: WHERE the exact bytes go in the reply is a
+    /// decision, and it is the decision the escaping story rests on.
+    func rendered(after expiry: WaitExpiry?, includingExactTask: Bool = false) -> String {
         // THE CONTROL REGION, and it is FIRST because position is the only
         // defence there is. A caller's own task is rendered by this function
         // verbatim, so "above the stdout fence" is a place an attacker reaches;
@@ -313,18 +373,54 @@ public extension DispatchStatus {
         if let declaredStop {
             lines.append("\(declaredStop.key): \(Self.oneLine(declaredStop.reason))")
         }
-        // The exact text, whole — this is the surface a list row's bounded
-        // preview sends a caller to, and it reads one record on purpose (ADR 016
-        // clause 2).
+        // THE TASK, AS A BOUNDED HEAD AND THE COUNTS THAT SAY WHAT IS MISSING.
         //
-        // AFTER every field above, and that is not cosmetic. The task is
-        // somebody else's bytes rendered verbatim, so a task carrying a newline
-        // can write anything that looks like a field; keeping cowork's own
-        // identity and state above it means a reader has met them before the
-        // caller's text gets a word in. The general defect — that a task can
-        // forge or hide the fields still rendered below it — is pre-existing and
-        // tracked on its own.
-        lines.append("task: \(task)")
+        // This was `task: \(task)` — the whole task, raw and unbounded, on every
+        // reply, and `reported()` is shared by `status`, `wait`, `cancel` and
+        // `finish`, of which `wait` is polled hardest. Measured over 603 real
+        // records the median task is 2,905 `Character`s and the largest is
+        // 24,370; measured against the built binary the largest reply was 24,835
+        // characters of which 24,376 — 98.2% — was the task, paid again on every
+        // poll. A bounded head is what makes reading a dispatch back cost the
+        // same whatever it was asked to do.
+        //
+        // The old `task:` key is REMOVED and NEVER aliased, which is the ruling
+        // `list` already settled for itself
+        // (`use-cases/dispatch-enumeration.yml:1009`): a truncated value under an
+        // operational-looking key is a working trap for any machine consumer that
+        // copies it back, and it springs on exactly the one task that was long
+        // enough to be cut.
+        //
+        // AND IT CLOSES THE FORGERY THIS FUNCTION USED TO ADMIT TO. The comment
+        // here said a task "can forge or hide the fields still rendered below
+        // it — pre-existing and tracked on its own", and it was true: measured,
+        // the first `verdict:` a reader took off a default reply was the
+        // CALLER'S. The head goes through the shipped renderer, so a newline
+        // arrives as a visible `\u{A}` and cannot open a line; the exact bytes,
+        // when they are asked for, go genuinely last where there is nothing
+        // below them to forge. Neither is a separate fix — both fall out of
+        // bounding the head.
+        let head = RenderedField.BoundedHead(task, characters: Self.taskHeadCharacters,
+                                             within: Self.taskHeadBytes)
+        lines.append(head.displayLine("task"))
+        // Each of the three a FACT OF ITS OWN a caller reads off, never
+        // arithmetic it has to do over two other values. A caller whose view is
+        // complete is TOLD so — `0` and `none` are stated rather than implied —
+        // because making it compare numbers to find out is how a truncated task
+        // gets acted on as a whole one.
+        lines.append("task-characters: \(task.count)")
+        lines.append("task-elided-characters: "
+            + "\(task.count - head.charactersRepresented)")
+        lines.append("task-bound-by: \(head.boundBy.rawValue)")
+        // THE CALL that fetches the exact text, ready to send, in the grammar
+        // `next:` already uses. Prose a caller has to compose a call FROM is how
+        // two callers compose two different calls. It names `status` however this
+        // reply was produced, because `status` is the tool that answers — prior
+        // art for a reply naming another tool is the monitor's terminal block at
+        // `LiveMirror.swift:352`.
+        lines.append("task-info: "
+            + Self.call("status", ["id": id.value,
+                                   "detail": TaskDetail.withFullTask.rawValue]))
         // The conversation, before the ending, because a caller reading a live
         // session is reading it to decide what to say next.
         if let session {
@@ -404,6 +500,41 @@ public extension DispatchStatus {
                 lines.append("standing.cleanup=\(cleanup.rawValue)")
             }
         }
+        // WHAT THE MIRROR PUBLISHED, AND NOT ONE WORD MORE.
+        //
+        // Present only for a dispatch that has not ended — `Status.of` reads the
+        // state first and hands no liveness at all for a terminal one, because
+        // `Registry.swift:1117` deletes `live/` at settlement and the window
+        // between a terminal state appearing and the directory going is mean
+        // 37.5ms, with 11 of 12 measured rounds catching a PARTIALLY deleted
+        // `live/`. A reader there would report "no output yet" about a dispatch
+        // that wrote 500 bytes and succeeded.
+        //
+        // The vocabulary is the MONITOR's, word for word (`LiveMirror.swift:424`
+        // and `:431`), and deliberately not a second dialect: a user reading a
+        // status and a user watching a monitor must not end up disagreeing about
+        // the same dispatch.
+        //
+        // Notice what is absent. There is no "elapsed since dispatch" and no
+        // "how long it has held this state" — `record.json` has 22 top-level
+        // keys and not one of them is temporal, so both would be cowork stating
+        // what it never established. And there is no arrival clock: see
+        // `MirrorLiveness` for the three mechanisms that refuted it.
+        if let liveness {
+            lines.append("worker-output: " + (liveness.isSilent
+                ? "no output yet: nothing written on either channel"
+                : "stdout \(liveness.stdoutBytesRead) B stderr \(liveness.stderrBytesRead) B"))
+            lines.append("mirror-published-ago: \(Self.seconds(liveness.publishedAgo))s")
+            // A FROZEN BEAT WINS and nothing is said about the worker. The
+            // account is the only evidence there is, and a mirror that has
+            // stopped publishing is reporting nothing about anybody — calling a
+            // wedged flusher a silent worker is the exact confusion this
+            // vocabulary exists to end.
+            lines.append("mirror: " + (liveness.isStale
+                ? "stale: the mirror account did not advance; "
+                    + "nothing is known about the worker"
+                : "live"))
+        }
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
         lines.append("containment: \(containment.rawValue)")
         lines.append("output: \(outputSettlement.rawValue)")
@@ -462,7 +593,32 @@ public extension DispatchStatus {
                 lines.append(output.standardError.text)
             }
         }
+        // THE EXACT TASK, GENUINELY LAST — after every field cowork writes and
+        // after the worker's own channels, and only when a caller asked for it
+        // by name.
+        //
+        // Last is what makes it safe, and it is the same rule `mintedRole`
+        // (`main.swift:1143`) already ships on the same fenced grammar. These are
+        // somebody else's bytes rendered byte for byte: a task carrying a newline
+        // can write anything that looks like a field, so there must be nothing
+        // below it for one to forge. Under the fence there is nothing below it.
+        //
+        // The head and its counts are STILL rendered above. The argument adds the
+        // exact text; it does not take the counts away, or a caller would have to
+        // make two calls to learn both.
+        if includingExactTask {
+            lines.append("--- task ---")
+            lines.append(task)
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// One duration, to a tenth of a second, in the one spelling this surface
+    /// uses. Built by hand rather than through a formatter because a locale that
+    /// writes `0,0` would hand a caller a value it cannot parse back.
+    private static func seconds(_ interval: Double) -> String {
+        let tenths = Int((interval * 10).rounded())
+        return "\(tenths / 10).\(tenths % 10)"
     }
 
     /// What a caller is told about teardown: the stored FACT when something
@@ -817,10 +973,22 @@ public struct Status: Sendable {
     /// `nil` for a reader with no run of its own, which reads every record as
     /// somebody else's — the truthful default for a tool that only looks.
     private let owner: Epoch?
+    /// Whatever can look at a dispatch's live mirror, or nothing.
+    ///
+    /// OPTIONAL, on the same rule `owner` is: `DispatchRecords` is a protocol
+    /// with no root — `rootDirectory` exists only on
+    /// `FileSystemDispatchRecords` — so a reader built over an in-memory store
+    /// has no mirror to read and must say nothing about one. `nil` renders no
+    /// liveness block at all, which is what a reader that cannot look has to
+    /// say; a default that guessed `no output yet` would be reporting on a
+    /// worker nobody looked for.
+    private let liveMirror: LiveMirrorReader?
 
-    public init(records: DispatchRecords, owner: Epoch? = nil) {
+    public init(records: DispatchRecords, owner: Epoch? = nil,
+                liveMirror: LiveMirrorReader? = nil) {
         self.records = records
         self.owner = owner
+        self.liveMirror = liveMirror
     }
 
     /// Reading back an identifier a caller was given.
@@ -875,7 +1043,17 @@ public struct Status: Sendable {
             // it is that a reader holding nothing but the file can say what
             // authorised this dispatch after the file has changed.
             configurationSnapshotRevision: record.configurationSnapshotRevision,
-            role: record.role)
+            role: record.role,
+            // THE STATE IS READ FIRST, and a terminal record is not looked at.
+            // The same rule `Monitor` enforces at `LiveMirror.swift:371`:
+            // `Registry.swift:1117` deletes `live/` at settlement, so anything
+            // read there is a race with a deletion and never a fact about a
+            // worker. Measured, the window is mean 37.5ms wide and 11 of 12
+            // rounds saw a partially deleted `live/` — including both accounts
+            // present with both data files already gone, which is exactly the
+            // shape that reads as "no output yet" about a dispatch that wrote
+            // 500 bytes and succeeded.
+            liveness: record.state.isTerminal ? nil : liveMirror?.liveness(of: record.id))
     }
 }
 
