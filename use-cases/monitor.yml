@@ -929,3 +929,168 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: monitor.progress_is_stated_at_the_cadence_the_caller_asked_for
+    title: How often the monitor speaks is the caller's to choose, and a minute is only the default
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor, stream]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: decided, ref: "2026-08-16: a minute is right for a durable log and far too slow for anything with a person in front of it. Measured on a real watch: three lines in three minutes, and the interesting fact — thirty-three seconds of silence — arrived a minute after it was true. The cadence stops being a constant and becomes the first of three knobs"}
+          - {kind: decided, ref: "2026-08-16: the DEFAULT is the minute this command shipped with, because every reader of this stream today was written against it. A knob that changed the default would be a knob that broke the callers it was added for"}
+    actor: A program watching a dispatch — a panel, a status bar, a script
+    intent: Learn what is happening at the rate the thing being built needs.
+    preconditions:
+      - A dispatch is running and two monitors watch it, one asking for a second and one taking the default.
+    trigger: Six seconds pass.
+    scenarios:
+      - id: monitor.progress_is_stated_at_the_cadence_the_caller_asked_for.main
+        kind: steps
+        steps:
+          - Run the minted command twice over one dispatch, once with a one-second cadence and once without.
+          - Read both streams after six seconds.
+    observable_outcomes:
+      - The monitor asked for a second states progress several times inside six seconds.
+      - The monitor taking the default states no progress at all inside six seconds, so a build ignoring the request cannot pass.
+      - Both state the header and the running state, because those are not progress.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.no_selection_a_caller_can_make_silences_an_ending
+    title: No spelling of the selection flag can silence an ending, a verdict or a fault
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, monitor, stream, integrity]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: decided, ref: "2026-08-16: this stream's own first line tells its reader never to filter it or an ending can be lost — and a selection flag IS a filter. The two cannot both be true unless the flag is unable to reach an ending, so the vocabulary it selects from names PROGRESS classes only and has no word for an ending. A caller cannot ask for it, so no code has to refuse it"}
+          - {kind: measurement, ref: "2026-08-16: the row's first form asserted the absence of two known phrases and passed against a build that ignored the selection entirely — a worker writing immediately produces `output:` rather than `no output yet`, and neither forbidden phrase appeared. Re-stated as a whitelist of the keys a silenced stream may carry, it reddens on four lines. A prohibition naming the shapes it happens to know is one the next shape walks through"}
+    actor: An agent that asked for the quietest possible stream
+    intent: Still be told how the work ended.
+    preconditions:
+      - A dispatch runs long enough that progress would be stated, and is watched with every progress class turned off.
+    trigger: The dispatch ends.
+    scenarios:
+      - id: monitor.no_selection_a_caller_can_make_silences_an_ending.main
+        kind: steps
+        steps:
+          - Run the minted command asking for no progress and a one-second cadence.
+          - Read every line it emitted and the status it exited with.
+    observable_outcomes:
+      - The state it reached, its verdict, its containment, its settlement and where to read the answer are all stated.
+      - The exit status still carries the verdict, so a shell branch is unaffected by what was asked for.
+      - Every line is a header fact or part of the ending, so the progress genuinely was silenced and the row proves both halves.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.a_selection_narrows_progress_to_the_classes_asked_for
+    title: Asking for one class of progress gets that class and not the others
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor, stream]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: decided, ref: "2026-08-16: three classes — state, output, mirror — closed, and a name this build does not serve is refused rather than dropped. A typo that silently selected nothing looks exactly like a worker that went quiet, and the caller debugs the wrong program"}
+    actor: A program that wants one kind of fact
+    intent: Receive the class asked for without the others.
+    preconditions:
+      - A dispatch is running and is watched with only the output class selected.
+    trigger: Progress is due.
+    scenarios:
+      - id: monitor.a_selection_narrows_progress_to_the_classes_asked_for.main
+        kind: steps
+        steps:
+          - Run the minted command asking for the output class alone.
+          - Read the stream while the dispatch is still running.
+    observable_outcomes:
+      - The class that was asked for arrives, so the row cannot pass against a build that silenced everything.
+      - The mirror's own vocabulary does not appear.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.the_same_facts_are_offered_as_objects_a_program_can_read
+    title: The stream is offered as one object per line, carrying the facts the prose carries
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor, stream]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: decided, ref: "2026-08-16: the stream is the product and a panel is one consumer of it. Building the panel first would bake one opinion into the only surface anybody has, so the encoding a program can read comes first and the interfaces get built on top"}
+          - {kind: decided, ref: "2026-08-16: prose and object are built from ONE call site, so a fact stated in one and missing from the other is not expressible. Two emitters would be two vocabularies with nothing holding them together, and they would drift the first time either was edited alone"}
+          - {kind: measurement, ref: "2026-08-16, from the same day's status work: a text fence is forgeable — standing prose carrying `--- liveness ---` satisfied a test's first draft. An object encoding has no such trap, which is the second argument for offering one"}
+    actor: A program building an interface on this stream
+    intent: Read the facts without parsing prose.
+    preconditions:
+      - A dispatch runs to completion while watched with the object encoding selected.
+    trigger: The dispatch ends.
+    scenarios:
+      - id: monitor.the_same_facts_are_offered_as_objects_a_program_can_read.main
+        kind: steps
+        steps:
+          - Run the minted command asking for the object encoding.
+          - Decode every line and read the fields of the ending.
+    observable_outcomes:
+      - Every line decodes as one object, so a consumer never has to tolerate a partly parseable stream.
+      - The boundary statement is an object too, so the reader most likely to filter is the one told not to.
+      - Every statement carries its own elapsed clock and names its event.
+      - The verdict and its strength arrive as fields rather than as prose to be parsed back.
+      - Nothing the worker wrote appears, in either encoding — an object invites a body field and nobody would notice it arriving.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

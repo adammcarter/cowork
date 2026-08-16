@@ -26,8 +26,12 @@ final class MonitorProcess {
     ///     bounded form is an opt-in a caller supplies, so a journey about it has
     ///     to be able to supply one rather than inherit a default that may not be
     ///     there. Given as the argv spelling — `"1s"`, `"0s"`.
+    ///   - asking: further argv this caller supplies — `["--every", "1s"]`. The
+    ///     knobs are an opt-in nothing mints, so a journey about them has to be
+    ///     able to ask for one; appending here leaves every existing caller's
+    ///     command byte-identical.
     init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false,
-         boundedTo boundArgument: String? = nil) throws {
+         boundedTo boundArgument: String? = nil, asking: [String] = []) throws {
         guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
             .first(where: { $0.hasPrefix("monitor: ") })
         else { throw MonitorHarnessError.commandMissing(rendering) }
@@ -38,6 +42,7 @@ final class MonitorProcess {
             command.removeSubrange(bound)
         }
         if let boundArgument { command += " --for \(boundArgument)" }
+        for argument in asking { command += " \(argument)" }
 
         self.outputFile = outputFile
         FileManager.default.createFile(atPath: outputFile.path, contents: nil)

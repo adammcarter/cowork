@@ -201,40 +201,24 @@ public enum MonitorDirective {
     }
 
     public static func run(arguments: [String]) -> Int32 {
-        guard arguments.count == 4 || arguments.count == 6,
-              arguments[0] == "monitor", arguments[2] == "--records",
-              arguments.count == 4 || arguments[4] == "--for" else { return 64 }
+        guard case let .invocation(asked) = MonitorInvocation.parse(arguments) else { return 64 }
 
-        let root = URL(fileURLWithPath: arguments[3])
-        // IT SAYS SO, and that is the half no mint-side gate can reach: a
-        // caller who copied the command while it worked and runs it after the
-        // dispatch settled. This used to `return 66` without one byte, and
-        // silence from a watch reads exactly like work still in progress —
-        // which is the failure the whole command exists to prevent.
-        //
-        // BOTH FACTS, because they are what separates the two causes. A records
-        // root the caller got wrong and a dispatch that has ended produce the
-        // same exit code, and only the token and the root together tell a
-        // reader which one they are looking at — or, holding several copied
-        // commands, which of them died.
-        //
-        // On the `monitor: ` control line, the way `records root unavailable`
-        // next door already is: line one is the only line in this stream a
-        // reader may take as cowork speaking. Both values are ESCAPED for the
-        // same reason the stream path below is — they come off argv, so a
-        // control scalar in either would land in exactly that line. Ordinary
-        // paths and the opaque base36 token pass through byte-identical.
-        guard let identifier = resolving(token: arguments[1], under: root) else {
-            FileHandle.standardOutput.write(Data(("monitor: nothing to watch: token "
-                + "\(HostileScalars.escaping(arguments[1])) names no dispatch under records "
-                + "root \(HostileScalars.escaping(root.path)) — it has settled, or this is "
-                + "not the root it was dispatched under\n").utf8))
+        let root = URL(fileURLWithPath: asked.root)
+        let index = root.appendingPathComponent(".monitors").appendingPathComponent(asked.token)
+        guard let named = try? String(contentsOf: index, encoding: .utf8) else {
+            // SAID, not silent. A token naming no index is the shape an endpoint
+            // dispatch used to mint, and answering it with nothing but a status
+            // number sent a reader looking for a fault in the worker.
+            FileHandle.standardError.write(Data((
+                "monitor: no dispatch is indexed under this token — it names nothing to watch: "
+                + "\(HostileScalars.escaping(asked.token)) under \(root.path)\n").utf8))
             return 66
         }
+        let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identifier.isEmpty else { return 66 }
 
-        let bound = arguments.count == 6 ? duration(arguments[5]) : nil
-        guard arguments.count == 4 || bound != nil else { return 64 }
-        return Monitor(root: root, id: DispatchID(value: identifier), bound: bound).observe()
+        return Monitor(root: root, id: DispatchID(value: identifier), bound: asked.bound,
+                       every: asked.every, include: asked.include, emit: asked.emit).observe()
     }
 
     /// The command deliberately has one narrow duration spelling: it is a
@@ -332,6 +316,32 @@ private struct Monitor {
     let root: URL
     let id: DispatchID
     let bound: TimeInterval?
+    /// How often progress is stated. A minute is right for a durable log and far
+    /// too slow for anything with a person in front of it, so it is a knob rather
+    /// than a constant — but the DEFAULT is the minute this command shipped with,
+    /// because every reader of this stream today was written against it.
+    let every: TimeInterval
+    let include: Set<MonitorFact>
+    let emit: MonitorEncoding
+
+    init(root: URL, id: DispatchID, bound: TimeInterval?, every: TimeInterval = 60,
+         include: Set<MonitorFact> = MonitorFact.progress, emit: MonitorEncoding = .text) {
+        self.root = root
+        self.id = id
+        self.bound = bound
+        self.every = every
+        self.include = include
+        self.emit = emit
+    }
+
+    /// One object, one line, keys sorted so two runs of the same facts are two
+    /// identical lines.
+    private static func object(_ fields: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: fields,
+                                                     options: [.sortedKeys]),
+              let encoded = String(data: data, encoding: .utf8) else { return "{}" }
+        return encoded
+    }
 
     /// How long a beat may stand still before the flusher is named stalled is
     /// `MirrorLiveness.stallAfter`, and this type used to carry its own copy of
@@ -364,16 +374,61 @@ private struct Monitor {
         // for a forged line to appear. Ordinary text passes through
         // `HostileScalars.escaping` untouched, so this line stays byte-identical
         // for every identifier that is one.
-        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(HostileScalars.escaping(live.appendingPathComponent("stdout").path))")
+        let stream = HostileScalars.escaping(live.appendingPathComponent("stdout").path)
+        switch emit {
+        case .text:
+            line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(stream)")
+        case .jsonl:
+            // The SAME control statement, as an object. A consumer that parses
+            // objects still has to be told the one thing this line exists to
+            // say — that filtering this stream can lose an ending — and telling
+            // it only the humans would be telling the wrong reader.
+            line(Self.object([
+                "event": "monitor", "stream": stream,
+                "every": every, "emit": MonitorEncoding.jsonl.rawValue,
+                "include": include.map(\.rawValue).sorted(),
+                "note": "transitions include every terminal state; do not filter this stream or an ending can be lost",
+            ]))
+        }
 
         let start = Date()
-        /// One dated line. Every line after the boundary statement carries the
-        /// elapsed clock, or a reader cannot tell a fresh line from one printed
-        /// ten minutes ago — and a stream that says nothing for a minute cannot
-        /// be read as proof the monitor is alive at all.
-        func say(_ text: String, at moment: Date = Date()) {
-            let seconds = max(0, Int(moment.timeIntervalSince(start)))
-            line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + text)
+        /// One statement, in whichever encoding was asked for.
+        ///
+        /// ONE CONSTRUCTION SITE, TWO RENDERINGS, and that is the whole point of
+        /// the shape: the prose and the object are built from the same call, so
+        /// a fact stated in one and missing from the other is not expressible.
+        /// Two independent emitters would be two vocabularies with nothing
+        /// holding them together, and they would drift the first time either was
+        /// edited alone.
+        ///
+        /// `fact` is the PROGRESS class this belongs to, and `nil` means no
+        /// selection can silence it. Every ending, verdict, fault, and the demand
+        /// a waiting worker makes of its caller passes `nil` — a reader who asked
+        /// for less asked for less PROGRESS, never for less of an ending.
+        ///
+        /// The text is composed by the caller exactly as it has always been, so
+        /// the default encoding is byte-identical to what shipped.
+        func say(_ text: String, fact: MonitorFact? = nil, json: [String: Any] = [:],
+                 at moment: Date = Date()) {
+            if let fact, !include.contains(fact) { return }
+            let elapsed = max(0, moment.timeIntervalSince(start))
+            switch emit {
+            case .text:
+                let seconds = Int(elapsed)
+                line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + text)
+            case .jsonl:
+                // The event NAME is the key the prose already leads with, so the
+                // two encodings cannot disagree about what happened — only about
+                // how it reads. A statement carrying no key is its own event.
+                let key = text.firstIndex(of: ":").map { String(text[text.startIndex..<$0]) } ?? text
+                var object: [String: Any] = json
+                object["t"] = (elapsed * 10).rounded() / 10
+                object["event"] = key
+                guard let data = try? JSONSerialization.data(withJSONObject: object,
+                                                             options: [.sortedKeys]),
+                      let encoded = String(data: data, encoding: .utf8) else { return }
+                line(encoded)
+            }
         }
 
         // ESCAPED, like every other rendering of this value. The identifier is
@@ -399,14 +454,16 @@ private struct Monitor {
         // is, by construction, one that trusts what arrives. The same renderer
         // `Status` uses, so a scalar hostile in a status is hostile here and
         // there is one profile rather than two to drift apart.
-        say("dispatch: \(HostileScalars.escaping(id.value))", at: start)
-        say("backend: \(HostileScalars.escaping(opening.backend))", at: start)
-        say("bound: \(boundStated)", at: start)
+        say("dispatch: \(HostileScalars.escaping(id.value))",
+            json: ["id": HostileScalars.escaping(id.value)], at: start)
+        say("backend: \(HostileScalars.escaping(opening.backend))",
+            json: ["backend": HostileScalars.escaping(opening.backend)], at: start)
+        say("bound: \(boundStated)", json: ["bound": boundStated], at: start)
 
         let deadline = bound.map { start.addingTimeInterval($0) }
         var observedState: DispatchState?
         var terminalSeen = false
-        var nextProgress = start.addingTimeInterval(60)
+        var nextProgress = start.addingTimeInterval(every)
 
         // Every mirror fact below is measured from when THIS monitor started
         // looking. A silence it did not watch is a silence it may not claim.
@@ -424,7 +481,9 @@ private struct Monitor {
             let now = Date()
 
             if record.state != observedState, record.state != .queued, record.state != .launching {
-                say("state: \(record.state.rawValue)", at: now)
+                say("state: \(record.state.rawValue)",
+                    fact: record.state.isTerminal ? nil : .state,
+                    json: ["state": record.state.rawValue], at: now)
                 observedState = record.state
                 // Said while the work is STILL RUNNING — `awaiting_input` is not
                 // terminal, so an unbounded monitor sits through it and a caller
@@ -438,7 +497,8 @@ private struct Monitor {
                 // and nothing is composed.
                 if record.state == .awaitingInput, let session = record.session {
                     say("awaiting-input: this dispatch is waiting on a reply you compose", at: now)
-                    say("awaiting-reply-to-turn: \(session.currentTurn)", at: now)
+                    say("awaiting-reply-to-turn: \(session.currentTurn)",
+                        json: ["turn": session.currentTurn], at: now)
                 }
             }
 
@@ -454,17 +514,21 @@ private struct Monitor {
                     terminalSeen = true
                     if let verdict = record.verdict {
                         say("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))",
-                            at: now)
+                            json: ["verdict": verdict.state.rawValue,
+                                   "strength": verdict.strength.rawValue], at: now)
                     }
                 }
                 if case let .finish(status) = decision {
-                    say("containment: \(record.containment.rawValue)", at: now)
-                    say("settlement: \(record.settlement.rawValue)", at: now)
+                    say("containment: \(record.containment.rawValue)",
+                        json: ["containment": record.containment.rawValue], at: now)
+                    say("settlement: \(record.settlement.rawValue)",
+                        json: ["settlement": record.settlement.rawValue], at: now)
                     // REPORTED, never gated on: `Registry.seal` returns early
                     // leaving capture `active` when there was nothing to seal,
                     // and a monitor waiting for a seal that is not coming would
                     // wait on a dispatch that ended perfectly well.
-                    say("capture: \(Self.stated(record.capture))", at: now)
+                    say("capture: \(Self.stated(record.capture))",
+                        json: ["capture": Self.stated(record.capture)], at: now)
                     // The MCP TOOL CALL, in the grammar `Status` mints, because
                     // `cowork output` is not a command this build has: `monitor`
                     // is the only argv subcommand there is and every other verb
@@ -477,6 +541,8 @@ private struct Monitor {
                     // is holding none of the transcript whatever the record says
                     // about completeness.
                     say("next: \(DispatchStatus.call("output", ["id": id.value, "source": "stdout"]))",
+                        json: ["tool": "output", "id": HostileScalars.escaping(id.value),
+                               "source": "stdout"],
                         at: now)
                     return status
                 }
@@ -535,11 +601,14 @@ private struct Monitor {
                         ? (reading.stdout?.bytesRead ?? 0)
                         : (reading.stderr?.bytesRead ?? 0)
                     say("first-output: \(channel) \(bytes) B after "
-                        + "\(Int(now.timeIntervalSince(start)))s of silence", at: now)
+                        + "\(Int(now.timeIntervalSince(start)))s of silence",
+                        fact: .output,
+                        json: ["channel": channel, "bytes": bytes,
+                               "after_silence_s": Int(now.timeIntervalSince(start))], at: now)
                 }
 
                 if now >= nextProgress {
-                    nextProgress = now.addingTimeInterval(60)
+                    nextProgress = now.addingTimeInterval(every)
                     if stalled {
                         // A FROZEN BEAT WINS, and nothing whatever is said about
                         // the worker for this tick. The account is the only
@@ -549,13 +618,17 @@ private struct Monitor {
                         // wedged flusher a silent worker, which is the exact
                         // confusion this vocabulary exists to end.
                         say("mirror-stale: the mirror account did not advance; "
-                            + "nothing is known about the worker", at: now)
+                            + "nothing is known about the worker",
+                            fact: .mirror,
+                            json: ["stalled_for_s": Int(now.timeIntervalSince(heartbeatMovedAt))],
+                            at: now)
                     } else if reading.bytes == 0 {
                         // NORMAL, and said out loud. Silence about the ordinary
                         // case reads as an omission a reader has to interpret,
                         // and interpreting it is what produced a nine-minute
                         // alarm over a healthy dispatch.
-                        say("no output yet: nothing written on either channel", at: now)
+                        say("no output yet: nothing written on either channel",
+                            fact: .output, json: ["stdout": 0, "stderr": 0], at: now)
                     } else {
                         var text = "output: stdout \(reading.stdout?.bytesRead ?? 0) B"
                             + " stderr \(reading.stderr?.bytesRead ?? 0) B"
@@ -569,7 +642,12 @@ private struct Monitor {
                             let quiet = Int(now.timeIntervalSince(seen.since))
                             if quiet >= 1 { text += "; \(name) quiet \(quiet)s" }
                         }
-                        say(text, at: now)
+                        say(text, fact: .output,
+                            json: ["stdout": reading.stdout?.bytesRead ?? 0,
+                                   "stderr": reading.stderr?.bytesRead ?? 0,
+                                   "stdout_quiet_s": quietSeconds("stdout", at: now, in: quietSince),
+                                   "stderr_quiet_s": quietSeconds("stderr", at: now, in: quietSince)],
+                            at: now)
                     }
                 }
             }
@@ -584,16 +662,27 @@ private struct Monitor {
             // throw away the answer the whole watch was for.
             if let deadline, !terminalSeen, now >= deadline {
                 say("bound-expired: the clock ran out, not the work — this dispatch was "
-                    + "still running and no ending was established", at: now)
+                    + "still running and no ending was established",
+                    json: ["bound_s": bound ?? 0, "state": record.state.rawValue], at: now)
                 return 75
             }
             if ownerIsGone(for: record) {
                 say("unreconciled: the dispatch owner is gone; no worker outcome is established",
-                    at: now)
+                    json: ["state": record.state.rawValue], at: now)
                 return 70
             }
             usleep(100_000)
         }
+    }
+
+    /// How long a channel has been quiet, for the object encoding. Zero rather
+    /// than absent for a channel that never started: a key missing from one
+    /// object and present in the next is a schema a consumer has to branch on,
+    /// and the prose already says nothing about a channel with no bytes.
+    private func quietSeconds(_ name: String, at now: Date,
+                              in quietSince: [String: (bytes: UInt64, since: Date)]) -> Int {
+        guard let seen = quietSince[name], seen.bytes > 0 else { return 0 }
+        return max(0, Int(now.timeIntervalSince(seen.since)))
     }
 
     /// The bound as an argv spelling, DERIVED from the parsed value rather than
