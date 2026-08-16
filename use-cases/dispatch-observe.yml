@@ -235,3 +235,289 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.observe.the_task_is_a_bounded_head_with_its_exact_counts
+    title: The task comes back as a bounded head with the exact counts that say how much is missing, and no task can make the reply grow
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, observe, bounds, escaping, task-info]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "`Status.swift:327` is `lines.append(\"task: \\(task)\")` — the whole task, raw and unbounded, in every reply. Measured over 603 real records: median task 2,905 characters, p90 8,643, max 24,370; 548 of 603 exceed 280 characters. Measured against the built binary over 60 records: median reply 5,955 characters of which 3,506 (58.5%) is the task, largest 24,835 of which 24,376 (98.2%)"}
+          - {kind: defect, ref: "`Tests/CoworkKitTests/EscapedListRenderingTests.swift:439` — one grapheme can carry ten thousand and one scalars, and a Character-boundary walk hangs or overflows on it. A head bounded only in Characters is not bounded"}
+          - {kind: existing-row, ref: "dispatch.enumeration.the_bound_applies_to_the_escaped_text — the scar that escaping inflates, so a bound is enforced on escaped tokens and never on the raw text"}
+          - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace for ONE record"}
+    actor: An orchestrating agent polling a dispatch it started
+    intent: Recognise which dispatch this is without being handed the whole task again on every read.
+    preconditions:
+      - A dispatch has been accepted, with a task of any size.
+    trigger: The agent reads the dispatch back.
+    scenarios:
+      - id: dispatch.observe.the_task_is_a_bounded_head_with_its_exact_counts.main
+        kind: steps
+        steps:
+          - Read back a dispatch whose task is far shorter than the head bound.
+          - Read back one whose task is many times longer, and count what came back.
+          - Read back one whose task mixes a multi-scalar emoji, a decomposed accented letter and a CJK ideograph, where the character, scalar and byte counts all differ.
+          - Read back one whose 280th character is a multi-scalar emoji.
+          - Read back one whose whole task is a single grapheme carrying ten thousand combining marks.
+    observable_outcomes:
+      - A task shorter than the head bound comes back whole, and the reply states outright that nothing was left out — a caller is told its view is complete rather than having to compare two numbers to find out.
+      - "A task of any size produces a reply whose task portion is the same small size: at most 280 characters, and at most 4,096 bytes once escaped, whichever stops it first. Handing cowork a twenty-five-thousand-character task does not make the reply twenty-five thousand characters longer."
+      - The reply states the RAW character count of the whole task and the exact number of characters left out, and the head plus the elided count add up to the whole — so a caller learns how much it is not being shown without making a second call.
+      - "The count is characters, not scalars and not bytes: a task of one family emoji, one decomposed accented letter and one CJK ideograph is reported as three, though the same text is ten scalars and thirty-one bytes."
+      - The reply names which of the two bounds stopped it, so a caller that received 280 whole characters and one that ran out of bytes inside a single grapheme are told apart rather than both reading as ordinary truncation.
+      - "No character is cut in half: a task whose 280th character is a multi-scalar emoji ends with that emoji whole or does not include it at all, and a half-written grapheme never reaches a reader."
+      - A task that is one grapheme carrying ten thousand combining marks still produces an answer, and that answer stays inside the byte bound — the read returns instead of hanging, and the reply does not grow to twenty thousand bytes because the head was counted in the wrong unit.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.the_exact_task_is_asked_for_by_name
+    title: The exact task is still reachable, from one tool, by naming a declared value — and the reply carries the call that fetches it
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-016, adr-033, observe, task-info]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 033 clause 6 — a core tool is earned by the QUESTION it answers; a question about a dispatch is an argument to a dispatch tool, not a thirteenth tool"}
+          - {kind: adr, ref: "ADR 016 clause 4 — cowork never silently degrades an operation; an argument it does not read is refused by name"}
+          - {kind: existing-row, ref: "dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned — a list row's bounded preview is honest only because the exact text is behind `status`"}
+          - {kind: defect, ref: "`main.swift:1964-1970` — a closed-schema check placed inside the shared renderer turned 294 tests red, because `wait` legitimately carries its own `timeout_seconds`. The boundary is the TOOL, not the renderer"}
+    actor: An orchestrating agent that needs the task it dispatched, verbatim
+    intent: Get the exact bytes back when they are wanted, and never pay for them when they are not.
+    preconditions:
+      - A dispatch has been accepted, with a task longer than the head bound.
+    trigger: The agent reads the dispatch back, naming or not naming what detail it wants.
+    scenarios:
+      - id: dispatch.observe.the_exact_task_is_asked_for_by_name.main
+        kind: steps
+        steps:
+          - Read a dispatch back without naming any detail.
+          - Read it back naming the head explicitly, and compare the two replies.
+          - Read it back naming the full task, and compare what comes after the fence with what was dispatched.
+          - Read it back naming a value nobody declared.
+          - Send the same argument to `wait`, to `cancel` and to `finish`.
+    observable_outcomes:
+      - Asking without naming anything gives the bounded head; asking for the full task gives back exactly the bytes that were dispatched, unchanged and uncounted.
+      - Asking for the head explicitly produces the identical reply to asking for nothing, so a caller that writes the default down is not quietly on a second code path.
+      - A value nobody declared is refused and the VALUE is named in the refusal. It is never treated as the default, because a caller that mistyped what it wanted and got the head anyway would believe it was holding the whole task.
+      - The reply carries the call that fetches the exact text, spelled as a call a caller can send rather than as prose it has to compose one from.
+      - "`wait`, `cancel` and `finish` refuse the argument by name rather than reading it. The exact text is reachable from exactly one tool, which is what keeps `list`'s claim — that a bounded preview is honest because the exact text is behind `status` — literally true rather than approximately true."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.a_task_cannot_forge_the_fields_below_it
+    title: A task cannot write a line that reads as cowork's, and the fix arrived with the bound rather than being designed for
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, scar, observe, escaping, forgery, task-info]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "`Status.swift:322-326` admits it in the source: the task is interpolated raw and `a task can forge or hide the fields still rendered below it — pre-existing and tracked on its own`. The fields below it are real — `session-driver:`, `current-turn:`, `verdict:`, `containment:`, `settlement:` at `Status.swift:334-360`. Measured: the largest real record produces 204 reply lines of which 14 are cowork's"}
+          - {kind: existing-row, ref: "dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it — the same family, one field along, already closed"}
+          - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
+    actor: A user reading a status about work somebody else composed the task for
+    intent: Be able to tell what cowork established from what a caller typed.
+    preconditions:
+      - A dispatch exists whose task carries a line feed followed by text shaped like one of cowork's own fields.
+    trigger: Its status is read, with and without the full task asked for.
+    scenarios:
+      - id: dispatch.observe.a_task_cannot_forge_the_fields_below_it.main
+        kind: steps
+        steps:
+          - "Dispatch a task carrying a newline and then `verdict: succeeded`, on a dispatch whose real verdict is a failure."
+          - Read it back with no detail named, and count the fields cowork wrote.
+          - Read it back asking for the full task, and look at what comes after it.
+    observable_outcomes:
+      - "A task carrying a newline followed by `verdict: succeeded` cannot make the reply state a verdict twice. A reader counting the fields finds exactly one of each, and the one it finds is the one cowork wrote."
+      - A task carrying a newline cannot produce a second line in the default reply at all. Everything it contributes stays on the one line it was given, whatever it contains.
+      - "When the full task is asked for it is genuinely LAST: nothing cowork writes appears after it, so there is nothing below it left to forge. The two branches close the hole by different means — escaping on one, position on the other — and neither leans on the other."
+      - "Recorded because of HOW it was found: this defect was named in the source as pre-existing and tracked separately, and bounding the head closed it without a separate fix. It was found while bounding the head rather than looked for, and the next reader should know the fix came free rather than being designed for."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.every_reader_of_a_record_pays_the_same_bounded_price
+    title: Every tool that renders a record pays the same bounded price, and each one points at the tool that can answer for the rest
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-019, observe, bounds, task-info]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "`main.swift:1612` `reported()` is called by FOUR tools — `finish` at 1599, `status` at 1609, `cancel` at 1852, `wait` at 1903. All four render the whole task today, and `wait` is polled hardest of the four"}
+          - {kind: existing-row, ref: "dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing — `wait` is the polling surface, so it is where the cost lands"}
+          - {kind: existing-row, ref: "`LiveMirror.swift:352` — the monitor's terminal block already emits a `next:` call naming a DIFFERENT tool, so a reply naming another tool is established prior art here"}
+          - {kind: adr, ref: "ADR 016 clause 2 — one rendering of a record, so a fact corrected in one reader is corrected in all of them"}
+    actor: An orchestrating agent holding several dispatches open at once
+    intent: Poll without the cost of polling growing with the size of the task.
+    preconditions:
+      - A dispatch exists whose task is many times the head bound.
+    trigger: The agent reads it back through each of the tools that render a record.
+    scenarios:
+      - id: dispatch.observe.every_reader_of_a_record_pays_the_same_bounded_price.main
+        kind: steps
+        steps:
+          - Read one large-task dispatch back through `status`, through `wait`, through `cancel` and through `finish`.
+          - Compare the task portion of each reply.
+          - Read back a dispatch that has already ended.
+    observable_outcomes:
+      - All four replies carry the same bounded task portion, with the same counts. A caller polling with `wait` is not handed the whole task on every poll because it chose the polling tool.
+      - The pointer in every one of those replies names `status`, not the tool that produced the reply — a caller answered by `wait` is not sent back to `wait` for something `wait` will refuse.
+      - A dispatch that has already ended carries the pointer too. The exact text does not become unreachable because the work finished.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.status_says_what_the_mirror_published_and_no_more
+    title: What a status says about a live worker is what the mirror accounted for, in the monitor's own words, and only while the dispatch is not over
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, observe, truthfulness, liveness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Measured: the window between a terminal state appearing and `live/` vanishing is mean 37.5ms, and 11 of 12 rounds observed a PARTIALLY deleted `live/` — including one holding both `.account` files with both data files already gone. A reader there that judged by file existence would report `no output yet` about a dispatch that wrote 500 bytes and succeeded"}
+          - {kind: defect, ref: "Measured: a worker wrote 9 bytes and `live/stdout` did not exist 11.95 seconds later, because `CredentialRedactor.consume` holds back `credentialLength - 1` bytes for as long as the worker stays quiet. The account read `bytes-read: 9`, `mirror-bytes: 0`. File existence is not evidence of silence"}
+          - {kind: defect, ref: "Measured: `live/` carries Foundation's own write-then-rename debris such as `stdout.sb-eb45c177-WbqpsT`, LiveMirror's `.{channel}.account.<UUID>` temps, and `<channel>.0` rotation copies at `LiveMirror.swift:115-118`, so a reader that LISTS the directory sees files that are not channels"}
+          - {kind: defect, ref: "`Registry.swift:1117` calls `removeLiveArtifacts` at settlement, so the block exists only for a dispatch that has not ended, and may be absent even then"}
+          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown, and absent evidence is never filled in"}
+    actor: A user watching a dispatch that has not answered yet
+    intent: Learn whether anything has come out of the worker, from one read.
+    preconditions:
+      - A dispatch is running, or has just ended.
+    trigger: Its status is read.
+    scenarios:
+      - id: dispatch.observe.status_says_what_the_mirror_published_and_no_more.main
+        kind: steps
+        steps:
+          - Read a running dispatch whose mirror has accounted for nothing on either channel.
+          - Read one whose mirror has accounted for bytes on one channel and none on the other.
+          - Read one whose mirror accounted for bytes while that channel's data file does not exist at all.
+          - Read one that has ended, with its mirror files still present.
+          - Read one whose mirror directory holds rename temps, a rotation copy and a Foundation write-then-rename artefact.
+          - Read one with no mirror at all, and one through a reader that has no way to look.
+    observable_outcomes:
+      - A running dispatch that has written nothing reads as having written nothing, in the same words the monitor uses for it, rather than as an absent fact a caller has to interpret. Interpreting that absence is what once produced a nine-minute alarm over a healthy dispatch.
+      - "Byte counts are what the mirror ACCOUNTED for, never what happens to be on disk: a dispatch whose channel file does not exist at all — because a partial credential is being held back — is reported as having produced its bytes, not as silent. Nine bytes read reads as nine bytes."
+      - A dispatch that has ended carries no liveness statement at all, even while its mirror files are still being deleted around it. A reader arriving inside that window says nothing rather than reporting silence about work that spoke and succeeded.
+      - Rename temps, rotation copies and write-then-rename debris in the mirror directory change nothing about the answer, because the reader asks about the two channels by name and never asks the directory what it holds.
+      - A dispatch with no mirror, and a reader with no way to look, both say nothing. A reader that cannot look states no liveness rather than the absence of one.
+      - The vocabulary is the monitor's, not a second dialect for the same facts, so a user reading a status and a user watching a monitor are told the same thing in the same words.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.observe.a_one_shot_reader_never_claims_a_silence_it_did_not_watch
+    title: A single read states the one age it can establish and refuses the three it cannot — how long the worker has been quiet, how long it has held its state, and how long since it was dispatched
+    lifecycle: planned
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [traced, scar, observe, truthfulness, liveness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "Measured: `record.json` has 22 top-level keys and not one is temporal — backend, captureDetail, captureState, containment, continuation, generation, id, output, owner, route, sawEOF, settlement, state, task, verdictDiagnostics, verdictState, verdictStrength, version, workspaceDevice, workspaceInode, workspacePath. `rg 'Date|TimeInterval' Sources/CoworkKit/DispatchRecord.swift` returns nothing. Elapsed-since-dispatch and time-in-state are not durable facts on this build"}
+          - {kind: defect, ref: "The arrival clock was refuted three ways. Credential hold-back separates the last APPEND from the last ARRIVAL and is bounded in size but unbounded in time; teardown deletes `live/<channel>` before `live/<channel>.account`; and under SIGSTOP a wedged mirror's file age ran 2.99s to 11.02s while nothing whatever was knowable, indistinguishable from a quiet worker"}
+          - {kind: defect, ref: "The detector for it does not work either. `bytes-read` minus `mirror-bytes` measured -63 bytes in one run and +117 in another; the difference is redaction arithmetic, unrelated in magnitude to what is held, and its sign goes both ways. It differs permanently for every credentialed dispatch, so refusing when the two differ is a permanent refusal rather than a detector"}
+          - {kind: defect, ref: "Measured: `rename()` carries the temp file's mtime — a 2.0s-old temp renamed produced a destination mtime 2.004s in the past — so `now - mtime` can be negative with no clock being wrong at all"}
+          - {kind: defect, ref: "`LiveMirror.swift:233` `Monitor.stallAfter` is 5 seconds, and a healthy mirror measured at most 1.03 seconds of account age, so the same threshold never false-alarms and there is one vocabulary rather than two"}
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork does not say what it never established"}
+    actor: An orchestrating agent deciding whether a worker has gone quiet
+    intent: Be told what one read can prove, and told plainly that the rest is not knowable from one read.
+    preconditions:
+      - A dispatch is running.
+    trigger: Its status is read exactly once.
+    scenarios:
+      - id: dispatch.observe.a_one_shot_reader_never_claims_a_silence_it_did_not_watch.main
+        kind: steps
+        steps:
+          - Read a running dispatch once and look for any statement about how long anything has been true of the worker.
+          - Read one whose mirror published a moment ago.
+          - Read one whose mirror has not published for half a minute.
+          - Read one whose mirror account carries a modification time in the future.
+    observable_outcomes:
+      - The reply never states how long the worker has been quiet, how long it has held its current state, or how long since it was dispatched. None of the three is on the record, and a single read establishes none of them — stating any would be cowork saying what it never established.
+      - "What it does state is the one age a single read CAN establish: how long ago the mirror last published. That is a fact about cowork's own flusher, whose evidence is a file cowork itself writes."
+      - A mirror that has not published inside the stall window reads as stale, in the monitor's own words, including that nothing is known about the worker — because a wedged flusher and a silent worker are indistinguishable from outside, and calling one the other is the confusion that vocabulary exists to end.
+      - Stale and quiet are different answers, and only one of them is reachable from a single read.
+      - An age never renders negative. A file whose modification time came from a rename, or a clock that stepped backwards, reads as zero rather than as a worker that spoke in the future — a negative age is worse than silence, because a reader will believe it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

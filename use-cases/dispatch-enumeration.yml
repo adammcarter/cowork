@@ -337,7 +337,7 @@ use_cases:
       - Both dispatches are returned. Neither is suppressed as a duplicate.
       - Nothing in the answer selects one of them, ranks them, or marks either as the caller's.
       - The rows are genuinely indistinguishable apart from their identifiers — the preview, the true byte length, the truncation flag, the backend and the workspace are all equal — which is the honest shape of the ambiguity rather than a defect in the row.
-      - Truncation is marked, so a caller can see that recognition is incomplete and that the exact text is behind `status`.
+      - Truncation is marked, so a caller can see that recognition is incomplete and that the exact text is behind `status`, which hands it back when a caller asks for it by name.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -698,7 +698,7 @@ use_cases:
       - STRASSE finds Straße, a final-sigma needle finds capital sigmas, a decomposed lowercase needle finds the precomposed record, and Cherokee case pairs fold together — the full profile, not ASCII lowercasing.
       - "Plain `istanbul` finds ISTANBUL and does not find İstanbul, and a dotless-ı needle finds neither: the default, deliberately non-Turkic, locale-independent profile."
       - Matching runs on the raw task — a task opening with a real ESC is found by its words, and the literal escape-token text matches nothing; one raw backslash matches and the doubled display spelling does not.
-      - A match beyond the preview returns the row, truncation marked, the proof legitimately invisible — the exact text is behind `status`.
+      - A match beyond the preview returns the row, truncation marked, the proof legitimately invisible — the exact text is behind `status`, which hands it back when a caller asks for it by name.
       - The same records and needles answer identically under different process locales, including a Turkic one.
     host_applicability:
       - host_surface: claude.cli

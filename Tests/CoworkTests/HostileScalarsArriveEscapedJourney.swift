@@ -273,7 +273,24 @@ struct HostileScalarsArriveEscapedJourney {
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+            // THE CALL CHANGED, AND THE PROPERTY DID NOT.
+            //
+            // This asked plain `status` and read the exact task out of the
+            // default reply, because `Status.swift:327` put the whole task there
+            // — raw, unbounded and on every reply, paid by all four tools that
+            // share `reported()`. It does not any more: the default carries a
+            // bounded, escaped head and the exact bytes are asked for by name.
+            //
+            // So the call names `detail`. What is asserted below is the SAME
+            // claim it always was — the exact original, controls and backslash
+            // and all, is what `status` answers with, which is what makes the
+            // rendering a rendering rather than a rewrite — and it is asserted
+            // where that claim now lives. Nothing here was weakened to fit: the
+            // second half is NEW, and it is the half that proves the exact text
+            // moved behind an argument rather than quietly stopped existing.
+            { replies in .call(id: 4, "status",
+                               ["id": identifier(replies[2]), "detail": "with_full_task"]) },
+            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)
         let id = identifier(ran[2])
 
@@ -284,11 +301,16 @@ struct HostileScalarsArriveEscapedJourney {
         #expect(content == "ESCAPE JOURNEY: "
             + #"\u{1B}[2J\u{202E}\u{200B}\u{A}id: \\u{1B} literal"#,
                 "the front-door task did not arrive escaped: \(content.debugDescription)")
-        // The exact original — controls, backslash and all — is what `status`
-        // answers with, which is what makes the rendering a rendering rather
-        // than a rewrite.
         #expect(try #require(ran[4]).text.contains(hostile),
                 "the exact task is no longer reachable behind status")
+        // And the default reply does NOT carry it, which is what makes the
+        // argument load-bearing rather than decorative. The bytes here are real
+        // controls and a real backslash; a default reply containing them raw
+        // would mean the head is not escaped after all.
+        #expect(!(try #require(ran[5])).text.contains(hostile), """
+            the exact hostile bytes are in the DEFAULT reply, so the escaping of the head is not \
+            happening and a terminal control reaches a reader on every poll
+            """)
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 }
