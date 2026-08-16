@@ -7,8 +7,8 @@ import Testing
 ///
 /// Everything here is asserted on DECODED TOOL OUTPUT from the real binary over
 /// the real MCP wire. It has to be: `detail` is an MCP ARGUMENT, its refusals
-/// live in `ToolVocabulary` at `main.swift:625`, and `reported()` at
-/// `main.swift:1612` is shared by four tools that each close their schema at
+/// live in `ToolVocabulary` at `main.swift:629`, and `reported()` at
+/// `main.swift:1689` is shared by four tools that each close their schema at
 /// their own boundary. A unit test of the renderer cannot see any of that —
 /// AGENTS.md names the class exactly: A UNIT TEST CANNOT SEE A WIRE THAT IS NOT
 /// THERE, and two shipped bugs passed a green suite because every test proved
@@ -77,7 +77,7 @@ struct TheExactTaskIsAskedForByNameJourney {
 
     /// A worker speaking `cowork-session-v1`, because a session is the only shape
     /// `finish` renders a record for at all — on any other dispatch
-    /// `registry.finishSession` fails and `main.swift:1601` answers with a
+    /// `registry.finishSession` fails and `main.swift:1629` answers with a
     /// refusal instead of calling `reported()`.
     private func conversational() throws -> [String: String] {
         try stage.configured(stage.interactiveBackend(
@@ -266,7 +266,7 @@ struct TheExactTaskIsAskedForByNameJourney {
 
 // THE SPLIT THIS SPAN COVERS, AND IT IS DELIBERATE. The row says all FOUR
 // readers pay the same bounded price. `status`, `wait` and `cancel` are proved
-// against a plain dispatch; `finish` cannot be, because `main.swift:1595` calls
+// against a plain dispatch; `finish` cannot be, because `main.swift:1623` calls
 // `registry.finishSession` and a dispatch with no session gets a refusal
 // instead of a rendering. So `finish` is proved against a live
 // `cowork-session-v1` worker in the second test below. BOTH tests are inside
@@ -318,7 +318,7 @@ struct TheExactTaskIsAskedForByNameJourney {
                 `wait` is polled hardest of the four — this is where the cost actually lands
                 """)
             // The pointer names `status` however the reply was produced. Prior art
-            // for a reply naming another tool is `LiveMirror.swift:352`, where the
+            // for a reply naming another tool is `LiveMirror.swift:413`, where the
             // monitor's terminal block emits `next: {"tool":"output",…}`.
             #expect(fact("task-info", in: text) == expectedPointer, """
                 `\(name)`'s pointer is not the call that fetches the exact text. A pointer naming \
@@ -330,9 +330,9 @@ struct TheExactTaskIsAskedForByNameJourney {
     /// The FOURTH reader, and it needs a conversation to exist at all.
     ///
     /// `finish` is separate from the three above because it is the only one of
-    /// the four that will not render a record on demand: `main.swift:1595` calls
+    /// the four that will not render a record on demand: `main.swift:1623` calls
     /// `registry.finishSession`, and on a dispatch with no session that fails and
-    /// the caller gets a refusal instead of `reported()`. So proving `finish`
+    /// the caller gets a refusal (`main.swift:1629`) instead of `reported()`. So proving `finish`
     /// pays the same bounded price costs a live `cowork-session-v1` worker.
     ///
     /// It is worth the worker. `finish` is one of the four tools the row names,
@@ -372,7 +372,7 @@ struct TheExactTaskIsAskedForByNameJourney {
         let display = try #require(fact("task-display", in: text),
                                    "`finish` states no bounded head: \(text)")
         #expect(!display.contains("<TAIL"), """
-            `finish` still renders the whole task. It shares `reported()` at `main.swift:1599` with \
+            `finish` still renders the whole task. It shares `reported()` at `main.swift:1627` with \
             the other three, so a head that is bounded for them and not for it would mean the \
             bound was put somewhere other than the shared renderer
             """)

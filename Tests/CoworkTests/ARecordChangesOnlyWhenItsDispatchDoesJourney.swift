@@ -27,7 +27,7 @@ import Testing
 /// the class that survives review.
 ///
 /// **Why the fence must sit BELOW every caller-supplied block.** `--- standing
-/// ---` renders a caller's prose verbatim and multi-line (`Status.swift:558`),
+/// ---` renders a caller's prose verbatim and multi-line (`Status.swift:545`),
 /// so a caller can write the literal line `--- liveness ---` into it. Cowork's
 /// own fence is authoritative only by being LAST — the same property that makes
 /// `--- task ---` safe. `a caller cannot move the boundary` below is that rule,
@@ -218,7 +218,7 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
 
     @Test func `standing prose carrying the fence cannot move where the boundary is`() throws {
         #expect(canaryIsAbsent)
-        // `Status.swift:558` renders standing prose VERBATIM and multi-line, in a
+        // `Status.swift:545` renders standing prose VERBATIM and multi-line, in a
         // fenced block, on purpose — folding it onto a `key: value` line is what
         // would let it forge a field. The cost of that choice is that a caller can
         // write cowork's own fence, and the only thing that keeps cowork's

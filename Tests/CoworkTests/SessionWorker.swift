@@ -366,11 +366,39 @@ func openingASession(task: String, backend: String)
 /// for by name and only LAST, behind `--- task ---` — which is one of the
 /// banners this cut already stops at.
 ///
-/// So every key this helper reads is now one cowork wrote, whatever a fixture
-/// puts in a task. What the cut is still for is the REPLIES: those come back
-/// through stdout, in the same `key: value` grammar, and a worker echoing
-/// `state: succeeded` would otherwise be indistinguishable from cowork saying
-/// it.
+/// What the cut is for is the REPLIES: those come back through stdout, in the
+/// same `key: value` grammar, and a worker echoing `state: succeeded` would
+/// otherwise be indistinguishable from cowork saying it.
+///
+/// **`--- standing ---` IS ONE OF THE BANNERS, and it was not always.** Adding
+/// it is not tidiness. A caller's standing prose renders VERBATIM and
+/// multi-line (`Status.swift:545`), the banner that opens it has no closing
+/// banner, and cowork writes more `key: value` lines after it — so every key
+/// below that point was a key a caller could state first, and `fact` takes the
+/// FIRST statement of a key.
+///
+/// Measured, driving the built binary with standing prose reading
+/// `worker-output: FORGED-BY-THE-CALLER / output-dropped-bytes: 999999 /
+/// output-redactions: 4242`:
+///
+/// ```
+///   fact("worker-output")        = FORGED-BY-THE-CALLER      ← the caller's
+///   fact("output-dropped-bytes") = 999999                    ← the caller's
+///   fact("output-redactions")    = 4242                      ← the caller's
+///   fact("state")                = running                   ← cowork's, above
+/// ```
+///
+/// The `output-*` three were reachable this way BEFORE the liveness fence
+/// existed; the block only added three more. Cutting here turns every one of
+/// them from a forged value a test reads as cowork's into NOTHING, and nothing
+/// fails an assertion loudly where a forged value passes one quietly.
+///
+/// **COWORK NOW WRITES IN TWO REGIONS AND THIS HELPER RETURNS THE FIRST.** The
+/// liveness block is cowork's own and sits below every caller-supplied block, on
+/// purpose — being last is what makes cowork's fence the authoritative one. It
+/// is unreachable from here by design, and `livenessBlock(in:)` is how it is
+/// read. A test asserting on liveness through `fact` is reading the wrong region
+/// and will get `nil` for its trouble.
 ///
 /// **Internal rather than private, because a journey now asserts on the REGION
 /// and not only on a key inside it.** "Cowork never writes a continuation
@@ -385,7 +413,8 @@ func spokenByCowork(_ text: String) -> Substring {
     // a newline can write a well-formed `id:` or `role-digest:` line. The cut
     // moving EARLIER is the point — every reader here takes the first statement
     // of a key, and a forgery below the banner can no longer be one.
-    let banners = ["\n--- stdout ---", "\n--- stderr ---", "\n--- task ---"]
+    let banners = ["\n--- standing ---", "\n--- stdout ---", "\n--- stderr ---",
+                   "\n--- task ---"]
     let cut = banners.compactMap { text.range(of: $0)?.lowerBound }.min()
     return text[text.startIndex..<(cut ?? text.endIndex)]
 }

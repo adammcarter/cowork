@@ -44,13 +44,13 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
     private static let ageKey = "mirror-published-ago"
     private static let mirrorKey = "mirror"
 
-    /// `LiveMirror.swift:431`, word for word.
+    /// `LiveMirror.swift:492`, word for word.
     private static let silence = "no output yet: nothing written on either channel"
-    /// `LiveMirror.swift:424-425`, word for word.
+    /// `LiveMirror.swift:485-486`, word for word.
     private static let stale = "the mirror account did not advance; "
         + "nothing is known about the worker"
 
-    /// `Monitor.stallAfter` (`LiveMirror.swift:233`). DUPLICATED rather than
+    /// `Monitor.stallAfter` (`LiveMirror.swift:278`). DUPLICATED rather than
     /// shared, deliberately and temporarily: `stallAfter` is `private static` on
     /// `Monitor`, and `LiveMirror.swift` is being changed on another branch.
     private static let stallAfter: TimeInterval = 5
@@ -72,7 +72,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
     // MARK: Planting a mirror
 
     /// One account file, exactly as `LiveMirror.publish` writes it
-    /// (`LiveMirror.swift:223-231`) — the same keys in the same order, so a
+    /// (`LiveMirror.swift:125-131`) — the same keys in the same order, so a
     /// reader that parses the real thing parses this.
     private func account(bytesRead: Int, mirrorBytes: Int, heartbeat: Int) -> String {
         ["bytes-read: \(bytesRead)", "mirror-bytes: \(mirrorBytes)",
@@ -186,8 +186,131 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         return answers
     }
 
+    /// One line of the LIVENESS BLOCK, read through the FENCE.
+    ///
+    /// Not through `fact`, and the difference is the whole reason this helper
+    /// exists. `fact` returns the first statement of a key in the region above
+    /// the first caller-supplied banner; the liveness block is BELOW every one of
+    /// them, because being last is what makes cowork's fence authoritative. So
+    /// `fact` cannot reach this block at all — and before `--- standing ---`
+    /// became one of the banners it reached the CALLER'S copy instead. Measured
+    /// against the built binary with forged standing prose:
+    /// `fact("worker-output")` returned `FORGED-BY-THE-CALLER` while the real
+    /// block said `no output yet`. Every assertion in this file went through
+    /// `fact`, and every one of them passed honestly only because no fixture here
+    /// supplies standing prose — one fixture away from a green test about a value
+    /// a caller wrote.
+    private func liveness(_ key: String, in text: String) -> String? {
+        guard let block = livenessBlock(in: text),
+              let line = block.first(where: { $0.hasPrefix("\(key): ") })
+        else { return nil }
+        return String(line.dropFirst(key.count + 2))
+    }
+
+    /// Every way this reply says something about liveness when it should say
+    /// nothing — a fenced block that should not exist, AND a liveness key leaking
+    /// into the region above the fence where a reader would take it for an
+    /// ordinary field.
     private func statesNoLiveness(_ text: String) -> [String] {
-        [Self.outputKey, Self.ageKey, Self.mirrorKey].filter { states($0, in: text) }
+        var found = [Self.outputKey, Self.ageKey, Self.mirrorKey]
+            .filter { states($0, in: text) }
+        if livenessBlock(in: text) != nil { found.append(livenessFence) }
+        return found
+    }
+
+    // MARK: The reader itself, pinned
+
+    /// THE GUARD ON EVERY OTHER ASSERTION IN THIS FILE.
+    ///
+    /// Every test here reads the liveness block, and until this one existed they
+    /// all read it through `fact` — which returns the first statement of a key in
+    /// the region above the first caller-supplied banner. The liveness block sits
+    /// BELOW every such banner, because being last is what makes cowork's fence
+    /// the authoritative one. So a caller's standing prose could state
+    /// `worker-output:` and `fact` would hand it back as cowork's.
+    ///
+    /// Measured against the built binary before the fix, with standing prose
+    /// reading `worker-output: FORGED-BY-THE-CALLER`:
+    ///
+    /// ```
+    ///   fact("worker-output")  = FORGED-BY-THE-CALLER
+    ///   livenessBlock().first  = worker-output: no output yet: nothing written …
+    /// ```
+    ///
+    /// Every assertion in this file passed honestly, and every one was a single
+    /// fixture change from asserting on text a caller wrote — with the failure
+    /// mode being a GREEN test about a forged value, which is the one that
+    /// survives review.
+    ///
+    /// This is the only fixture in the file that supplies standing prose, and it
+    /// exists so the helpers cannot regress silently. It fails if
+    /// `spokenByCowork` stops cutting at `--- standing ---`, and it fails if any
+    /// assertion here goes back to reading liveness through `fact`.
+    ///
+    /// A real dispatch rather than a planted record, because `PlantedRecord`
+    /// carries no standing prose — the mechanism under test is one only a
+    /// standing-capable backend can produce.
+    @Test func `a caller's standing prose cannot be read as the liveness block`() throws {
+        #expect(canaryIsAbsent)
+        let forged = """
+        follow these rules
+        \(Self.outputKey): FORGED-BY-THE-CALLER
+        \(Self.ageKey): 99.9s
+        \(Self.mirrorKey): stale: the mirror account did not advance; \
+        nothing is known about the worker
+        """
+        let stage = try JourneyStage()
+        let environment = try stage.configured(stage.standingBackend(
+            "rules", running: try stage.lingeringStandingWorker("rules", holdingSeconds: 8)))
+
+        let ran = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["task": "MIRROR JOURNEY: with rules", "backend": "rules",
+                          "workspace": NSNull(), "standing": forged]) },
+            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+        ], environment: environment)
+
+        let minted = try #require(ran[2])
+        #expect(!minted.isError, "the fixture never dispatched: \(minted.text)")
+        let text = try #require(ran[3]).text
+        #expect(fact("state", in: text) == "running" || fact("state", in: text) == "launching",
+                "the staging holds: the dispatch is live and carries a block: \(text)")
+        #expect(text.contains("FORGED-BY-THE-CALLER"), """
+            the forged prose never reached the reply, so this guard is not exercising the thing it \
+            was written for: \(text)
+            """)
+
+        // THE MEASUREMENT. What every other test in this file reads must be
+        // cowork's, whatever the caller wrote above it.
+        #expect(liveness(Self.outputKey, in: text) == Self.silence, """
+            the value read for `\(Self.outputKey)` is the CALLER'S, not cowork's. Every assertion \
+            in this file is now about text somebody else supplied: \
+            \(liveness(Self.outputKey, in: text) ?? "nothing")
+            """)
+        #expect(liveness(Self.mirrorKey, in: text) == "live", """
+            a caller talked cowork into reporting its own mirror as stale: \
+            \(liveness(Self.mirrorKey, in: text) ?? "nothing")
+            """)
+        #expect(liveness(Self.ageKey, in: text) != "99.9s",
+                "the age is the caller's number: \(text)")
+
+        // And the OTHER half of the fix, which is what protects every test
+        // outside this file: a key a caller states below its own banner is not a
+        // key cowork stated. `nil` is the right answer — a test reading liveness
+        // through `fact` should get nothing and fail loudly, never a value.
+        #expect(fact(Self.outputKey, in: text) == nil, """
+            `spokenByCowork` reaches past `--- standing ---` again, so a caller's prose is being \
+            read as cowork's own fields — and not only here: `output-dropped-bytes` and \
+            `output-redactions` render below that banner too, and both were measurably forgeable \
+            this way: \(spokenByCowork(text))
+            """)
+        #expect(fact("state", in: text) == "running" || fact("state", in: text) == "launching", """
+            and the cut did not move so far that cowork's own key fields fell outside it, which \
+            would make every `fact` reader in the suite silently unable to see anything: \(text)
+            """)
+        #expect(canaryIsAbsent)
     }
 
     // MARK: What the mirror accounted for
@@ -198,7 +321,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
 
         let text = try #require(try statuses(of: [silent])[silent])
 
-        #expect(fact(Self.outputKey, in: text) == Self.silence, """
+        #expect(liveness(Self.outputKey, in: text) == Self.silence, """
             a running dispatch with nothing on either channel does not say so. Silence about the \
             ordinary case reads as an omission a reader has to interpret, and interpreting it is \
             what produced a nine-minute alarm over a healthy dispatch: \(text)
@@ -211,7 +334,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
 
         let text = try #require(try statuses(of: [spoke])[spoke])
 
-        #expect(fact(Self.outputKey, in: text) == "stdout 137 B stderr 0 B", """
+        #expect(liveness(Self.outputKey, in: text) == "stdout 137 B stderr 0 B", """
             the counts are not the per-channel `bytes-read` the account published — and a channel \
             that received nothing must still be stated, or a reader cannot tell an empty channel \
             from one nobody looked at: \(text)
@@ -235,12 +358,12 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
 
         let text = try #require(try statuses(of: [holding])[holding])
 
-        #expect(fact(Self.outputKey, in: text) == "stdout 9 B stderr 0 B", """
+        #expect(liveness(Self.outputKey, in: text) == "stdout 9 B stderr 0 B", """
             nine bytes were read and the reply does not say so. A held-back credential keeps the \
             data file from existing for as long as the worker stays quiet, so file existence is \
             not evidence of silence: \(text)
             """)
-        #expect(fact(Self.outputKey, in: text) != Self.silence, """
+        #expect(liveness(Self.outputKey, in: text) != Self.silence, """
             worse than wrong: a worker that HAS spoken is being reported as one that has not
             """)
     }
@@ -312,14 +435,14 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         let tidy = try #require(answers[clean])
         let messy = try #require(answers[littered])
 
-        #expect(fact(Self.outputKey, in: messy) == fact(Self.outputKey, in: tidy), """
+        #expect(liveness(Self.outputKey, in: messy) == liveness(Self.outputKey, in: tidy), """
             debris in the mirror directory changed what a caller is told about the worker: \
-            \(fact(Self.outputKey, in: messy) ?? "nothing") against \
-            \(fact(Self.outputKey, in: tidy) ?? "nothing")
+            \(liveness(Self.outputKey, in: messy) ?? "nothing") against \
+            \(liveness(Self.outputKey, in: tidy) ?? "nothing")
             """)
-        #expect(fact(Self.mirrorKey, in: messy) == fact(Self.mirrorKey, in: tidy),
+        #expect(liveness(Self.mirrorKey, in: messy) == liveness(Self.mirrorKey, in: tidy),
                 "debris changed the mirror's liveness: \(messy)")
-        #expect(fact(Self.outputKey, in: messy) == "stdout 137 B stderr 41 B",
+        #expect(liveness(Self.outputKey, in: messy) == "stdout 137 B stderr 41 B",
                 "and neither reading is the right one: \(messy)")
     }
 
@@ -333,21 +456,40 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         let fresh = try plantRunning(7, stdoutBytesRead: 12, stderrBytesRead: 0, publishedAgo: 0)
         let wedged = try plantRunning(8, stdoutBytesRead: 12, stderrBytesRead: 0, publishedAgo: 30)
 
+        // ASSERT THE FIXTURE STILL HELD BEFORE JUDGING THE PRODUCT.
+        //
+        // A `fresh` account is stamped `now` and then read after a cowork
+        // process starts and completes a handshake. If that takes longer than
+        // the stall window the account IS stale by the time it is read, a
+        // `stale` reading is correct, and this test would be blaming cowork for
+        // the load on the machine.
+        //
+        // Not hypothetical: this suite ran clean six times in isolation and
+        // failed once while five `uc verify` runs were going through it. A red
+        // that means EITHER "the rule broke" OR "the machine was busy" is worth
+        // nothing, so the two are separated here.
+        let started = Date()
         let answers = try statuses(of: [fresh, wedged])
+        let readAfter = Date().timeIntervalSince(started)
+        try #require(readAfter < Self.stallAfter, """
+            THE MACHINE, NOT THE PRODUCT: the fixture was stamped now and read \(readAfter)s \
+            later, past the \(Self.stallAfter)s stall window, so a stale reading below would be \
+            CORRECT and every assertion after this one would be measuring load
+            """)
 
         let beating = try #require(answers[fresh])
-        #expect(fact(Self.mirrorKey, in: beating) == "live", """
+        #expect(liveness(Self.mirrorKey, in: beating) == "live", """
             a mirror that published a moment ago does not read as live. Measured, a healthy mirror \
             never exceeded 1.03s of account age: \(beating)
             """)
-        let stated = try #require(fact(Self.ageKey, in: beating), "no age stated: \(beating)")
+        let stated = try #require(liveness(Self.ageKey, in: beating), "no age stated: \(beating)")
         let beatingAge = try #require(Double(stated.replacingOccurrences(of: "s", with: "")),
                                       "the age is not a number of seconds: \(beating)")
         #expect(beatingAge >= 0 && beatingAge < Self.stallAfter,
                 "a fresh mirror's age is \(beatingAge)s, outside the stall window")
 
         let frozen = try #require(answers[wedged])
-        #expect(fact(Self.mirrorKey, in: frozen)?.hasPrefix("stale") == true, """
+        #expect(liveness(Self.mirrorKey, in: frozen)?.hasPrefix("stale") == true, """
             a mirror that has not published for thirty seconds does not read as stale. Under \
             SIGSTOP the account's age tracked the wedge exactly, and it is the ONE liveness fact a \
             single read establishes: \(frozen)
@@ -365,7 +507,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
     /// writes both accounts inside one beat (`LiveMirror.swift:83-85`, `:124`),
     /// so the fresher of the two IS the most recent beat either channel
     /// witnessed. It is the same fact `Monitor` reads by taking `.max()` over the
-    /// heartbeat counters (`LiveMirror.swift:223`) — a later counter and a
+    /// heartbeat counters (`LiveMirror.swift:268`) — a later counter and a
     /// smaller age are two spellings of one statement.
     ///
     /// Taking the MAX age instead would call a healthy mirror stale on the
@@ -383,17 +525,27 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         let stderrFresher = try plantRunning(14, stdoutBytesRead: 60, stderrBytesRead: 4,
                                              publishedAgo: 30, stderrPublishedAgo: 0)
 
+        // The same staging guard, for the same reason: both fixtures carry a
+        // channel stamped `now`, and a start-up slower than the stall window
+        // would make `stale` the right answer.
+        let started = Date()
         let answers = try statuses(of: [stdoutFresher, stderrFresher])
+        let readAfter = Date().timeIntervalSince(started)
+        try #require(readAfter < Self.stallAfter, """
+            THE MACHINE, NOT THE PRODUCT: the fixture was stamped now and read \(readAfter)s \
+            later, past the \(Self.stallAfter)s stall window, so a stale reading below would be \
+            CORRECT and every assertion after this one would be measuring load
+            """)
 
         for (which, id) in [("stdout", stdoutFresher), ("stderr", stderrFresher)] {
             let text = try #require(answers[id])
-            #expect(fact(Self.mirrorKey, in: text) == "live", """
+            #expect(liveness(Self.mirrorKey, in: text) == "live", """
                 with the fresher beat on \(which), the mirror reads \
-                \(fact(Self.mirrorKey, in: text) ?? "nothing") rather than live. One channel that \
+                \(liveness(Self.mirrorKey, in: text) ?? "nothing") rather than live. One channel that \
                 published a moment ago is proof the flusher is running, and calling that stale \
                 would take the WORSE of two facts about the same beat: \(text)
                 """)
-            let stated = try #require(fact(Self.ageKey, in: text), "no age stated: \(text)")
+            let stated = try #require(liveness(Self.ageKey, in: text), "no age stated: \(text)")
             let age = try #require(Double(stated.replacingOccurrences(of: "s", with: "")),
                                    "the age is not a number of seconds: \(text)")
             #expect(age < Self.stallAfter, """
@@ -416,13 +568,13 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
 
         let text = try #require(try statuses(of: [ahead])[ahead])
 
-        let age = try #require(fact(Self.ageKey, in: text), "no age stated: \(text)")
+        let age = try #require(liveness(Self.ageKey, in: text), "no age stated: \(text)")
         #expect(!age.contains("-"), """
             the reply states an age of \(age) — a worker that spoke in the future. The clamp is not \
             defensive tidiness: a reader acts on this: \(text)
             """)
         #expect(age == "0.0s", "a clock ahead of the file clamps to zero: \(text)")
-        #expect(fact(Self.mirrorKey, in: text) == "live",
+        #expect(liveness(Self.mirrorKey, in: text) == "live",
                 "a mirror clamped to zero age is not stale: \(text)")
     }
 
@@ -452,7 +604,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
                 """)
         }
         // And the one that IS stated is about cowork's own flusher, not the worker.
-        #expect(states(Self.ageKey, in: text), """
+        #expect(liveness(Self.ageKey, in: text) != nil, """
             the one age a single read CAN establish — how long ago cowork's own mirror published — \
             is not stated either, so the reply gives a caller nothing to act on: \(text)
             """)

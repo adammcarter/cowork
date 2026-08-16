@@ -98,7 +98,7 @@ struct LookalikeDispatchesAreBothReturnedJourney {
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             // THE CALL CHANGED, AND THE CLAIM DID NOT.
             //
-            // This asked plain `status`, because `Status.swift:327` put the whole
+            // This asked plain `status`, because until `7d0ec2d` cowork put the whole
             // task in every reply raw. The default now carries a bounded head and
             // the exact bytes are asked for by name. The claim is word for word
             // the one it always was — a bounded preview is honest only while the

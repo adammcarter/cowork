@@ -124,7 +124,7 @@ struct AFollowUpIsANewDispatchNotAnAmendmentJourney {
         // proves it.
         //
         // It read `fact("task", …)` off the reply `followedUp` already had,
-        // because `Status.swift:327` stated a bare `task:` on every reply. That
+        // because until `7d0ec2d` cowork stated a bare `task:` on every reply. That
         // key is REMOVED, not renamed and not aliased: what a default reply now
         // carries is a bounded, escaped HEAD, and a head is not the caller's
         // bytes. Comparing a head against the payload would pass here only

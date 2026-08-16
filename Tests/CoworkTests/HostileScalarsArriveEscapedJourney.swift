@@ -276,7 +276,7 @@ struct HostileScalarsArriveEscapedJourney {
             // THE CALL CHANGED, AND THE PROPERTY DID NOT.
             //
             // This asked plain `status` and read the exact task out of the
-            // default reply, because `Status.swift:327` put the whole task there
+            // default reply, because until `7d0ec2d` cowork put the whole task there
             // — raw, unbounded and on every reply, paid by all four tools that
             // share `reported()`. It does not any more: the default carries a
             // bounded, escaped head and the exact bytes are asked for by name.

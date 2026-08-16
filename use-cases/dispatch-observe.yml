@@ -248,7 +248,7 @@ use_cases:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "`Status.swift:327` is `lines.append(\"task: \\(task)\")` — the whole task, raw and unbounded, in every reply. Measured over 603 real records: median task 2,905 characters, p90 8,643, max 24,370; 548 of 603 exceed 280 characters. Measured against the built binary over 60 records: median reply 5,955 characters of which 3,506 (58.5%) is the task, largest 24,835 of which 24,376 (98.2%)"}
+          - {kind: defect, ref: "Until `7d0ec2d`, `Status.swift` rendered `lines.append(\"task: \\(task)\")` — the whole task, raw and unbounded, in every reply. Measured over 603 real records: median task 2,905 characters, p90 8,643, max 24,370; 548 of 603 exceed 280 characters. Measured against the built binary over 60 records: median reply 5,955 characters of which 3,506 (58.5%) is the task, largest 24,835 of which 24,376 (98.2%)"}
           - {kind: defect, ref: "`Tests/CoworkKitTests/EscapedListRenderingTests.swift:439` — one grapheme can carry ten thousand and one scalars, and a Character-boundary walk hangs or overflows on it. A head bounded only in Characters is not bounded"}
           - {kind: existing-row, ref: "dispatch.enumeration.the_bound_applies_to_the_escaped_text — the scar that escaping inflates, so a bound is enforced on escaped tokens and never on the raw text"}
           - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace for ONE record"}
@@ -301,7 +301,7 @@ use_cases:
           - {kind: adr, ref: "ADR 033 clause 6 — a core tool is earned by the QUESTION it answers; a question about a dispatch is an argument to a dispatch tool, not a thirteenth tool"}
           - {kind: adr, ref: "ADR 016 clause 4 — cowork never silently degrades an operation; an argument it does not read is refused by name"}
           - {kind: existing-row, ref: "dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned — a list row's bounded preview is honest only because the exact text is behind `status`"}
-          - {kind: defect, ref: "`main.swift:1964-1970` — a closed-schema check placed inside the shared renderer turned 294 tests red, because `wait` legitimately carries its own `timeout_seconds`. The boundary is the TOOL, not the renderer"}
+          - {kind: defect, ref: "`main.swift:2045-2051` — a closed-schema check placed inside the shared renderer turned 294 tests red, because `wait` legitimately carries its own `timeout_seconds`. The boundary is the TOOL, not the renderer"}
     actor: An orchestrating agent that needs the task it dispatched, verbatim
     intent: Get the exact bytes back when they are wanted, and never pay for them when they are not.
     preconditions:
@@ -346,7 +346,7 @@ use_cases:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "`Status.swift:322-326` admits it in the source: the task is interpolated raw and `a task can forge or hide the fields still rendered below it — pre-existing and tracked on its own`. The fields below it are real — `session-driver:`, `current-turn:`, `verdict:`, `containment:`, `settlement:` at `Status.swift:334-360`. Measured: the largest real record produces 204 reply lines of which 14 are cowork's"}
+          - {kind: defect, ref: "The source admitted it, in the comment above the `task:` line `7d0ec2d` deleted: the task was interpolated raw and `a task can forge or hide the fields still rendered below it — pre-existing and tracked on its own`. The fields below it were real — `session-driver:`, `current-turn:`, `verdict:`, `containment:`, `settlement:`. Measured: the largest real record produces 204 reply lines of which 14 are cowork's"}
           - {kind: existing-row, ref: "dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it — the same family, one field along, already closed"}
           - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
     actor: A user reading a status about work somebody else composed the task for
@@ -390,9 +390,9 @@ use_cases:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "`main.swift:1612` `reported()` is called by FOUR tools — `finish` at 1599, `status` at 1609, `cancel` at 1852, `wait` at 1903. All four render the whole task today, and `wait` is polled hardest of the four"}
+          - {kind: defect, ref: "`main.swift:1689` `reported()` is called by FOUR tools — `finish` at 1627, `status` at 1686, `cancel` at 1933, `wait` at 1984. All four render the whole task today, and `wait` is polled hardest of the four"}
           - {kind: existing-row, ref: "dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing — `wait` is the polling surface, so it is where the cost lands"}
-          - {kind: existing-row, ref: "`LiveMirror.swift:352` — the monitor's terminal block already emits a `next:` call naming a DIFFERENT tool, so a reply naming another tool is established prior art here"}
+          - {kind: existing-row, ref: "`LiveMirror.swift:413` — the monitor's terminal block already emits a `next:` call naming a DIFFERENT tool, so a reply naming another tool is established prior art here"}
           - {kind: adr, ref: "ADR 016 clause 2 — one rendering of a record, so a fact corrected in one reader is corrected in all of them"}
     actor: An orchestrating agent holding several dispatches open at once
     intent: Poll without the cost of polling growing with the size of the task.
@@ -489,7 +489,7 @@ use_cases:
           - {kind: defect, ref: "The arrival clock was refuted three ways. Credential hold-back separates the last APPEND from the last ARRIVAL and is bounded in size but unbounded in time; teardown deletes `live/<channel>` before `live/<channel>.account`; and under SIGSTOP a wedged mirror's file age ran 2.99s to 11.02s while nothing whatever was knowable, indistinguishable from a quiet worker"}
           - {kind: defect, ref: "The detector for it does not work either. `bytes-read` minus `mirror-bytes` measured -63 bytes in one run and +117 in another; the difference is redaction arithmetic, unrelated in magnitude to what is held, and its sign goes both ways. It differs permanently for every credentialed dispatch, so refusing when the two differ is a permanent refusal rather than a detector"}
           - {kind: defect, ref: "Measured: `rename()` carries the temp file's mtime — a 2.0s-old temp renamed produced a destination mtime 2.004s in the past — so `now - mtime` can be negative with no clock being wrong at all"}
-          - {kind: defect, ref: "`LiveMirror.swift:233` `Monitor.stallAfter` is 5 seconds, and a healthy mirror measured at most 1.03 seconds of account age, so the same threshold never false-alarms and there is one vocabulary rather than two"}
+          - {kind: defect, ref: "`LiveMirror.swift:278` `Monitor.stallAfter` is 5 seconds, and a healthy mirror measured at most 1.03 seconds of account age, so the same threshold never false-alarms and there is one vocabulary rather than two"}
           - {kind: adr, ref: "ADR 001 clause 7 — cowork does not say what it never established"}
     actor: An orchestrating agent deciding whether a worker has gone quiet
     intent: Be told what one read can prove, and told plainly that the rest is not knowable from one read.
@@ -537,7 +537,7 @@ use_cases:
           - {kind: defect, ref: "Measured against the built binary: once the liveness block existed, two reads of one RUNNING dispatch differed whenever more than 20 milliseconds separated them, and `mirror-published-ago` was the only line that differed. `MirrorLiveness.swift:170` computes it as `max(0, Date().timeIntervalSince(written))` at render time, so it is a clock and not a record field"}
           - {kind: defect, ref: "It reached a green gate. `dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing` was VERIFIED_LOCAL on a journey that failed about one run in five — it passed the full run before the run that caught it. A defect that reads as flakiness is the class that survives review"}
           - {kind: defect, ref: "A sweep of every test comparing two renderings of one record found five that are correct for the SAME undocumented reason — the dispatch is terminal, so no liveness block exists: `StatusTests.swift:150`, `TheFirstEndingIsTheEndingJourney.swift:90`, `AFollowUpIsANewDispatchNotAnAmendmentJourney.swift:93`, `EvidenceIsSettledOnceJourney.swift:141`. Nothing stated that invariant, so a build rendering liveness for a terminal dispatch would break four tests at once, each reading as an unrelated flake"}
-          - {kind: defect, ref: "`Status.swift:558` renders standing prose VERBATIM and multi-line, so a caller can write the literal line `--- liveness ---` into it. Cowork's own fence is authoritative only by being LAST — the same property `--- task ---` already relies on"}
+          - {kind: defect, ref: "`Status.swift:545` renders standing prose VERBATIM and multi-line, so a caller can write the literal line `--- liveness ---` into it. Cowork's own fence is authoritative only by being LAST — the same property `--- task ---` already relies on"}
           - {kind: existing-row, ref: "dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing — this row carries the half that byte-equality could no longer state"}
           - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
     actor: An orchestrating agent that polls, caches, or compares two readings

@@ -100,7 +100,7 @@ struct DisplayKeysAreStructuralJourney {
             // THE CALL CHANGED, AND THE CLAIM DID NOT.
             //
             // This asked plain `status` and found the exact task in the default
-            // reply, because `Status.swift:327` put the whole task there raw. It
+            // reply, because until `7d0ec2d` cowork put the whole task there raw. It
             // does not any more: the default carries a bounded, escaped head and
             // the exact bytes are asked for by name. The claim this test makes —
             // that a backslash task READS DIFFERENTLY in `list` than the exact

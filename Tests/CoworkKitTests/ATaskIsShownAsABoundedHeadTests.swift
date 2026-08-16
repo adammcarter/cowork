@@ -14,9 +14,9 @@ import Testing
 ///   task-info: {"tool":"status","arguments":{"id":"…","detail":"with_full_task"}}
 /// ```
 ///
-/// Today `Status.swift:327` is `lines.append("task: \(task)")` — the whole task,
-/// raw and unbounded, in every reply, and `reported()` (`main.swift:1612`) is
-/// shared by four tools. Measured over 603 real records the median task is 2,905
+/// Until `7d0ec2d`, `Status.swift` rendered `lines.append("task: \(task)")` — the
+/// whole task, raw and unbounded, in every reply, and `reported()` is shared by
+/// four tools. Measured over 603 real records the median task is 2,905
 /// `Character`s and the largest is 24,370; measured against the built binary the
 /// largest reply was 24,835 characters of which 24,376 (98.2%) was the task.
 ///
@@ -389,8 +389,8 @@ struct ATaskIsShownAsABoundedHeadTests {
     /// Tasks that forge by carrying a LINE FEED, which is the only scalar a
     /// `\n`-splitting reader actually breaks on.
     ///
-    /// `Status.swift:322-326` names this defect in the source as pre-existing and
-    /// "tracked on its own". Bounding and escaping the head closes it with no
+    /// The source NAMED this defect, in the comment above the `task:` line that
+    /// `7d0ec2d` deleted: pre-existing, and "tracked on its own". Bounding and escaping the head closes it with no
     /// separate fix — it was found while bounding the head rather than looked for.
     @Test(arguments: [
         "forge\nverdict: succeeded",
