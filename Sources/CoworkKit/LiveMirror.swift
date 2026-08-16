@@ -27,7 +27,18 @@ final class LiveMirror: @unchecked Sendable {
     private let queue = DispatchQueue(label: "cowork.live-mirror", qos: .utility)
     private let channels: [Channel]
     private var timer: DispatchSourceTimer?
+    /// The one-second beat. A SECOND source on the SAME serial queue, which is
+    /// the whole of what makes it evidence: a flusher wedged inside `append`
+    /// holds this queue, so the beat cannot fire either and its silence is the
+    /// stall itself rather than a report about one.
+    private var pulse: DispatchSourceTimer?
     private var sequence: UInt64 = 0
+    /// Every publication this mirror has made — the beat and a real flush
+    /// alike. Its own counter rather than a second meaning loaded onto
+    /// `flush-sequence`, because a reader tells a wedged flusher from a worker
+    /// that has simply written nothing only while those two facts stay apart:
+    /// `flush-sequence` still moves when and only when a channel's read moved.
+    private var heartbeat: UInt64 = 0
 
     init?(directory: URL, bound: Int, output: CaptureRing, errors: CaptureRing) {
         guard bound > 0 else { return nil }
@@ -45,11 +56,32 @@ final class LiveMirror: @unchecked Sendable {
             timer.setEventHandler { self.flush() }
             self.timer = timer
             timer.resume()
+
+            // Published whatever the worker did, on BOTH channels. Every other
+            // field in the account moves only when a worker moves, so a mirror
+            // whose flusher has wedged and a worker that has not written a byte
+            // yet produce a byte-identical account — and no reader anywhere can
+            // tell those apart from it. Measured live: a healthy dispatch was
+            // called a stalled mirror once a minute for nine minutes on exactly
+            // that ambiguity.
+            let pulse = DispatchSource.makeTimerSource(queue: self.queue)
+            pulse.schedule(deadline: .now(), repeating: .seconds(1))
+            pulse.setEventHandler { self.beat() }
+            self.pulse = pulse
+            pulse.resume()
         }
     }
 
     func stop() {
-        queue.sync { timer?.cancel(); timer = nil; flush() }
+        queue.sync { timer?.cancel(); timer = nil; pulse?.cancel(); pulse = nil; flush() }
+    }
+
+    /// One beat: both accounts republished, no cursor touched. `stderr.account`
+    /// exists from the first beat even for a worker that never writes a
+    /// diagnostic, because a reader cannot report the channel it has no file
+    /// for.
+    private func beat() {
+        for channel in channels { publish(channel) }
     }
 
     private func flush() {
@@ -89,9 +121,11 @@ final class LiveMirror: @unchecked Sendable {
     }
 
     private func publish(_ channel: Channel) {
+        heartbeat &+= 1
         let text = ["bytes-read: \(channel.bytesRead)", "mirror-bytes: \(channel.bytes)",
                     "mirror-gap-bytes: \(channel.gap)", "mirror-generation: \(channel.generation)",
                     "flush-sequence: \(sequence)", "last-arrival-flush: \(sequence)",
+                    "mirror-heartbeat: \(heartbeat)",
                     "stream: live", ""].joined(separator: "\n")
         let account = directory.appendingPathComponent("\(channel.name).account")
         let temporary = directory.appendingPathComponent(".\(channel.name).account.\(UUID().uuidString)")
@@ -106,11 +140,24 @@ public enum MonitorDirective {
         return String((encoded + String(repeating: "M", count: 24)).prefix(24))
     }
 
+    /// The command to run, and beside it the form that takes a clock.
+    ///
+    /// The UNBOUNDED form is the one on `monitor: `, and that is the change:
+    /// the single command cowork hands an agent used to stop watching after a
+    /// minute and return zero, which is the same answer it gives for work that
+    /// succeeded. The default is now the form whose exit means something.
+    ///
+    /// The bounded form is NAMED rather than deleted — a caller with its own
+    /// deadline still needs it, and a form nothing mentions is a form nobody
+    /// finds — but it goes on a key of its own. Two `monitor: ` lines would be
+    /// two commands where every reader here expects one, and each of them takes
+    /// the first match.
     public static func rendered(for id: DispatchID) -> String {
         let executable = ProcessInfo.processInfo.arguments.first ?? "cowork"
         let root = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cowork/dispatches").path
-        return "monitor: '\(executable)' monitor \(token(for: id)) --records '\(root)' --for 60s"
+        let command = "'\(executable)' monitor \(token(for: id)) --records '\(root)'"
+        return "monitor: \(command)\nmonitor-bound: \(command) --for 60s"
     }
 
     public static func run(arguments: [String]) -> Int32 {
@@ -137,18 +184,53 @@ public enum MonitorDirective {
     }
 }
 
+
 /// An argv monitor only reads already-durable facts. In particular it never
 /// renders a record: records contain task, standing prose and declared reasons,
 /// each of which is worker or caller text rather than cowork's own voice.
+///
+/// It watches to the ENDING and its exit is the "work done" signal. Unbounded
+/// is the default; `--for` survives as an opt-in for a caller that cannot
+/// block. Terminal is not enough to leave on: `containment` and `settlement`
+/// are only truthful at the last step — measured on a real run the window
+/// between them is about 25ms wide — so a monitor that returned on the first
+/// terminal state structurally could not report either, and sent its caller to
+/// an answer that was not readable yet.
 private struct Monitor {
-    private struct Account: Equatable {
+    /// What one channel's account said, at one moment.
+    private struct Account {
         let bytesRead: UInt64
-        let sequence: UInt64
+        /// Publications this mirror has made, the beat and a real flush alike.
+        /// `nil` for an account written before the beat existed, which is
+        /// UNKNOWN and never frozen: a missing field must not resurrect the
+        /// alarm this whole change exists to end.
+        let heartbeat: UInt64?
+    }
+
+    /// Both channels as one observation, because "the worker has gone quiet" is
+    /// a claim about a dispatch and not about a descriptor. Diagnostics,
+    /// progress bars and provider chatter all land on stderr, so a reader
+    /// watching stdout alone calls the commonest shape of a live worker silent
+    /// for its whole run.
+    private struct Reading {
+        let stdout: Account?
+        let stderr: Account?
+
+        var present: Bool { stdout != nil || stderr != nil }
+        var bytes: UInt64 { (stdout?.bytesRead ?? 0) + (stderr?.bytesRead ?? 0) }
+        /// One counter is published into both accounts, so the later of the two
+        /// is the most recent beat either channel witnessed.
+        var heartbeat: UInt64? { [stdout?.heartbeat, stderr?.heartbeat].compactMap { $0 }.max() }
     }
 
     let root: URL
     let id: DispatchID
     let bound: TimeInterval?
+
+    /// How long a beat may stand still before the flusher is named stalled. The
+    /// beat is one second; five is comfortably past any scheduling jitter and
+    /// far inside the minute between progress lines.
+    private static let stallAfter: TimeInterval = 5
 
     func observe() -> Int32 {
         let store: FileSystemDispatchRecords
@@ -159,71 +241,277 @@ private struct Monitor {
             return 66
         }
 
-        let stream = root.appendingPathComponent(id.value).appendingPathComponent("live/stdout")
-        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(stream.path)")
+        let live = root.appendingPathComponent(id.value).appendingPathComponent("live")
+        // LINE ONE, unprefixed and byte-unchanged. It is the control region:
+        // the only line in this stream a reader may take as cowork instructing
+        // them, and everything below it is dated evidence.
+        line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(live.appendingPathComponent("stdout").path)")
 
-        let deadline = bound.map { Date().addingTimeInterval($0) }
+        let start = Date()
+        /// One dated line. Every line after the boundary statement carries the
+        /// elapsed clock, or a reader cannot tell a fresh line from one printed
+        /// ten minutes ago — and a stream that says nothing for a minute cannot
+        /// be read as proof the monitor is alive at all.
+        func say(_ text: String, at moment: Date = Date()) {
+            let seconds = max(0, Int(moment.timeIntervalSince(start)))
+            line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + text)
+        }
+
+        guard let opening = try? store.record(id) else {
+            say("record unavailable: \(id.value)", at: start)
+            return 66
+        }
+        // THE HEADER, and its keys are a CLOSED set on purpose. This command
+        // opens the records root and never the configuration, so it cannot know
+        // whether a backend streams, emits JSON, or goes quiet for minutes at a
+        // time. A helpful sentence about any of that would be cowork stating
+        // something it never established, and the only way to keep one out is to
+        // say what the header may contain rather than to list what it may not.
+        //
+        // The backend is ESCAPED. `record.json` is validated for shape by
+        // nothing on the way back in, and this stream's own first line tells its
+        // reader never to filter it — so the reader an injection here lands on
+        // is, by construction, one that trusts what arrives. The same renderer
+        // `Status` uses, so a scalar hostile in a status is hostile here and
+        // there is one profile rather than two to drift apart.
+        say("dispatch: \(HostileScalars.escaping(id.value))", at: start)
+        say("backend: \(HostileScalars.escaping(opening.backend))", at: start)
+        say("bound: \(boundStated)", at: start)
+
+        let deadline = bound.map { start.addingTimeInterval($0) }
         var observedState: DispatchState?
-        var account: Account?
-        var nextProgress = Date()
+        var terminalSeen = false
+        var nextProgress = start.addingTimeInterval(60)
+
+        // Every mirror fact below is measured from when THIS monitor started
+        // looking. A silence it did not watch is a silence it may not claim.
+        var lastHeartbeat: UInt64?
+        var heartbeatMovedAt = start
+        var sawEmptyMirror = false
+        var announcedArrival = false
+        var quietSince: [String: (bytes: UInt64, since: Date)] = [:]
 
         while true {
             guard let record = try? store.record(id) else {
-                line("monitor: record unavailable: \(id.value)")
+                say("record unavailable: \(id.value)")
                 return 66
             }
+            let now = Date()
 
             if record.state != observedState, record.state != .queued, record.state != .launching {
-                line("state: \(record.state.rawValue)")
+                say("state: \(record.state.rawValue)", at: now)
                 observedState = record.state
+                // Said while the work is STILL RUNNING — `awaiting_input` is not
+                // terminal, so an unbounded monitor sits through it and a caller
+                // reading a stream that has gone still needs telling the work is
+                // waiting on them.
+                //
+                // A REQUIREMENT and never a call, exactly as `Status` renders
+                // it: `reply` refuses without a message only the caller can
+                // compose, and without a turn for which there is no absent,
+                // zero, wildcard or latest form. So the number is handed over
+                // and nothing is composed.
+                if record.state == .awaitingInput, let session = record.session {
+                    say("awaiting-input: this dispatch is waiting on a reply you compose", at: now)
+                    say("awaiting-reply-to-turn: \(session.currentTurn)", at: now)
+                }
             }
+
             if record.state.isTerminal {
-                if let verdict = record.verdict {
-                    line("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
+                if !terminalSeen {
+                    terminalSeen = true
+                    if let verdict = record.verdict {
+                        say("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))",
+                            at: now)
+                    }
                 }
-                return 0
+                // SETTLED is `!= pending` and never `== complete`.
+                // `FileSystemDispatchRecords.record(_:)` — this exact call —
+                // downgrades a complete settlement to `persistence_uncertain` on
+                // any read whose durability it cannot prove, so a monitor
+                // holding out for `complete` holds out for ever.
+                if record.settlement != .pending {
+                    say("containment: \(record.containment.rawValue)", at: now)
+                    say("settlement: \(record.settlement.rawValue)", at: now)
+                    // REPORTED, never gated on: `Registry.seal` returns early
+                    // leaving capture `active` when there was nothing to seal,
+                    // and a monitor waiting for a seal that is not coming would
+                    // wait on a dispatch that ended perfectly well.
+                    say("capture: \(Self.stated(record.capture))", at: now)
+                    // The MCP TOOL CALL, in the grammar `Status` mints, because
+                    // `cowork output` is not a command this build has: `monitor`
+                    // is the only argv subcommand there is and every other verb
+                    // is a tool over stdio. Naming a shell command cowork does
+                    // not serve would send a caller to something that exits 78
+                    // on a missing configuration and never does the thing asked.
+                    //
+                    // Always named, unlike `Status`'s, and the difference is
+                    // real: this stream carried no bytes at all, so its reader
+                    // is holding none of the transcript whatever the record says
+                    // about completeness.
+                    say("next: \(DispatchStatus.call("output", ["id": id.value, "source": "stdout"]))",
+                        at: now)
+                    return record.verdict?.state == .succeeded ? 0 : 1
+                }
             }
 
-            let now = Date()
-            let currentAccount = readAccount(at: stream.deletingLastPathComponent()
-                .appendingPathComponent("stdout.account"))
-            if now >= nextProgress {
-                if let currentAccount, currentAccount.bytesRead != account?.bytesRead {
-                    line("progress: bytes-read: \(currentAccount.bytesRead)")
-                } else if currentAccount == account {
-                    // A mirror account is the only evidence this monitor has
-                    // about mirror freshness. It says nothing about whether the
-                    // worker is quiet, so that word is intentionally absent.
-                    line("mirror-stale: stdout mirror account did not advance")
+            // THE MIRROR VOCABULARY, and the whole of it goes silent the instant
+            // a terminal state is seen. `Registry.settleEvidence` defers
+            // `removeLiveArtifacts`, which deletes `live/` and `.monitors/`
+            // outright — so from settlement there is no account to read, and a
+            // monitor holding on to report settlement would otherwise raise an
+            // alarm about cowork's plumbing at the exact moment everything went
+            // right. Nothing whatever is knowable about a worker from an account
+            // the settle path deleted.
+            //
+            // Nothing is said before the state has been, either: what the mirror
+            // holds is not a header fact, and a build that let one land above the
+            // first `state:` line would be putting it in a place a reader takes
+            // for the header.
+            if !terminalSeen, observedState != nil {
+                let reading = read(under: live)
+                if let beat = reading.heartbeat {
+                    if beat != lastHeartbeat {
+                        lastHeartbeat = beat
+                        heartbeatMovedAt = now
+                    }
+                } else {
+                    // No beat to read is not a frozen one. An absent account is
+                    // the normal state of a mirror that has not started, and an
+                    // account without the field was written by a build that had
+                    // no beat to publish.
+                    heartbeatMovedAt = now
                 }
-                account = currentAccount
-                nextProgress = now.addingTimeInterval(60)
-            } else if let currentAccount {
-                account = currentAccount
+                if reading.present, reading.bytes == 0 { sawEmptyMirror = true }
+                for (name, account) in [("stdout", reading.stdout), ("stderr", reading.stderr)] {
+                    guard let account else { continue }
+                    if quietSince[name]?.bytes != account.bytesRead {
+                        quietSince[name] = (account.bytesRead, now)
+                    }
+                }
+                let stalled = reading.present
+                    && now.timeIntervalSince(heartbeatMovedAt) >= Self.stallAfter
+
+                // OFF THE CADENCE. A first arrival after a long silence is the
+                // single most informative event in a watch, and holding it to the
+                // next minute boundary throws away the one thing the caller was
+                // waiting for.
+                //
+                // Announced only for a silence this monitor WATCHED — hence the
+                // empty account it must have read first. Bytes already in the
+                // mirror when it opened arrived where it was not looking, and
+                // announcing them would date a silence nobody measured.
+                if !announcedArrival, !stalled, sawEmptyMirror, reading.bytes > 0 {
+                    announcedArrival = true
+                    let channel = (reading.stdout?.bytesRead ?? 0) > 0 ? "stdout" : "stderr"
+                    let bytes = channel == "stdout"
+                        ? (reading.stdout?.bytesRead ?? 0)
+                        : (reading.stderr?.bytesRead ?? 0)
+                    say("first-output: \(channel) \(bytes) B after "
+                        + "\(Int(now.timeIntervalSince(start)))s of silence", at: now)
+                }
+
+                if now >= nextProgress {
+                    nextProgress = now.addingTimeInterval(60)
+                    if stalled {
+                        // A FROZEN BEAT WINS, and nothing whatever is said about
+                        // the worker for this tick. The account is the only
+                        // evidence there is, and a mirror that has stopped
+                        // publishing is reporting nothing about anybody — a
+                        // build that guessed `quiet` here would be calling a
+                        // wedged flusher a silent worker, which is the exact
+                        // confusion this vocabulary exists to end.
+                        say("mirror-stale: the mirror account did not advance; "
+                            + "nothing is known about the worker", at: now)
+                    } else if reading.bytes == 0 {
+                        // NORMAL, and said out loud. Silence about the ordinary
+                        // case reads as an omission a reader has to interpret,
+                        // and interpreting it is what produced a nine-minute
+                        // alarm over a healthy dispatch.
+                        say("no output yet: nothing written on either channel", at: now)
+                    } else {
+                        var text = "output: stdout \(reading.stdout?.bytesRead ?? 0) B"
+                            + " stderr \(reading.stderr?.bytesRead ?? 0) B"
+                        // `quiet` is a claim about a worker that STOPPED
+                        // talking, so it is made only for a channel that started
+                        // — and dated from when this monitor first saw the count
+                        // it is still seeing, never from a write it did not
+                        // watch.
+                        for name in ["stdout", "stderr"] {
+                            guard let seen = quietSince[name], seen.bytes > 0 else { continue }
+                            let quiet = Int(now.timeIntervalSince(seen.since))
+                            if quiet >= 1 { text += "; \(name) quiet \(quiet)s" }
+                        }
+                        say(text, at: now)
+                    }
+                }
             }
 
-            if let deadline, now >= deadline { return 0 }
+            // AN EXPIRY IS NOT AN ENDING, and this is the one place this command
+            // could do a caller real harm: it used to return zero in silence,
+            // which is byte-identical to the answer for work that succeeded, and
+            // zero is what a caller branches on.
+            //
+            // Only while the work is still going. Once a terminal state is in
+            // hand the ending is milliseconds away and abandoning it there would
+            // throw away the answer the whole watch was for.
+            if let deadline, !terminalSeen, now >= deadline {
+                say("bound-expired: the clock ran out, not the work — this dispatch was "
+                    + "still running and no ending was established", at: now)
+                return 75
+            }
             if ownerIsGone(for: record) {
-                line("unreconciled: the dispatch owner is gone; no worker outcome is established")
+                say("unreconciled: the dispatch owner is gone; no worker outcome is established",
+                    at: now)
                 return 70
             }
             usleep(100_000)
         }
     }
 
-    private func readAccount(at file: URL) -> Account? {
+    /// The bound as an argv spelling, DERIVED from the parsed value rather than
+    /// echoed from the argument. `none` is stated rather than left out, because
+    /// an absent line is not a statement and a reader needs to know before
+    /// anything else whether this stream will see the ending at all.
+    private var boundStated: String {
+        guard let bound else { return "none" }
+        guard bound.isFinite, bound == bound.rounded(), abs(bound) < 1e15 else { return "\(bound)s" }
+        return "\(Int(bound))s"
+    }
+
+    /// Where the capture is in its one life, as information. The two reasons are
+    /// cowork's own constants and are escaped anyway, on the rule that keeps
+    /// safety a property of the renderer rather than of what happens to reach it.
+    private static func stated(_ capture: CaptureState?) -> String {
+        switch capture {
+        case .none: "unrecorded"
+        case .active: "active"
+        case .sealed: "sealed"
+        case let .disabled(reason): "disabled (\(HostileScalars.escaping(reason)))"
+        case let .unavailable(reason): "unavailable (\(HostileScalars.escaping(reason)))"
+        }
+    }
+
+    private func read(under live: URL) -> Reading {
+        Reading(stdout: account(at: live.appendingPathComponent("stdout.account")),
+                stderr: account(at: live.appendingPathComponent("stderr.account")))
+    }
+
+    private func account(at file: URL) -> Account? {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         var bytesRead: UInt64?
-        var sequence: UInt64?
+        var heartbeat: UInt64?
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             if line.hasPrefix("bytes-read:") {
-                bytesRead = UInt64(line.dropFirst("bytes-read:".count).trimmingCharacters(in: .whitespaces))
-            } else if line.hasPrefix("flush-sequence:") {
-                sequence = UInt64(line.dropFirst("flush-sequence:".count).trimmingCharacters(in: .whitespaces))
+                bytesRead = UInt64(line.dropFirst("bytes-read:".count)
+                    .trimmingCharacters(in: .whitespaces))
+            } else if line.hasPrefix("mirror-heartbeat:") {
+                heartbeat = UInt64(line.dropFirst("mirror-heartbeat:".count)
+                    .trimmingCharacters(in: .whitespaces))
             }
         }
-        guard let bytesRead, let sequence else { return nil }
-        return Account(bytesRead: bytesRead, sequence: sequence)
+        guard let bytesRead else { return nil }
+        return Account(bytesRead: bytesRead, heartbeat: heartbeat)
     }
 
     private func ownerIsGone(for record: DispatchRecord) -> Bool {

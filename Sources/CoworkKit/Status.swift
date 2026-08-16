@@ -736,7 +736,14 @@ public extension DispatchStatus {
     /// Built by hand rather than through `JSONSerialization` because the ORDER
     /// is part of what is being promised — a caller reads `tool` first — and the
     /// serialiser sorts or shuffles keys as it pleases.
-    private static func call(_ tool: String, _ arguments: KeyValuePairs<String, String>) -> String {
+    ///
+    /// Internal rather than private for exactly one caller outside this file:
+    /// the argv monitor's terminal block, which names the call that reads the
+    /// output back. Shared rather than copied because the grammar is a promise
+    /// — `tool` first, every required argument present, one serialisation — and
+    /// a second implementation of a promise is how two surfaces start telling
+    /// callers subtly different things.
+    static func call(_ tool: String, _ arguments: KeyValuePairs<String, String>) -> String {
         let named = arguments
             .map { #""\#(quoted($0.key))":"\#(quoted($0.value))""# }
             .joined(separator: ",")
