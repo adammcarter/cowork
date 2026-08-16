@@ -15,7 +15,7 @@ import MCP
 /// name is one `scripts/install.sh` can compare against `git describe` before
 /// it publishes anything. A literal buried in a call site is one nothing can
 /// check.
-let coworkReleaseVersion = "0.1.0"
+let coworkReleaseVersion = "0.2.0"
 
 let commandArguments = Array(CommandLine.arguments.dropFirst())
 if commandArguments.first == "monitor" {
