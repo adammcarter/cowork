@@ -185,6 +185,51 @@ public enum MonitorDirective {
 }
 
 
+/// What one reading of a record tells a monitor to do next.
+///
+/// A VALUE, decided outside the loop, and that is the whole reason it exists.
+/// The rule it carries — a terminal dispatch whose capture has NOT settled is
+/// still watched, and states no mirror facts while it waits — was unreachable
+/// from any test that drives the loop: the window between terminal and settled
+/// is about 25ms against a 100ms poll, so a loop-level test observes it
+/// approximately never. Removing the rule from the loop reddened nothing.
+/// Measured, which is how it was found.
+///
+/// A fixture that forced the window open would have to wedge the settle path
+/// for a minute inside a 25ms gap — racier than the defect it guards, and a
+/// test whose own flakiness is the loudest thing about it teaches a reader to
+/// ignore it. So the decision moves to where a table can state every case and
+/// the clock is not a participant. The loop keeps its 100ms poll; only the
+/// judgement left it.
+enum MonitorReading: Equatable {
+    /// Keep watching. `statingMirrorFacts` is false once the ending is in
+    /// sight: `Registry.settleEvidence` deletes `live/` outright, so from that
+    /// moment there is no account to read, and a monitor still reporting on one
+    /// would raise an alarm about cowork's plumbing at the exact moment
+    /// everything went right.
+    case watch(statingMirrorFacts: Bool)
+    /// Leave, with the status a shell sees.
+    case finish(Int32)
+
+    /// The only three shapes a reading can have, and each one's answer.
+    ///
+    /// `verdict` is what the record carries, which is `nil` until the last step
+    /// writes one. A terminal, settled dispatch with no verdict at all did not
+    /// succeed — nothing established that it did — so it leaves as 1 rather than
+    /// as the code that means it worked.
+    static func of(state: DispatchState, settlement: Settlement,
+                   verdict: DispatchState?) -> MonitorReading {
+        guard state.isTerminal else { return .watch(statingMirrorFacts: true) }
+        // SETTLED is `!= pending` and never `== complete`.
+        // `FileSystemDispatchRecords.record(_:)` downgrades a complete
+        // settlement to `persistence_uncertain` on any read whose durability it
+        // cannot prove, so a monitor holding out for `complete` holds out for
+        // ever.
+        guard settlement != .pending else { return .watch(statingMirrorFacts: false) }
+        return .finish(verdict == .succeeded ? 0 : 1)
+    }
+}
+
 /// An argv monitor only reads already-durable facts. In particular it never
 /// renders a record: records contain task, standing prose and declared reasons,
 /// each of which is worker or caller text rather than cowork's own voice.
@@ -331,6 +376,13 @@ private struct Monitor {
                 }
             }
 
+            // THE JUDGEMENT, taken outside this loop. Everything below acts on
+            // it; nothing below re-derives it. `MonitorReading.of` holds the
+            // settled-before-leaving rule and the mirror suppression together,
+            // where a table proves both without a clock.
+            let decision = MonitorReading.of(state: record.state, settlement: record.settlement,
+                                             verdict: record.verdict?.state)
+
             if record.state.isTerminal {
                 if !terminalSeen {
                     terminalSeen = true
@@ -339,12 +391,7 @@ private struct Monitor {
                             at: now)
                     }
                 }
-                // SETTLED is `!= pending` and never `== complete`.
-                // `FileSystemDispatchRecords.record(_:)` — this exact call —
-                // downgrades a complete settlement to `persistence_uncertain` on
-                // any read whose durability it cannot prove, so a monitor
-                // holding out for `complete` holds out for ever.
-                if record.settlement != .pending {
+                if case let .finish(status) = decision {
                     say("containment: \(record.containment.rawValue)", at: now)
                     say("settlement: \(record.settlement.rawValue)", at: now)
                     // REPORTED, never gated on: `Registry.seal` returns early
@@ -365,7 +412,7 @@ private struct Monitor {
                     // about completeness.
                     say("next: \(DispatchStatus.call("output", ["id": id.value, "source": "stdout"]))",
                         at: now)
-                    return record.verdict?.state == .succeeded ? 0 : 1
+                    return status
                 }
             }
 
@@ -382,7 +429,7 @@ private struct Monitor {
             // holds is not a header fact, and a build that let one land above the
             // first `state:` line would be putting it in a place a reader takes
             // for the header.
-            if !terminalSeen, observedState != nil {
+            if decision == .watch(statingMirrorFacts: true), observedState != nil {
                 let reading = read(under: live)
                 if let beat = reading.heartbeat {
                     if beat != lastHeartbeat {
