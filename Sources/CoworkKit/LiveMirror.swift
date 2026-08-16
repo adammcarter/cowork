@@ -19,6 +19,14 @@ final class LiveMirror: @unchecked Sendable {
         /// yet, and publishing it under this name would report a hold-back as
         /// bytes that never arrived.
         var bytesRead: UInt64 = 0
+        /// How many times THIS channel's read moved. On the channel rather than
+        /// on the mirror, because that is the whole of what the number means:
+        /// it is published as both `flush-sequence` and `last-arrival-flush`,
+        /// and a mirror-wide counter reports one channel's arrivals in the
+        /// other's account. A reader asking whether stderr has gone quiet would
+        /// be reading a number stdout wrote — measured, on a channel whose own
+        /// `bytes-read` was `0`.
+        var sequence: UInt64 = 0
         init(_ name: String, _ ring: CaptureRing) { self.name = name; self.ring = ring }
     }
 
@@ -32,7 +40,6 @@ final class LiveMirror: @unchecked Sendable {
     /// holds this queue, so the beat cannot fire either and its silence is the
     /// stall itself rather than a report about one.
     private var pulse: DispatchSourceTimer?
-    private var sequence: UInt64 = 0
     /// Every publication this mirror has made — the beat and a real flush
     /// alike. Its own counter rather than a second meaning loaded onto
     /// `flush-sequence`, because a reader tells a wedged flusher from a worker
@@ -97,7 +104,7 @@ final class LiveMirror: @unchecked Sendable {
             channel.bytesRead = read.bytesRead
             channel.gap += read.gap
             if !read.bytes.isEmpty { append(read.bytes, to: channel) }
-            sequence &+= 1
+            channel.sequence &+= 1
             publish(channel)
         }
     }
@@ -124,7 +131,8 @@ final class LiveMirror: @unchecked Sendable {
         heartbeat &+= 1
         let text = ["bytes-read: \(channel.bytesRead)", "mirror-bytes: \(channel.bytes)",
                     "mirror-gap-bytes: \(channel.gap)", "mirror-generation: \(channel.generation)",
-                    "flush-sequence: \(sequence)", "last-arrival-flush: \(sequence)",
+                    "flush-sequence: \(channel.sequence)",
+                    "last-arrival-flush: \(channel.sequence)",
                     "mirror-heartbeat: \(heartbeat)",
                     "stream: live", ""].joined(separator: "\n")
         let account = directory.appendingPathComponent("\(channel.name).account")

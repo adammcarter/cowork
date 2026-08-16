@@ -299,6 +299,130 @@ struct LiveMirrorJourney {
         #expect(stderr?.range(of: Data("ONLY-STDOUT".utf8)) == nil)
     }
 
+//: @use-case:monitor.an_arrival_count_moves_only_on_the_channel_that_received_bytes
+
+    /// Which channel the fixture speaks on. The claim is one claim — an account
+    /// reports arrivals on ITS channel and on no other — and only the speaker
+    /// differs, so it is parameterised rather than written twice. Two arms also
+    /// make it a rule instead of a constant: an arm that only ever watched the
+    /// silent channel would pass on a build that published zero everywhere.
+    struct SpeakingChannel: Sendable, CustomTestStringConvertible {
+        let spoke: String
+        let silent: String
+        var testDescription: String { "\(spoke) speaks, \(silent) does not" }
+    }
+
+    private static let speakingChannels = [
+        SpeakingChannel(spoke: "stdout", silent: "stderr"),
+        SpeakingChannel(spoke: "stderr", silent: "stdout"),
+    ]
+
+    /// An account whose heartbeat has moved past a beat already seen — so what
+    /// it says was published AFTER the event this journey staged, and not before
+    /// it. Without this the silent channel could be read at a beat that predates
+    /// the write, and a build that reports arrivals it never had would pass.
+    private func accountRepublished(at file: URL, after beat: UInt64,
+                                    within seconds: TimeInterval = 8) -> String? {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if let text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty,
+               let seen = UInt64(accountFields(text)["mirror-heartbeat"]?.last ?? ""),
+               seen > beat {
+                return text
+            }
+            usleep(20_000)
+        }
+        return nil
+    }
+
+    /// WHAT A FIELD NAMED FOR ARRIVAL MUST COUNT.
+    ///
+    /// `last-arrival-flush` is published from `LiveMirror.swift:127` out of the
+    /// same variable as `flush-sequence` on the line beside it, and that variable
+    /// — `sequence`, declared at `LiveMirror.swift:35` — belongs to the MIRROR
+    /// rather than to a channel. `flush()` bumps it once for whichever channel
+    /// moved (`:100`) and `beat()` then republishes BOTH accounts (`:84`), so a
+    /// channel that has never received a byte publishes a non-zero arrival count
+    /// the moment the other channel receives one.
+    ///
+    /// Two facts are lost together and neither is recoverable from the other:
+    /// the field named for arrival carries no arrival information at all, and
+    /// `flush-sequence` — documented at `LiveMirror.swift:40` as moving "when and
+    /// only when a channel's read moved" — moves on a channel whose read did not.
+    /// A reader deciding whether a worker has gone quiet on stderr is reading a
+    /// number that stdout wrote.
+    ///
+    /// Asserted on the ACCOUNT FILE, which is the surface: `MirrorLiveness` and
+    /// `Monitor` both read these files and nothing else, so a number that is
+    /// wrong here is wrong everywhere downstream of it.
+    @Test(arguments: speakingChannels)
+    func `an arrival count moves only on the channel that received bytes`(
+        _ subject: SpeakingChannel) throws
+    {
+        #expect(canaryIsAbsent)
+        let pids = stage.path("arrival-\(subject.spoke)-pids")
+        defer {
+            stopSurvivors(processesRecorded(in: pids, within: 0.1))
+            #expect(canaryIsAbsent)
+        }
+        let said = "ARRIVAL-ON-\(subject.spoke.uppercased())"
+        let redirect = subject.spoke == "stderr" ? " >&2" : ""
+        var spoke: String?
+        var silent: String?
+
+        _ = try run("arrival-\(subject.spoke)", worker: """
+        printf '%s\n' "$$" > '\(pids)'
+        printf '%s'\(redirect) '\(said)'
+        sleep 6
+        """, finish: .cancel) { id, records, _, _ in
+            let spokenFile = live("\(subject.spoke).account", id: id, records: records)
+            let silentFile = live("\(subject.silent).account", id: id, records: records)
+            spoke = waitForAccount(at: spokenFile, bytesRead: said.utf8.count, for: 6)
+            let beat = UInt64(accountFields(spoke ?? "")["mirror-heartbeat"]?.last ?? "") ?? 0
+            silent = accountRepublished(at: silentFile, after: beat)
+        }
+
+        let speaking = accountFields(try #require(spoke, """
+            the fixture never got its bytes into \(subject.spoke)'s account, so there is no \
+            arrival for either channel to be right or wrong about
+            """))
+        let quiet = accountFields(try #require(silent, """
+            \(subject.silent) has no account republished after the write. Both channels are \
+            published on the beat, so its absence is a fixture failure rather than a verdict
+            """))
+
+        #expect(quiet["bytes-read"]?.last == "0", """
+            the staging holds only if \(subject.silent) really received nothing: it reports \
+            \(quiet["bytes-read"]?.last ?? "nothing")
+            """)
+        #expect((UInt64(speaking["last-arrival-flush"]?.last ?? "") ?? 0) > 0, """
+            \(subject.spoke) received \(said.utf8.count) bytes and its account still reports \
+            `last-arrival-flush: \(speaking["last-arrival-flush"]?.last ?? "nothing")`. A \
+            counter that never moves on arrival is as useless as one that moves without it
+            """)
+
+        // THE MEASUREMENT. One channel spoke; the other did not. Its account
+        // must carry no evidence of an arrival, because none arrived there.
+        #expect(quiet["last-arrival-flush"]?.last == "0", """
+            \(subject.silent) received no bytes at all and its account reports \
+            `last-arrival-flush: \(quiet["last-arrival-flush"]?.last ?? "nothing")`. The field \
+            is published from `sequence` (`LiveMirror.swift:127`), which is the MIRROR'S \
+            counter and not the channel's — so \(subject.spoke)'s arrival is being reported as \
+            \(subject.silent)'s, and a reader asking whether \(subject.silent) has gone quiet \
+            is reading a number \(subject.spoke) wrote. Arrival needs a counter on `Channel`
+            """)
+        #expect(quiet["flush-sequence"]?.last == "0", """
+            and the same shared counter puts `flush-sequence: \
+            \(quiet["flush-sequence"]?.last ?? "nothing")` on a channel whose read never \
+            moved — which is not what `flush-sequence` means. `LiveMirror.swift:40` says it \
+            "moves when and only when a channel's read moved", and `monitor.yml` says the \
+            same. Moving `sequence` off the mirror and onto `Channel` settles this line and \
+            the one above it together
+            """)
+    }
+
+//: @use-case:end monitor.an_arrival_count_moves_only_on_the_channel_that_received_bytes
+
     @Test func `an account is never absent or partial after its first publication`() throws {
         #expect(canaryIsAbsent)
         let pids = stage.path("atomic-account-pids")
