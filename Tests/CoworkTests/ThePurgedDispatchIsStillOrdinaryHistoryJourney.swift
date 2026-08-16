@@ -40,14 +40,14 @@ struct ThePurgedDispatchIsStillOrdinaryHistoryJourney {
         return replies[2]?.text ?? ""
     }
 
-    /// One `key: value` line out of a status, so a before-and-after compares
-    /// the fact rather than the whole rendering — which carries a transcript
-    /// that the purge may legitimately change.
-    private func field(_ key: String, of status: String) -> String? {
-        status.split(separator: "\n", omittingEmptySubsequences: false)
-            .first { $0.hasPrefix("\(key): ") }
-            .map { String($0.dropFirst(key.count + 2)) }
-    }
+    // The private `field(_:of:)` that used to sit here is gone, and its call
+    // sites now use the shared `field(_:in:)`. It was a fourth spelling of the
+    // same reader and, like the shared one before it was cut, it scanned the
+    // transcript too — so a worker printing `state: ` or `verdict: ` onto its
+    // own stdout could answer a question about the record. Worse here than
+    // anywhere: this journey compares one key BEFORE and AFTER a purge changes
+    // the transcript, so a forged value read before and gone after would look
+    // exactly like the purge having damaged the record.
 
     @Test func `a purged dispatch keeps its row, its state and its verdict`() throws {
         #expect(canaryIsAbsent)
@@ -59,8 +59,8 @@ struct ThePurgedDispatchIsStillOrdinaryHistoryJourney {
         let oldest = early[0]
 
         let before = try status(oldest, in: environment)
-        #expect(field("state", of: before) == "succeeded", "\(before.prefix(400))")
-        let verdictBefore = try #require(field("verdict", of: before), "\(before.prefix(400))")
+        #expect(field("state", in: before) == "succeeded", "\(before.prefix(400))")
+        let verdictBefore = try #require(field("verdict", in: before), "\(before.prefix(400))")
 
         let overflowing = try ranInOrder(2, to: "history", in: environment,
                                          labelled: "the runs that overflow")
@@ -98,12 +98,12 @@ struct ThePurgedDispatchIsStillOrdinaryHistoryJourney {
         """)
 
         let after = try status(oldest, in: environment)
-        #expect(field("state", of: after) == "succeeded", """
+        #expect(field("state", in: after) == "succeeded", """
         the dispatch's own ending changed when its bytes went. a transcript and an outcome are \
         two planes and the quota may only reach one of them: \(after.prefix(400))
         """)
-        #expect(field("verdict", of: after) == verdictBefore, """
-        the verdict was \(verdictBefore) before the purge and \(field("verdict", of: after) ?? "absent") \
+        #expect(field("verdict", in: after) == verdictBefore, """
+        the verdict was \(verdictBefore) before the purge and \(field("verdict", in: after) ?? "absent") \
         after it: \(after.prefix(400))
         """)
         #expect(FileManager.default.fileExists(atPath: recordFile(of: oldest,

@@ -379,13 +379,62 @@ func around(_ run: String, in text: String, padding: Int = 60) -> String {
 // renders BELOW the two channels now, so a reader that ran to the end of a reply
 // would hand a caller's own prose back as the worker's stderr.
 
-/// One `key: value` line of a status or an output page.
+/// Every banner that ends the region COWORK alone writes, on either surface.
+///
+/// A status ends in fenced blocks — `--- stdout ---`, `--- stderr ---`,
+/// `--- standing ---`, `--- task ---` — and an output page ends in
+/// `--- text ---` with the worker's raw bytes under it. Both grammars are here
+/// because `field` is asked about both, and a cut that knew only one would leave
+/// the other exactly as open.
+///
+/// `--- liveness ---` is deliberately absent. It is COWORK'S OWN block, rendered
+/// below every block a caller supplied, so it is not a boundary of trust — and
+/// the first banner from this list already stops a reader above it. `fact` makes
+/// the same omission for the same reason, and `livenessBlock` is how that region
+/// is read.
+private let blocksBelowWhichCoworkIsNotSpeaking = [
+    "\n--- standing ---", "\n--- stdout ---", "\n--- stderr ---",
+    "\n--- task ---", "\n--- text ---",
+]
+// MEASURED, dropping `--- text ---` from this list: the journey's page arm
+// reddens and its status arm stays green, so each surface's grammar is guarded
+// on its own rather than both riding on one assertion.
+
+/// One `key: value` line of a status or an output page, from the region COWORK
+/// alone writes.
 ///
 /// `nil` when the key is not there at all, which is a different answer from a
 /// key present with a zero — and the redaction-fact row branches on exactly
 /// that difference.
+///
+/// **THE CUT IS WHAT MAKES THE `nil` HONEST, and it was missing.** This reader
+/// scanned every line of the whole rendering, worker's bytes and caller's prose
+/// included. Position defends the keys cowork DOES state — every field cowork
+/// writes renders above every block whose bytes came from somebody else — so the
+/// exposure that survived was ABSENCE, which is the half this reader exists to
+/// answer. A key cowork chose not to state has no first statement of its own, so
+/// the first statement was whoever else wrote one.
+///
+/// Measured against the built binary at `c1daf6b`, with a worker printing
+/// `output-redactions: 4242` and `cursor: FORGED-CURSOR-THE-WORKER-WROTE` onto
+/// its own stdout: `field("output-redactions", in: status)` answered `4242` for a
+/// dispatch that redacted nothing, and `field("cursor", in: page)` answered the
+/// worker's string for a page that was the last one. Neither key was cowork's.
+///
+/// And that is the dangerous direction rather than a loud one. A test asserting
+/// a key is ABSENT fails noisily and gets looked at; a test asserting
+/// `field(key) == expected` on a key cowork omits, against a worker printing the
+/// expected value, PASSES while proving nothing.
+///
+/// The same cut `fact` already makes (`SessionWorker.swift`), for the same
+/// reason and against the same class. `AKeyCoworkDidNotStateReadsAsAbsentJourney`
+/// is the row that keeps it true.
 func field(_ key: String, in rendering: String) -> String? {
-    for line in rendering.split(separator: "\n", omittingEmptySubsequences: false)
+    let cut = blocksBelowWhichCoworkIsNotSpeaking
+        .compactMap { rendering.range(of: $0)?.lowerBound }
+        .min()
+    let spoken = rendering[rendering.startIndex..<(cut ?? rendering.endIndex)]
+    for line in spoken.split(separator: "\n", omittingEmptySubsequences: false)
     where line.hasPrefix("\(key): ") {
         return String(line.dropFirst(key.count + 2))
     }

@@ -571,3 +571,49 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.observe.a_key_cowork_did_not_state_reads_as_absent
+    title: A key cowork did not state is absent, and never somebody else's value
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, observe, security, integrity, adr-020]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16, measured against the built binary at `c1daf6b`: with a worker printing `output-redactions: 4242` and `cursor: FORGED-CURSOR-THE-WORKER-WROTE` onto its own stdout, the shared reader answered `4242` for a dispatch that redacted nothing and the worker's string for a page that was the last one. Neither key was cowork's"}
+          - {kind: review, ref: "the second forgeable reader, and it was left when `fact` was fixed. `fact` was cut back to the region cowork alone writes; `field` was not, and it has 28 call sites across the suite"}
+          - {kind: measurement, ref: "2026-08-16: position defends the keys cowork DOES state — every field cowork writes renders above every block whose bytes came from somebody else — so the exposure that survived is ABSENCE, which is the half this reader exists to answer. Its own documentation says callers branch on `nil` versus a stated zero"}
+          - {kind: review, ref: "the dangerous direction is quiet rather than loud: a test asserting a key is ABSENT fails noisily and gets looked at, and a test asserting `field(key) == expected` on a key cowork omits, against a worker printing the expected value, PASSES while proving nothing"}
+          - {kind: decided, ref: "2026-08-16: both grammars in one cut. A status ends in fenced blocks and an output page ends in `--- text ---` with the worker's raw bytes under it; a cut knowing only one would leave the other exactly as open"}
+    actor: A caller deciding what cowork did and did not establish about a dispatch
+    intent: Tell a fact cowork stated apart from one it had no reason to state.
+    preconditions:
+      - The dispatch declares no credential and its worker's output fits one page, so cowork has neither a redaction nor a cursor to report.
+    trigger: A worker prints well-formed statements of two keys cowork itself omits, onto its own stdout.
+    scenarios:
+      - id: dispatch.observe.a_key_cowork_did_not_state_reads_as_absent.main
+        kind: steps
+        steps:
+          - Dispatch a worker that prints `output-redactions:` and `cursor:` lines of its own.
+          - Read the settled status, and read the first output page as text.
+          - Ask each surface for the key cowork omits there, the way every reader in this repository asks.
+    observable_outcomes:
+      - "The status answers ABSENT for `output-redactions`, because nothing was redacted — never the worker's `4242`."
+      - "The page answers ABSENT for `cursor`, because no bytes remain beyond it — never the worker's forged token."
+      - Exactly one line states each key in each rendering — the worker's — so the absence being measured is genuinely cowork's silence rather than a key cowork now states.
+      - Every existing caller of the reader still gets the value it asserted on, because the keys cowork does state are above every block and were never in question.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

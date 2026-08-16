@@ -51,14 +51,14 @@ struct AnAgedTranscriptGoesAndItsRecordStaysJourney {
         return replies[2]?.text ?? ""
     }
 
-    /// One `key: value` line out of a status, so a before-and-after compares the
-    /// fact rather than the whole rendering — which carries a transcript the
-    /// sweep may legitimately take away.
-    private func field(_ key: String, of status: String) -> String? {
-        status.split(separator: "\n", omittingEmptySubsequences: false)
-            .first { $0.hasPrefix("\(key): ") }
-            .map { String($0.dropFirst(key.count + 2)) }
-    }
+    // The private `field(_:of:)` that used to sit here is gone, and its call
+    // sites now use the shared `field(_:in:)`. It was a third spelling of the
+    // same reader and, like the shared one before it was cut, it scanned the
+    // transcript too — so a worker printing `state: ` or `verdict: ` onto its
+    // own stdout could answer a question about the record. Worse here than
+    // anywhere: this journey compares one key BEFORE and AFTER a sweep takes the
+    // transcript away, so a forged value would be read before and gone after,
+    // and the difference would read as the sweep having damaged the record.
 
     private let aDayAgo = Date().addingTimeInterval(-86_400)
     private let aMinuteAgo = Date().addingTimeInterval(-60)
@@ -125,8 +125,8 @@ struct AnAgedTranscriptGoesAndItsRecordStaysJourney {
         let expired = early[0]
 
         let before = try status(expired, in: environment)
-        #expect(field("state", of: before) == "succeeded", "\(before.prefix(400))")
-        let verdictBefore = try #require(field("verdict", of: before), "\(before.prefix(400))")
+        #expect(field("state", in: before) == "succeeded", "\(before.prefix(400))")
+        let verdictBefore = try #require(field("verdict", in: before), "\(before.prefix(400))")
         let listedBefore = try #require(try listedPage(from: environment).row(expired),
                                         "the run is not listed even before anything expires")
 
@@ -140,13 +140,13 @@ struct AnAgedTranscriptGoesAndItsRecordStaysJourney {
         """)
 
         let after = try status(expired, in: environment)
-        #expect(field("state", of: after) == "succeeded", """
+        #expect(field("state", in: after) == "succeeded", """
         the dispatch's own ending changed when its transcript expired. a transcript and an \
         outcome are two planes and the age rule may only reach one of them: \(after.prefix(400))
         """)
-        #expect(field("verdict", of: after) == verdictBefore, """
+        #expect(field("verdict", in: after) == verdictBefore, """
         the verdict was \(verdictBefore) before the sweep and \
-        \(field("verdict", of: after) ?? "absent") after it: \(after.prefix(400))
+        \(field("verdict", in: after) ?? "absent") after it: \(after.prefix(400))
         """)
         #expect(FileManager.default.fileExists(
             atPath: recordFile(of: expired, under: records).path), """
