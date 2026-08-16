@@ -667,3 +667,52 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.standing.standing_prose_cannot_forge_the_transcript_banner
+    title: A caller's standing prose is never read as the worker's own transcript
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, standing, security, integrity, adr-020, adr-025]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-08-16, measured against the built binary at `ba886c6`: standing prose carrying the line `--- stdout ---` produced a reply with TWO `--- stdout ---` banners, the caller's first and cowork's second. `spokenOnStdout` returned `FORGED-TRANSCRIPT-THE-CALLER-WROTE` — the caller's own prose, handed back as the worker's answer"}
+          - {kind: review, ref: "the bigger version of `standing_prose_cannot_forge_coworks_own_fields`, and closing that row did not close this one. Moving three `output-*` keys above the prose defended cowork's FIELDS and left cowork's TRANSCRIPT BANNER undefended — a field is one number, and the banner is every byte a reader takes for the worker's answer"}
+          - {kind: measurement, ref: "2026-08-16: the two channel blocks were SANDWICHED — a caller's standing block above them and a caller's exact task below — so neither of the two rules that protect the other fences could reach them. First-wins was unsafe because of the block above; last-wins was unsafe because of the block below"}
+          - {kind: decided, ref: "2026-08-16: the fix is POSITIONAL, as the fields fix was. `--- standing ---` now renders BELOW the two channel blocks, which un-sandwiches them: cowork's `--- stdout ---` is the first banner in a settled reply with nothing of anybody else's above it"}
+          - {kind: decided, ref: "2026-08-16: escaping the caller's banner-shaped lines was REFUSED. ADR 025 clause 10 retains the prose so a later reader can see the constraints the work was done under, and prose cowork rewrote is not that — `standing_prose_cannot_forge_coworks_own_fields` already asserts the prose returns byte for byte for exactly this reason"}
+          - {kind: decided, ref: "2026-08-16: a token in the banner the caller cannot predict would also work and was refused as dearer — it costs a wire-format change to every reader and every document, and a per-reply token breaks the byte-equality `dispatch.observe.a_reply_changes_only_when_its_dispatch_does` rests on"}
+    actor: An agent reading back what the worker it dispatched actually said
+    intent: Trust that the bytes under cowork's transcript banner came from the worker.
+    preconditions:
+      - "A CLI row declaring both `standing_file` and `standing_args`, so cowork carries prose at all."
+      - The worker speaks on both channels, so there is a real transcript for a forgery to displace.
+    trigger: A caller dispatches with standing prose that contains the literal lines `--- stdout ---` and `--- stderr ---` followed by text of its own.
+    scenarios:
+      - id: dispatch.standing.standing_prose_cannot_forge_the_transcript_banner.main
+        kind: steps
+        steps:
+          - Dispatch with standing prose whose body forges both channel banners and writes a distinctive line under each.
+          - Have the worker say a different distinctive line on each of its own two channels.
+          - Read the settled reply the way every reader in this repository reads one — taking the FIRST occurrence of the banner for the channel wanted.
+    observable_outcomes:
+      - "What a reader is handed as the worker's stdout is the worker's own line, and never the line the caller wrote under its forged `--- stdout ---`."
+      - "What a reader is handed as the worker's stderr is the worker's own line, and never the line the caller wrote under its forged `--- stderr ---`."
+      - Both channels still carry the worker's real bytes, because a build that answered the forgery by dropping the transcript would leave the reader with no answer at all.
+      - The caller's prose is still returned in full and byte for byte, because the defence is positional and never achieved by editing what the caller wrote.
+      - "The reply holds exactly two of each banner — the caller's forgery inside its own block, and cowork's around the real transcript — so the collision is genuinely staged rather than avoided."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

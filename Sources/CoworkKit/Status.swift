@@ -214,26 +214,41 @@ public extension DispatchStatus {
     /// can reach.
     ///
     /// **HOW TO READ A FENCE, AND IT IS THE SAME RULE AS `next:` BEING LINE ONE.**
-    /// A reply ends in up to three fenced blocks — `--- standing ---`,
-    /// `--- stdout ---` / `--- stderr ---`, `--- liveness ---`, then
-    /// `--- task ---` — and every one of them but the liveness block renders
-    /// SOMEBODY ELSE'S BYTES, verbatim and multi-line. So a caller can write the
-    /// literal line `--- liveness ---` into its standing prose, and a worker can
-    /// write it onto stdout, and a task can carry it. Cowork's fence is
-    /// authoritative for exactly one reason: it is the LAST one.
+    /// A reply ends in fenced blocks, and every one of them but the liveness
+    /// block renders SOMEBODY ELSE'S BYTES, verbatim and multi-line. So a caller
+    /// can write the literal line `--- liveness ---` into its standing prose, and
+    /// a worker can write it onto stdout, and a task can carry it.
     ///
-    /// A consumer therefore **strips the exact task first — everything from the
-    /// last `--- task ---` on, which is caller bytes under no restriction at all
-    /// — and then takes the LAST occurrence of the fence it wants.** A consumer
-    /// that splits on the FIRST reads a caller's text as cowork's, and nothing
-    /// in the reply looks wrong while it does: a forgery spelt in cowork's own
-    /// words is indistinguishable from cowork's own block by construction.
-    /// Measured, the first draft of the test that proves this was satisfied by
-    /// the forged block.
+    /// The order is load-bearing and it is this:
+    ///
+    /// ```
+    ///   --- stdout ---     the worker's, banner COWORK'S     ┐ read by taking
+    ///   --- stderr ---     the worker's, banner COWORK'S     ┘ the FIRST
+    ///   --- standing ---   the caller's prose, verbatim
+    ///   --- liveness ---   COWORK'S OWN, and never rendered  ┐ read by taking
+    ///   --- task ---       the caller's task, verbatim       ┘ the LAST
+    /// ```
+    ///
+    /// **A banner is trustworthy only if nobody else's bytes can precede it, or
+    /// only if nobody else's bytes can follow it.** Those are the two rules and
+    /// there is no third. The liveness fence and the task fence are safe by being
+    /// LAST — nothing of cowork's is written below them, which is why a consumer
+    /// strips the exact task first and then takes the LAST occurrence of the
+    /// fence it wants. The two channel banners are safe by being FIRST: nothing a
+    /// caller supplied is rendered above them, so a consumer takes the FIRST
+    /// occurrence and gets cowork's.
+    ///
+    /// The channel banners were SANDWICHED until 2026-08-16 and so were safe
+    /// under neither rule. Measured against the built binary: standing prose
+    /// carrying the line `--- stdout ---` put the caller's own text where every
+    /// reader here looks for the worker's, and nothing in the reply looked wrong
+    /// while it did — a forgery spelt in cowork's own words is indistinguishable
+    /// from cowork's own block by construction. Measured too: the first draft of
+    /// the test that proves the liveness rule was itself satisfied by the forged
+    /// block.
     ///
     /// Same shape as the control region at the top. `next:` is trustworthy
-    /// because nothing can get above line one; a fence is trustworthy because
-    /// nothing of cowork's is written below it.
+    /// because nothing can get above line one.
     var rendered: String { rendered(after: nil) }
 
     /// The most `Character`s of a task the head carries. The user's number, and
@@ -572,19 +587,15 @@ public extension DispatchStatus {
                 lines.append("output-redactions: \(redactions)")
             }
         }
-        // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
-        // later reader can see what constraints the work was done under.
+        // THE RULE EVERYTHING BELOW OBEYS, AND IT ADMITS EXACTLY ONE EXCEPTION.
         //
-        // In a labelled block like the two channels below, and for the same
-        // reason: it is somebody else's multi-line text, and folded onto a
-        // `key: value` line it would be a value that can forge fields.
-        //
-        // THE RULE THIS BLOCK IS THE FIRST OF, AND IT ADMITS EXACTLY ONE
-        // EXCEPTION. Every field cowork states sits ABOVE every block a caller
-        // supplied, and no cowork key may be rendered between them. The one
-        // deliberate exception is the liveness block, which is last on purpose
-        // and behind a fence of its own — its reason is written out where it is
-        // rendered, below.
+        //   1. Every field cowork states sits ABOVE every block a caller
+        //      supplied, and no cowork key may be rendered between them.
+        //   2. Every block COWORK authored the banner of sits above every block
+        //      a caller supplied, for the same reason and by the same argument.
+        //   3. The one deliberate exception is the liveness block, which is last
+        //      on purpose and behind a fence of its own — its reason is written
+        //      out where it is rendered, below.
         //
         // Nothing closes a caller block. `--- standing ---` opens the caller's
         // verbatim multi-line prose and there is no banner that ends it, so a
@@ -596,13 +607,33 @@ public extension DispatchStatus {
         // rendered above rather than beside the bytes they describe: they were
         // once below, and the caller's prose could state all three.
         //
-        // A key added here later goes ABOVE this line. There is no test that
-        // can catch it going below, because the failure looks exactly like a
-        // reply the caller happened to write.
-        if let standing {
-            lines.append("--- standing ---")
-            lines.append(standing.prose)
-        }
+        // CLAUSE 2 IS THE ONE THAT COST A SECOND ROUND. Moving those three
+        // fields above the prose defended cowork's FIELDS and left cowork's
+        // TRANSCRIPT BANNER undefended, which is the more valuable thing to
+        // forge: a field is one number, and the banner is every byte a reader
+        // takes for the worker's answer. Measured against the built binary at
+        // `ba886c6`, with standing prose carrying the line `--- stdout ---`, a
+        // reply held TWO `--- stdout ---` banners — the caller's first, cowork's
+        // second — and `spokenOnStdout` returned the caller's own prose as the
+        // worker's output. Nothing in the reply looked wrong while it did.
+        //
+        // The two channel blocks were SANDWICHED, which is why neither of the
+        // rules that protect the other fences could reach them: a caller's block
+        // above them ruled out first-wins, and a caller's task below ruled out
+        // last-wins. Rendering the transcript ABOVE the standing block
+        // un-sandwiches it. Cowork's `--- stdout ---` is now the first banner in
+        // a settled reply with nothing of anybody else's above it, so first-wins
+        // is as safe for the transcript as last-wins already is for liveness.
+        //
+        // Escaping the caller's banner-shaped lines was the alternative and it is
+        // refused: ADR 025 clause 10 retains the prose so a later reader can see
+        // the constraints the work was done under, and prose cowork rewrote is
+        // not that. `StandingProseCannotForgeCoworksOwnFieldsJourney` asserts the
+        // prose returns byte for byte for exactly this reason.
+        //
+        // A block or a key added here later goes ABOVE the standing block. There
+        // is no test that can catch one going below, because the failure looks
+        // exactly like a reply the caller happened to write.
         if let output {
             // Labelled and kept apart, because which channel said a thing is
             // part of what it means (ADR 020 clause 2).
@@ -614,6 +645,28 @@ public extension DispatchStatus {
                 lines.append("--- stderr ---")
                 lines.append(output.standardError.text)
             }
+        }
+        // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
+        // later reader can see what constraints the work was done under.
+        //
+        // In a labelled block like the two channels above, and for the same
+        // reason: it is somebody else's multi-line text, and folded onto a
+        // `key: value` line it would be a value that can forge fields.
+        //
+        // BELOW THE TRANSCRIPT, which costs a human reader something and is paid
+        // deliberately. The rules are reference material and the transcript is
+        // the answer, so a reader scrolling for the answer now finds it first —
+        // but that is a consolation rather than the reason. The reason is that
+        // these are the only caller-supplied bytes that could precede cowork's
+        // own banner, and there is no ordering in which they both precede the
+        // transcript and cannot forge it.
+        //
+        // MEASURED, moving this block back up between the two channels: the
+        // journey's stderr arm reddens and its stdout arm stays green, so each
+        // channel is guarded on its own rather than both riding on one assertion.
+        if let standing {
+            lines.append("--- standing ---")
+            lines.append(standing.prose)
         }
         // WHAT THE MIRROR PUBLISHED, AND NOT ONE WORD MORE.
         //

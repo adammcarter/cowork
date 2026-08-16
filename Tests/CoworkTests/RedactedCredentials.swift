@@ -373,15 +373,11 @@ func around(_ run: String, in text: String, padding: Int = 60) -> String {
 
 // MARK: Reading the surfaces
 
-/// What a status put under `--- stderr ---`.
-///
-/// The companion of `spokenOnStdout`, which this slice needs because half of
-/// every row here is the other channel and a journey that read only the joined
-/// rendering could not say which channel a leak came out of.
-func spokenOnStderr(_ status: String) -> String {
-    guard let start = status.range(of: "--- stderr ---\n") else { return "" }
-    return String(status[start.upperBound...])
-}
+// `spokenOnStderr` used to live here, reading to the END of the string. It now
+// lives beside `spokenOnStdout` in `JourneyStage.swift`, and stops at the next
+// block cowork opened. Both changes are one correction: `--- standing ---`
+// renders BELOW the two channels now, so a reader that ran to the end of a reply
+// would hand a caller's own prose back as the worker's stderr.
 
 /// One `key: value` line of a status or an output page.
 ///

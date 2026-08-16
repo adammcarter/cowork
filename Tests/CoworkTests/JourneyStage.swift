@@ -63,18 +63,67 @@ struct JourneyStage {
 
 // MARK: Reading what a worker said
 
+/// Every banner that ENDS a channel block, because cowork wrote it.
+///
+/// A channel block runs from its own banner to the next block cowork opened, and
+/// which blocks those are is a fact about the renderer rather than about the
+/// worker. Listed once so the two readers below cannot disagree about where a
+/// transcript stops — two spellings of "where cowork stops speaking" would be two
+/// journeys able to read the same reply differently.
+///
+/// `--- stdout ---` and `--- stderr ---` are both here so neither reader runs
+/// past the other's block. `--- standing ---` is here because it now renders
+/// BELOW the two channels (`Status.swift`), which is what stops a caller's prose
+/// preceding cowork's own banner — and a reader that ran to the end of the string
+/// would swallow the caller's block into the worker's stderr, handing back the
+/// forgery this ordering exists to prevent.
+private let blocksThatEndAChannel = ["\n--- stdout ---", "\n--- stderr ---",
+                                     "\n--- standing ---", "\n--- liveness ---",
+                                     "\n--- task ---"]
+
+/// One channel block, from cowork's banner to the next block cowork opened.
+///
+/// The FIRST occurrence of the banner, and that is safe for exactly one reason:
+/// cowork renders both channel blocks ABOVE every block whose contents came from
+/// somebody else. It was NOT safe before `--- standing ---` moved below them — a
+/// caller writing the literal line `--- stdout ---` into its standing prose put
+/// its own text first, and this reader handed that back as the worker's answer.
+/// Measured against the built binary at `ba886c6`, before the fix:
+/// `spokenOnStdout` returned `FORGED-TRANSCRIPT-THE-CALLER-WROTE`.
+///
+/// `StandingProseCannotForgeTheTranscriptBannerJourney` is the row that keeps
+/// that ordering true, and this reader is deliberately left taking the first
+/// occurrence so that it stays the thing being proved rather than a workaround
+/// hiding a product defect.
+private func channelBlock(_ banner: String, in status: String) -> String {
+    guard let start = status.range(of: "\(banner)\n") else { return "" }
+    let rest = status[start.upperBound...]
+    let end = blocksThatEndAChannel
+        .compactMap { rest.range(of: $0)?.lowerBound }
+        .min()
+    return String(rest[..<(end ?? rest.endIndex)])
+}
+
 /// What a status put under `--- stdout ---`, without the lines around it.
 ///
 /// Journeys assert on what the worker produced, and a status carries cowork's
 /// own lines above it. Matching against the whole rendering would let a
 /// journey pass on a word that came from cowork rather than from the worker.
 func spokenOnStdout(_ status: String) -> String {
-    guard let start = status.range(of: "--- stdout ---\n") else { return "" }
-    let rest = status[start.upperBound...]
-    guard let end = rest.range(of: "\n--- stderr ---") else {
-        return String(rest)
-    }
-    return String(rest[..<end.lowerBound])
+    channelBlock("--- stdout ---", in: status)
+}
+
+/// What a status put under `--- stderr ---`.
+///
+/// The companion of `spokenOnStdout`, and here beside it rather than in a slice
+/// of its own: half of every claim about a transcript is the other channel, and a
+/// journey that read only the joined rendering could not say which channel a
+/// thing came out of. It was written twice before — once in `RedactedCredentials`
+/// and once privately inside `WhatAWorkerSaidSurvivesItsEndingJourney` — and both
+/// copies ran to the END of the string, which was correct only while stderr was
+/// the last block in a reply. It is not any more.
+func spokenOnStderr(_ status: String) -> String {
+    channelBlock("--- stderr ---", in: status)
 }
 
 // MARK: Watching for a process that should not be there

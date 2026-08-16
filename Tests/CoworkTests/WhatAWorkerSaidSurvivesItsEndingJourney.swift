@@ -23,12 +23,13 @@ struct WhatAWorkerSaidSurvivesItsEndingJourney {
         stage = try JourneyStage()
     }
 
-    /// What a status put under `--- stderr ---`, which `JourneyStage` has no
-    /// reader for because stderr is the last section of the rendering.
-    private func spokenOnStderr(_ status: String) -> String {
-        guard let start = status.range(of: "--- stderr ---\n") else { return "" }
-        return String(status[start.upperBound...])
-    }
+    // The private `spokenOnStderr` that used to sit here is gone. Its comment
+    // said `JourneyStage` had no reader "because stderr is the last section of
+    // the rendering" — which stopped being true when `--- standing ---` moved
+    // below the two channel blocks. The shared reader in `JourneyStage.swift`
+    // stops at the next block cowork opened; this copy ran to the end of the
+    // string and would have taken a caller's standing prose for the worker's
+    // stderr.
 
     private func statusAfterRunning(_ worker: String, named name: String) throws -> String {
         let environment = try stage.configured(
