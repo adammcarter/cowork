@@ -160,12 +160,44 @@ public enum MonitorDirective {
     /// finds — but it goes on a key of its own. Two `monitor: ` lines would be
     /// two commands where every reader here expects one, and each of them takes
     /// the first match.
-    public static func rendered(for id: DispatchID) -> String {
+    /// `nil` WHEN THERE IS NOTHING TO WATCH, and that is the whole of the
+    /// change. A minted command is cowork telling an agent to run something, so
+    /// it is a claim — and cowork does not instruct a caller to run what it has
+    /// established cannot work. Measured against the built binary: the command
+    /// minted for an endpoint dispatch produced zero bytes and exited 66.
+    ///
+    /// The question asked is the only one that decides it: does
+    /// `.monitors/<token>` resolve? `Registry.prepareLiveMirror` is what writes
+    /// that file and it is reached on the process path alone, so an endpoint
+    /// dispatch never has one. It also closes a second hole nobody staged —
+    /// `removeLiveArtifacts` deletes the token at settlement, so a dispatch that
+    /// ended between its launch and its reply would otherwise be handed a
+    /// command that was dead before it was written.
+    ///
+    /// Asked through `resolving(token:under:)`, the same predicate `run` uses
+    /// against the same root. That is what makes the mint and the command
+    /// unable to disagree: a gate of its own here could say yes to a command
+    /// that then says no, which is the defect wearing different clothes.
+    public static func rendered(for id: DispatchID) -> String? {
         let executable = ProcessInfo.processInfo.arguments.first ?? "cowork"
         let root = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cowork/dispatches").path
-        let command = "'\(executable)' monitor \(token(for: id)) --records '\(root)'"
+        let token = token(for: id)
+        guard resolving(token: token, under: URL(fileURLWithPath: root)) != nil else { return nil }
+        let command = "'\(executable)' monitor \(token) --records '\(root)'"
         return "monitor: \(command)\nmonitor-bound: \(command) --for 60s"
+    }
+
+    /// Which dispatch a token names, or `nil` when it names none.
+    ///
+    /// ONE PREDICATE, read by the mint and by the command. An unreadable file
+    /// and a file holding nothing but whitespace are the same answer, because
+    /// both leave the monitor with no identifier to open a record with.
+    private static func resolving(token: String, under root: URL) -> String? {
+        let index = root.appendingPathComponent(".monitors").appendingPathComponent(token)
+        guard let named = try? String(contentsOf: index, encoding: .utf8) else { return nil }
+        let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
+        return identifier.isEmpty ? nil : identifier
     }
 
     public static func run(arguments: [String]) -> Int32 {
@@ -174,10 +206,31 @@ public enum MonitorDirective {
               arguments.count == 4 || arguments[4] == "--for" else { return 64 }
 
         let root = URL(fileURLWithPath: arguments[3])
-        let index = root.appendingPathComponent(".monitors").appendingPathComponent(arguments[1])
-        guard let named = try? String(contentsOf: index, encoding: .utf8) else { return 66 }
-        let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !identifier.isEmpty else { return 66 }
+        // IT SAYS SO, and that is the half no mint-side gate can reach: a
+        // caller who copied the command while it worked and runs it after the
+        // dispatch settled. This used to `return 66` without one byte, and
+        // silence from a watch reads exactly like work still in progress —
+        // which is the failure the whole command exists to prevent.
+        //
+        // BOTH FACTS, because they are what separates the two causes. A records
+        // root the caller got wrong and a dispatch that has ended produce the
+        // same exit code, and only the token and the root together tell a
+        // reader which one they are looking at — or, holding several copied
+        // commands, which of them died.
+        //
+        // On the `monitor: ` control line, the way `records root unavailable`
+        // next door already is: line one is the only line in this stream a
+        // reader may take as cowork speaking. Both values are ESCAPED for the
+        // same reason the stream path below is — they come off argv, so a
+        // control scalar in either would land in exactly that line. Ordinary
+        // paths and the opaque base36 token pass through byte-identical.
+        guard let identifier = resolving(token: arguments[1], under: root) else {
+            FileHandle.standardOutput.write(Data(("monitor: nothing to watch: token "
+                + "\(HostileScalars.escaping(arguments[1])) names no dispatch under records "
+                + "root \(HostileScalars.escaping(root.path)) — it has settled, or this is "
+                + "not the root it was dispatched under\n").utf8))
+            return 66
+        }
 
         let bound = arguments.count == 6 ? duration(arguments[5]) : nil
         guard arguments.count == 4 || bound != nil else { return 64 }

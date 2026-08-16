@@ -270,7 +270,16 @@ public extension DispatchStatus {
         // anybody, and every reader in this repository is written that way.
         var lines: [String] = []
         if let nextCall { lines.append("next: \(nextCall)") }
-        if !state.isTerminal { lines.append(MonitorDirective.rendered(for: id)) }
+        // TWO QUESTIONS, and the state alone was never the whole of it. A
+        // dispatch that has not ended is a dispatch that MIGHT be watchable;
+        // whether there is a mirror to watch is decided by `rendered(for:)`,
+        // which asks the records root the command itself will resolve against.
+        // An endpoint dispatch is never mirrored, so it is told nothing here
+        // rather than handed a command that resolves nothing and exits 66 in
+        // silence.
+        if !state.isTerminal, let directive = MonitorDirective.rendered(for: id) {
+            lines.append(directive)
+        }
         lines.append("id: \(HostileScalars.escaping(id.value))")
         // The dispatch a directive is about, named beside it. It is NOT an
         // omission control and must never be sold as one: `next-for` without

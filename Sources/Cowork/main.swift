@@ -1122,8 +1122,18 @@ func directing(_ id: DispatchID) -> [String] {
     // guess, which is the same class of defect as calling an unreadable key a
     // missing one.
     let next = (try? status.of(id))?.nextCall
+    // GATED, where it used to be unconditional. This site asked nothing at all
+    // before minting a watch command — not even whether the dispatch had ended
+    // — so an endpoint dispatch, which is never mirrored, was handed one that
+    // resolves nothing and exits 66 in silence. `rendered(for:)` answers `nil`
+    // when `.monitors/<token>` does not resolve under the records root the
+    // command itself will search, which is the same root this file computes at
+    // the top with byte-identical logic. Mint and command therefore cannot
+    // disagree about whether there is anything to watch.
+    let directive = MonitorDirective.rendered(for: id)
     return (next.map { ["next: \($0)"] } ?? [])
-        + [MonitorDirective.rendered(for: id), "next-for: \(id.value)"]
+        + (directive.map { [$0] } ?? [])
+        + ["next-for: \(id.value)"]
 }
 
 /// What `dispatch` and `follow_up` answer with: the directive, the identifier,
