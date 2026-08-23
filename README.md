@@ -101,12 +101,20 @@ name but may not declare one, so a cloned repo cannot introduce an executable.
 ```
 
 **Every dispatch says what it is for.** `dispatch` and `resume` both require an
-`intent` alongside the task: about five words, in the words of whoever is
-watching rather than the worker — `chasing the token bug`, not the brief. It is
-what a panel following your fleet shows, and cowork will never write one for
-you: a label it derived from the task would change under the reader every time
-something re-read it. Refused when blank, and refused rather than trimmed past
-120 bytes.
+`intent` alongside the task: five words naming what the work will have CHANGED,
+written for a person watching a panel rather than for the machine.
+
+```
+  yes  chasing the token bug     no  lane epic-lifecycle on card #273
+  yes  fixing eye brightness     no  implement rule 8 in placement.py
+```
+
+The test is whether somebody who has never seen your work could read it and know
+roughly what is happening. Ticket numbers, branch names, file paths and
+identifiers fail it — they belong in `task`. Refused when blank, and refused
+rather than trimmed past 120 bytes. Cowork never writes one for you: a label it
+derived from the task would change under the reader every time something re-read
+it.
 
 The three ASK tools make three deliberately different claims, weakest first:
 

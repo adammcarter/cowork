@@ -367,23 +367,37 @@ let interactiveProperty: Value = .object([
 /// `standing` is shared: three copies of a description are three chances to
 /// disagree about what the argument means.
 ///
-/// The prose asks for five words and says what happens past the ceiling, because
-/// a caller who does not know the bound writes to no bound. It also says what
-/// this is NOT — the work — since the neighbouring argument is a whole brief and
-/// the two are easy to transpose.
+/// **The prose teaches by contrast, because every version that only described
+/// the argument got a label describing the MECHANISM.** Measured 2026-08-23,
+/// against a description that already said "five words, for the person
+/// watching": `lane epic-lifecycle on card #273`. Every word of that is true
+/// and none of it survives contact with a person who was not in the room —
+/// so the examples now show the failure beside the fix, and the rule that
+/// catches it is stated as a test the caller can apply to their own words.
 let intentProperty: Value = .object([
     "type": .string("string"),
     "description": .string(
-        "What this dispatch is FOR, in about FIVE WORDS, written for the person "
-        + "watching rather than for you: \"chasing the token bug\", \"reviewing the "
-        + "auth design\". It is shown beside the work on any panel following this "
-        + "dispatch, and it is the only thing there written in a human's terms — "
-        + "the task itself is usually a brief nobody wants to read at a glance. "
-        + "Write something whole and short rather than the first five words of a "
-        + "sentence. Refused when blank, and refused rather than trimmed past 120 "
-        + "bytes: a label cut mid-thought tells the reader less than a shorter one "
-        + "would have. Cowork never writes one for you — a label it derived would "
-        + "change under the reader every time something re-read the task."),
+        "What this dispatch is FOR, in FIVE WORDS — written for a person, not "
+        + "for you and not for your board.\n\n"
+        + "Someone is watching six of these at once, on a panel the width of a "
+        + "phone. This line is the only thing there in human terms: the task "
+        + "beside it is a brief nobody reads at a glance. So name what the work "
+        + "will have CHANGED when it is done, the way you would say it out loud "
+        + "to somebody who just walked in.\n\n"
+        + "  yes  chasing the token bug     no  lane epic-lifecycle on card #273\n"
+        + "  yes  fixing eye brightness     no  implement rule 8 in placement.py\n"
+        + "  yes  closing the milestone      no  resume d_08A876BB with new task\n\n"
+        + "THE TEST: could somebody who has never seen your work read it and "
+        + "know roughly what is happening? If it needs a ticket number, a branch "
+        + "or worktree name, a file path, an identifier, a tool name, or a word "
+        + "that only means something inside your own coordination, it is not the "
+        + "label — those belong in `task`.\n\n"
+        + "Five is the size of the row rather than a guideline. Write something "
+        + "whole and short rather than the first five words of a sentence. "
+        + "Refused when blank, and refused rather than trimmed past 120 bytes: a "
+        + "label cut mid-thought tells the reader there was more and not what it "
+        + "was. Cowork never writes one for you — a label it derived from the "
+        + "task would change under the reader every time something re-read it."),
 ])
 
 let standingProperty: Value = .object([
@@ -1329,9 +1343,11 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
     // written by nobody who knows.
     guard case let .string(intent)? = arguments["intent"] else {
         return .refused(failed("refused",
-                      "\(tool) needs an intent, as a string — what this dispatch is FOR, "
-                      + "in about five words and in the words of whoever is watching it: "
-                      + "\"chasing the token bug\". The work itself goes in `task`."))
+                      "\(tool) needs an intent, as a string — what this dispatch is FOR in "
+                      + "FIVE WORDS, written for a person watching a panel: \"chasing the token "
+                      + "bug\", \"fixing eye brightness\". Name what the work will have CHANGED, "
+                      + "not the mechanism: no ticket numbers, no branch or worktree names, no "
+                      + "file paths, no identifiers. Those belong in `task`."))
     }
 
     // Present as an object carrying a `command` array of strings, or absent.
@@ -1542,9 +1558,11 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     // the one failure a label cannot survive.
     guard case let .string(intent)? = arguments["intent"] else {
         return failed("refused",
-                      "resume needs an intent, as a string — what the NEW work is FOR, in "
-                      + "about five words and in the words of whoever is watching it. It is "
-                      + "never inherited: the predecessor's label names the predecessor's work.")
+                      "resume needs an intent, as a string — what the NEW work is FOR in FIVE "
+                      + "WORDS, written for a person watching a panel. Name what it will have "
+                      + "CHANGED, not the mechanism: no ticket numbers, no identifiers, no file "
+                      + "paths. It is never inherited either — the predecessor's label names "
+                      + "the predecessor's work.")
     }
 
     // Present as the whole transition, or absent. A BOOLEAN is refused rather

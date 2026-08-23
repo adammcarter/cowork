@@ -714,9 +714,17 @@ struct DispatchToolTests {
         it, and one reading a generic refusal goes looking at the task and the backend: \
         \(refused.text)
         """)
-        #expect(refused.text.contains("five words"), """
+        #expect(refused.text.contains("FIVE WORDS"), """
         And it has to say what a good one looks like, or the caller supplies a paragraph and \
         meets the ceiling next: \(refused.text)
+        """)
+        // The refusal that only DESCRIBED the argument got `lane epic-lifecycle on
+        // card #273` back — every word true, none of it meaning anything to
+        // somebody who was not in the room. So it names the failure too.
+        #expect(refused.text.contains("CHANGED"), """
+        The refusal has to say name-the-outcome, not name-the-mechanism. Without it a caller \
+        labels the work with its ticket, its branch or its file, all of which are things it \
+        already knows and the reader cannot look up: \(refused.text)
         """)
     }
 
