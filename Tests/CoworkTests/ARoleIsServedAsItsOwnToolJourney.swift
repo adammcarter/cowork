@@ -129,12 +129,13 @@ struct ARoleIsServedAsItsOwnToolJourney {
         let required = schema["required"] as? [String] ?? []
 
         #expect(properties.keys.sorted()
-            == ["backend", "brief", "interactive", "standing", "target", "teardown", "workspace"],
+            == ["backend", "brief", "intent", "interactive", "standing", "target", "teardown",
+                "workspace"],
             """
             the declared slots and the dispatch choices, and nothing else: \
             \(properties.keys.sorted())
             """)
-        #expect(required.sorted() == ["backend", "brief", "workspace"], """
+        #expect(required.sorted() == ["backend", "brief", "intent", "workspace"], """
         a required slot and both dispatch choices are required; an optional slot is not: \
         \(required.sorted())
         """)
@@ -177,7 +178,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "role_review",
-                         ["brief": "be exact", "target": "the parser",
+                         ["intent": "a journey dispatch", "brief": "be exact", "target": "the parser",
                           "backend": "worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
@@ -247,7 +248,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "role_review",
-                         ["brief": "be exact", "backend": "worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -271,7 +272,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         try role("review.role", Self.review)
         let answer = try ask([.initialize, .initialized,
                               .call(id: 2, "role_review",
-                                    ["brief": "b", "backend": "worker",
+                                    ["intent": "a journey dispatch", "brief": "b", "backend": "worker",
                                      "workspace": NSNull(), stray: "x"])],
                              environment: try station().environment)[2] ?? [:]
 
@@ -292,7 +293,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         try role("review.role", Self.review)
         let answer = try ask([.initialize, .initialized,
                               .call(id: 2, "role_review",
-                                    ["target": "t", "backend": "worker",
+                                    ["intent": "a journey dispatch", "target": "t", "backend": "worker",
                                      "workspace": NSNull()])],
                              environment: try station().environment)[2] ?? [:]
 
@@ -312,7 +313,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         try role("review.role", Self.review)
         let answer = try ask([.initialize, .initialized,
                               .call(id: 2, "role_review",
-                                    ["brief": "b", "workspace": NSNull()])],
+                                    ["intent": "a journey dispatch", "brief": "b", "workspace": NSNull()])],
                              environment: try station().environment)[2] ?? [:]
 
         #expect(answer.isError, """
@@ -395,7 +396,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
     @Test func `refuses a call to a role nobody serves`() throws {
         #expect(canaryIsAbsent)
         let answer = try ask([.initialize, .initialized,
-                              .call(id: 2, "role_review", ["brief": "b"])],
+                              .call(id: 2, "role_review", ["intent": "a journey dispatch", "brief": "b"])],
                              environment: try station().environment)[2] ?? [:]
 
         #expect(answer.isError)

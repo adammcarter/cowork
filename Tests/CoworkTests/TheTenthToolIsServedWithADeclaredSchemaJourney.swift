@@ -135,10 +135,11 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
 
         #expect(properties["id"] != nil && properties["task"] != nil,
                 "both halves of the call are declared: \(properties.keys.sorted())")
-        #expect(Set(required) == ["id", "task"],
+        #expect(Set(required) == ["id", "task", "intent"],
                 """
-                the task is the caller's NEW one and there has to be one; the acknowledgement \
-                is optional because it is the answer to a refusal that has not happened yet: \
+                the task is the caller's NEW one and there has to be one, and so is the label \
+                that says what it is for; the acknowledgement is optional because it is the \
+                answer to a refusal that has not happened yet: \
                 \(required)
                 """)
         #expect(properties[FollowUpRefusal.override] != nil,
@@ -158,7 +159,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "resume",
-                         ["id": first.id, "task": followUpPayload("\(subject), stray"),
+                         ["intent": "a journey dispatch", "id": first.id, "task": followUpPayload("\(subject), stray"),
                           "acknowledge_backend_changed": true]) },
         ], environment: environment)[2] ?? [:]
 
@@ -180,7 +181,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "resume",
-                         ["id": first.id, "task": followUpPayload("\(subject), bare"),
+                         ["intent": "a journey dispatch", "id": first.id, "task": followUpPayload("\(subject), bare"),
                           FollowUpRefusal.override: true]) },
         ], environment: environment)[2] ?? [:]
 

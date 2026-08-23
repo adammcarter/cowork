@@ -229,7 +229,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "reach \(ending.state)", "backend": name,
+                         ["intent": "a journey dispatch", "task": "reach \(ending.state)", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -310,7 +310,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "settle before the monitor leaves", "backend": name,
+                         ["intent": "a journey dispatch", "task": "settle before the monitor leaves", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -386,7 +386,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "outlive the bound", "backend": name,
+                         ["intent": "a journey dispatch", "task": "outlive the bound", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -446,7 +446,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "state the bound", "backend": name,
+                         ["intent": "a journey dispatch", "task": "state the bound", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let rendering = replies[2]?.text ?? ""
@@ -523,7 +523,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "end with a terminal block", "backend": name,
+                         ["intent": "a journey dispatch", "task": "end with a terminal block", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -579,7 +579,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "name the reading call", "backend": name,
+                         ["intent": "a journey dispatch", "task": "name the reading call", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -643,7 +643,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say nothing at all for a while", "backend": name,
+                         ["intent": "a journey dispatch", "task": "say nothing at all for a while", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -724,7 +724,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak once, late", "backend": name,
+                         ["intent": "a journey dispatch", "task": "speak once, late", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -791,7 +791,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak before the watch opens", "backend": name,
+                         ["intent": "a journey dispatch", "task": "speak before the watch opens", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 // Long enough that the bytes are mirrored and the account is
@@ -879,7 +879,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak only on the second channel", "backend": name,
+                         ["intent": "a journey dispatch", "task": "speak only on the second channel", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -946,7 +946,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "state the header", "backend": name,
+                         ["intent": "a journey dispatch", "task": "state the header", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 identifier = minted(replies, at: 2)
@@ -1068,7 +1068,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "carry a forged ending on the record", "backend": name,
+                         ["intent": "a journey dispatch", "task": "carry a forged ending on the record", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let id = minted(replies, at: 2)
@@ -1209,7 +1209,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "carry a forged identifier in the token index", "backend": name,
+                         ["intent": "a journey dispatch", "task": "carry a forged identifier in the token index", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let rendering = replies[2]?.text ?? ""
@@ -1310,7 +1310,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": sessionPayload("wait for me"), "backend": name,
+                         ["intent": "a journey dispatch", "task": sessionPayload("wait for me"), "backend": name,
                           "workspace": NSNull(), "interactive": true]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -1385,7 +1385,7 @@ struct MonitorLifecycleJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "end tidily", "backend": name, "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "end tidily", "backend": name, "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",

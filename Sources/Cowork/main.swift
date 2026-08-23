@@ -361,6 +361,31 @@ let interactiveProperty: Value = .object([
         + "driver."),
 ])
 
+/// WHAT THE DISPATCH IS FOR, in the words of whoever handed the work over.
+///
+/// Required on every road that starts a dispatch, and shared for the reason
+/// `standing` is shared: three copies of a description are three chances to
+/// disagree about what the argument means.
+///
+/// The prose asks for five words and says what happens past the ceiling, because
+/// a caller who does not know the bound writes to no bound. It also says what
+/// this is NOT — the work — since the neighbouring argument is a whole brief and
+/// the two are easy to transpose.
+let intentProperty: Value = .object([
+    "type": .string("string"),
+    "description": .string(
+        "What this dispatch is FOR, in about FIVE WORDS, written for the person "
+        + "watching rather than for you: \"chasing the token bug\", \"reviewing the "
+        + "auth design\". It is shown beside the work on any panel following this "
+        + "dispatch, and it is the only thing there written in a human's terms — "
+        + "the task itself is usually a brief nobody wants to read at a glance. "
+        + "Write something whole and short rather than the first five words of a "
+        + "sentence. Refused when blank, and refused rather than trimmed past 120 "
+        + "bytes: a label cut mid-thought tells the reader less than a shorter one "
+        + "would have. Cowork never writes one for you — a label it derived would "
+        + "change under the reader every time something re-read the task."),
+])
+
 let standingProperty: Value = .object([
     "type": .string("string"),
     "description": .string(
@@ -540,6 +565,7 @@ func roleVocabulary(_ role: Role) -> ToolVocabulary {
                 + "role composes a task and never selects a worker."),
         ])),
         ("workspace", workspaceProperty),
+        ("intent", intentProperty),
         ("interactive", interactiveProperty),
         ("teardown", teardownProperty),
     ]
@@ -551,7 +577,7 @@ func roleVocabulary(_ role: Role) -> ToolVocabulary {
     // only that it is. `additionalProperties: false` is a client-side courtesy
     // and not a guarantee, but they should not have had to send it to find out.
     if role.standing == nil { properties.append(("standing", standingProperty)) }
-    var required: [String] = ["backend", "workspace"]
+    var required: [String] = ["backend", "workspace", "intent"]
     for slot in role.slots {
         properties.append((slot.name, .object([
             "type": .string("string"),
@@ -610,6 +636,11 @@ extension ToolVocabulary {
                 "description": .string("A configured backend, by name."),
             ])),
             ("workspace", workspaceProperty),
+            // DECLARED AND REQUIRED, beside the task it names. A dispatch
+            // nobody labelled is work that shows up on a panel as an identifier
+            // and a backend — true, and unrecognisable to the person it was
+            // started for.
+            ("intent", intentProperty),
             // DECLARED, so asking for a conversation is something a caller can
             // do rather than a key that is silently dropped. Optional, and
             // false by default: a one-shot dispatch is what saying nothing has
@@ -628,7 +659,7 @@ extension ToolVocabulary {
         // ADR 016 clause 2: `workspace` is REQUIRED and may be null. Null has to
         // be asked for. Letting it be omitted would make the widest grant the
         // one you get by saying nothing.
-        required: ["task", "backend", "workspace"])
+        required: ["task", "backend", "workspace", "intent"])
 
     static let status = ToolVocabulary(
         tool: "status",
@@ -901,6 +932,11 @@ extension ToolVocabulary {
             // predecessor's rules do not cross the boundary on their own,
             // because a rule that survived a dispatch silently is a rule nobody
             // chose.
+            // REQUIRED, exactly as on `dispatch`: a resumed dispatch is a NEW
+            // one and shows up beside the others, so it says what IT is for.
+            // Inheriting the predecessor's would put the old work's label on new
+            // work — which is the one thing a label must never do.
+            ("intent", intentProperty),
             ("standing", standingProperty),
             // DECLARED, so resuming across a change the caller has looked at is
             // something they can do rather than a key that is silently dropped —
@@ -929,7 +965,7 @@ extension ToolVocabulary {
         ],
         // The acknowledgement is OPTIONAL because it is the answer to a refusal
         // that has not happened yet.
-        required: ["id", "task"])
+        required: ["id", "task", "intent"])
 }
 
 /// The one argument five tools share, written ONCE for the same reason the
@@ -1205,6 +1241,11 @@ struct DispatchChoices {
     let interactive: Bool
     let standing: String?
     let teardown: TeardownRequest?
+    /// What the caller said this dispatch is for. Read here rather than beside
+    /// the task for the reason every other choice is read here: `dispatch` and
+    /// every role tool take it, and a second reader is a second opinion about
+    /// what an absent key means.
+    let intent: String
 }
 
 /// The choices, or the refusal that says which one was wrong. The refusal names
@@ -1282,6 +1323,17 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
     case let .refused(result): return .refused(result)
     }
 
+    // REQUIRED, and refused by name when it is missing rather than defaulted to
+    // anything. There is no honest default: cowork cannot say what a caller's
+    // work is for, and a label it invented would be the one thing on a panel
+    // written by nobody who knows.
+    guard case let .string(intent)? = arguments["intent"] else {
+        return .refused(failed("refused",
+                      "\(tool) needs an intent, as a string — what this dispatch is FOR, "
+                      + "in about five words and in the words of whoever is watching it: "
+                      + "\"chasing the token bug\". The work itself goes in `task`."))
+    }
+
     // Present as an object carrying a `command` array of strings, or absent.
     // Only the SHAPE is judged here, the way `workspace` and
     // `acknowledge_changed_backend` are judged: everything semantic — the
@@ -1336,7 +1388,7 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
 
     return .choices(DispatchChoices(backend: backend, workspace: workspace,
                                     interactive: interactive, standing: standing,
-                                    teardown: teardown))
+                                    teardown: teardown, intent: intent))
 }
 
 func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
@@ -1362,7 +1414,8 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
                                                               workspace: made.workspace,
                                                               interactive: made.interactive,
                                                               standing: made.standing,
-                                                              teardown: made.teardown)))
+                                                              teardown: made.teardown,
+                                                              intent: made.intent)))
     } catch {
         return failed(error.kind, error.message)
     }
@@ -1450,6 +1503,7 @@ func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Res
                                                // between one and none.
                                                standing: roleStanding ?? made.standing,
                                                teardown: made.teardown,
+                                               intent: made.intent,
                                                // WHICH TEMPLATE, into the record
                                                // (clause 6), so a settled dispatch
                                                // can say so without the file still
@@ -1481,6 +1535,16 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     switch standingProse(in: arguments, for: "resume") {
     case let .prose(read): standing = read
     case let .refused(result): return result
+    }
+
+    // A resumed dispatch is a NEW dispatch and says what IT is for. Never
+    // inherited from the predecessor: carrying the old label onto new work is
+    // the one failure a label cannot survive.
+    guard case let .string(intent)? = arguments["intent"] else {
+        return failed("refused",
+                      "resume needs an intent, as a string — what the NEW work is FOR, in "
+                      + "about five words and in the words of whoever is watching it. It is "
+                      + "never inherited: the predecessor's label names the predecessor's work.")
     }
 
     // Present as the whole transition, or absent. A BOOLEAN is refused rather
@@ -1515,7 +1579,8 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     do {
         return succeeded(minted(try await dispatcher.followUp(id, task: task,
                                                               standing: standing,
-                                                              acknowledging: acknowledgement)))
+                                                              acknowledging: acknowledgement,
+                                                              intent: intent)))
     } catch {
         return failed(error.kind, error.message)
     }

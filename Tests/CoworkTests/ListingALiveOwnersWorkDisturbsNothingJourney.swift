@@ -50,7 +50,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "LIST JOURNEY: loiter until stopped",
+                         ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
@@ -119,7 +119,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "LIST JOURNEY: loiter until stopped",
+                         ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)

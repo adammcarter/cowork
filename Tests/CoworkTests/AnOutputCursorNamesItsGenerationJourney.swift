@@ -38,7 +38,7 @@ struct AnOutputCursorNamesItsGenerationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: say enough to page", "backend": backend,
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: say enough to page", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

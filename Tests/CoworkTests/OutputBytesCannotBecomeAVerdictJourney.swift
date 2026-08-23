@@ -34,7 +34,7 @@ struct OutputBytesCannotBecomeAVerdictJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: print, do not declare", "backend": name,
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: print, do not declare", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

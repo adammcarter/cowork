@@ -57,7 +57,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
             { _ in .initialized },
             { _ in
                 do { try self.stage.plantCredential() } catch { trouble = error }
-                return .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+                return .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },
@@ -87,7 +87,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                              "backend": "omlx/qwen", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
@@ -95,7 +95,7 @@ struct TheValueIsReadAtTheLastResponsibleMomentJourney {
                 // The user rotates the key, exactly as the design's protocol
                 // asks: a complete fresh file, replaced rather than edited.
                 do { try self.stage.plantCredential(Self.rotated) } catch { trouble = error }
-                return .call(id: 4, "dispatch", ["task": CredentialPayload.task,
+                return .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                  "backend": "omlx/qwen", "workspace": NSNull()])
             },
             { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),

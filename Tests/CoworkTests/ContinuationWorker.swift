@@ -389,7 +389,7 @@ func dispatchedAndSettled(task: String, backend: String, workspace: Any = NSNull
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch",
-                     ["task": task, "backend": backend, "workspace": workspace]) },
+                     ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": workspace]) },
         { replies in .call(id: 3, "wait",
                            ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies
@@ -406,7 +406,8 @@ func followedUp(_ predecessor: String, task: String,
                 acknowledging acknowledgement: [String: Any]? = nil,
                 in environment: [String: String]) throws -> (reply: [String: Any],
                                                              status: String) {
-    var arguments: [String: Any] = ["id": predecessor, "task": task]
+    var arguments: [String: Any] = ["id": predecessor, "task": task,
+                                    "intent": "a journey resume"]
     if let acknowledgement { arguments[FollowUpRefusal.override] = acknowledgement }
     let replies = try drain([
         { _ in .initialize },

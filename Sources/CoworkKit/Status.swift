@@ -32,6 +32,10 @@ public enum TaskDetail: String, CaseIterable, Sendable {
 public struct DispatchStatus: Equatable, Sendable {
     public let id: DispatchID
     public let backend: String
+    /// What whoever handed the work over said it was for. `nil` for a record
+    /// written before intents existed — never a summary this type derived from
+    /// the task, which is a question only the caller can answer.
+    public let intent: String?
     /// The task, exactly as it was given. Here because `list`'s recognition
     /// story depends on it: a list row carries a bounded PREVIEW and sends a
     /// caller here for the exact text — two dispatches sharing a whole preview
@@ -122,7 +126,7 @@ public struct DispatchStatus: Equatable, Sendable {
     /// teardown facts can be DEFAULTED: a dispatch that named none is the
     /// ordinary case, and every caller that predates them saying nothing is
     /// exactly right.
-    public init(id: DispatchID, backend: String, task: String,
+    public init(id: DispatchID, backend: String, intent: String? = nil, task: String,
                 workspace: ResolvedWorkspace?, state: DispatchState, verdict: Verdict?,
                 containment: Containment, outputSettlement: OutputSettlement,
                 output: RetainedOutput?, session: LiveSession?,
@@ -137,6 +141,7 @@ public struct DispatchStatus: Equatable, Sendable {
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
                 liveness: MirrorLiveness? = nil) {
+        self.intent = intent
         self.liveness = liveness
         self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
@@ -446,6 +451,14 @@ public extension DispatchStatus {
         // when they are asked for, go genuinely last where there is nothing
         // below them to forge. Neither is a separate fix — both fall out of
         // bounding the head.
+        // AHEAD OF THE TASK, because it is the one line here written for a
+        // person rather than for the worker — and rendered, because it is
+        // another caller's text arriving in a reply an orchestrating model
+        // reads. `none supplied` is the renderer's own word for a record from
+        // before intents existed; an absent line would read as a build that
+        // does not report them.
+        lines.append("intent-display: "
+            + (intent.map { HostileScalars.escaping($0) } ?? "none supplied"))
         let head = RenderedField.BoundedHead(task, characters: Self.taskHeadCharacters,
                                              within: Self.taskHeadBytes)
         lines.append(head.displayLine("task"))
@@ -1179,6 +1192,10 @@ public struct Status: Sendable {
         return DispatchStatus(
             id: record.id,
             backend: record.backend,
+            // What the caller said it was for, read off the record like
+            // everything else here. Never derived: the one line in this reply
+            // written for a person is also the one cowork must not write.
+            intent: record.intent,
             task: record.task,
             workspace: record.workspace,
             state: record.state,

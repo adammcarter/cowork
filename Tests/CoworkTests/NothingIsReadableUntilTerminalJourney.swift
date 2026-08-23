@@ -64,7 +64,7 @@ struct NothingIsReadableUntilTerminalJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: close early, keep working",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: close early, keep working",
                           "backend": "earlyclose", "workspace": NSNull()]) },
             { replies in
                 _ = self.awaitMark(closed)
@@ -99,7 +99,7 @@ struct NothingIsReadableUntilTerminalJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: close early, then finish",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: close early, then finish",
                           "backend": "earlydone", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

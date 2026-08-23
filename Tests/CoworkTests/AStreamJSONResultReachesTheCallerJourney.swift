@@ -36,7 +36,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "stream-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": task, "backend": "stream-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -102,7 +102,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "delivery spelling task",
+                         ["intent": "a journey dispatch", "task": "delivery spelling task",
                           "backend": "delivery-spelling-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -159,7 +159,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "CRLF task", "backend": "crlf-stream-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "CRLF task", "backend": "crlf-stream-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -268,7 +268,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "hostile-stream-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": task, "backend": "hostile-stream-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -335,7 +335,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "error task", "backend": "declared-error-stream-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "error task", "backend": "declared-error-stream-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -366,7 +366,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "exit-code stream-shaped output", "backend": "exit-code-stream-shape-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "exit-code stream-shaped output", "backend": "exit-code-stream-shape-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -400,7 +400,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "dropped absent result task", "backend": "dropped-absent-result-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "dropped absent result task", "backend": "dropped-absent-result-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -460,7 +460,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "absent result task", "backend": "absent-result-stream-worker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "absent result task", "backend": "absent-result-stream-worker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -528,7 +528,7 @@ struct AStreamJSONResultReachesTheCallerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "quiet result task", "backend": "quiet-result-stream-worker",
+                         ["intent": "a journey dispatch", "task": "quiet result task", "backend": "quiet-result-stream-worker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

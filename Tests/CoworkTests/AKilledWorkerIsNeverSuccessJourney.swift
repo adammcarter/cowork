@@ -38,7 +38,7 @@ struct AKilledWorkerIsNeverSuccessJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "stop abruptly", "backend": name, "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "stop abruptly", "backend": name, "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)

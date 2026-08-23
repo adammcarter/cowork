@@ -215,10 +215,10 @@ struct EscapedListRenderingTests {
         let keys = renderedLines(of: planted).map(\.key)
 
         #expect(keys == ["id", "backend-display", "state", "generation", "verdict",
-                         "containment", "settlement", "persistence", "task-display",
-                         "task-bytes", "task-truncated", "workspace-display",
-                         "workspace-truncated"],
-                "the v5 grammar, in order, exactly: \(keys)")
+                         "containment", "settlement", "persistence", "intent-display",
+                         "task-display", "task-bytes", "task-truncated",
+                         "workspace-display", "workspace-truncated"],
+                "the grammar, in order, exactly: \(keys)")
         for removed in ["task", "workspace", "backend"] {
             #expect(!keys.contains(removed),
                     "the old `\(removed):` key is still emitted — removed means removed")

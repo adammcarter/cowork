@@ -187,7 +187,7 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "\(row)/tiny-1", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": task, "backend": "\(row)/tiny-1", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -219,12 +219,12 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "\(Self.subject): alpha", "backend": "harness/big-pickle",
+                         ["intent": "a journey dispatch", "task": "\(Self.subject): alpha", "backend": "harness/big-pickle",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "\(Self.subject): beta",
+                         ["intent": "a journey dispatch", "task": "\(Self.subject): beta",
                           "backend": "harness/ling-3.0-tiny-free", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
@@ -265,7 +265,7 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "\(Self.subject): bare", "backend": "harness",
+                         ["intent": "a journey dispatch", "task": "\(Self.subject): bare", "backend": "harness",
                           "workspace": NSNull()]) },
         ], environment: environment)
         let reply = try #require(replies[2])
@@ -293,7 +293,7 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "\(Self.subject): unwanted model", "backend": "plain/anything",
+                         ["intent": "a journey dispatch", "task": "\(Self.subject): unwanted model", "backend": "plain/anything",
                           "workspace": NSNull()]) },
         ], environment: environment)
         let reply = try #require(replies[2])
@@ -322,7 +322,7 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "\(Self.subject): on stdin", "backend": "harness/big-pickle",
+                         ["intent": "a journey dispatch", "task": "\(Self.subject): on stdin", "backend": "harness/big-pickle",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

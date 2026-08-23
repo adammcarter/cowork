@@ -60,7 +60,7 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": backend, "workspace": workspace]) },
+                         ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": workspace]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)

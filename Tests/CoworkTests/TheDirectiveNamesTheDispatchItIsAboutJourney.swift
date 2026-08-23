@@ -38,10 +38,10 @@ struct TheDirectiveNamesTheDispatchItIsAboutJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("the first"), "backend": "loiterer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("the first"), "backend": "loiterer",
                           "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": nextCallPayload("the second"), "backend": "loiterer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("the second"), "backend": "loiterer",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
             { replies in .call(id: 5, "status", ["id": minted(replies, at: 3)]) },
@@ -91,12 +91,12 @@ struct TheDirectiveNamesTheDispatchItIsAboutJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("the one being impersonated"),
+                         ["intent": "a journey dispatch", "task": nextCallPayload("the one being impersonated"),
                           "backend": "loiterer", "workspace": NSNull()]) },
             // B's task NAMES A. Composed from the reply, so it is A's real
             // identifier and not something identifier-shaped.
             { replies in .call(id: 3, "dispatch",
-                               ["task": "\(nextCallPayload("about")) \(minted(replies, at: 2))",
+                               ["intent": "a journey dispatch", "task": "\(nextCallPayload("about")) \(minted(replies, at: 2))",
                                 "backend": "loiterer", "workspace": NSNull()]) },
             { replies in .call(id: 4, "status", ["id": minted(replies, at: 3)]) },
         ], environment: environment)

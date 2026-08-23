@@ -99,7 +99,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "render the monitor boundary", "backend": name,
+                         ["intent": "a journey dispatch", "task": "render the monitor boundary", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -156,7 +156,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "declare a hostile stop reason", "backend": "declared-reason",
+                         ["intent": "a journey dispatch", "task": "declare a hostile stop reason", "backend": "declared-reason",
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -211,7 +211,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "caller-text", "workspace": NSNull(),
+                         ["intent": "a journey dispatch", "task": task, "backend": "caller-text", "workspace": NSNull(),
                           "standing": standing]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -296,7 +296,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "reach \(ending.rawValue)", "backend": name,
+                         ["intent": "a journey dispatch", "task": "reach \(ending.rawValue)", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -354,7 +354,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "observe ordered states", "backend": name,
+                         ["intent": "a journey dispatch", "task": "observe ordered states", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -436,7 +436,7 @@ struct MonitorOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "keep speaking while the mirror stalls", "backend": name,
+                         ["intent": "a journey dispatch", "task": "keep speaking while the mirror stalls", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let id = minted(replies, at: 2)

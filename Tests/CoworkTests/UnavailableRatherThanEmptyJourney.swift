@@ -49,7 +49,7 @@ struct UnavailableRatherThanEmptyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: speak, then loiter", "backend": "speaker",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: speak, then loiter", "backend": "speaker",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
@@ -97,7 +97,7 @@ struct UnavailableRatherThanEmptyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: lose the owner", "backend": "outcome",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: lose the owner", "backend": "outcome",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
@@ -130,7 +130,7 @@ struct UnavailableRatherThanEmptyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: speak once", "backend": "erased",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: speak once", "backend": "erased",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

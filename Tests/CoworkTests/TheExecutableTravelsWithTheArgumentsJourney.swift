@@ -62,7 +62,7 @@ struct TheExecutableTravelsWithTheArgumentsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "identify yourself", "backend": backend,
+                         ["intent": "a journey dispatch", "task": "identify yourself", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

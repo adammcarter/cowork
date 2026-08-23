@@ -135,7 +135,8 @@ struct AResumeCarriesTheStandingItIsGivenJourney {
     private func resumed(_ predecessor: String, task: String, standing: String?,
                          in environment: [String: String])
         throws -> (reply: [String: Any], status: String) {
-        var arguments: [String: Any] = ["id": predecessor, "task": task]
+        var arguments: [String: Any] = ["id": predecessor, "task": task,
+                                        "intent": "a journey resume"]
         if let standing { arguments["standing"] = standing }
         let replies = try drain([
             { _ in .initialize },
@@ -164,9 +165,10 @@ struct AResumeCarriesTheStandingItIsGivenJourney {
             caller who can send house rules on the second leg and one whose key is refused as \
             a stray: \(properties.keys.sorted())
             """)
-        #expect(Set(required) == ["id", "task"], """
-            and it is OPTIONAL, because a resume with no rules is what saying nothing has \
-            always meant: \(required)
+        #expect(Set(required) == ["id", "task", "intent"], """
+            and standing is OPTIONAL, because a resume with no rules is what saying nothing has \
+            always meant. The label is not optional: a resumed dispatch shows up beside the \
+            others and says what IT is for: \(required)
             """)
     }
 

@@ -89,7 +89,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "be watched at two cadences", "backend": name,
+                         ["intent": "a journey dispatch", "task": "be watched at two cadences", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let rendering = replies[2]?.text ?? ""
@@ -168,7 +168,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "end while nobody wants progress", "backend": name,
+                         ["intent": "a journey dispatch", "task": "end while nobody wants progress", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -239,7 +239,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "be watched for one class", "backend": name,
+                         ["intent": "a journey dispatch", "task": "be watched for one class", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -296,7 +296,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "be read by a program", "backend": name,
+                         ["intent": "a journey dispatch", "task": "be read by a program", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(

@@ -53,7 +53,7 @@ struct ARepeatIsNeverIssuedAsThoughItWereNewJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("I will outlast two waits"),
+                         ["intent": "a journey dispatch", "task": nextCallPayload("I will outlast two waits"),
                           "backend": "silent", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 1]) },

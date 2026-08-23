@@ -444,6 +444,17 @@ public struct DispatchRow: Equatable, Sendable {
         /// escapes, so another caller's words cannot forge a row, colour a
         /// terminal or reorder a line in output an orchestrating model reads.
         public let task: RenderedField
+        /// WHAT THE DISPATCH IS FOR, in the words of whoever handed the work
+        /// over — escaped and bounded exactly as the task is, and for the same
+        /// reason: it is another caller's text and it reaches a panel, a
+        /// terminal and an orchestrating model's context.
+        ///
+        /// `nil` for a record written before intents existed, rendered as
+        /// `none supplied` in the renderer's own words. An absent LINE would
+        /// read as a build that forgot to say, and the difference between "this
+        /// dispatch was never labelled" and "this row does not report labels"
+        /// is exactly what a reader is entitled to.
+        public let intent: RenderedField?
         /// The true length in bytes of the RAW task, said plainly beside the
         /// preview rather than implied by it — independent of rendered size.
         public let taskBytes: Int
@@ -517,6 +528,7 @@ public struct DispatchRow: Equatable, Sendable {
             lines += ["containment: \(facts.containment)",
                       "settlement: \(facts.settlement)",
                       "persistence: \(facts.persistence)",
+                      "intent-display: \(facts.intent?.wire ?? "none supplied")",
                       "task-display: \(facts.task.wire)",
                       "task-bytes: \(facts.taskBytes)",
                       "task-truncated: \(facts.task.truncated)",
@@ -633,6 +645,10 @@ public struct Listing: Sendable {
         /// here (a hash, say) would become a new correlator and still not
         /// distinguish duplicate invocations.
         public static let taskPreviewBytes = 2048
+        /// A label, in bytes. The same ceiling the tool refuses past, so a row
+        /// renders whole every label cowork admitted — and still bounds one an
+        /// older build may have written under a different rule.
+        public static let intentBytes = 120
         /// A workspace path, in bytes. `PATH_MAX` is 1024 including the
         /// terminator, so a real path always fits whole — only a record
         /// carrying a path no filesystem produced is ever cut, and the row
@@ -987,6 +1003,12 @@ public struct Listing: Sendable {
             persistence: (records.isProven(record) ? Persistence.committed
                                                    : Persistence.uncertain).rawValue,
             task: RenderedField(record.task, within: Bound.taskPreviewBytes),
+            // Bounded by the same renderer the task goes through, at the ceiling
+            // the tool already refuses past. A label that fits by construction is
+            // still rendered through the bound rather than trusted: what is on
+            // disk was written by a build whose ceiling may not have been this
+            // one, and a row is not the place to find that out.
+            intent: record.intent.map { RenderedField($0, within: Bound.intentBytes) },
             taskBytes: record.task.utf8.count,
             workspace: record.workspace.map {
                 RenderedField($0.path, within: Bound.workspacePathBytes)

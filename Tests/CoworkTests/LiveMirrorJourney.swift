@@ -48,7 +48,7 @@ struct LiveMirrorJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "exercise the live mirror", "backend": name,
+                         ["intent": "a journey dispatch", "task": "exercise the live mirror", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 let id = minted(replies, at: 2)

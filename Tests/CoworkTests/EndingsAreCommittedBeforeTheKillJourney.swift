@@ -38,7 +38,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "cancel", ["id": identifier(replies[2])])
@@ -69,7 +69,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "run too long", "backend": "slow", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "run too long", "backend": "slow", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
@@ -93,7 +93,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "be quick", "backend": "prompt", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "be quick", "backend": "prompt", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
@@ -118,7 +118,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { _ in
                 _ = processesRecorded(in: pids)
                 return .notification(method: "notifications/initialized")
@@ -148,7 +148,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 // The dispatch's own home made read-only, so the ending cannot

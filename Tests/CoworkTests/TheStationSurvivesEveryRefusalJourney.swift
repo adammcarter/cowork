@@ -34,7 +34,7 @@ struct TheStationSurvivesEveryRefusalJourney {
             { _ in .initialized },
             // A real session to abuse.
             { _ in .call(id: 2, "dispatch",
-                         ["task": sessionPayload("turn one"), "backend": "live",
+                         ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "live",
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
@@ -48,7 +48,7 @@ struct TheStationSurvivesEveryRefusalJourney {
                                 "message": sessionPayload("turn zero")]) },
             // 3 · a driver no reviewed registry holds
             { _ in .call(id: 6, "dispatch",
-                         ["task": sessionPayload("an unreviewed protocol"),
+                         ["intent": "a journey dispatch", "task": sessionPayload("an unreviewed protocol"),
                           "backend": "plain", "workspace": NSNull(), "interactive": true]) },
             // 4 · a conversation tool aimed at a dispatch that never existed
             { _ in .call(id: 7, "finish",

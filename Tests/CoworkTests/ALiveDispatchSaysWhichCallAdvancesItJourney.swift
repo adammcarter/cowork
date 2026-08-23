@@ -42,7 +42,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("dispatch names what advances it"),
+                         ["intent": "a journey dispatch", "task": nextCallPayload("dispatch names what advances it"),
                           "backend": "loiterer", "workspace": NSNull()]) },
         ], environment: environment)
 
@@ -85,7 +85,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("status names what advances it"),
+                         ["intent": "a journey dispatch", "task": nextCallPayload("status names what advances it"),
                           "backend": "loiterer", "workspace": NSNull()]) },
             { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
@@ -128,7 +128,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("no rush"), "backend": "unhurried",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("no rush"), "backend": "unhurried",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 1]) },
@@ -168,12 +168,12 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("the first half"), "backend": "continuing",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("the first half"), "backend": "continuing",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
             { replies in .call(id: 4, "resume",
-                               ["id": minted(replies, at: 2),
+                               ["intent": "a journey dispatch", "id": minted(replies, at: 2),
                                 "task": nextCallPayload("the second half")]) },
         ], environment: environment)
 
@@ -218,7 +218,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("turn one"), "backend": "chatty",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "chatty",
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },

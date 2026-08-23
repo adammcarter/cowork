@@ -49,7 +49,7 @@ struct TheQueuedWindowJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])

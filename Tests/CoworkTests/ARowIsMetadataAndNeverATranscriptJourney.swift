@@ -45,12 +45,12 @@ struct ARowIsMetadataAndNeverATranscriptJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "LIST JOURNEY: speak up", "backend": "list_journey_talker",
+                         ["intent": "a journey dispatch", "task": "LIST JOURNEY: speak up", "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "LIST JOURNEY: loiter until stopped",
+                         ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)

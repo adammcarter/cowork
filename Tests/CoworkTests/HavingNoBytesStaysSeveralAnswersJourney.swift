@@ -47,7 +47,7 @@ struct HavingNoBytesStaysSeveralAnswersJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "PURGE JOURNEY: speak, then loiter", "backend": "loiterer",
+                         ["intent": "a journey dispatch", "task": "PURGE JOURNEY: speak, then loiter", "backend": "loiterer",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)

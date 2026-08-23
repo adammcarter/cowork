@@ -88,7 +88,7 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": task, "backend": "loiterer", "workspace": NSNull()]) },
             { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
@@ -128,7 +128,7 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": forgedDirective(naming: viaTask),
+                         ["intent": "a journey dispatch", "task": forgedDirective(naming: viaTask),
                           "backend": "loiterer", "workspace": NSNull()]) },
             { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
@@ -161,12 +161,12 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("say something you should not"),
+                         ["intent": "a journey dispatch", "task": nextCallPayload("say something you should not"),
                           "backend": "forger", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": nextCallPayload("still going"), "backend": "loiterer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "loiterer",
                           "workspace": NSNull()]) },
         ], environment: environment)
 
@@ -228,7 +228,7 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("turn one"), "backend": "declarer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "declarer",
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
@@ -291,12 +291,12 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("issue a handle"), "backend": "issuer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("issue a handle"), "backend": "issuer",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": nextCallPayload("still going"), "backend": "loiterer",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "loiterer",
                           "workspace": NSNull()]) },
         ], environment: environment)
 

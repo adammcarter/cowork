@@ -133,7 +133,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "work", "backend": "location",
                           "workspace": relative]) },
         ], environment: try configured())
 
@@ -170,7 +170,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "work", "backend": "location",
                           "workspace": named]) },
         ], environment: try configured())
 
@@ -205,7 +205,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the granted location", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "report the granted location", "backend": "location",
                           "workspace": sibling.path]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -240,7 +240,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "omlx/qwen",
+                         ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": "provisioned"]) },
         ], environment: try configured())
 
@@ -274,7 +274,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "omlx/qwen",
+                         ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": granted.path]) },
         ], environment: try configured())
 
@@ -309,7 +309,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "omlx/qwen",
+                         ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -343,13 +343,13 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the first location", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "report the first location", "backend": "location",
                           "workspace": "provisioned"]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
             { _ in .call(id: 5, "dispatch",
-                         ["task": "report the second location", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "report the second location", "backend": "location",
                           "workspace": "provisioned"]) },
             { replies in .call(id: 6, "wait",
                                ["id": identifier(replies[5]), "timeout_seconds": 20]) },
@@ -421,7 +421,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the location", "backend": "location",
+                         ["intent": "a journey dispatch", "task": "report the location", "backend": "location",
                           "workspace": "provisioned"]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

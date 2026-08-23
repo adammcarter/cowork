@@ -68,13 +68,13 @@ struct AStoppedWorkerReportsItsOwnDeclaredReasonJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": nextCallPayload("turn one"), "backend": name,
+                         ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": name,
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
             { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
             { _ in .call(id: 5, "dispatch",
-                         ["task": nextCallPayload("still going"), "backend": "control",
+                         ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "control",
                           "workspace": NSNull()]) },
         ], environment: environment)
 

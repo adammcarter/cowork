@@ -98,7 +98,7 @@ func ranAged(_ count: Int, to backend: String, in environment: [String: String],
                 catch { plantingFault = plantingFault ?? error }
             }
             return .call(id: call, "dispatch",
-                         ["task": "TTL JOURNEY: \(label), run \(index)",
+                         ["intent": "a journey dispatch", "task": "TTL JOURNEY: \(label), run \(index)",
                           "backend": backend, "workspace": NSNull()])
         }
         steps.append { replies in

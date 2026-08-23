@@ -32,7 +32,7 @@ struct AVerdictSaysWhatItIsWorthJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "do the work and say nothing about it", "backend": name,
+                         ["intent": "a journey dispatch", "task": "do the work and say nothing about it", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

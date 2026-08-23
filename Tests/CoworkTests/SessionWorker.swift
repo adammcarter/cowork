@@ -332,7 +332,7 @@ func openingASession(task: String, backend: String)
     -> [([Int: [String: Any]]) -> Message] {
     [{ _ in .initialize },
      { _ in .initialized },
-     { _ in .call(id: 2, "dispatch", ["task": task, "backend": backend,
+     { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": task, "backend": backend,
                                       "workspace": NSNull(), "interactive": true]) },
      { replies in .call(id: 3, "status", ["id": dispatched(replies, at: 2)]) }]
 }

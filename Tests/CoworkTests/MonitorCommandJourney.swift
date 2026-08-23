@@ -60,7 +60,7 @@ struct MonitorCommandJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "render the monitor", "backend": name,
+                         ["intent": "a journey dispatch", "task": "render the monitor", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 rendering = replies[2]?.text ?? ""
@@ -156,7 +156,7 @@ struct MonitorCommandJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "run the quoted monitor", "backend": "space-command",
+                         ["intent": "a journey dispatch", "task": "run the quoted monitor", "backend": "space-command",
                           "workspace": NSNull()]) },
             { replies in
                 if let line = monitorLines(in: replies[2]?.text ?? "").first {

@@ -118,7 +118,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("carried")))
 
         let called = try invoked("role_review",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull(), "standing": conspicuousProse],
                                  in: environment)
 
@@ -156,7 +156,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("unruled")))
 
         let called = try invoked("role_review",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull()],
                                  in: environment)
 
@@ -186,7 +186,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.unwiredBackend("worker", running: try stage.standingWorker("unwired")))
 
         let called = try invoked("role_review",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull(), "standing": conspicuousProse],
                                  in: environment)
 
@@ -217,7 +217,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("empty")))
 
         let called = try invoked("role_review",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull(), "standing": ""],
                                  in: environment)
 
@@ -260,7 +260,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("ruled")))
 
         let called = try invoked("role_ruled",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull()],
                                  in: environment)
 
@@ -293,7 +293,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("clash")))
 
         let called = try invoked("role_ruled",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull(), "standing": conspicuousProse],
                                  in: environment)
 
@@ -325,7 +325,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
         let ruled = try #require(listed.tool("role_ruled"))
         let ruledProperties = (ruled["inputSchema"] as? [String: Any])
             .flatMap { $0["properties"] as? [String: Any] }?.keys.sorted() ?? []
-        #expect(ruledProperties == ["backend", "brief", "interactive", "teardown", "workspace"],
+        #expect(ruledProperties == ["backend", "brief", "intent", "interactive", "teardown", "workspace"],
                 """
                 a role that carries its own rules still advertised `standing`, so a caller reads \
                 a schema offering something the call will refuse: \(ruledProperties)
@@ -355,7 +355,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             stage.standingBackend("worker", running: try stage.standingWorker("shown")))
 
         let called = try invoked("role_ruled",
-                                 ["brief": "be exact", "backend": "worker",
+                                 ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                                   "workspace": NSNull()],
                                  in: environment)
 
@@ -402,7 +402,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "role_review",
-                         ["brief": "be exact", "backend": "worker",
+                         ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [hook.path, "{workspace}"]]]) },
             { replies in .call(id: 3, "wait",

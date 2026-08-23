@@ -937,6 +937,11 @@ private struct Stored: Codable {
     let id: String
     let backend: String
     let task: String
+    /// What whoever handed the work over said it was for. Absent on every
+    /// record written before intents existed, and that absence is history at
+    /// any version: the demand that a dispatch carry one is made of the caller,
+    /// at the tool, and cannot be made of bytes already on disk.
+    let intent: String?
     let workspacePath: String?
     let workspaceDevice: UInt64?
     let workspaceInode: UInt64?
@@ -1152,11 +1157,19 @@ private struct Stored: Codable {
         // A record composed by a role is stamped with the version whose bytes
         // carry one; one that names no role keeps the version its content
         // matches, exactly as the snapshot revision does one line down.
-        version = record.role != nil
-            ? DispatchRecord.versionThatCarriesARole
-            : (record.configurationSnapshotRevision == nil
-                ? TeardownDeclaration.versionThatCarriesATeardown
-                : Self.currentVersion)
+        // An intent is the newest thing these bytes can carry, so a record that
+        // has one is stamped with the version that says so — ahead of the role
+        // and the snapshot for the same reason they are ahead of the teardown:
+        // the version names the HIGHEST feature actually present, and stamping
+        // a lower one over a field that is there is how a later reader comes to
+        // believe a whole record is history.
+        version = record.intent != nil
+            ? DispatchRecord.versionThatCarriesAnIntent
+            : (record.role != nil
+                ? DispatchRecord.versionThatCarriesARole
+                : (record.configurationSnapshotRevision == nil
+                    ? TeardownDeclaration.versionThatCarriesATeardown
+                    : Self.currentVersion))
         configurationSnapshotRevision = record.configurationSnapshotRevision
         roleName = record.role?.name
         roleDigest = record.role?.digest
@@ -1164,6 +1177,7 @@ private struct Stored: Codable {
         id = record.id.value
         backend = record.backend
         task = record.task
+        intent = record.intent
         workspacePath = record.workspace?.path
         workspaceDevice = record.workspace?.identity.device
         workspaceInode = record.workspace?.identity.inode
@@ -1241,6 +1255,10 @@ private struct Stored: Codable {
         id = try stored.decode(String.self, forKey: .id)
         backend = try stored.decode(String.self, forKey: .backend)
         task = try stored.decode(String.self, forKey: .task)
+        // `decodeIfPresent`, at every version. A record from before intents has
+        // none and never will; demanding one of those bytes would refuse every
+        // dispatch on every disk that predates this field.
+        intent = try stored.decodeIfPresent(String.self, forKey: .intent)
         workspacePath = try stored.decodeIfPresent(String.self, forKey: .workspacePath)
         workspaceDevice = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceDevice)
         workspaceInode = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceInode)
@@ -1383,7 +1401,8 @@ private struct Stored: Codable {
                                      // partial write, and a provenance built
                                      // from part of one would name a template
                                      // nobody can check.
-                                     role: roleProvenance)
+                                     role: roleProvenance,
+                                     intent: intent)
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A

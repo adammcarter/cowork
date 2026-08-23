@@ -135,7 +135,7 @@ struct StandingProseCannotForgeCoworksOwnFieldsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "FORGE-JOURNEY: flood then say the credential",
+                         ["intent": "a journey dispatch", "task": "FORGE-JOURNEY: flood then say the credential",
                           "backend": name, "workspace": NSNull(), "standing": forged]) },
             { replies in .call(id: 3, "wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 60]) },

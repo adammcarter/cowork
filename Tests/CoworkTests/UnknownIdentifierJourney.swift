@@ -79,7 +79,7 @@ struct UnknownIdentifierJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "keep going", "backend": "slow", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "keep going", "backend": "slow", "workspace": NSNull()]) },
             { replies in
                 // STAGED BEFORE THE FIRST READ, and the bracket is the point.
                 //
@@ -161,7 +161,7 @@ struct UnknownIdentifierJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "something worth losing", "backend": "quick",
+                         ["intent": "a journey dispatch", "task": "something worth losing", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -201,7 +201,7 @@ struct UnknownIdentifierJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "something worth losing", "backend": "quick",
+                         ["intent": "a journey dispatch", "task": "something worth losing", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -268,7 +268,7 @@ struct UnknownIdentifierJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "run long enough to be interrupted", "backend": "patient",
+                         ["intent": "a journey dispatch", "task": "run long enough to be interrupted", "backend": "patient",
                           "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
@@ -333,7 +333,7 @@ struct UnknownIdentifierJourney {
             { _ in .call(id: 2, "wait",
                          ["id": "d_nobody-issued-this", "timeout_seconds": 5]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "something ordinary", "backend": "quick",
+                         ["intent": "a journey dispatch", "task": "something ordinary", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 20]) },

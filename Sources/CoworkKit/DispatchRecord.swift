@@ -148,6 +148,33 @@ public struct DispatchRecord: Equatable, Sendable {
     /// reconstructing attribution after the fact, which is the thing the digest
     /// exists to make unnecessary.
     public let role: RoleProvenance?
+    /// WHAT THIS DISPATCH IS FOR, in the words of whoever handed the work over.
+    ///
+    /// Five words for a person watching a panel — "chasing the token bug" — and
+    /// never a summary cowork wrote. A derived one churns: the same dispatch
+    /// gets a different label every time something re-reads the task, and a
+    /// label that moves is worse than none for the one job it has, which is
+    /// being recognised at a glance.
+    ///
+    /// Birth-frozen, because it names the work that was handed over and not the
+    /// work as it turned out. Carried whole, never trimmed to fit: a reader
+    /// deciding how much of it to show can see the whole thing and decide.
+    ///
+    /// `nil` is a record written before intents existed. Optional here and
+    /// REQUIRED at the tool surface, which is where "every dispatch says what it
+    /// is for" can be enforced against a caller rather than against history.
+    public let intent: String?
+
+    /// The store version whose records name what the dispatch is for. Bumped in
+    /// the same commit that adds the field, on the rule every version before it
+    /// states: a field added without moving the version leaves nothing able to
+    /// tell an old record from a broken new one.
+    ///
+    /// Its absence makes NO demand at any version. A record from before this
+    /// existed has no intent and never will, and there is no reading of that
+    /// absence which could be damage — the demand that every dispatch carry one
+    /// lives at the tool, where the caller is.
+    public static let versionThatCarriesAnIntent = 9
 
     /// The store version whose records name the role that composed them.
     /// Bumped in the same commit that adds the field, on the rule every version
@@ -190,7 +217,9 @@ public struct DispatchRecord: Equatable, Sendable {
                 teardown: TeardownDeclaration? = nil,
                 lineage: Lineage? = nil,
                 configurationSnapshotRevision: String? = nil,
-                role: RoleProvenance? = nil) {
+                role: RoleProvenance? = nil,
+                intent: String? = nil) {
+        self.intent = intent
         self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
         self.route = route

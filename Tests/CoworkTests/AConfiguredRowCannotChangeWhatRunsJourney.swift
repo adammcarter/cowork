@@ -78,7 +78,7 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say what you were given", "backend": "reporter",
+                         ["intent": "a journey dispatch", "task": "say what you were given", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

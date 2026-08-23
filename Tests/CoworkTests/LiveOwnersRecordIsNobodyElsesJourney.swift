@@ -60,7 +60,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
@@ -116,7 +116,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
@@ -157,9 +157,9 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "one", "backend": "one", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "one", "backend": "one", "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "two", "backend": "two", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "two", "backend": "two", "workspace": NSNull()]) },
             { _ in
                 _ = processesRecorded(in: first)
                 _ = processesRecorded(in: second)
@@ -200,7 +200,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])

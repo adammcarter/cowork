@@ -82,10 +82,10 @@ struct OneEndingAcrossTwoProcessesJourney {
         cowork.post(.initialized)
 
         cowork.post(.call(id: 2, "dispatch",
-                          ["task": "loiter", "backend": "held", "workspace": NSNull()]))
+                          ["intent": "a journey dispatch", "task": "loiter", "backend": "held", "workspace": NSNull()]))
         let guarded = identifier(try #require(cowork.reply(to: 2, within: patience)))
         cowork.post(.call(id: 3, "dispatch",
-                          ["task": "loiter", "backend": "free", "workspace": NSNull()]))
+                          ["intent": "a journey dispatch", "task": "loiter", "backend": "free", "workspace": NSNull()]))
         let unguarded = identifier(try #require(cowork.reply(to: 3, within: patience)))
         #expect(guarded.hasPrefix("d_") && unguarded.hasPrefix("d_"),
                 "two live dispatches to cancel, or there is nothing to hold the record of")
@@ -182,7 +182,7 @@ struct OneEndingAcrossTwoProcessesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -223,7 +223,7 @@ struct OneEndingAcrossTwoProcessesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])

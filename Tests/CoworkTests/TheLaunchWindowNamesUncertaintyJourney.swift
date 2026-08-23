@@ -46,7 +46,7 @@ struct TheLaunchWindowNamesUncertaintyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])
@@ -86,7 +86,7 @@ struct TheLaunchWindowNamesUncertaintyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "never delivered", "backend": "absent", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent", "workspace": NSNull()]) },
         ], environment: environment)
 
         let answer = try #require(refused[2])
@@ -141,7 +141,7 @@ struct TheLaunchWindowNamesUncertaintyJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])

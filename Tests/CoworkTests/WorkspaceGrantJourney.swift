@@ -90,7 +90,7 @@ struct WorkspaceGrantJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "where", "backend": "reporter", "workspace": granted.path]) },
+                         ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
@@ -115,7 +115,7 @@ struct WorkspaceGrantJourney {
                 .initialize,
                 .initialized,
                 .call(id: 2, "dispatch",
-                      ["task": "must-not-be-disclosed", "backend": "marker",
+                      ["intent": "a journey dispatch", "task": "must-not-be-disclosed", "backend": "marker",
                        "workspace": path.path]),
             ], environment: environment)
 
@@ -183,7 +183,7 @@ struct WorkspaceGrantJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "where", "backend": "reporter", "workspace": granted.path]) },
+                         ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": granted.path]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
@@ -226,7 +226,7 @@ struct WorkspaceGrantJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "where", "backend": "reporter", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)

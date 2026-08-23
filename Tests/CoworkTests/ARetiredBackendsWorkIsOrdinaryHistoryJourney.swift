@@ -35,7 +35,7 @@ struct ARetiredBackendsWorkIsOrdinaryHistoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "FILTER JOURNEY: work the old courier carried",
+                         ["intent": "a journey dispatch", "task": "FILTER JOURNEY: work the old courier carried",
                           "backend": "filter_journey_retired", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

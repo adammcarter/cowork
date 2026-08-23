@@ -170,7 +170,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["task": Self.canaryTask, "backend": "secret",
+            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.canaryTask, "backend": "secret",
                                              "workspace": NSNull()]) },
             // Whatever the dispatch answered, give the run every chance to
             // happen before anything is concluded from an absent marker. A
@@ -182,7 +182,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
             // THE CONTROL, in the SAME process: the backend the profile does
             // name must still run, or masking is indistinguishable from a
             // server that refuses everything.
-            { _ in .call(id: 4, "dispatch", ["task": "summarise the release notes",
+            { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": "summarise the release notes",
                                              "backend": "alpha", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 20]) },

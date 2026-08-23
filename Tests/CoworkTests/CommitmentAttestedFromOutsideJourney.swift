@@ -106,7 +106,7 @@ struct CommitmentAttestedFromOutsideJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "boil the kettle", "backend": "talker",
+                         ["intent": "a journey dispatch", "task": "boil the kettle", "backend": "talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

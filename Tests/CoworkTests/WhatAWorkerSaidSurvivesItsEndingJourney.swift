@@ -38,7 +38,7 @@ struct WhatAWorkerSaidSurvivesItsEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say something on each channel", "backend": name,
+                         ["intent": "a journey dispatch", "task": "say something on each channel", "backend": name,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

@@ -392,7 +392,7 @@ func standingDispatch(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["task": task, "backend": backend,
+        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": task, "backend": backend,
                                          "workspace": workspace, "standing": prose]) },
         { replies in
             interfering?()
@@ -436,14 +436,14 @@ func twoStandingDispatches(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["task": first.task, "backend": first.backend,
+        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
                                          "workspace": NSNull(), "standing": first.prose]) },
         // B while A is still going. The optional gate lets a journey hold here
         // until A's worker has actually started, so the overlap is a fact rather
         // than a hope about scheduling.
         { _ in
             settling?()
-            return .call(id: 3, "dispatch", ["task": second.task, "backend": second.backend,
+            return .call(id: 3, "dispatch", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
                                              "workspace": NSNull(), "standing": second.prose])
         },
         { replies in .call(id: 4, "wait", ["id": identifier(replies[2]),

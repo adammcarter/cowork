@@ -100,6 +100,14 @@ name but may not declare one, so a cloned repo cannot introduce an executable.
   ASK        capabilities · catalogue · hands
 ```
 
+**Every dispatch says what it is for.** `dispatch` and `resume` both require an
+`intent` alongside the task: about five words, in the words of whoever is
+watching rather than the worker — `chasing the token bug`, not the brief. It is
+what a panel following your fleet shows, and cowork will never write one for
+you: a label it derived from the task would change under the reader every time
+something re-read it. Refused when blank, and refused rather than trimmed past
+120 bytes.
+
 The three ASK tools make three deliberately different claims, weakest first:
 
 | | |

@@ -39,7 +39,7 @@ struct UnestablishedFactsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "take a moment", "backend": "deliberate",
+                         ["intent": "a journey dispatch", "task": "take a moment", "backend": "deliberate",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
             { replies in .call(id: 4, "wait",
@@ -78,9 +78,9 @@ struct UnestablishedFactsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "just finish", "backend": "measured", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "just finish", "backend": "measured", "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "say why you stopped", "backend": "spoken",
+                         ["intent": "a journey dispatch", "task": "say why you stopped", "backend": "spoken",
                           "workspace": NSNull()]) },
             { replies in .call(id: 4, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -129,7 +129,7 @@ struct UnestablishedFactsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])

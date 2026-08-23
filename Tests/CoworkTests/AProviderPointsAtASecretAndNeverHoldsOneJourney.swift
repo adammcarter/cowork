@@ -181,7 +181,7 @@ func dispatchedOnce(task: String, backend: String = "omlx/qwen",
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch",
-                     ["task": task, "backend": backend, "workspace": NSNull()]) },
+                     ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
     ], environment: environment)[2] ?? [:]
 }
 //: @use-case:end dispatch.providers.configuration_points_at_a_secret_and_never_holds_one

@@ -48,9 +48,9 @@ struct LeavingTakesEveryWorkerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "long job one", "backend": "one", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "long job one", "backend": "one", "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "long job two", "backend": "two", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "long job two", "backend": "two", "workspace": NSNull()]) },
             { replies in
                 // Both workers must genuinely exist before the pipe closes.
                 // Closing first would prove that cowork can leave, not that it

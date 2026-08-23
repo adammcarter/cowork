@@ -38,7 +38,8 @@ struct DisplayKeysAreStructuralJourney {
     /// against the design and not against the harness agreeing with itself.
     private static let successKeys: Set<String> = [
         "id", "backend-display", "state", "generation", "verdict", "containment",
-        "settlement", "persistence", "task-display", "task-bytes", "task-truncated",
+        "settlement", "persistence", "intent-display", "task-display", "task-bytes",
+        "task-truncated",
         "workspace-display", "workspace-truncated",
     ]
 
@@ -93,7 +94,7 @@ struct DisplayKeysAreStructuralJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": task, "backend": "escape_journey_talker",
+                         ["intent": "a journey dispatch", "task": task, "backend": "escape_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

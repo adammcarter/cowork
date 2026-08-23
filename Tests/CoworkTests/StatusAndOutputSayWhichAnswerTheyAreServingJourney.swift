@@ -109,7 +109,7 @@ struct StatusAndOutputSayWhichAnswerTheyAreServingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["task": "SERVED JOURNEY: answer once",
+            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "SERVED JOURNEY: answer once",
                                              "backend": "served", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 30]) },

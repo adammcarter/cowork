@@ -36,7 +36,7 @@ struct PrivateStoreAndHonestFailureJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "nobody else's business", "backend": "talker",
+                         ["intent": "a journey dispatch", "task": "nobody else's business", "backend": "talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -81,7 +81,7 @@ struct PrivateStoreAndHonestFailureJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)

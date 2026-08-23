@@ -22,7 +22,7 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report lineage", "backend": "lineage",
+                         ["intent": "a journey dispatch", "task": "report lineage", "backend": "lineage",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 120]) },
@@ -49,7 +49,7 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "must be refused", "backend": "worker",
+                         ["intent": "a journey dispatch", "task": "must be refused", "backend": "worker",
                           "workspace": NSNull(), field: "forged"] as [String: Any]) },
         ], environment: environment)[2])
 

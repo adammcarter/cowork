@@ -506,7 +506,7 @@ func redactionEvidence(backend: String, task: String,
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch",
-                     ["task": task, "backend": backend, "workspace": NSNull()]) },
+                     ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in .call(id: 3, "wait", ["id": minted(replies, at: 2),
                                            "timeout_seconds": waitingSeconds]) },
     ]
@@ -564,7 +564,7 @@ func whileTheWorkerRuns(
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch",
-                     ["task": task, "backend": backend, "workspace": NSNull()]) },
+                     ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in
             inspect(minted(replies, at: 2), records)
             return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])

@@ -61,7 +61,7 @@ func ranInOrder(_ count: Int, to backend: String, in environment: [String: Strin
         let call = 10 + index * 2
         steps.append { _ in
             .call(id: call, "dispatch",
-                  ["task": "PURGE JOURNEY: \(label), run \(index)",
+                  ["intent": "a journey dispatch", "task": "PURGE JOURNEY: \(label), run \(index)",
                    "backend": backend, "workspace": NSNull()])
         }
         steps.append { replies in

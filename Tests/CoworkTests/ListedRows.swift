@@ -179,7 +179,8 @@ private func keyed(_ line: String) -> (key: String, value: String)? {
 /// page as the observable progress count.
 private let rowKeys: Set<String> = [
     "id", "backend-display", "state", "generation", "verdict", "containment",
-    "settlement", "persistence", "task-display", "task-bytes", "task-truncated",
+    "settlement", "persistence", "intent-display", "task-display", "task-bytes",
+    "task-truncated",
     "workspace-display", "workspace-truncated", "error", "detail", "cursor",
     "filter-membership", "filter-unknown-fields", "advanced-this-page",
 ]

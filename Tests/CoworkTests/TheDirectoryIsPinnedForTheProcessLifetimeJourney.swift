@@ -90,7 +90,7 @@ struct TheDirectoryIsPinnedForTheProcessLifetimeJourney {
                         to: self.stage.root.appendingPathComponent("station-moved-aside"))
                     _ = try self.station(holding: Self.afterTheSwap)
                 } catch { trouble = error }
-                return .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+                return .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },
@@ -134,7 +134,7 @@ struct TheDirectoryIsPinnedForTheProcessLifetimeJourney {
                     try FileManager.default.setAttributes([.posixPermissions: 0o777],
                                                           ofItemAtPath: station.directory.path)
                 } catch { trouble = error }
-                return .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+                return .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },
@@ -183,7 +183,7 @@ struct TheDirectoryIsPinnedForTheProcessLifetimeJourney {
                     try FileManager.default.setAttributes([.posixPermissions: 0o777],
                                                           ofItemAtPath: station.directory.path)
                 } catch { trouble = error }
-                return .call(id: 2, "dispatch", ["task": CredentialPayload.task,
+                return .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                  "backend": "omlx/qwen",
                                                  "workspace": NSNull()])
             },

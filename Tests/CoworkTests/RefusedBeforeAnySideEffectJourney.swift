@@ -53,17 +53,17 @@ struct RefusedBeforeAnySideEffectJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "", "backend": "alpha", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "", "backend": "alpha", "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": hostile, "backend": "alphaa", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": hostile, "backend": "alphaa", "workspace": NSNull()]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "\(hostile)\u{0}injected", "backend": "alpha",
+                         ["intent": "a journey dispatch", "task": "\(hostile)\u{0}injected", "backend": "alpha",
                           "workspace": NSNull()]) },
             { _ in .call(id: 5, "dispatch",
-                         ["task": hostile, "backend": "alpha\u{0}beta",
+                         ["intent": "a journey dispatch", "task": hostile, "backend": "alpha\u{0}beta",
                           "workspace": NSNull()]) },
             { _ in .call(id: 6, "dispatch",
-                         ["task": hostile, "backend": "alpha"]) },
+                         ["intent": "a journey dispatch", "task": hostile, "backend": "alpha"]) },
         ], environment: try configured())
 
         for id in 2...6 {
@@ -100,7 +100,7 @@ struct RefusedBeforeAnySideEffectJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "work", "backend": "gamma", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "work", "backend": "gamma", "workspace": NSNull()]) },
             { _ in .call(id: 3, "status", ["id": "d_never-minted"]) },
         ], environment: try configured())
 

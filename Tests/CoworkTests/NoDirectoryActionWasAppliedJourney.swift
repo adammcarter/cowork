@@ -37,7 +37,7 @@ struct NoDirectoryActionWasAppliedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "start wherever cowork is", "backend": "reporter",
+                         ["intent": "a journey dispatch", "task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -58,7 +58,7 @@ struct NoDirectoryActionWasAppliedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say nothing about where", "backend": "reporter"]) },
+                         ["intent": "a journey dispatch", "task": "say nothing about where", "backend": "reporter"]) },
         ], environment: try configured())
 
         let answer = try #require(replies[2])
@@ -78,9 +78,9 @@ struct NoDirectoryActionWasAppliedJourney {
             { _ in .initialized },
             { _ in .request(id: 2, method: "tools/list") },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "say nothing about where", "backend": "reporter"]) },
+                         ["intent": "a journey dispatch", "task": "say nothing about where", "backend": "reporter"]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "start wherever cowork is", "backend": "reporter",
+                         ["intent": "a journey dispatch", "task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },

@@ -32,7 +32,7 @@ struct DispatchReturnsWhileWorkRunsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in clock.started = Date(); return .call(id: 2, "dispatch",
-                                                        ["task": "take your time", "backend": "slow",
+                                                        ["intent": "a journey dispatch", "task": "take your time", "backend": "slow",
                                                          "workspace": NSNull()]) },
             { replies in
                 clock.answered = Date()
@@ -68,11 +68,11 @@ struct DispatchReturnsWhileWorkRunsJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "one", "backend": "counter", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "one", "backend": "counter", "workspace": NSNull()]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "two", "backend": "counter", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "two", "backend": "counter", "workspace": NSNull()]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "three", "backend": "counter", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "three", "backend": "counter", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { replies in .call(id: 6, "wait",

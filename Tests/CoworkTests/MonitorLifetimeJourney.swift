@@ -47,7 +47,7 @@ struct MonitorLifetimeJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "keep the monitor alive past its old bound", "backend": name,
+                         ["intent": "a journey dispatch", "task": "keep the monitor alive past its old bound", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
@@ -127,7 +127,7 @@ struct MonitorLifetimeJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "leave an unreconciled running record", "backend": name,
+                         ["intent": "a journey dispatch", "task": "leave an unreconciled running record", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)

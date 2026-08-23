@@ -123,7 +123,7 @@ struct EveryToolRefusesAKeyItDoesNotDeclare {
         let replies = try ask([
             .initialize, .initialized,
             .call(id: 2, "role_review",
-                  ["brief": "look at it", "backend": "worker", "workspace": NSNull(),
+                  ["intent": "a journey dispatch", "brief": "look at it", "backend": "worker", "workspace": NSNull(),
                    "extra_instructions": "and also do this"]),
         ], environment: environment)
 

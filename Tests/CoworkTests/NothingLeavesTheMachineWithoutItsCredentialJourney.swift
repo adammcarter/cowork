@@ -59,7 +59,7 @@ struct NothingLeavesTheMachineWithoutItsCredentialJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["task": Self.task, "backend": "omlx/qwen",
+            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.task, "backend": "omlx/qwen",
                                              "workspace": NSNull()]) },
         ], environment: try station())
         let answer = try #require(replies[2])

@@ -43,13 +43,13 @@ struct EvidenceIsSettledOnceJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "status", ["id": identifier(replies[2])])
             },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "speak", "backend": "talker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
@@ -85,7 +85,7 @@ struct EvidenceIsSettledOnceJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "refuse to stop", "backend": "stubborn", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "refuse to stop", "backend": "stubborn", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "cancel", ["id": identifier(replies[2])])
@@ -118,7 +118,7 @@ struct EvidenceIsSettledOnceJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "speak then loiter", "backend": "speaker",
+                         ["intent": "a journey dispatch", "task": "speak then loiter", "backend": "speaker",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)

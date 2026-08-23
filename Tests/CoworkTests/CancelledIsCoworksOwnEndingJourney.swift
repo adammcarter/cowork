@@ -46,7 +46,7 @@ struct CancelledIsCoworksOwnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "a job nobody wants finished", "backend": "long",
+                         ["intent": "a journey dispatch", "task": "a job nobody wants finished", "backend": "long",
                           "workspace": NSNull()]) },
             { replies in
                 // The step blocks until the worker has written its processes
@@ -81,7 +81,7 @@ struct CancelledIsCoworksOwnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "a job that finishes first", "backend": "quick",
+                         ["intent": "a journey dispatch", "task": "a job that finishes first", "backend": "quick",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

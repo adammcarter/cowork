@@ -38,11 +38,11 @@ struct DispatchDirectoryIsReservedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "first", "backend": "talker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "first", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             { _ in .call(id: 4, "dispatch",
-                         ["task": "second", "backend": "talker", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "second", "backend": "talker", "workspace": NSNull()]) },
             { replies in .call(id: 5, "wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)

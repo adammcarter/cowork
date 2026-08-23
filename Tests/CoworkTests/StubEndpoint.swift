@@ -486,7 +486,7 @@ func endpointEnding(
         { _ in .initialize },
         { _ in .initialized },
         { _ in .call(id: 2, "dispatch",
-                     ["task": task, "backend": backend, "workspace": NSNull()]) },
+                     ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in
             refused = replies[2]?.isError ?? false
             return .call(id: 3, "wait", ["id": identifier(replies[2]),
@@ -515,11 +515,11 @@ func twoEndpointEndings(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["task": first.task, "backend": first.backend,
+        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
                                          "workspace": NSNull()]) },
         { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
-        { _ in .call(id: 4, "dispatch", ["task": second.task, "backend": second.backend,
+        { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
                                          "workspace": NSNull()]) },
         { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
                                            "timeout_seconds": waitingSeconds]) },

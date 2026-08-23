@@ -83,12 +83,12 @@ struct EveryFollowUpRefusalHappensBeforeAnyLaunchJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": followUpPayload("\(subject), still going"),
+                         ["intent": "a journey dispatch", "task": followUpPayload("\(subject), still going"),
                           "backend": "agent", "workspace": NSNull()]) },
             // No `wait`, deliberately: the predecessor is RUNNING when the
             // follow-up is asked for, which is the whole of this case.
             { replies in .call(id: 3, "resume",
-                               ["id": identifier(replies[2]),
+                               ["intent": "a journey dispatch", "id": identifier(replies[2]),
                                 "task": followUpPayload("\(subject), too early")]) },
         ], environment: environment).replies
 

@@ -62,7 +62,7 @@ struct AGrantSaysWhatItBoughtJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say the word and stop", "backend": backend,
+                         ["intent": "a journey dispatch", "task": "say the word and stop", "backend": backend,
                           "workspace": workspace]) },
             { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 25]) },
@@ -107,7 +107,7 @@ struct AGrantSaysWhatItBoughtJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say the word and stop", "backend": "omlx/qwen",
+                         ["intent": "a journey dispatch", "task": "say the word and stop", "backend": "omlx/qwen",
                           "workspace": grant]) },
         ], environment: environment)
         let refusal = try #require(replies[2]).text

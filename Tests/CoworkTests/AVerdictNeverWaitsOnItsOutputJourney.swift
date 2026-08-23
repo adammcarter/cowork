@@ -54,7 +54,7 @@ struct AVerdictNeverWaitsOnItsOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: end while the seal fails",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: end while the seal fails",
                           "backend": "unsealable", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
@@ -85,7 +85,7 @@ struct AVerdictNeverWaitsOnItsOutputJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "OUTPUT JOURNEY: commit the outcome anyway",
+                         ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: commit the outcome anyway",
                           "backend": "unsealable_twice", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])

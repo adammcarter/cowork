@@ -130,7 +130,7 @@ struct AMintedMonitorCommandIsOneThatWorksJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "MONITOR-MINT JOURNEY: is there anything to watch",
+                         ["intent": "a journey dispatch", "task": "MONITOR-MINT JOURNEY: is there anything to watch",
                           "backend": kind.backend, "workspace": NSNull()]) },
             { replies in
                 resolved = self.tokenResolves(minted(replies, at: 2))
@@ -204,7 +204,7 @@ struct AMintedMonitorCommandIsOneThatWorksJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "MONITOR-MINT JOURNEY: settle, then be watched too late",
+                         ["intent": "a journey dispatch", "task": "MONITOR-MINT JOURNEY: settle, then be watched too late",
                           "backend": "mint-sleeper", "workspace": NSNull()]) },
             { replies in
                 copied = replies[2]?.text

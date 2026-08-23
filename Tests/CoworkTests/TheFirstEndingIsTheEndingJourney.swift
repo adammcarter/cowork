@@ -34,7 +34,7 @@ struct TheFirstEndingIsTheEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
                 return .call(id: 3, "cancel", ["id": identifier(replies[2])])
@@ -72,7 +72,7 @@ struct TheFirstEndingIsTheEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "finish soon", "backend": "brief", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "finish soon", "backend": "brief", "workspace": NSNull()]) },
             { replies in
                 usleep(400_000)
                 return .call(id: 3, "cancel", ["id": identifier(replies[2])])

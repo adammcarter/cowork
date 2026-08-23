@@ -42,7 +42,7 @@ struct AStaleTurnChangesNothingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": sessionPayload("turn one"), "backend": "strict",
+                         ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "strict",
                           "workspace": NSNull(), "interactive": true]) },
             { replies in .call(id: 3, "wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },

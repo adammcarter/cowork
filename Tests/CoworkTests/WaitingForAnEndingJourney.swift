@@ -38,7 +38,7 @@ struct WaitingForAnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "think about it", "backend": "thinker",
+                         ["intent": "a journey dispatch", "task": "think about it", "backend": "thinker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -92,7 +92,7 @@ struct WaitingForAnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "refuse to be asked nicely", "backend": "stubborn",
+                         ["intent": "a journey dispatch", "task": "refuse to be asked nicely", "backend": "stubborn",
                           "workspace": NSNull()]) },
             { replies in
                 // Knock only once the ending is committed and the evidence is
@@ -154,7 +154,7 @@ struct WaitingForAnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "no rush", "backend": "unhurried", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "no rush", "backend": "unhurried", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 1]) },
             { replies in .call(id: 4, "wait",
@@ -214,7 +214,7 @@ struct WaitingForAnEndingJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "no rush", "backend": "prompt", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "no rush", "backend": "prompt", "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "seconds": 1]) },
         ], environment: environment)

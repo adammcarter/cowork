@@ -68,7 +68,7 @@ struct ADialectThisBuildDoesNotRelayIsRefusedByNameJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["task": Self.task, "backend": "claude/claude-opus-5",
+            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.task, "backend": "claude/claude-opus-5",
                                              "workspace": NSNull()]) },
         ], environment: environment)
         let answer = try #require(replies[2])

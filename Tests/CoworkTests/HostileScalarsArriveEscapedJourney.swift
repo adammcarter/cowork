@@ -269,7 +269,7 @@ struct HostileScalarsArriveEscapedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": hostile, "backend": "escape_journey_talker",
+                         ["intent": "a journey dispatch", "task": hostile, "backend": "escape_journey_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },

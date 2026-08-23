@@ -38,10 +38,10 @@ struct AnEndingDisturbsNothingElseJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "say something first", "backend": "speaker",
+                         ["intent": "a journey dispatch", "task": "say something first", "backend": "speaker",
                           "workspace": granted.path]) },
             { _ in .call(id: 3, "dispatch",
-                         ["task": "mind your own business", "backend": "bystander",
+                         ["intent": "a journey dispatch", "task": "mind your own business", "backend": "bystander",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: speaking)

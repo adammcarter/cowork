@@ -52,7 +52,7 @@ struct StandingLivesForTheWholeSessionJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": sessionPayload("turn one"), "backend": "chatty",
+                         ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "chatty",
                           "workspace": NSNull(), "interactive": true,
                           "standing": sessionRules]) },
             { replies in .call(id: 3, "wait",

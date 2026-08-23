@@ -51,11 +51,11 @@ struct TheAgeSweepRunsAtSealAndAtStartupJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 10, "dispatch", ["task": "TTL JOURNEY: the run that expires",
+            { _ in .call(id: 10, "dispatch", ["intent": "a journey dispatch", "task": "TTL JOURNEY: the run that expires",
                                               "backend": "brisk", "workspace": NSNull()]) },
             { replies in .call(id: 11, "wait", ["id": identifier(replies[10]),
                                                 "timeout_seconds": 60]) },
-            { _ in .call(id: 12, "dispatch", ["task": "TTL JOURNEY: the run that seals late",
+            { _ in .call(id: 12, "dispatch", ["intent": "a journey dispatch", "task": "TTL JOURNEY: the run that seals late",
                                               "backend": "slow", "workspace": NSNull()]) },
             { replies in .call(id: 13, "wait", ["id": identifier(replies[12]),
                                                 "timeout_seconds": 60]) },

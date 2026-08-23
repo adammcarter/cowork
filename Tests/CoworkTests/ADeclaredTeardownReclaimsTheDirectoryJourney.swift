@@ -80,7 +80,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the location", "backend": "worker",
+                         ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [probe, "{workspace}"]]]) },
             { replies in .call(id: 3, "wait",
@@ -166,7 +166,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the location", "backend": "worker",
+                         ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [remover, "{workspace}"]]]) },
             { replies in .call(id: 3, "wait",
@@ -261,7 +261,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report the location", "backend": "worker",
+                         ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [probe, "{workspace}"]]]) },
             { replies in .call(id: 3, "wait",
@@ -326,7 +326,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "keep going", "backend": "lingerer",
+                         ["intent": "a journey dispatch", "task": "keep going", "backend": "lingerer",
                           "workspace": "provisioned",
                           "teardown": ["command": [slow, "{workspace}"],
                                        "on": ["succeeded", "cancelled"]]]) },
@@ -371,7 +371,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": sessionPayload("turn one"), "backend": "chatty",
+                         ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "chatty",
                           "workspace": "provisioned", "interactive": true,
                           "teardown": ["command": ["/usr/bin/true", "{workspace}"]]]) },
             { replies in .call(id: 3, "wait",
@@ -425,7 +425,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let replies = try ask([
             .initialize, .initialized,
             .call(id: 2, "dispatch",
-                  ["task": "work", "backend": "worker", "workspace": "provisioned",
+                  ["intent": "a journey dispatch", "task": "work", "backend": "worker", "workspace": "provisioned",
                    "teardown": ["on": ["succeeded", "failed"]]]),
         ], environment: environment)
 
@@ -510,7 +510,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let replies = try ask([
             .initialize, .initialized,
             .call(id: 2, "resume",
-                  ["id": "d_nobody", "task": "more",
+                  ["intent": "a journey dispatch", "id": "d_nobody", "task": "more",
                    "teardown": ["command": ["/usr/bin/true"]]]),
         ], environment: environment)
 

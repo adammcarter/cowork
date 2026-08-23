@@ -60,7 +60,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "look for yourself", "backend": "witness",
+                         ["intent": "a journey dispatch", "task": "look for yourself", "backend": "witness",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
@@ -90,7 +90,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                 try? FileManager.default.setAttributes([.posixPermissions: 0o500],
                                                        ofItemAtPath: self.records)
                 return .call(id: 2, "dispatch",
-                             ["task": "record me", "backend": "helper", "workspace": NSNull()])
+                             ["intent": "a journey dispatch", "task": "record me", "backend": "helper", "workspace": NSNull()])
             },
         ], environment: environment)
 
@@ -176,7 +176,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
             // A dispatch that IS recorded, and whose worker is still running —
             // so its own monitor token is on disk and has not been swept.
             { _ in .call(id: 2, "dispatch",
-                         ["task": "stay up", "backend": "patient", "workspace": NSNull()]) },
+                         ["intent": "a journey dispatch", "task": "stay up", "backend": "patient", "workspace": NSNull()]) },
             { [self] _ in
                 whileLive.value = try? monitored()
                 // Made unwritable only now, for the reason the arm above gives:
@@ -186,7 +186,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                 try? FileManager.default.setAttributes([.posixPermissions: 0o500],
                                                        ofItemAtPath: self.records)
                 return .call(id: 3, "dispatch",
-                             ["task": "record me", "backend": "helper",
+                             ["intent": "a journey dispatch", "task": "record me", "backend": "helper",
                               "workspace": NSNull()])
             },
         ], environment: environment)
@@ -240,7 +240,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "outlive your owner", "backend": "patient",
+                         ["intent": "a journey dispatch", "task": "outlive your owner", "backend": "patient",
                           "workspace": NSNull()]) },
         ], environment: environment)
         let id = identifier(first[2])

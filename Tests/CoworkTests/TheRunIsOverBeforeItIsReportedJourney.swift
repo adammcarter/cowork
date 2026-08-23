@@ -28,7 +28,7 @@ struct TheRunIsOverBeforeItIsReportedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "finish before you are reported", "backend": backend,
+                         ["intent": "a journey dispatch", "task": "finish before you are reported", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
@@ -80,7 +80,7 @@ struct TheRunIsOverBeforeItIsReportedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "start something that is not there", "backend": "absent",
+                         ["intent": "a journey dispatch", "task": "start something that is not there", "backend": "absent",
                           "workspace": NSNull()]) },
         ], environment: try stage.configured("""
         [cli.absent]

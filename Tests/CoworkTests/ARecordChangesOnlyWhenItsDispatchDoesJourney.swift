@@ -131,7 +131,7 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "CHANGES JOURNEY: brief work", "backend": "changes_talker",
+                         ["intent": "a journey dispatch", "task": "CHANGES JOURNEY: brief work", "backend": "changes_talker",
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
@@ -265,7 +265,7 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "CHANGES JOURNEY: with rules", "backend": "rules",
+                         ["intent": "a journey dispatch", "task": "CHANGES JOURNEY: with rules", "backend": "rules",
                           "workspace": NSNull(), "standing": forged]) },
             { replies in
                 let id = identifier(replies[2])

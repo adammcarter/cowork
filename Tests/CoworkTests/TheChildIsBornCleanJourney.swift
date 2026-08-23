@@ -31,7 +31,7 @@ struct TheChildIsBornCleanJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "report what you were born with", "backend": backend,
+                         ["intent": "a journey dispatch", "task": "report what you were born with", "backend": backend,
                           "workspace": NSNull()]) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },

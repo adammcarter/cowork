@@ -267,7 +267,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, "dispatch",
-                         ["task": "MIRROR JOURNEY: with rules", "backend": "rules",
+                         ["intent": "a journey dispatch", "task": "MIRROR JOURNEY: with rules", "backend": "rules",
                           "workspace": NSNull(), "standing": forged]) },
             { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
         ], environment: environment)

@@ -15,6 +15,15 @@ public struct Dispatcher: Sendable {
         /// The call was wrong, and nothing was attempted.
         public enum Refusal: Equatable, Sendable {
             case emptyTask
+            /// An intent that names nothing. Separate from `emptyTask` because
+            /// the fix is different: a caller who sent a blank task has no work
+            /// to do, and one who sent a blank intent has work nobody watching
+            /// can recognise.
+            case emptyIntent
+            /// An intent longer than a person reads at a glance. The ceiling is
+            /// small on purpose — this is a label, and a caller who pastes a
+            /// brief into it has mistaken it for the task.
+            case oversizedIntent(bytes: Int, ceiling: Int)
             case noSuchBackend(named: String, configured: [String])
             /// Configured globally, hidden from this project by its profile
             /// selection. Named separately from `noSuchBackend` because they
@@ -223,6 +232,14 @@ public struct Dispatcher: Sendable {
             switch self {
             case .refused(.emptyTask):
                 "empty task"
+            case .refused(.emptyIntent):
+                """
+                empty intent: say what this dispatch is FOR, in about five words                 and in the words of whoever is watching — "chasing the token bug".                 A blank one leaves the work unrecognisable on any panel showing it.
+                """
+            case let .refused(.oversizedIntent(bytes, ceiling)):
+                """
+                intent too long: \(bytes) bytes against a ceiling of \(ceiling). It is a                 label a person reads at a glance, not the work — the work goes in                 `task`. Refused rather than trimmed, because a label cut mid-thought                 tells the reader less than a shorter one would have.
+                """
             case let .refused(.noSuchBackend(named, configured)):
                 "no such backend: \(named). Configured backends: \(configured.joined(separator: ", "))"
             case let .refused(.maskedBackend(named, visible)):
@@ -577,6 +594,15 @@ public struct Dispatcher: Sendable {
     /// `wait` and stops it with `cancel` — none of which was reachable while
     /// this call blocked for the worker's whole life.
 //: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere
+    /// How long a label may be, in UTF-8 bytes.
+    ///
+    /// Five words is the ask and roughly thirty bytes is what five words are;
+    /// this is four times that, so a caller writing a slightly long one is not
+    /// fighting the tool while a caller pasting a brief still hits a wall. It is
+    /// measured in bytes rather than characters because bytes are what a panel's
+    /// width and a page's budget are actually spent in.
+    static let intentCeiling = 120
+
     public func dispatch(
         task: String,
         backend name: String,
@@ -584,6 +610,12 @@ public struct Dispatcher: Sendable {
         interactive: Bool = false,
         standing: String? = nil,
         teardown: TeardownRequest? = nil,
+        /// WHAT THIS DISPATCH IS FOR, in the handing-over caller's words — five
+        /// words for a person watching a panel, never a summary cowork wrote.
+        /// Optional here and REQUIRED at the tool surface: the demand is made of
+        /// a caller, and this layer is also reached by tests and by roads with
+        /// no caller to demand it of.
+        intent: String? = nil,
         /// WHICH TEMPLATE composed `task`, when a role tool composed it
         /// (ADR 013 clause 6). `nil` is an ordinary dispatch, and it is a
         /// parameter rather than something inferred here because the composing
@@ -603,6 +635,19 @@ public struct Dispatcher: Sendable {
         // ordinary dispatch over it.
         guard UsableProse.judging(task) == .usable else {
             throw .refused(.emptyTask)
+        }
+        // AND THE LABEL, on the same rule and by the same validator. A blank one
+        // is refused for the reason a blank task is: it is a value that says
+        // nothing wearing a key that promises something. The ceiling is here
+        // rather than at the tool because this is the layer every road reaches,
+        // and a bound enforced on one road is a bound.
+        if let intent {
+            switch UsableProse.judging(intent, ceiling: Self.intentCeiling) {
+            case .usable: break
+            case .blank: throw .refused(.emptyIntent)
+            case let .oversized(bytes):
+                throw .refused(.oversizedIntent(bytes: bytes, ceiling: Self.intentCeiling))
+            }
         }
         // The teardown declaration gate, with the other argument-shape refusals
         // and for their reason: BEFORE the workspace is resolved, before
@@ -666,7 +711,8 @@ public struct Dispatcher: Sendable {
         case let .endpoint(_, model, provider):
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
-                                     standing: prose, besides: offered, role: role)
+                                     standing: prose, besides: offered, role: role,
+                                     intent: intent)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -819,7 +865,8 @@ public struct Dispatcher: Sendable {
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
-                                role: role)
+                                role: role,
+                                intent: intent)
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -968,7 +1015,12 @@ public struct Dispatcher: Sendable {
         /// carries one: it continues a predecessor's context under a task the
         /// caller wrote, and inheriting the predecessor's role would name a
         /// template that composed a different dispatch's task.
-        role: RoleProvenance? = nil
+        role: RoleProvenance? = nil,
+        /// What the caller said this dispatch is for. Handed down rather than
+        /// re-read, for the reason the route and the snapshot are: this is the
+        /// layer that writes the record, and everything it writes was decided
+        /// once, above, by whoever knew.
+        intent: String? = nil
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -1075,7 +1127,13 @@ public struct Dispatcher: Sendable {
                                // nothing but the file can name it, and the
                                // digest is what makes that survive the file
                                // being edited or removed.
-                               role: role),
+                               role: role,
+                               // What the caller said this is for, frozen with
+                               // everything else somebody chose. Never derived
+                               // from the task: a label that changes whenever
+                               // something re-reads the work is worse than no
+                               // label for the one job it has.
+                               intent: intent),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1337,7 +1395,11 @@ public struct Dispatcher: Sendable {
         _ predecessor: String,
         task: String,
         standing: String? = nil,
-        acknowledging acknowledgement: ContinuationTransition? = nil
+        acknowledging acknowledgement: ContinuationTransition? = nil,
+        /// What the NEW work is for. Never inherited from the predecessor: its
+        /// label names its own work, and carrying it forward would put the old
+        /// job's words on the new job for as long as the record lives.
+        intent: String? = nil
     ) async throws(Failure) -> DispatchID {
         // The same two the ordinary dispatch makes, by the same route and in
         // the same order. A second spelling of "empty task" would be a second
@@ -1350,6 +1412,16 @@ public struct Dispatcher: Sendable {
         // ordinary dispatch over it.
         guard UsableProse.judging(task) == .usable else {
             throw .refused(.emptyTask)
+        }
+        // And the label, by the same validator and in the same position as the
+        // ordinary dispatch judges it.
+        if let intent {
+            switch UsableProse.judging(intent, ceiling: Self.intentCeiling) {
+            case .usable: break
+            case .blank: throw .refused(.emptyIntent)
+            case let .oversized(bytes):
+                throw .refused(.oversizedIntent(bytes: bytes, ceiling: Self.intentCeiling))
+            }
         }
         // A fact about the PROSE ITSELF, so it is decided here — beside the
         // other argument-shape refusals and ahead of every side effect, exactly
@@ -1650,7 +1722,7 @@ public struct Dispatcher: Sendable {
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
         workspace: Workspace, interactive: Bool, standing prose: String?,
-        besides offered: [String], role: RoleProvenance?
+        besides offered: [String], role: RoleProvenance?, intent: String?
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
         do {
@@ -1747,7 +1819,13 @@ public struct Dispatcher: Sendable {
                                // template that composed this task, so a settled
                                // record can say so without the file still being
                                // there or still saying what it said.
-                               role: role),
+                               role: role,
+                               // What the caller said this is for, frozen with
+                               // everything else somebody chose. Never derived
+                               // from the task: a label that changes whenever
+                               // something re-reads the work is worse than no
+                               // label for the one job it has.
+                               intent: intent),
                 mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))
