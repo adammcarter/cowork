@@ -367,37 +367,42 @@ let interactiveProperty: Value = .object([
 /// `standing` is shared: three copies of a description are three chances to
 /// disagree about what the argument means.
 ///
-/// **The prose teaches by contrast, because every version that only described
-/// the argument got a label describing the MECHANISM.** Measured 2026-08-23,
-/// against a description that already said "five words, for the person
-/// watching": `lane epic-lifecycle on card #273`. Every word of that is true
-/// and none of it survives contact with a person who was not in the room —
-/// so the examples now show the failure beside the fix, and the rule that
-/// catches it is stated as a test the caller can apply to their own words.
+/// **The prose teaches by contrast and it specifies the CASE**, because every
+/// version that only described the argument got something else back. A
+/// description saying "five words, for the person watching" produced
+/// `lane epic-lifecycle on card #273` — true, and meaningless to anybody who
+/// was not in the room. One that gave lower-case examples produced lower-case
+/// slugs, because an agent reads an example as a format. It is a TITLE, and a
+/// title is written the way a person writes one.
 let intentProperty: Value = .object([
     "type": .string("string"),
     "description": .string(
-        "What this dispatch is FOR, in FIVE WORDS — written for a person, not "
-        + "for you and not for your board.\n\n"
+        "A short TITLE for this work, written for a person — not for you and "
+        + "not for your board.\n\n"
         + "Someone is watching six of these at once, on a panel the width of a "
         + "phone. This line is the only thing there in human terms: the task "
         + "beside it is a brief nobody reads at a glance. So name what the work "
         + "will have CHANGED when it is done, the way you would say it out loud "
         + "to somebody who just walked in.\n\n"
-        + "  yes  chasing the token bug     no  lane epic-lifecycle on card #273\n"
-        + "  yes  fixing eye brightness     no  implement rule 8 in placement.py\n"
-        + "  yes  closing the milestone      no  resume d_08A876BB with new task\n\n"
+        + "WRITE IT LIKE A TITLE. Sentence case — first letter capitalised, the "
+        + "rest lower case unless it is a proper noun. Plain English words with "
+        + "spaces between them. Never a slug, never all lower case, never "
+        + "kebab-case or snake_case, no trailing full stop, no identifiers.\n\n"
+        + "  yes  Fix the token refresh bug   no  chasing-the-token-bug\n"
+        + "  yes  Brighten eyes in low light  no  lane epic-lifecycle on card #273\n"
+        + "  yes  Close the milestone tickets no  implement rule 8 in placement.py\n\n"
         + "THE TEST: could somebody who has never seen your work read it and "
         + "know roughly what is happening? If it needs a ticket number, a branch "
         + "or worktree name, a file path, an identifier, a tool name, or a word "
         + "that only means something inside your own coordination, it is not the "
-        + "label — those belong in `task`.\n\n"
-        + "Five is the size of the row rather than a guideline. Write something "
-        + "whole and short rather than the first five words of a sentence. "
-        + "Refused when blank, and refused rather than trimmed past 120 bytes: a "
-        + "label cut mid-thought tells the reader there was more and not what it "
-        + "was. Cowork never writes one for you — a label it derived from the "
-        + "task would change under the reader every time something re-read it."),
+        + "title — those belong in `task`.\n\n"
+        + "About five words. That is the size of the row rather than a "
+        + "guideline: write something whole and short rather than the first five "
+        + "words of a sentence. Refused when blank, and refused rather than "
+        + "trimmed past 120 bytes — a title cut mid-thought tells the reader "
+        + "there was more and not what it was. Cowork never writes one for you: "
+        + "a title it derived from the task would change under the reader every "
+        + "time something re-read it."),
 ])
 
 let standingProperty: Value = .object([
@@ -1343,11 +1348,12 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
     // written by nobody who knows.
     guard case let .string(intent)? = arguments["intent"] else {
         return .refused(failed("refused",
-                      "\(tool) needs an intent, as a string — what this dispatch is FOR in "
-                      + "FIVE WORDS, written for a person watching a panel: \"chasing the token "
-                      + "bug\", \"fixing eye brightness\". Name what the work will have CHANGED, "
-                      + "not the mechanism: no ticket numbers, no branch or worktree names, no "
-                      + "file paths, no identifiers. Those belong in `task`."))
+                      "\(tool) needs an intent, as a string — a short TITLE for this work, "
+                      + "written for a person watching a panel: \"Fix the token refresh bug\", "
+                      + "\"Brighten eyes in low light\". Sentence case, plain words, about five "
+                      + "of them; never a slug and never all lower case. Name what the work will "
+                      + "have CHANGED, not the mechanism: no ticket numbers, no branch or "
+                      + "worktree names, no file paths, no identifiers. Those belong in `task`."))
     }
 
     // Present as an object carrying a `command` array of strings, or absent.
@@ -1558,11 +1564,12 @@ func followedUp(_ arguments: [String: Value]) async -> CallTool.Result {
     // the one failure a label cannot survive.
     guard case let .string(intent)? = arguments["intent"] else {
         return failed("refused",
-                      "resume needs an intent, as a string — what the NEW work is FOR in FIVE "
-                      + "WORDS, written for a person watching a panel. Name what it will have "
-                      + "CHANGED, not the mechanism: no ticket numbers, no identifiers, no file "
-                      + "paths. It is never inherited either — the predecessor's label names "
-                      + "the predecessor's work.")
+                      "resume needs an intent, as a string — a short TITLE for the NEW work, "
+                      + "written for a person watching a panel: \"Fix the token refresh bug\". "
+                      + "Sentence case, plain words, about five of them; never a slug. Name what "
+                      + "it will have CHANGED, not the mechanism: no ticket numbers, no "
+                      + "identifiers, no file paths. It is never inherited either — the "
+                      + "predecessor's title names the predecessor's work.")
     }
 
     // Present as the whole transition, or absent. A BOOLEAN is refused rather

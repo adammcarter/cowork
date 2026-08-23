@@ -101,12 +101,14 @@ name but may not declare one, so a cloned repo cannot introduce an executable.
 ```
 
 **Every dispatch says what it is for.** `dispatch` and `resume` both require an
-`intent` alongside the task: five words naming what the work will have CHANGED,
-written for a person watching a panel rather than for the machine.
+`intent` alongside the task: a short title, in Sentence case, naming what the
+work will have CHANGED — written for a person watching a panel rather than for
+the machine.
 
 ```
-  yes  chasing the token bug     no  lane epic-lifecycle on card #273
-  yes  fixing eye brightness     no  implement rule 8 in placement.py
+  yes  Fix the token refresh bug     no  chasing-the-token-bug
+  yes  Brighten eyes in low light    no  lane epic-lifecycle on card #273
+  yes  Close the milestone tickets   no  implement rule 8 in placement.py
 ```
 
 The test is whether somebody who has never seen your work could read it and know

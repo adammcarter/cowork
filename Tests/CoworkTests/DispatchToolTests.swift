@@ -714,9 +714,16 @@ struct DispatchToolTests {
         it, and one reading a generic refusal goes looking at the task and the backend: \
         \(refused.text)
         """)
-        #expect(refused.text.contains("FIVE WORDS"), """
+        #expect(refused.text.contains("TITLE"), """
         And it has to say what a good one looks like, or the caller supplies a paragraph and \
         meets the ceiling next: \(refused.text)
+        """)
+        // Lower-case examples produced lower-case slugs: an agent reads an
+        // example as a format. The refusal names the case rather than only
+        // demonstrating it.
+        #expect(refused.text.contains("Sentence case"), """
+        The refusal has to say how a title is WRITTEN, or the answer comes back as \
+        `chasing-the-token-bug`, which is a machine's spelling of a human's line: \(refused.text)
         """)
         // The refusal that only DESCRIBED the argument got `lane epic-lifecycle on
         // card #273` back — every word true, none of it meaning anything to
