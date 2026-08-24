@@ -7,7 +7,7 @@ import Testing
 ///
 /// The 2026-08-05 list-filtering design (v4, BUILDABLE): `list` narrows by any
 /// column a row already carries — `id`, `state`, `backend`, `task`,
-/// `workspace` — with the operator table FROZEN per field (round 1 finding 4):
+/// `workspace`, `tag` — with the operator table FROZEN per field (round 1 finding 4):
 /// exact for `id`, exact over a closed vocabulary for `state`, exact over an
 /// open one for `backend`, canonical caseless CONTAINS for `task`, and exact
 /// with explicit null semantics for `workspace`. Several filters AND together,
@@ -32,20 +32,25 @@ struct FilteringNarrowsTheListingJourney {
                           running: try stage.script("talker", "printf 'FILTER JOURNEY: spoke\\n'")))
     }
 
-    /// Three records that differ in every filterable column, so each filter's
-    /// answer is distinguishable from every other filter's answer.
+    /// Three records whose fields make each filter's answer distinguishable;
+    /// the first two deliberately share one tag, which is the grouping this
+    /// journey needs the new predicate and catalogue to prove.
     private func plantThreeDistinctRecords() throws -> (auth: String, refactor: String,
                                                         parser: String) {
         let auth = plantedIdentifier(1)
         try plant(PlantedRecord(id: auth, backend: "courier_a",
                                 task: "FILTER JOURNEY: fix the flaky auth test",
+                                tags: ["Card #296", "Collision"],
                                 workspacePath: "/tmp/filter-journey/app",
                                 state: "running", verdictState: nil, verdictStrength: nil,
                                 containment: "pending", settlement: "pending"),
                   under: records)
         let refactor = plantedIdentifier(2)
         try plant(PlantedRecord(id: refactor, backend: "courier_b",
-                                task: "FILTER JOURNEY: AUTH middleware refactor"),
+                                task: "FILTER JOURNEY: AUTH middleware refactor",
+                                tags: ["Card #296"],
+                                state: "running", verdictState: nil, verdictStrength: nil,
+                                containment: "pending", settlement: "pending"),
                   under: records)
         let parser = plantedIdentifier(3)
         try plant(PlantedRecord(id: parser, backend: "courier_a",
@@ -62,8 +67,8 @@ struct FilteringNarrowsTheListingJourney {
 
         let byState = try filteredListedPage(from: environment, filter: ["state": "running"])
         #expect(!byState.isError, "a state filter was refused: \(byState.raw)")
-        #expect(byState.identifiers == [planted.auth],
-                "state: running is exactly the one running record: \(byState.raw)")
+        #expect(byState.identifiers == [planted.auth, planted.refactor],
+                "state: running is exactly the two live grouped records: \(byState.raw)")
 
         let byBackend = try filteredListedPage(from: environment, filter: ["backend": "courier_a"])
         #expect(byBackend.identifiers == [planted.auth, planted.parser],
@@ -85,6 +90,10 @@ struct FilteringNarrowsTheListingJourney {
                                                   filter: ["id": planted.refactor])
         #expect(byIdentifier.identifiers == [planted.refactor],
                 "id is exact, and one tool answers every shape of the question: \(byIdentifier.raw)")
+
+        let byTag = try filteredListedPage(from: environment, filter: ["tag": "Card #296"])
+        #expect(byTag.identifiers == [planted.auth, planted.refactor],
+                "an exact tag groups every live worker carrying it: \(byTag.raw)")
     }
 
     @Test func `ands several filters together`() throws {
@@ -110,9 +119,10 @@ struct FilteringNarrowsTheListingJourney {
         let everyField = try filteredListedPage(
             from: environment,
             filter: ["id": planted.auth, "state": "running", "backend": "courier_a",
-                     "task": "flaky auth", "workspace": "/tmp/filter-journey/app"])
+                     "task": "flaky auth", "workspace": "/tmp/filter-journey/app",
+                     "tag": "Collision"])
         #expect(everyField.identifiers == [planted.auth],
-                "all five predicates conjoin over the record they all describe: \(everyField.raw)")
+                "all six predicates conjoin over the record they all describe: \(everyField.raw)")
 
         let contradiction = try filteredListedPage(
             from: environment, filter: ["backend": "courier_b", "state": "failed"])
@@ -154,7 +164,7 @@ struct FilteringNarrowsTheListingJourney {
                 "the marker appears nowhere on a page of ordinary matches: \(page.raw)")
     }
 
-    @Test func `declares the five filter arguments in the schema`() throws {
+    @Test func `declares the six filter arguments in the schema`() throws {
         let replies = try ask([.initialize, .initialized,
                                .request(id: 2, method: "tools/list")],
                               environment: try stagedEnvironment())
@@ -163,7 +173,7 @@ struct FilteringNarrowsTheListingJourney {
         let schema = try #require(list["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
 
-        for argument in ["id", "state", "backend", "task", "workspace"] {
+        for argument in ["id", "state", "backend", "task", "workspace", "tag"] {
             #expect(properties[argument] != nil,
                     "`\(argument)` is a declared filter argument: \(properties.keys.sorted())")
         }
@@ -181,7 +191,7 @@ struct FilteringNarrowsTheListingJourney {
         // emptiness check would conflate two different claims — that no filter
         // is compulsory, and that nothing at all is.
         let required = schema["required"] as? [String] ?? []
-        for argument in ["id", "state", "backend", "task", "workspace"] {
+        for argument in ["id", "state", "backend", "task", "workspace", "tag"] {
             #expect(!required.contains(argument),
                     "`\(argument)` is a narrowing a caller chooses, never one it owes: \(required)")
         }
@@ -203,6 +213,23 @@ struct FilteringNarrowsTheListingJourney {
         #expect(!page.raw.contains("filter-membership")
             && !page.raw.contains("filter-unknown-fields"),
                 "an unfiltered page carries no filter vocabulary: \(page.raw)")
+    }
+
+    @Test func `catalogues current tags before a caller chooses one`() throws {
+        _ = try plantThreeDistinctRecords()
+        let replies = try ask([.initialize, .initialized,
+                               .call(id: 2, "tags", ["scope": "global"])],
+                              environment: try stagedEnvironment())
+        let answer = try #require(replies[2])
+
+        #expect(!answer.isError, "the tag catalogue was refused: \(answer.text)")
+        #expect(answer.text == """
+            tag-display: ⁨Card #296⁩
+            workers: 2
+
+            tag-display: ⁨Collision⁩
+            workers: 1
+            """, "the catalogue reports only exact tags on live workers: \(answer.text)")
     }
 }
 //: @use-case:end dispatch.enumeration.a_filter_narrows_the_listing_to_what_matches

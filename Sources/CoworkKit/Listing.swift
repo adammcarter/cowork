@@ -455,6 +455,9 @@ public struct DispatchRow: Equatable, Sendable {
         /// dispatch was never labelled" and "this row does not report labels"
         /// is exactly what a reader is entitled to.
         public let intent: RenderedField?
+        /// Caller-chosen worker groups. Each is rendered independently so a
+        /// separator can never become part of, or be forged by, a tag.
+        public let tags: [RenderedField]
         /// The true length in bytes of the RAW task, said plainly beside the
         /// preview rather than implied by it — independent of rendered size.
         public let taskBytes: Int
@@ -534,6 +537,7 @@ public struct DispatchRow: Equatable, Sendable {
                       "task-truncated: \(facts.task.truncated)",
                       "workspace-display: \(facts.workspace?.wire ?? "none applied")",
                       "workspace-truncated: \(facts.workspace?.truncated ?? false)"]
+            lines.append(contentsOf: facts.tags.map { "tag-display: \($0.wire)" })
             // LAST, and only for a declared record: the exact-grammar pin on
             // the v5 row covers every undeclared record, and appending after
             // the pinned keys is what lets the word exist without moving it.
@@ -633,6 +637,33 @@ public struct Listing: Sendable {
         public let advancedThisPage: Int
     }
 
+    /// One page of the human grouping labels carried by currently live
+    /// workers. It is deliberately a separate projection from `Page`: a
+    /// worker may carry several tags, while one tag may belong to several
+    /// workers, so neither one can honestly be smuggled into the other's
+    /// cursor grammar.
+    public struct TagsPage: Equatable, Sendable {
+        public struct Row: Equatable, Sendable {
+            /// The tag's safe display form and the number of live workers
+            /// carrying it. The exact raw spelling stays in the record and is
+            /// never mistaken for a command value on a display wire.
+            private let tag: RenderedField
+            public let workers: Int
+
+            public var rendered: String {
+                "tag-display: \(tag.wire)\nworkers: \(workers)"
+            }
+
+            fileprivate init(tag: String, workers: Int) {
+                self.tag = RenderedField(tag, within: Bound.tagBytes)
+                self.workers = workers
+            }
+        }
+
+        public let rows: [Row]
+        public let nextCursor: String?
+    }
+
     /// Every bound in one place, so the maximum row is a number a person can
     /// add up and check against the page budget below it.
     public enum Bound {
@@ -649,6 +680,11 @@ public struct Listing: Sendable {
         /// renders whole every label cowork admitted — and still bounds one an
         /// older build may have written under a different rule.
         public static let intentBytes = 120
+        /// A tag is grouping metadata, not a second title. Each label is
+        /// bounded independently, but the number of labels is deliberately
+        /// guidance-led rather than capped: a genuine collaboration need can
+        /// require more than the usual one or two.
+        public static let tagBytes = 80
         /// A workspace path, in bytes. `PATH_MAX` is 1024 including the
         /// terminator, so a real path always fits whole — only a record
         /// carrying a path no filesystem produced is ever cut, and the row
@@ -680,6 +716,10 @@ public struct Listing: Sendable {
         /// is what makes paging total: the budget can always afford one), and
         /// small enough that a page is always an answer rather than a dump.
         public static let pageBytes = 32 * 1024
+        /// The maximum answer body for the current-tag catalogue. It shares
+        /// the ordinary list budget: the catalogue is a glanceable choice of
+        /// labels, never a second unbounded record dump.
+        public static let tagPageBytes = pageBytes
         /// The most candidates one FILTERED call will decode and evaluate
         /// (the 2026-08-05 list-filtering design, v4).
         ///
@@ -909,6 +949,81 @@ public struct Listing: Sendable {
         return FilteredPage(rows: rows, nextCursor: nextCursor, advancedThisPage: advanced)
     }
 
+//: @use-case:dispatch.tags.can_be_discovered_and_filtered_as_current_groups
+    // MARK: The current tag catalogue
+
+    /// The distinct tags carried by non-terminal workers in one requested
+    /// scope. A tag is counted once per worker even if damaged historical data
+    /// happened to repeat it. Terminal work is deliberately absent: it cannot
+    /// help a caller choose the label to share with work happening now.
+    ///
+    /// The store has no tag index, so one catalogue read examines the current
+    /// record set. That keeps tags ordinary dispatch metadata rather than a
+    /// second mutable store that could drift from it; pagination bounds the
+    /// answer body, while a caller that needs an exhaustive historical audit
+    /// uses `list` instead.
+    public func currentTags(sessionRoot: String? = nil, after token: String? = nil,
+                            maxRows: Int? = nil) throws -> TagsPage {
+        if let maxRows, maxRows < 1 {
+            throw Refused.pageSizeInvalid(maxRows)
+        }
+        let resumeAfter = try token.map { try tagResumePoint(of: $0, sessionRoot: sessionRoot) }
+
+        struct Aggregate {
+            let tag: String
+            var workers: Int
+        }
+        var grouped: [Data: Aggregate] = [:]
+        for candidate in try records.identifiers() where Self.isDispatchIdentifier(candidate.value) {
+            guard case let .whole(record) = examine(candidate), !record.state.isTerminal else { continue }
+            if let sessionRoot {
+                guard let recordRoot = record.lineage?.root,
+                      recordRoot.utf8.elementsEqual(sessionRoot.utf8) else { continue }
+            }
+            // New records are prevented from repeating a tag. This dedupe is
+            // still necessary for a future or old writer, because the count
+            // says how many workers carry a label, never how many copies an
+            // individual record happened to write down.
+            var seenHere = Set<Data>()
+            for tag in record.tags {
+                let exactBytes = Data(tag.utf8)
+                guard seenHere.insert(exactBytes).inserted else { continue }
+                if var aggregate = grouped[exactBytes] {
+                    aggregate.workers += 1
+                    grouped[exactBytes] = aggregate
+                } else {
+                    grouped[exactBytes] = Aggregate(tag: tag, workers: 1)
+                }
+            }
+        }
+
+        var tags = grouped.values.sorted { Self.precedesByBytes($0.tag, $1.tag) }
+        if let resumeAfter {
+            tags.removeAll { !Self.precedesByBytes(resumeAfter, $0.tag) }
+        }
+
+        var rows: [TagsPage.Row] = []
+        var spentBytes = 0
+        let rowCap = maxRows ?? Int.max
+        var index = 0
+        while index < tags.count {
+            if !rows.isEmpty, rows.count >= rowCap { break }
+            let row = TagsPage.Row(tag: tags[index].tag, workers: tags[index].workers)
+            let cost = row.rendered.utf8.count + separatorBytes
+            if !rows.isEmpty, spentBytes + cost > Bound.tagPageBytes { break }
+            rows.append(row)
+            spentBytes += cost
+            index += 1
+        }
+
+        let more = index < tags.count
+        let nextCursor = more ? rows.last.map { _ in
+            mintTag(after: tags[index - 1].tag, sessionRoot: sessionRoot)
+        } : nil
+        return TagsPage(rows: rows, nextCursor: nextCursor)
+    }
+//: @use-case:end dispatch.tags.can_be_discovered_and_filtered_as_current_groups
+
     // MARK: One candidate, one row
 
     /// What one enumeration name came to when its record was read: gone,
@@ -1009,6 +1124,7 @@ public struct Listing: Sendable {
             // disk was written by a build whose ceiling may not have been this
             // one, and a row is not the place to find that out.
             intent: record.intent.map { RenderedField($0, within: Bound.intentBytes) },
+            tags: record.tags.map { RenderedField($0, within: Bound.tagBytes) },
             taskBytes: record.task.utf8.count,
             workspace: record.workspace.map {
                 RenderedField($0.path, within: Bound.workspacePathBytes)
@@ -1076,6 +1192,9 @@ public struct Listing: Sendable {
     /// an unfiltered token and a filtered one answer different questions, and
     /// a version they shared would let one resume the other by accident.
     private static let filteredCursorVersion = "cw-list-f1"
+    /// `tags` has its own cursor grammar: it resumes after a label rather than
+    /// after a worker identifier, and cannot be mistaken for either list walk.
+    private static let tagCursorVersion = "cw-tags-1"
 
     private func mint(after identifier: String) -> String {
         Self.base64URL("\(Self.cursorVersion)\n\(rootIdentity)\n\(identifier)")
@@ -1090,6 +1209,46 @@ public struct Listing: Sendable {
     private func mintFiltered(after identifier: String, under filter: ListFilter) -> String {
         Self.base64URL("\(Self.filteredCursorVersion)\n\(rootIdentity)\n\(identifier)\n"
             + filter.fingerprint)
+    }
+
+    private func mintTag(after tag: String, sessionRoot: String?) -> String {
+        // The tag itself may contain a newline. Its inner base64url form keeps
+        // the outer cursor's fixed line grammar unambiguous without claiming
+        // base64 is secrecy — a caller can already ask this catalogue to see
+        // the same label.
+        let scope = sessionRoot.map { "session:\($0)" } ?? "global"
+        return Self.base64URL("\(Self.tagCursorVersion)\n\(rootIdentity)\n\(scope)\n"
+            + Self.base64URL(tag))
+    }
+
+    private func tagResumePoint(of token: String, sessionRoot: String?) throws -> String {
+        guard let decoded = Self.fromBase64URL(token) else {
+            throw Refused.cursorInvalid(
+                "the token does not decode into a continuation cowork mints")
+        }
+        let fields = decoded.split(separator: "\n", omittingEmptySubsequences: false)
+        guard fields.count == 4 else {
+            throw Refused.cursorInvalid(
+                "the token does not carry the four fields a tag continuation has")
+        }
+        guard String(fields[0]) == Self.tagCursorVersion else {
+            throw Refused.cursorInvalid(
+                "the token was minted by a build whose tag continuations this one does not read")
+        }
+        guard String(fields[1]) == rootIdentity else {
+            throw Refused.cursorInvalid(
+                "the token was minted against a different records root")
+        }
+        let expectedScope = sessionRoot.map { "session:\($0)" } ?? "global"
+        guard String(fields[2]) == expectedScope else {
+            throw Refused.cursorInvalid(
+                "the token was minted under a different scope; a continuation resumes only that scope")
+        }
+        guard let tag = Self.fromBase64URL(String(fields[3])) else {
+            throw Refused.cursorInvalid(
+                "the token does not end on a tag cowork can resume after")
+        }
+        return tag
     }
 
     /// The identifier a valid FILTERED token resumes after — valid meaning

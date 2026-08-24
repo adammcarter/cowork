@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// **v2 serves eleven tools and must now serve twelve.** A tool nobody lists is
+/// **v2 serves eleven tools and must now serve thirteen.** A tool nobody lists is
 /// a tool no agent can find, and this one exists to be found by an agent that
 /// has just been told a backend is admitted — and still cannot know whether
 /// dispatching will produce work or silence.
@@ -20,7 +20,7 @@ import Testing
 /// clause 4 gives: a caller who misspells the only argument must learn that
 /// rather than get an unacknowledged probe under a different meaning.
 ///
-/// **The tool counts in the tenth and eleventh schema journeys say twelve
+/// **The tool counts in the tenth and eleventh schema journeys say thirteen
 /// once this tool lands.** Those assertions are deliberate tripwires: moving
 /// the number is a conscious decision shared with those files.
 @Suite
@@ -48,15 +48,18 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
     }
 //: @use-case:hands.is_served_with_backend_required
 
-    @Test func `serves twelve tools, with hands among them`() throws {
+    @Test func `serves thirteen tools, with hands and tags among them`() throws {
         #expect(canaryIsAbsent)
         let listed = try toolList()
 
         #expect(listed.toolNames.contains("hands"), """
         a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
         """)
-        #expect(listed.toolNames.count == 12, """
-        eleven tools shipped and this is the twelfth. The count is asserted so a tool \
+        #expect(listed.toolNames.contains("tags"), """
+        a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
+        """)
+        #expect(listed.toolNames.count == 13, """
+        twelve tools shipped and tags is the thirteenth. The count is asserted so a tool \
         added or lost by accident is a failing test rather than a surprise: \
         \(listed.toolNames.sorted())
         """)

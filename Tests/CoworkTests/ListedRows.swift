@@ -318,6 +318,9 @@ struct PlantedRecord {
     var id: String
     var backend = "list_journey_planted"
     var task = "LIST JOURNEY: a planted record"
+    /// Worker tags are ordinary durable metadata: planted journeys need to be
+    /// able to exercise the reader without starting a real worker.
+    var tags: [String]?
     var workspacePath: String?
     var state = "succeeded"
     var verdictState: String? = "succeeded"
@@ -395,6 +398,7 @@ func plant(_ record: PlantedRecord, under records: URL) throws -> String {
         stored["workspaceDevice"] = 1
         stored["workspaceInode"] = 2
     }
+    if let tags = record.tags { stored["tags"] = tags }
     if let verdictState = record.verdictState { stored["verdictState"] = verdictState }
     if let strength = record.verdictStrength { stored["verdictStrength"] = strength }
     if let diagnostics = record.verdictDiagnostics { stored["verdictDiagnostics"] = diagnostics }

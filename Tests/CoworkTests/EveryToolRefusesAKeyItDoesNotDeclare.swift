@@ -10,9 +10,9 @@ import Testing
 ///                     └── a key it does not      REFUSED, and the key is named
 /// ```
 ///
-/// The rule was hand-written thirteen times, and two of the thirteen advertised
-/// `additionalProperties: false` while enforcing nothing. Thirteen copies is why
-/// two were missing, and four of the thirteen had a test. This suite is the
+/// The rule was hand-written fourteen times, and two of the fourteen advertised
+/// `additionalProperties: false` while enforcing nothing. Fourteen copies is why
+/// two were missing, and four of the fourteen had a test. This suite is the
 /// other nine.
 ///
 /// **Every stray key here is a key some OTHER tool declares.** That is the whole
@@ -33,7 +33,7 @@ struct EveryToolRefusesAKeyItDoesNotDeclare {
     /// check would still refuse a call missing a required argument, and every
     /// arm here would be green against the wrong contract.
     enum Call: String, CaseIterable, Sendable {
-        case dispatch, status, cancel, list, capabilities, catalogue
+        case dispatch, status, cancel, list, tags, capabilities, catalogue
         case hands, wait, reply, finish, output, resume
 
         var tool: String { rawValue }
@@ -46,6 +46,7 @@ struct EveryToolRefusesAKeyItDoesNotDeclare {
             case .status: "timeout_seconds"     // wait's, through the shared renderer
             case .cancel: "timeout_seconds"     // wait's, through the shared renderer
             case .list: "max_bytes"             // output's
+            case .tags: "task"                  // list's
             case .capabilities: "workspace"     // dispatch's
             case .catalogue: "id"               // every identifier tool's
             case .hands: "id"                   // every identifier tool's
@@ -69,7 +70,7 @@ struct EveryToolRefusesAKeyItDoesNotDeclare {
                 ["task": "work", "backend": "yes", "workspace": NSNull()]
             case .status, .cancel, .wait:
                 ["id": "d_nobody"]
-            case .list:
+            case .list, .tags:
                 ["scope": "global"]
             case .capabilities, .catalogue:
                 [:]

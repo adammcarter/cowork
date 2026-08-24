@@ -593,7 +593,6 @@ public struct Dispatcher: Sendable {
     /// identifier for live work, reads it with `status`, waits for it with
     /// `wait` and stops it with `cancel` — none of which was reachable while
     /// this call blocked for the worker's whole life.
-//: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere
     /// How long a label may be, in UTF-8 bytes.
     ///
     /// Five words is the ask and roughly thirty bytes is what five words are;
@@ -603,6 +602,7 @@ public struct Dispatcher: Sendable {
     /// width and a page's budget are actually spent in.
     static let intentCeiling = 120
 
+//: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere
     public func dispatch(
         task: String,
         backend name: String,
@@ -616,6 +616,9 @@ public struct Dispatcher: Sendable {
         /// a caller, and this layer is also reached by tests and by roads with
         /// no caller to demand it of.
         intent: String? = nil,
+        /// Human labels that group this worker with related workers. They do
+        /// not alter routing or execution; readers use them to group work.
+        tags: [String] = [],
         /// WHICH TEMPLATE composed `task`, when a role tool composed it
         /// (ADR 013 clause 6). `nil` is an ordinary dispatch, and it is a
         /// parameter rather than something inferred here because the composing
@@ -712,7 +715,7 @@ public struct Dispatcher: Sendable {
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
                                      standing: prose, besides: offered, role: role,
-                                     intent: intent)
+                                     intent: intent, tags: tags)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -866,7 +869,8 @@ public struct Dispatcher: Sendable {
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
                                 role: role,
-                                intent: intent)
+                                intent: intent,
+                                tags: tags)
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -1020,7 +1024,9 @@ public struct Dispatcher: Sendable {
         /// re-read, for the reason the route and the snapshot are: this is the
         /// layer that writes the record, and everything it writes was decided
         /// once, above, by whoever knew.
-        intent: String? = nil
+        intent: String? = nil,
+        /// Human grouping labels, frozen with the durable record.
+        tags: [String] = []
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -1133,7 +1139,8 @@ public struct Dispatcher: Sendable {
                                // from the task: a label that changes whenever
                                // something re-reads the work is worse than no
                                // label for the one job it has.
-                               intent: intent),
+                               intent: intent,
+                               tags: tags),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1399,7 +1406,10 @@ public struct Dispatcher: Sendable {
         /// What the NEW work is for. Never inherited from the predecessor: its
         /// label names its own work, and carrying it forward would put the old
         /// job's words on the new job for as long as the record lives.
-        intent: String? = nil
+        intent: String? = nil,
+        /// Groups for the new worker. A resumed worker never inherits them:
+        /// its grouping is a new choice, just as its title is.
+        tags: [String] = []
     ) async throws(Failure) -> DispatchID {
         // The same two the ordinary dispatch makes, by the same route and in
         // the same order. A second spelling of "empty task" would be a second
@@ -1695,7 +1705,8 @@ public struct Dispatcher: Sendable {
             // re-derived from the record and never from today's default, and
             // the successor keeps it so the conversation stays followable
             // without anybody re-splitting a name again.
-            route: record.route == .unrecorded ? .exactCLI : record.route)
+            route: record.route == .unrecorded ? .exactCLI : record.route,
+            tags: tags)
     }
 
     // MARK: A model, which is relayed rather than spawned
@@ -1722,7 +1733,7 @@ public struct Dispatcher: Sendable {
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
         workspace: Workspace, interactive: Bool, standing prose: String?,
-        besides offered: [String], role: RoleProvenance?, intent: String?
+        besides offered: [String], role: RoleProvenance?, intent: String?, tags: [String]
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
         do {
@@ -1825,7 +1836,8 @@ public struct Dispatcher: Sendable {
                                // from the task: a label that changes whenever
                                // something re-reads the work is worse than no
                                // label for the one job it has.
-                               intent: intent),
+                               intent: intent,
+                               tags: tags),
                 mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))

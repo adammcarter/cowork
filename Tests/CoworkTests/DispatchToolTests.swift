@@ -134,14 +134,14 @@ struct DispatchToolTests {
         // needs a tool of its own, because it is paged, per channel, and answers
         // about a generation rather than about a record.
         //
-        // Twelve tools. The closed list is a deliberate tripwire: it moves only
+        // Thirteen tools. The closed list is a deliberate tripwire: it moves only
         // when a tool is consciously added or removed from the surface. `hands`
-        // is the twelfth — it proves whether a named backend can write a file,
-        // which `capabilities` cannot see. Sorted alphabetically so a rename or
+        // is one of them; `tags` makes current worker groups discoverable.
+        // Sorted alphabetically so a rename or
         // insertion is a one-line failure, not a silent reordering.
         #expect(tools.toolNames.sorted()
             == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "hands", "list",
-                "output", "reply", "resume", "status", "wait"])
+                "output", "reply", "resume", "status", "tags", "wait"])
 
         let dispatch = try #require(tools.tool("dispatch"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
@@ -157,9 +157,9 @@ struct DispatchToolTests {
 
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(properties.keys.sorted()
-                    == ["backend", "intent", "interactive", "standing", "task", "teardown",
+                    == ["backend", "intent", "interactive", "standing", "tags", "task", "teardown",
                         "workspace"], """
-        `interactive`, `standing` and `teardown` are DECLARED. Provisioning is the exact \
+        `interactive`, `standing`, `tags` and `teardown` are DECLARED. Provisioning is the exact \
         workspace token `provisioned`, never a second key that can contradict the workspace \
         choice. `additionalProperties` is false, so an argument missing from this list is \
         one no conformant client may send at all.
@@ -167,6 +167,10 @@ struct DispatchToolTests {
         #expect((properties["interactive"] as? [String: Any])?["type"] as? String == "boolean")
         #expect((properties["task"] as? [String: Any])?["type"] as? String == "string")
         #expect((properties["backend"] as? [String: Any])?["type"] as? String == "string")
+        let tagDescription = (properties["tags"] as? [String: Any])?["description"] as? String ?? ""
+        #expect(tagDescription.contains("five is a strong ceiling")
+            && tagDescription.contains("Add more only"),
+                "the schema teaches restraint without silently capping a justified group: \(tagDescription)")
         // The teardown object's shape, pinned the way `workspace`'s branches
         // are: ONE object whose `command` is required — an `on` list without
         // a command is unrepresentable at the schema, not refused later — and
@@ -544,17 +548,39 @@ struct DispatchToolTests {
     /// The `dispatch` reply is what comes back, and `wait` is what makes the
     /// ending a fact rather than a race.
     private func dispatchAndWait(
-        _ task: String, to backend: String, environment: [String: String]
+        _ task: String, to backend: String, environment: [String: String], tags: [String]? = nil
     ) throws -> [String: Any] {
+        var arguments: [String: Any] = [
+            "intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull(),
+        ]
+        if let tags { arguments["tags"] = tags }
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
-                         ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
+            { _ in .call(id: 2, "dispatch", arguments) },
             { replies in .call(id: 3, "wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 10]) },
         ], environment: environment)
         return try #require(replies[2])
+    }
+
+    @Test func `allows a justified grouping to exceed the five-tag guidance without a hidden cap`() throws {
+        let environment = try sandbox(twoBackends)
+        let tags = ["Release", "Migration", "Records", "Compatibility", "Recovery", "Verification"]
+        let dispatched = try dispatchAndWait("work", to: "yes", environment: environment, tags: tags)
+
+        #expect(!dispatched.isError,
+                "five is guidance, not a transport limit for a concrete grouping: \(dispatched.text)")
+        let listed = try ask([.initialize, .initialized,
+                              .call(id: 2, "list", ["scope": "global", "tag": "Verification"])],
+                             environment: environment)
+        let page = try #require(listed[2])
+        #expect(!page.isError && page.text.contains("id: \(identifier(dispatched))"),
+                "the sixth tag survives dispatch and exact filtering: \(page.text)")
+        for tag in tags {
+            #expect(page.text.contains("tag-display: ⁨\(tag)⁩"),
+                    "the record preserved every grouping label: \(page.text)")
+        }
     }
 
     @Test func `a dispatch returns an identifier and status reads it back`() throws {

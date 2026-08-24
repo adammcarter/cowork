@@ -17,6 +17,7 @@ import Foundation
 ///                history, not a malformed question
 ///     task       canonical caseless CONTAINS, over the RAW task
 ///     workspace  exact, with explicit null semantics for "none applied"
+///     tag        exact membership in the persisted worker tags
 ///
 /// Exact means the persisted value's UTF-8 BYTES — not Swift's canonical-
 /// equivalence `==`, not case folding, and never filesystem identity. Only
@@ -31,9 +32,9 @@ public struct ListFilter: Equatable, Sendable {
     /// a deterministic list is one a caller can compare, and the argument
     /// arrival order is an accident of transport.
     public enum Field: String, CaseIterable, Equatable, Sendable {
-        case id, state, backend, task, workspace
+        case id, state, backend, task, workspace, tag
         /// The `scope` argument's predicate, appended rather than inserted: the
-        /// five above keep the positions they were frozen in, so a reader
+        /// six above keep the positions they were frozen in, so a reader
         /// comparing two `filter-unknown-fields` lines across builds is
         /// comparing the same order.
         ///
@@ -103,6 +104,9 @@ public struct ListFilter: Equatable, Sendable {
         /// count of raw bytes alone would let expansion bypass the request
         /// bound.
         case taskOversizedAfterFolding(bytes: Int, limit: Int)
+        /// A tag filter is exact metadata, so a blank value can only be a
+        /// malformed question, never a useful grouping.
+        case tagBlank
 
         /// The sentence a caller reads. Deliberately never the stray-key
         /// refusal's words: these are DECLARED arguments whose VALUES cowork
@@ -132,6 +136,8 @@ public struct ListFilter: Equatable, Sendable {
             case let .taskOversizedAfterFolding(bytes, limit):
                 "the task filter folds to \(bytes) bytes, over the "
                     + "\(limit)-byte bound the transformed needle may be"
+            case .tagBlank:
+                "a blank tag cannot group a worker; omit tag to list every dispatch"
             }
         }
     }
@@ -156,6 +162,7 @@ public struct ListFilter: Equatable, Sendable {
         /// expands by at most three scalars per scalar, so this is the
         /// ceiling honest inputs stay under and hostile expansion hits.
         public static let foldedTaskBytes = taskBytes * 3
+        public static let tagBytes = Listing.Bound.tagBytes
     }
 
     /// The pinned matching profile, named by algorithm AND Unicode data
@@ -180,6 +187,9 @@ public struct ListFilter: Equatable, Sendable {
     /// differently.
     let foldedTask: [UInt8]?
     public let workspace: Workspace
+    /// An exact worker tag. One tag filter groups a caller's current question;
+    /// callers needing another group make another bounded listing.
+    public let tag: String?
     /// The lineage root a `scope=session` listing narrows to — cowork's own
     /// derived value for the session this process belongs to, never a caller's
     /// word. `nil` is `scope=global`, which restricts nothing.
@@ -196,14 +206,14 @@ public struct ListFilter: Equatable, Sendable {
     /// consumer to trip on. `scope=global` is exactly that case, which is why
     /// `global` answers what `list` has always answered.
     public var narrows: Bool {
-        id != nil || state != nil || backend != nil || task != nil || workspace != .any
+        id != nil || state != nil || backend != nil || task != nil || workspace != .any || tag != nil
             || sessionRoot != nil
     }
 
     /// The one way in: every bound and vocabulary is checked here, before
     /// the value exists to be evaluated or fingerprinted.
     public init(id: String? = nil, state: String? = nil, backend: String? = nil,
-                task: String? = nil, workspace: Workspace = .any,
+                task: String? = nil, workspace: Workspace = .any, tag: String? = nil,
                 sessionRoot: String? = nil) throws {
         if let id {
             guard id.utf8.count <= Bound.idBytes else {
@@ -254,11 +264,20 @@ public struct ListFilter: Equatable, Sendable {
         } else {
             foldedTask = nil
         }
+        if let tag {
+            guard tag.utf8.count <= Bound.tagBytes else {
+                throw Refusal.oversized(.tag, bytes: tag.utf8.count, limit: Bound.tagBytes)
+            }
+            guard !tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw Refusal.tagBlank
+            }
+        }
         self.id = id
         self.state = state
         self.backend = backend
         self.task = task
         self.workspace = workspace
+        self.tag = tag
         self.sessionRoot = sessionRoot
     }
 
@@ -275,7 +294,7 @@ public struct ListFilter: Equatable, Sendable {
         return !Self.exactBytes(id, candidate)
     }
 
-    /// Membership of a record cowork read whole. The five caller-valued
+    /// Membership of a record cowork read whole. The six caller-valued
     /// predicates are all decidable from a whole record — a `nil` workspace IS
     /// the established fact that no directory action was applied.
     ///
@@ -302,6 +321,10 @@ public struct ListFilter: Equatable, Sendable {
             guard let recorded = record.workspace?.path,
                   Self.exactBytes(path, recorded) else { return .excluded }
         }
+        if let tag,
+           !record.tags.contains(where: { Self.exactBytes(tag, $0) }) {
+            return .excluded
+        }
         if let sessionRoot {
             guard let recorded = record.lineage?.root else { return .unknown([.scope]) }
             if !Self.exactBytes(sessionRoot, recorded) { return .excluded }
@@ -323,6 +346,7 @@ public struct ListFilter: Equatable, Sendable {
         if backend != nil { unanswered.append(.backend) }
         if task != nil { unanswered.append(.task) }
         if workspace != .any { unanswered.append(.workspace) }
+        if tag != nil { unanswered.append(.tag) }
         if sessionRoot != nil { unanswered.append(.scope) }
         return unanswered.isEmpty ? .confirmed : .unknown(unanswered)
     }
@@ -400,7 +424,7 @@ public struct ListFilter: Equatable, Sendable {
         // v2: the encoding gained the `scope` field. The version word moves
         // with the encoding so a continuation minted before it is refused by
         // construction rather than by a digest that happens to differ.
-        canonical.append(contentsOf: Array("cw-list-filter-v2\n".utf8))
+        canonical.append(contentsOf: Array("cw-list-filter-v3\n".utf8))
         canonical.append(contentsOf: Array("profile=\(Self.matchingProfile)\n".utf8))
         appendField(.id, comparator: "exact", value: id.map { Array($0.utf8) }, into: &canonical)
         appendField(.state, comparator: "exact-closed", value: state.map { Array($0.utf8) },
@@ -418,6 +442,8 @@ public struct ListFilter: Equatable, Sendable {
             appendField(.workspace, comparator: "exact-nullable", value: Array(path.utf8),
                         into: &canonical)
         }
+        appendField(.tag, comparator: "exact-membership", value: tag.map { Array($0.utf8) },
+                    into: &canonical)
         // The ROOT and not the caller's word, so `session` under two different
         // host sessions fingerprints apart: resuming one session's position
         // under another's question would skip earlier matches silently, which

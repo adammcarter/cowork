@@ -165,6 +165,15 @@ public struct DispatchRecord: Equatable, Sendable {
     /// is for" can be enforced against a caller rather than against history.
     public let intent: String?
 
+    /// Human grouping labels chosen when the worker was dispatched.
+    ///
+    /// Tags say which workers belong together; they do not decide routing,
+    /// execution, or lifecycle. They are birth-frozen alongside the task and
+    /// intent so every later reader sees the same grouping the caller chose.
+    /// An empty list is the honest reading of a dispatch created before tags
+    /// existed, or of one that needed no group at all.
+    public let tags: [String]
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -175,6 +184,15 @@ public struct DispatchRecord: Equatable, Sendable {
     /// absence which could be damage — the demand that every dispatch carry one
     /// lives at the tool, where the caller is.
     public static let versionThatCarriesAnIntent = 9
+
+    /// The store version whose records may carry caller-chosen worker tags.
+    ///
+    /// A tagless record remains a legitimate ungrouped dispatch, so absence is
+    /// history rather than damage. A record that also carries the required
+    /// snapshot revision stamps this version when it writes tags; an older
+    /// unsnapshotted record stays at its truthful pre-snapshot version while
+    /// still reading the optional metadata.
+    public static let versionThatCarriesTags = 10
 
     /// The store version whose records name the role that composed them.
     /// Bumped in the same commit that adds the field, on the rule every version
@@ -218,7 +236,9 @@ public struct DispatchRecord: Equatable, Sendable {
                 lineage: Lineage? = nil,
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
-                intent: String? = nil) {
+                intent: String? = nil,
+                tags: [String] = []) {
+        self.tags = tags
         self.intent = intent
         self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
