@@ -1112,6 +1112,9 @@ private struct Stored: Codable {
     let roleName: String?
     let roleDigest: String?
     let roleOrigin: String?
+    /// Optional so old ungrouped records remain byte-for-byte readable. A
+    /// present empty list is not written: no tags is the ordinary default.
+    let tags: [String]?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -1144,7 +1147,8 @@ private struct Stored: Codable {
     /// only one: see `init(_:)`, which stamps 6 for a record that names no
     /// snapshot, so the demand below is only ever made of bytes whose writer
     /// really did have a revision to write.
-    static let currentVersion = DispatchRecord.versionThatCarriesASnapshotRevision
+//: @use-case:dispatch.tags.persist_as_optional_worker_metadata
+    static let currentVersion = DispatchRecord.versionThatCarriesTags
 
     init(_ record: DispatchRecord) {
         // The version says what these bytes CLAIM to carry, so it moves with
@@ -1154,22 +1158,21 @@ private struct Stored: Codable {
         // none and is stamped 6 — the version its content matches. Stamping 7
         // over an absent revision would be this build manufacturing the exact
         // damage the reader is there to refuse.
-        // A record composed by a role is stamped with the version whose bytes
-        // carry one; one that names no role keeps the version its content
-        // matches, exactly as the snapshot revision does one line down.
-        // An intent is the newest thing these bytes can carry, so a record that
-        // has one is stamped with the version that says so — ahead of the role
-        // and the snapshot for the same reason they are ahead of the teardown:
-        // the version names the HIGHEST feature actually present, and stamping
-        // a lower one over a field that is there is how a later reader comes to
-        // believe a whole record is history.
-        version = record.intent != nil
-            ? DispatchRecord.versionThatCarriesAnIntent
-            : (record.role != nil
-                ? DispatchRecord.versionThatCarriesARole
-                : (record.configurationSnapshotRevision == nil
-                    ? TeardownDeclaration.versionThatCarriesATeardown
-                    : Self.currentVersion))
+        // The snapshot revision is the lone version-gated REQUIRED field. A
+        // record without it must stay below version 7 even when it carries
+        // optional later metadata such as tags: stamping it 10 would claim
+        // the required snapshot exists and make the bytes unreadable. Tags,
+        // roles, and intents are deliberately optional at every version, so
+        // their presence cannot make that false claim.
+        version = record.configurationSnapshotRevision == nil
+            ? TeardownDeclaration.versionThatCarriesATeardown
+            : (!record.tags.isEmpty
+                ? DispatchRecord.versionThatCarriesTags
+                : (record.intent != nil
+                    ? DispatchRecord.versionThatCarriesAnIntent
+                    : (record.role != nil
+                        ? DispatchRecord.versionThatCarriesARole
+                        : DispatchRecord.versionThatCarriesASnapshotRevision)))
         configurationSnapshotRevision = record.configurationSnapshotRevision
         roleName = record.role?.name
         roleDigest = record.role?.digest
@@ -1178,6 +1181,8 @@ private struct Stored: Codable {
         backend = record.backend
         task = record.task
         intent = record.intent
+        tags = record.tags.isEmpty ? nil : record.tags
+//: @use-case:end dispatch.tags.persist_as_optional_worker_metadata
         workspacePath = record.workspace?.path
         workspaceDevice = record.workspace?.identity.device
         workspaceInode = record.workspace?.identity.inode
@@ -1259,6 +1264,7 @@ private struct Stored: Codable {
         // none and never will; demanding one of those bytes would refuse every
         // dispatch on every disk that predates this field.
         intent = try stored.decodeIfPresent(String.self, forKey: .intent)
+        tags = try stored.decodeIfPresent([String].self, forKey: .tags)
         workspacePath = try stored.decodeIfPresent(String.self, forKey: .workspacePath)
         workspaceDevice = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceDevice)
         workspaceInode = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceInode)
@@ -1402,7 +1408,8 @@ private struct Stored: Codable {
                                      // from part of one would name a template
                                      // nobody can check.
                                      role: roleProvenance,
-                                     intent: intent)
+                                     intent: intent,
+                                     tags: tags ?? [])
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A

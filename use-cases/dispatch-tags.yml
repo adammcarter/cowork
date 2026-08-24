@@ -1,0 +1,87 @@
+schema_version: 1
+feature:
+  id: dispatch.tags
+  name: Grouping related workers with human tags
+  summary: >-
+    A caller can attach optional, reusable human labels to a worker, discover
+    the labels current work already uses, and filter a dispatch listing by one
+    exact label. Tags are Cowork metadata rather than a presentation feature.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: dispatch.tags.persist_as_optional_worker_metadata
+    title: Tags are optional worker metadata, preserved exactly through durable dispatch records
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, dispatch, tags, durability, grouping]
+    actor: An orchestrating agent dispatching related work
+    intent: Attach a useful shared group without changing the worker's task, route, or lifecycle.
+    preconditions:
+      - The agent has either found a reusable tag with `tags`, or has a concrete reason to introduce one.
+    trigger: The agent supplies `tags` while dispatching, resuming, or invoking a role.
+    scenarios:
+      - id: dispatch.tags.persist_as_optional_worker_metadata.main
+        kind: steps
+        steps:
+          - 'Dispatch work with `tags: ["Card #296", "Collision"]`.'
+          - Reopen the durable record and list the dispatch.
+          - Dispatch another worker without tags.
+    observable_outcomes:
+      - The first worker retains the exact labels and their order; Cowork does not derive, normalise, or replace them.
+      - The labels do not change route selection, priority, task, title, worker identity, or lifecycle state.
+      - A worker without tags remains an ordinary ungrouped worker, including a record written before tags existed.
+      - Blank strings, NUL-bearing strings, duplicate exact labels, and labels over the bounded per-label size are refused before a worker is launched.
+      - The schema guides callers toward one short Sentence Case label, two only when useful, five as a strong ceiling, and allows a justified larger set rather than silently imposing a hard count cap.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.tags.can_be_discovered_and_filtered_as_current_groups
+    title: Current worker tags can be discovered and a listing can be narrowed by one exact label
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, dispatch, tags, enumeration, filtering]
+    actor: An orchestrating agent grouping related live workers
+    intent: Reuse an existing group name and see the workers currently carrying it.
+    preconditions:
+      - The records root contains live tagged workers, terminal tagged workers, and untagged workers.
+    trigger: 'The agent calls `tags(scope:)`, then calls `list(scope:, tag:)` with one returned label.'
+    scenarios:
+      - id: dispatch.tags.can_be_discovered_and_filtered_as_current_groups.main
+        kind: steps
+        steps:
+          - 'Call `tags` under an explicit scope.'
+          - 'Read each distinct tag and its live-worker count, following a cursor when present.'
+          - 'Call `list` with the same scope and one exact tag.'
+          - 'Repeat with a case-variant or differently normalised spelling.'
+    observable_outcomes:
+      - '`tags` reports each exact tag carried by non-terminal workers once, with the number of workers carrying it, and never invents a label for untagged work.'
+      - '`tags` and `list` require the same explicit `session` or `global` scope and refuse a missing, malformed, or cross-scope cursor rather than guessing.'
+      - '`list(tag:)` returns only dispatches containing that exact UTF-8 label and retains its existing bounded, cursor-backed listing contract.'
+      - Case folding, title-word matching, and spelling normalisation never make one tag match another.
+      - Terminal tags stay durable on their own records but are absent from the current-tag catalogue.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

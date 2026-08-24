@@ -76,11 +76,11 @@ struct ARoleIsServedAsItsOwnToolJourney {
                 environment: environment)[2] ?? [:]
     }
 
-    /// The twelve this build serves, named here so "additive" is checked
+    /// The thirteen this build serves, named here so "additive" is checked
     /// against a list rather than against a number that could move for any
     /// reason at all.
     private static let core = ["cancel", "capabilities", "catalogue", "dispatch", "finish",
-                               "hands", "list", "output", "reply", "resume", "status", "wait"]
+                               "hands", "list", "output", "reply", "resume", "status", "tags", "wait"]
 
     // MARK: The tool exists, and it is additive
 
@@ -97,8 +97,8 @@ struct ARoleIsServedAsItsOwnToolJourney {
         a role removed or reshaped a core tool, which ADR 013 clause 2 forbids: \
         \(listed.toolNames.sorted())
         """)
-        #expect(listed.toolNames.count == 13, """
-        twelve core tools and one role: \(listed.toolNames.sorted())
+        #expect(listed.toolNames.count == 14, """
+        thirteen core tools and one role: \(listed.toolNames.sorted())
         """)
         #expect(canaryIsAbsent)
     }
@@ -129,7 +129,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         let required = schema["required"] as? [String] ?? []
 
         #expect(properties.keys.sorted()
-            == ["backend", "brief", "intent", "interactive", "standing", "target", "teardown",
+            == ["backend", "brief", "intent", "interactive", "standing", "tags", "target", "teardown",
                 "workspace"],
             """
             the declared slots and the dispatch choices, and nothing else: \

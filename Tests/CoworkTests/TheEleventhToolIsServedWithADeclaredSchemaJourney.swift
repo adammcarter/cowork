@@ -18,7 +18,7 @@ import Testing
 /// otherwise get the whole snapshot back and never know — and for this tool the
 /// whole snapshot means contacting every configured endpoint.
 ///
-/// **The tool count below is a deliberate tripwire.** It names twelve once
+/// **The tool count below is a deliberate tripwire.** It names thirteen once
 /// `hands` lands, so a tool added or lost by accident fails rather than
 /// shipping as a surprise. Moving the number is a conscious decision shared
 /// with `TheTenthToolIsServedWithADeclaredSchemaJourney` and the twelfth-tool
@@ -41,15 +41,15 @@ struct TheEleventhToolIsServedWithADeclaredSchemaJourney {
                 environment: try station())[2] ?? [:]
     }
 
-    @Test func `serves twelve tools, with catalogue among them`() throws {
+    @Test func `serves thirteen tools, with catalogue among them`() throws {
         #expect(canaryIsAbsent)
         let listed = try toolList()
 
         #expect(listed.toolNames.contains("catalogue"), """
         a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
         """)
-        #expect(listed.toolNames.count == 12, """
-        twelve tools are served once `hands` lands. The count is asserted so a tool added or \
+        #expect(listed.toolNames.count == 13, """
+        thirteen tools are served once `tags` lands. The count is asserted so a tool added or \
         lost by accident is a failing test rather than a surprise: \(listed.toolNames.sorted())
         """)
         #expect(canaryIsAbsent)

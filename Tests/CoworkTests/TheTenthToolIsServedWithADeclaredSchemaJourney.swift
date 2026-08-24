@@ -78,7 +78,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         ], environment: environment)[2] ?? [:]
     }
 
-    @Test func `serves twelve tools, with resume among them and follow_up gone`() throws {
+    @Test func `serves thirteen tools, with resume among them and follow_up gone`() throws {
         let listed = try toolList(in: try world())
 
         #expect(listed.toolNames.contains("resume"),
@@ -88,9 +88,9 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         spellings teaches callers that either is correct and doubles every future contract \
         question: \(listed.toolNames.sorted())
         """)
-        #expect(listed.toolNames.count == 12,
+        #expect(listed.toolNames.count == 13,
                 """
-                twelve tools are served once `hands` lands. The count is asserted so a tool \
+                thirteen tools are served once `tags` lands. The count is asserted so a tool \
                 added or lost by accident is a failing test rather than a surprise: \
                 \(listed.toolNames.sorted())
                 """)

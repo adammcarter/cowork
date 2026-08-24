@@ -96,6 +96,7 @@ name but may not declare one, so a cloned repo cannot introduce an executable.
   START      dispatch · resume            launch work, or continue it
   TALK       reply · finish               multi-turn, when the backend supports it
   WATCH      status · wait · output · list
+  GROUP      tags                       see current worker groups before adding one
   STOP       cancel
   ASK        capabilities · catalogue · hands
 ```
@@ -117,6 +118,21 @@ identifiers fail it — they belong in `task`. Refused when blank, and refused
 rather than trimmed past 120 bytes. Cowork never writes one for you: a label it
 derived from the task would change under the reader every time something re-read
 it.
+
+**Tags group related workers without changing the work.** They are optional
+human labels on `dispatch`, `resume`, and role dispatches; `list(tag:)` filters
+by one exact label, and `tags(scope:)` shows labels that current workers already
+share. Use no tag when there is no useful group. Otherwise, look at `tags` first
+and reuse the exact spelling.
+
+Prefer one short, plain-English Sentence Case label (capitalise each word); two is good when two shared
+dimensions help. Five is a strong ceiling, not a hard cap: add more only when a
+concrete collaboration need cannot be expressed with fewer. Good sets are
+`["Encounters"]` and `["Card #296", "Collision"]`. Bad sets copy a branch,
+worker ID, status or model (`["encounter-placement-wip", "worker-C6412AA1"]`,
+`["Running", "Codex Terra Xhigh"]`) or pile up near-synonyms. Tags are stored
+exactly as written, so Cowork deliberately does not invent, normalise, or repair
+them.
 
 The three ASK tools make three deliberately different claims, weakest first:
 
