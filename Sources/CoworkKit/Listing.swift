@@ -853,6 +853,13 @@ public struct Listing: Sendable {
         // it narrows what the one walk appends.
         var candidates = try records.identifiers()
             .filter { Self.isDispatchIdentifier($0.value) }
+        // An exact identifier is a question about one known record, not a
+        // request to spend the filtered walk's finite examination budget
+        // discarding unrelated history before reaching it. Keep comparison in
+        // ListFilter so its pinned byte-exact semantics remain the one rule.
+        if filter.id != nil {
+            candidates.removeAll { filter.excludesByIdentifier($0.value) }
+        }
         candidates.sort { Self.precedesByBytes($0.value, $1.value) }
         if let resumeAfter {
             candidates.removeAll { !Self.precedesByBytes(resumeAfter, $0.value) }
