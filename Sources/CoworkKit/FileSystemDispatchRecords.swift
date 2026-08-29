@@ -1115,6 +1115,9 @@ private struct Stored: Codable {
     /// Optional so old ungrouped records remain byte-for-byte readable. A
     /// present empty list is not written: no tags is the ordinary default.
     let tags: [String]?
+    /// The accepting process's mechanically observed origin. Its object shape
+    /// belongs to the durable record so later readers never consult themselves.
+    let origin: DispatchOrigin?
 
     /// The three cause fields as the validator reads them, so the writer and
     /// the reader ask one function one question about one triple.
@@ -1164,15 +1167,17 @@ private struct Stored: Codable {
         // the required snapshot exists and make the bytes unreadable. Tags,
         // roles, and intents are deliberately optional at every version, so
         // their presence cannot make that false claim.
-        version = record.configurationSnapshotRevision == nil
-            ? TeardownDeclaration.versionThatCarriesATeardown
-            : (!record.tags.isEmpty
+        version = record.origin != nil
+            ? DispatchRecord.versionThatCarriesOrigin
+            : (record.configurationSnapshotRevision == nil
+                ? TeardownDeclaration.versionThatCarriesATeardown
+                : (!record.tags.isEmpty
                 ? DispatchRecord.versionThatCarriesTags
                 : (record.intent != nil
                     ? DispatchRecord.versionThatCarriesAnIntent
                     : (record.role != nil
                         ? DispatchRecord.versionThatCarriesARole
-                        : DispatchRecord.versionThatCarriesASnapshotRevision)))
+                        : DispatchRecord.versionThatCarriesASnapshotRevision))))
         configurationSnapshotRevision = record.configurationSnapshotRevision
         roleName = record.role?.name
         roleDigest = record.role?.digest
@@ -1182,6 +1187,7 @@ private struct Stored: Codable {
         task = record.task
         intent = record.intent
         tags = record.tags.isEmpty ? nil : record.tags
+        origin = record.origin
 //: @use-case:end dispatch.tags.persist_as_optional_worker_metadata
         workspacePath = record.workspace?.path
         workspaceDevice = record.workspace?.identity.device
@@ -1265,6 +1271,9 @@ private struct Stored: Codable {
         // dispatch on every disk that predates this field.
         intent = try stored.decodeIfPresent(String.self, forKey: .intent)
         tags = try stored.decodeIfPresent([String].self, forKey: .tags)
+        origin = version >= DispatchRecord.versionThatCarriesOrigin
+            ? try stored.decode(DispatchOrigin.self, forKey: .origin)
+            : try stored.decodeIfPresent(DispatchOrigin.self, forKey: .origin)
         workspacePath = try stored.decodeIfPresent(String.self, forKey: .workspacePath)
         workspaceDevice = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceDevice)
         workspaceInode = try stored.decodeIfPresent(UInt64.self, forKey: .workspaceInode)
@@ -1409,7 +1418,8 @@ private struct Stored: Codable {
                                      // nobody can check.
                                      role: roleProvenance,
                                      intent: intent,
-                                     tags: tags ?? [])
+                                     tags: tags ?? [],
+                                     origin: origin)
         let usage = try usageEvidence()
 
         // The cause, before anything else about the ending is believed. A

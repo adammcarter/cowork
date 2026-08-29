@@ -62,11 +62,31 @@ struct DispatcherTests {
     let registry: Registry
     let dispatcher: Dispatcher
 
+    private static let durableOrigin = DispatchOrigin(
+        processID: 900,
+        startedAt: ProcessStartTime(seconds: 41, microseconds: 73),
+        launcherProcessID: 800,
+        launcherCommand: "zsh",
+        terminal: "ttys004",
+        tmuxPane: "%17",
+        workingDirectory: "/work/dispatcher")
+
     init() {
         registry = Registry(records: records, owner: Epoch.minted())
+        let processTable = DispatchOriginProcessTable([
+            900: .init(seconds: 41, microseconds: 73, parentProcessID: 800,
+                       command: "cowork", terminal: nil),
+            800: .init(seconds: 30, microseconds: 1, parentProcessID: 1,
+                       command: "zsh", terminal: "ttys004"),
+            1: .init(seconds: 1, microseconds: 0, parentProcessID: 0,
+                     command: "launchd", terminal: nil),
+        ])
         dispatcher = Dispatcher(configuration: Self.configuration, registry: registry,
                                 control: control, events: { [events] in events },
-                                workspaces: WorkspacesStub())
+                                workspaces: WorkspacesStub(), originProcessID: 900,
+                                readOriginProcess: { [processTable] in processTable.read($0) },
+                                originEnvironment: ["TMUX_PANE": "%17"],
+                                originWorkingDirectory: "/work/dispatcher")
     }
 
     private func provisioningDispatcher(
@@ -202,7 +222,8 @@ struct DispatcherTests {
                                          identity: FileIdentity(device: 1, inode: 2)),
             lineage: dispatcher.lineage,
             configurationSnapshotRevision:
-                Capabilities.snapshotRevision(of: Self.configuration))],
+                Capabilities.snapshotRevision(of: Self.configuration),
+            origin: Self.durableOrigin)],
             """
             the record names the identifier that was returned, the snapshot that authorised it, \
             and is born queued

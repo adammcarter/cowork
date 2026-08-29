@@ -538,6 +538,18 @@ public struct Dispatcher: Sendable {
     /// the default bound — which turns the rule's test into a race with a
     /// timer. Production callers take the default and nothing about it moves.
     private let handOverBound: Duration
+    /// The accepting cowork process and the one kernel observation primitive
+    /// used to record its origin. The walk itself stays here, so every route
+    /// applies identical policy to the same raw facts.
+    private let originProcessID: pid_t
+    private let readOriginProcess: @Sendable (pid_t) -> (
+        startedAt: ProcessStartTime,
+        parentProcessID: pid_t,
+        command: String?,
+        terminal: String?
+    )?
+    private let originEnvironment: [String: String]
+    private let originWorkingDirectory: String
 
     public init(
         configuration: Configuration,
@@ -554,8 +566,38 @@ public struct Dispatcher: Sendable {
         self.init(configuration: configuration, registry: registry, control: control,
                   events: events, workspaces: workspaces, credentials: credentials,
                   workspaceRoot: workspaceRoot, discovery: discovery,
-                  handOverBound: handOverBound,
+                  handOverBound: handOverBound, originProcessID: getpid(),
+                  readOriginProcess: RealDispatchOriginProcessTable.read,
+                  originEnvironment: ProcessInfo.processInfo.environment,
+                  originWorkingDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                      .resolvingSymlinksInPath().path,
                   makeDispatchID: { DispatchID() }, lineage: lineage)
+    }
+
+    /// The deterministic observation seam used by the origin capture tests.
+    /// Production callers use the ordinary initializer above.
+    public init(
+        configuration: Configuration,
+        registry: Registry,
+        control: any ProcessControl = RealProcessControl(),
+        events: @escaping @Sendable () -> any ProcessEventSource = { RealProcessEventSource() },
+        workspaces: Workspaces = FileSystemWorkspaces(),
+        originProcessID: pid_t,
+        readOriginProcess: @escaping @Sendable (pid_t) -> (
+            startedAt: ProcessStartTime,
+            parentProcessID: pid_t,
+            command: String?,
+            terminal: String?
+        )?,
+        originEnvironment: [String: String],
+        originWorkingDirectory: String
+    ) {
+        self.init(configuration: configuration, registry: registry, control: control,
+                  events: events, workspaces: workspaces, credentials: EnvironmentCredentials(),
+                  workspaceRoot: nil, discovery: nil, handOverBound: Guardian.handOverBound,
+                  originProcessID: originProcessID, readOriginProcess: readOriginProcess,
+                  originEnvironment: originEnvironment, originWorkingDirectory: originWorkingDirectory,
+                  makeDispatchID: { DispatchID() }, lineage: .minted())
     }
 
     init(
@@ -568,6 +610,16 @@ public struct Dispatcher: Sendable {
         workspaceRoot: WorkspaceRoot?,
         discovery: (any ProcessDiscovery)? = nil,
         handOverBound: Duration = Guardian.handOverBound,
+        originProcessID: pid_t = getpid(),
+        readOriginProcess: @escaping @Sendable (pid_t) -> (
+            startedAt: ProcessStartTime,
+            parentProcessID: pid_t,
+            command: String?,
+            terminal: String?
+        )? = RealDispatchOriginProcessTable.read,
+        originEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        originWorkingDirectory: String = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .resolvingSymlinksInPath().path,
         makeDispatchID: @escaping @Sendable () -> DispatchID,
         lineage: Lineage = .minted()
     ) {
@@ -583,6 +635,10 @@ public struct Dispatcher: Sendable {
         self.credentials = credentials
         self.workspaceRoot = workspaceRoot
         self.handOverBound = handOverBound
+        self.originProcessID = originProcessID
+        self.readOriginProcess = readOriginProcess
+        self.originEnvironment = originEnvironment
+        self.originWorkingDirectory = originWorkingDirectory
         self.makeDispatchID = makeDispatchID
         liveMemory = LiveCaptureMemory(total: configuration.retention.liveBytesTotal)
     }
@@ -601,6 +657,36 @@ public struct Dispatcher: Sendable {
     /// measured in bytes rather than characters because bytes are what a panel's
     /// width and a page's budget are actually spent in.
     static let intentCeiling = 120
+
+    /// Read cowork's own row and then parents until the first observed terminal.
+    /// A vanished row, pid 1, or a cycle ends the evidence chain immediately.
+    private func observedOrigin() -> DispatchOrigin? {
+        guard let own = readOriginProcess(originProcessID) else { return nil }
+        var launcherProcessID: pid_t?
+        var launcherCommand: String?
+        var terminal: String?
+        var visited: Set<pid_t> = [originProcessID]
+        var candidate = own.parentProcessID
+
+        while candidate > 0, visited.insert(candidate).inserted {
+            guard let process = readOriginProcess(candidate) else { break }
+            if let observedTerminal = process.terminal {
+                launcherProcessID = candidate
+                launcherCommand = process.command
+                terminal = observedTerminal
+                break
+            }
+            if candidate == 1 { break }
+            candidate = process.parentProcessID
+        }
+
+        return DispatchOrigin(processID: originProcessID, startedAt: own.startedAt,
+                              launcherProcessID: launcherProcessID,
+                              launcherCommand: launcherCommand, terminal: terminal,
+                              tmuxPane: originEnvironment["TMUX_PANE"].flatMap {
+                                  $0.isEmpty ? nil : $0
+                              }, workingDirectory: originWorkingDirectory)
+    }
 
 //: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere
     public func dispatch(
@@ -673,6 +759,7 @@ public struct Dispatcher: Sendable {
                 throw .refused(.standingUnusable(error))
             }
         }
+        let origin = observedOrigin()
         // What this project may name at all. A masked backend is refused here,
         // before anything else looks at it, and never appears among the
         // alternatives offered for a typo (ADR 011 clause 10).
@@ -715,7 +802,7 @@ public struct Dispatcher: Sendable {
             return try await relayed(task: task, named: name, model: model, to: provider,
                                      workspace: workspace, interactive: interactive,
                                      standing: prose, besides: offered, role: role,
-                                     intent: intent, tags: tags)
+                                     intent: intent, tags: tags, origin: origin)
         case let .exactCLI(row, descriptor):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -870,7 +957,8 @@ public struct Dispatcher: Sendable {
                                 teardown: declaredTeardown,
                                 role: role,
                                 intent: intent,
-                                tags: tags)
+                                tags: tags,
+                                origin: origin)
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -1026,7 +1114,9 @@ public struct Dispatcher: Sendable {
         /// once, above, by whoever knew.
         intent: String? = nil,
         /// Human grouping labels, frozen with the durable record.
-        tags: [String] = []
+        tags: [String] = [],
+        /// The mechanical observation made by the accepting cowork process.
+        origin: DispatchOrigin?
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -1140,7 +1230,8 @@ public struct Dispatcher: Sendable {
                                // something re-reads the work is worse than no
                                // label for the one job it has.
                                intent: intent,
-                               tags: tags),
+                               tags: tags,
+                               origin: origin),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1706,7 +1797,8 @@ public struct Dispatcher: Sendable {
             // the successor keeps it so the conversation stays followable
             // without anybody re-splitting a name again.
             route: record.route == .unrecorded ? .exactCLI : record.route,
-            tags: tags)
+            tags: tags,
+            origin: observedOrigin())
     }
 
     // MARK: A model, which is relayed rather than spawned
@@ -1733,7 +1825,8 @@ public struct Dispatcher: Sendable {
     private func relayed(
         task: String, named name: String, model: ModelBackend, to provider: Provider,
         workspace: Workspace, interactive: Bool, standing prose: String?,
-        besides offered: [String], role: RoleProvenance?, intent: String?, tags: [String]
+        besides offered: [String], role: RoleProvenance?, intent: String?, tags: [String],
+        origin: DispatchOrigin?
     ) async throws(Failure) -> DispatchID {
         let nameable: Set<String>?
         do {
@@ -1837,7 +1930,8 @@ public struct Dispatcher: Sendable {
                                // something re-reads the work is worse than no
                                // label for the one job it has.
                                intent: intent,
-                               tags: tags),
+                               tags: tags,
+                               origin: origin),
                 mintingWith: makeDispatchID)
         } catch {
             throw .fault(.persistence("\(error)"))

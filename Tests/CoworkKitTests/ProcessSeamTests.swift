@@ -18,6 +18,25 @@ import Testing
 @Suite
 struct ProcessSeamTests {
 
+    @Test func `NODEV represents an absent controlling terminal`() {
+        var resolverWasCalled = false
+
+        let terminal = RealDispatchOriginProcessTable.terminalName(for: UInt32.max) { _ in
+            resolverWasCalled = true
+            return "ttys001"
+        }
+
+        #expect(terminal == nil)
+        #expect(!resolverWasCalled,
+                "NODEV is the kernel's no-terminal value; it must not be sent to devname_r")
+    }
+
+    @Test func `kernel pid fields preserve their raw bit pattern`() {
+        let raw = UInt32(0x8000_0001)
+
+        #expect(RealDispatchOriginProcessTable.processID(for: raw) == pid_t(bitPattern: raw))
+    }
+
     // MARK: What the recorder can prove about order
 
     @Test func `records what was called and in which order`() throws {

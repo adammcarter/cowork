@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// One JSON-RPC message to send.
@@ -140,6 +141,32 @@ struct Outcome {
     /// way out goes here — so a journey asserting "refused, and it named what
     /// was wrong" has nothing to read without it.
     var standardError: String = ""
+    /// Cowork's own kernel identity, observed by the journey harness while the
+    /// real server process is alive. Optional so every existing client path
+    /// keeps its old behaviour; only journeys about the accepting process read
+    /// it.
+    var serverProcess: ServerProcessObservation? = nil
+}
+
+/// Cowork's pid and exact kernel start pair, read independently of anything
+/// cowork writes into a dispatch record.
+struct ServerProcessObservation: Equatable {
+    let processID: pid_t
+    let startedAtSeconds: Int64
+    let startedAtMicroseconds: Int64
+}
+
+private func observeServerProcess(_ process: Process) -> ServerProcessObservation? {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    let processID = process.processIdentifier
+    guard proc_pidinfo(processID, PROC_PIDTBSDINFO, 0, &info, size) == size else {
+        return nil
+    }
+    return ServerProcessObservation(
+        processID: processID,
+        startedAtSeconds: Int64(info.pbi_start_tvsec),
+        startedAtMicroseconds: Int64(info.pbi_start_tvusec))
 }
 
 /// A standard-error pipe, drained on its own thread.
@@ -283,6 +310,7 @@ private func session(
     let diagnostics = capturingStandardError ? Diagnostics() : nil
     cowork.standardError = diagnostics?.pipe ?? FileHandle.nullDevice
     try cowork.run()
+    let serverProcess = observeServerProcess(cowork)
 
     // Read on another thread, for the reason `run` gives: `availableData`
     // blocks, so a deadline checked around it could never fire.
@@ -374,7 +402,8 @@ private func session(
         return Outcome(replies: replies,
                        exitStatus: leftAlone ? cowork.terminationStatus : nil,
                        notifications: notifications,
-                       standardError: diagnostics?.settled() ?? "")
+                       standardError: diagnostics?.settled() ?? "",
+                       serverProcess: serverProcess)
     }
 
     // EOF, and then patience. Cowork ends every worker it is holding before it
@@ -391,7 +420,8 @@ private func session(
     cowork.waitUntilExit()
     return Outcome(replies: replies, exitStatus: left ? cowork.terminationStatus : nil,
                    notifications: notifications,
-                   standardError: diagnostics?.settled() ?? "")
+                   standardError: diagnostics?.settled() ?? "",
+                   serverProcess: serverProcess)
 }
 
 /// Runs the built `cowork`, sends `messages`, and reports what came back and

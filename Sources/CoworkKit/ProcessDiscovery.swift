@@ -9,7 +9,7 @@ import Foundation
 /// because the comparison must be exact: these are the kernel's own
 /// `pbi_start_tvsec`/`pbi_start_tvusec`, and equality of the raw pair is the
 /// identity check itself.
-public struct ProcessStartTime: Equatable, Sendable {
+public struct ProcessStartTime: Equatable, Sendable, Codable {
     public let seconds: Int64
     public let microseconds: Int64
 
@@ -260,7 +260,8 @@ public struct RealProcessDiscovery: ProcessDiscovery {
         return ProcessIdentity(
             started: ProcessStartTime(seconds: Int64(info.pbi_start_tvsec),
                                       microseconds: Int64(info.pbi_start_tvusec)),
-            group: pid_t(info.pbi_pgid), parent: pid_t(info.pbi_ppid))
+            group: RealDispatchOriginProcessTable.processID(for: info.pbi_pgid),
+            parent: RealDispatchOriginProcessTable.processID(for: info.pbi_ppid))
     }
 
     public func mark(of pid: pid_t) -> MarkReading {
@@ -305,5 +306,57 @@ public struct RealProcessDiscovery: ProcessDiscovery {
         // identity, and a group signal here would trust group ownership the
         // caller already decided is uncertain (ADR 022 clause 8).
         kill(pid, signal)
+    }
+}
+
+/// The kernel facts needed to record where a dispatch was accepted.
+///
+/// This is deliberately a per-pid read and contains no ancestry policy: the
+/// dispatcher owns which ancestors are relevant and when to stop walking.
+public enum RealDispatchOriginProcessTable {
+    /// Kernel process identifiers are stored in unsigned struct fields, while
+    /// Darwin exposes `pid_t` as signed. This is a bit-preserving boundary,
+    /// never a narrowing numeric conversion.
+    static func processID(for rawValue: UInt32) -> pid_t {
+        pid_t(bitPattern: rawValue)
+    }
+
+    /// `e_tdev` is an unsigned field, while Darwin's `dev_t` is signed. The
+    /// kernel reports no controlling terminal as `NODEV` (all bits set), not
+    /// only as zero. Keep every other device-number bit pattern intact rather
+    /// than attempting a potentially trapping numeric conversion.
+    static func terminalName(
+        for deviceNumber: UInt32,
+        resolve: (dev_t) -> String?
+    ) -> String? {
+        guard deviceNumber != 0, deviceNumber != UInt32.max else { return nil }
+        return resolve(dev_t(bitPattern: deviceNumber))
+    }
+
+    public static func read(_ pid: pid_t) -> (
+        startedAt: ProcessStartTime,
+        parentProcessID: pid_t,
+        command: String?,
+        terminal: String?
+    )? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_status != UInt32(SZOMB) else { return nil }
+
+        let command: String = withUnsafeBytes(of: &info.pbi_comm) { bytes in
+            String(cString: bytes.bindMemory(to: CChar.self).baseAddress!)
+        }
+        var terminal = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let terminalName = terminalName(for: info.e_tdev) { device in
+            terminal.withUnsafeMutableBufferPointer {
+                guard let value = devname_r(device, mode_t(S_IFCHR), $0.baseAddress,
+                                            Int32($0.count)) else { return nil }
+                return String(cString: value)
+            }
+        }
+        return (ProcessStartTime(seconds: Int64(info.pbi_start_tvsec),
+                                 microseconds: Int64(info.pbi_start_tvusec)),
+                processID(for: info.pbi_ppid), command.isEmpty ? nil : command, terminalName)
     }
 }
