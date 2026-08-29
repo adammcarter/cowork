@@ -174,6 +174,11 @@ public struct DispatchRecord: Equatable, Sendable {
     /// existed, or of one that needed no group at all.
     public let tags: [String]
 
+    /// What the accepting cowork process observed about its launcher at this
+    /// record's birth. `nil` says the kernel could not provide cowork's own
+    /// row; it is never reconstructed later.
+    public let origin: DispatchOrigin?
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -193,6 +198,10 @@ public struct DispatchRecord: Equatable, Sendable {
     /// unsnapshotted record stays at its truthful pre-snapshot version while
     /// still reading the optional metadata.
     public static let versionThatCarriesTags = 10
+
+    /// The store version whose records carry a dispatch origin observation.
+    /// Absence below this version is history; absence at or above it is damage.
+    public static let versionThatCarriesOrigin = versionThatCarriesTags + 1
 
     /// The store version whose records name the role that composed them.
     /// Bumped in the same commit that adds the field, on the rule every version
@@ -237,7 +246,9 @@ public struct DispatchRecord: Equatable, Sendable {
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
                 intent: String? = nil,
-                tags: [String] = []) {
+                tags: [String] = [],
+                origin: DispatchOrigin? = nil) {
+        self.origin = origin
         self.tags = tags
         self.intent = intent
         self.role = role
