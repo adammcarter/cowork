@@ -455,6 +455,10 @@ public struct DispatchRow: Equatable, Sendable {
         /// dispatch was never labelled" and "this row does not report labels"
         /// is exactly what a reader is entitled to.
         public let intent: RenderedField?
+        /// The accepting process's birth observation, preserved as a separate
+        /// fact from this reader's process and rendered through the same
+        /// escaping boundary as every external string.
+        public let origin: DispatchOrigin?
         /// Caller-chosen worker groups. Each is rendered independently so a
         /// separator can never become part of, or be forged by, a tag.
         public let tags: [RenderedField]
@@ -543,6 +547,23 @@ public struct DispatchRow: Equatable, Sendable {
             // the pinned keys is what lets the word exist without moving it.
             if let teardown = facts.teardown {
                 lines.append("teardown: \(teardown)")
+            }
+            if let origin = facts.origin {
+                lines.append("origin-process-id: \(origin.processID)")
+                lines.append("origin-started-at-seconds: \(origin.startedAt.seconds)")
+                lines.append("origin-started-at-microseconds: \(origin.startedAt.microseconds)")
+                lines.append("origin-launcher-process-id: \(origin.launcherProcessID.map { String($0) } ?? "none observed")")
+                lines.append("origin-launcher-command-display: "
+                    + (origin.launcherCommand.map { HostileScalars.escaping($0) }
+                       ?? "none observed"))
+                lines.append("origin-terminal-display: "
+                    + (origin.terminal.map { HostileScalars.escaping($0) }
+                       ?? "none observed"))
+                lines.append("origin-tmux-pane-display: "
+                    + (origin.tmuxPane.map { HostileScalars.escaping($0) }
+                       ?? "none observed"))
+                lines.append("origin-working-directory-display: "
+                    + HostileScalars.escaping(origin.workingDirectory))
             }
             return lines.joined(separator: "\n")
         }
@@ -1131,6 +1152,7 @@ public struct Listing: Sendable {
             // disk was written by a build whose ceiling may not have been this
             // one, and a row is not the place to find that out.
             intent: record.intent.map { RenderedField($0, within: Bound.intentBytes) },
+            origin: record.origin,
             tags: record.tags.map { RenderedField($0, within: Bound.tagBytes) },
             taskBytes: record.task.utf8.count,
             workspace: record.workspace.map {

@@ -36,6 +36,8 @@ public struct DispatchStatus: Equatable, Sendable {
     /// written before intents existed — never a summary this type derived from
     /// the task, which is a question only the caller can answer.
     public let intent: String?
+    /// The accepting process's birth observation, read from the record only.
+    public let origin: DispatchOrigin?
     /// The task, exactly as it was given. Here because `list`'s recognition
     /// story depends on it: a list row carries a bounded PREVIEW and sends a
     /// caller here for the exact text — two dispatches sharing a whole preview
@@ -140,8 +142,10 @@ public struct DispatchStatus: Equatable, Sendable {
                 ownedByTheReadingRun: Bool = false,
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
+                origin: DispatchOrigin? = nil,
                 liveness: MirrorLiveness? = nil) {
         self.intent = intent
+        self.origin = origin
         self.liveness = liveness
         self.role = role
         self.configurationSnapshotRevision = configurationSnapshotRevision
@@ -358,6 +362,20 @@ public extension DispatchStatus {
         if let configurationSnapshotRevision {
             lines.append("configuration-snapshot-revision: "
                 + "\(HostileScalars.escaping(configurationSnapshotRevision))")
+        }
+        if let origin {
+            lines.append("origin-process-id: \(origin.processID)")
+            lines.append("origin-started-at-seconds: \(origin.startedAt.seconds)")
+            lines.append("origin-started-at-microseconds: \(origin.startedAt.microseconds)")
+            lines.append("origin-launcher-process-id: \(origin.launcherProcessID.map { String($0) } ?? "none observed")")
+            lines.append("origin-launcher-command-display: "
+                + (origin.launcherCommand.map { HostileScalars.escaping($0) } ?? "none observed"))
+            lines.append("origin-terminal-display: "
+                + (origin.terminal.map { HostileScalars.escaping($0) } ?? "none observed"))
+            lines.append("origin-tmux-pane-display: "
+                + (origin.tmuxPane.map { HostileScalars.escaping($0) } ?? "none observed"))
+            lines.append("origin-working-directory-display: "
+                + HostileScalars.escaping(origin.workingDirectory))
         }
         // WHICH TEMPLATE composed this task (ADR 013 clause 6), off the record
         // and frozen at admission. The DIGEST is what makes it worth reading: a
@@ -1233,6 +1251,7 @@ public struct Status: Sendable {
             // authorised this dispatch after the file has changed.
             configurationSnapshotRevision: record.configurationSnapshotRevision,
             role: record.role,
+            origin: record.origin,
             // THE STATE IS READ FIRST, and a terminal record is not looked at.
             //
             // `Monitor` enforces the same rule, and since
