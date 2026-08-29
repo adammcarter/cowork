@@ -54,6 +54,25 @@ extension DispatchOriginObservableAtRED where Self == Dispatcher {
     }
 }
 
+/// The agent-session shape the capture tests need while production has not yet
+/// made it part of `DispatchOrigin`. The inherent production property wins
+/// member lookup once GREEN lands, leaving this fallback only to make absence
+/// a visible RED failure instead of a test-compilation accident.
+struct AgentSessionIdentityAtRED: Equatable {
+    let providerID: String
+    let nativeSessionID: String
+}
+
+protocol DispatchOriginAgentSessionObservableAtRED {}
+extension DispatchOrigin: DispatchOriginAgentSessionObservableAtRED {}
+
+extension DispatchOriginAgentSessionObservableAtRED where Self == DispatchOrigin {
+    var agentSession: AgentSessionIdentityAtRED? {
+        Issue.record("DispatchOrigin.agentSession is not implemented")
+        return nil
+    }
+}
+
 /// The shape the tests need while the real `DispatchOrigin` type is absent.
 /// No test constructs one: origin remains mechanically observed, never caller
 /// supplied. The fields only let the same test source compile on both sides of

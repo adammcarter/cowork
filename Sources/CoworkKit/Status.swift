@@ -376,6 +376,12 @@ public extension DispatchStatus {
                 + (origin.tmuxPane.map { HostileScalars.escaping($0) } ?? "none observed"))
             lines.append("origin-working-directory-display: "
                 + HostileScalars.escaping(origin.workingDirectory))
+            lines.append("origin-agent-provider-display: "
+                + (origin.agentSession.map { HostileScalars.escaping($0.providerID) }
+                   ?? "none observed"))
+            lines.append("origin-agent-session-display: "
+                + (origin.agentSession.map { HostileScalars.escaping($0.nativeSessionID) }
+                   ?? "none observed"))
         }
         // WHICH TEMPLATE composed this task (ADR 013 clause 6), off the record
         // and frozen at admission. The DIGEST is what makes it worth reading: a

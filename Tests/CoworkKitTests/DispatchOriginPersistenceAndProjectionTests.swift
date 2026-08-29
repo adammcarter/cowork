@@ -127,6 +127,40 @@ struct DispatchOriginPersistenceAndProjectionTests {
                 "origin is one optional durable fact, not reconstructed fields")
     }
 
+    @Test func `an agent session survives process exit and reaches both renderers`() async throws {
+        let harness = try Harness(
+            table: Self.fullTable(),
+            environment: [
+                "TMUX_PANE": "%71",
+                "SIDECAR_AGENT_CLIENT": "sidecar\\client",
+                "SIDECAR_AGENT_SESSION_ID": "native\\session",
+            ])
+        defer { harness.remove() }
+
+        let id = try await harness.dispatcher.dispatch(
+            task: "persist the accepting agent session", backend: "helper", workspace: .unconfined)
+        let reader = try FileSystemDispatchRecords(openingExistingRoot: harness.root)
+        let rebuilt = try #require(try reader.record(id)?.origin)
+        let agentSession = try #require(rebuilt.agentSession)
+        #expect(agentSession.providerID == "sidecar\\client")
+        #expect(agentSession.nativeSessionID == "native\\session")
+
+        let stored = try harness.storedJSON(id)
+        let origin = try #require(stored["origin"] as? [String: Any])
+        let session = try #require(origin["agentSession"] as? [String: Any])
+        #expect(session["providerID"] as? String == "sidecar\\client")
+        #expect(session["nativeSessionID"] as? String == "native\\session")
+
+        let status = try Status(records: harness.store).of(id).rendered
+        let listed = try #require(Listing(records: harness.store).page(maxRows: 1).rows.first).rendered
+        for (reader, rendered) in [("status", status), ("list", listed)] {
+            #expect(rendered.contains("origin-agent-provider-display: sidecar\\\\client"),
+                    "\(reader) did not render the hostile provider through HostileScalars")
+            #expect(rendered.contains("origin-agent-session-display: native\\\\session"),
+                    "\(reader) did not render the hostile session through HostileScalars")
+        }
+    }
+
     @Test func `missing optional origin subfields survive a durable round trip as missing`() async
         throws
     {
@@ -231,6 +265,8 @@ struct DispatchOriginPersistenceAndProjectionTests {
             "%71",
             "origin-working-directory-display:",
             "/work/durable",
+            "origin-agent-provider-display: none observed",
+            "origin-agent-session-display: none observed",
         ]
         for (reader, rendered) in [("status", status.rendered), ("listing", row.rendered)] {
             let missing = required.filter { !rendered.contains($0) }
@@ -259,6 +295,8 @@ struct DispatchOriginPersistenceAndProjectionTests {
             "origin-launcher-command-display: none observed",
             "origin-terminal-display: none observed",
             "origin-tmux-pane-display: none observed",
+            "origin-agent-provider-display: none observed",
+            "origin-agent-session-display: none observed",
         ]
         for (reader, rendered) in [("status", status), ("listing", list)] {
             let missing = required.filter { !rendered.contains($0) }

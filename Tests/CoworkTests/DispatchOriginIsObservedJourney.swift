@@ -110,6 +110,7 @@ struct DispatchOriginIsObservedJourney {
         }
     }
 
+//: @use-case:dispatch.observe.accepting_agent_session_is_durable_and_exact
     @Test func `a real worker dispatch records the live cowork process as its origin`() throws {
         let stage = try JourneyStage()
         let worker = try stage.script("origin-worker", """
@@ -117,6 +118,8 @@ struct DispatchOriginIsObservedJourney {
         """)
         var environment = try stage.configured(stage.backend("worker", running: worker))
         environment["TMUX_PANE"] = "%origin-journey"
+        environment["SIDECAR_AGENT_CLIENT"] = " Codex "
+        environment["SIDECAR_AGENT_SESSION_ID"] = " Live-Agent "
 
         let outcome = try conversing(in: stage.root.path, [
             { _ in .initialize },
@@ -154,6 +157,10 @@ struct DispatchOriginIsObservedJourney {
         #expect(startedAt["microseconds"] as? Int == Int(observed.startedAtMicroseconds))
         #expect(origin["tmuxPane"] as? String == "%origin-journey",
                 "the real composition root did not carry cowork's launch environment")
+        let agentSession = try #require(origin["agentSession"] as? [String: Any],
+                                        "the launched cowork did not record its agent session")
+        #expect(agentSession["providerID"] as? String == "Codex")
+        #expect(agentSession["nativeSessionID"] as? String == "live-agent")
         #expect(origin["workingDirectory"] as? String
                     == stage.root.resolvingSymlinksInPath().path,
                 "the real composition root did not carry cowork's launch directory")
