@@ -99,6 +99,71 @@ struct DispatchOriginCaptureTests {
         #expect(origin.workingDirectory == workingDirectory, sourceLocation: sourceLocation)
     }
 
+    struct AgentSessionCase: Sendable, CustomTestStringConvertible {
+        let name: String
+        let environment: [String: String]
+        let expectedProviderID: String?
+        let expectedNativeSessionID: String?
+        var testDescription: String { name }
+    }
+
+    private static let agentSessionCases = [
+        AgentSessionCase(
+            name: "Sidecar's explicit pair wins every fallback",
+            environment: [
+                "SIDECAR_AGENT_CLIENT": " Sidecar ",
+                "SIDECAR_AGENT_SESSION_ID": "  Cafe\u{301}  ",
+                "CODEX_SESSION_ID": "codex-fallback",
+                "CLAUDE_CODE_SESSION_ID": "claude-fallback",
+                "COPILOT_AGENT_SESSION_ID": "copilot-fallback",
+            ], expectedProviderID: "Sidecar", expectedNativeSessionID: "café"),
+        AgentSessionCase(
+            name: "Codex follows the explicit pair",
+            environment: ["CODEX_SESSION_ID": "  CODEX-SESSION  "],
+            expectedProviderID: "codex", expectedNativeSessionID: "codex-session"),
+        AgentSessionCase(
+            name: "Claude follows Codex",
+            environment: ["CLAUDE_CODE_SESSION_ID": "Claude-Session"],
+            expectedProviderID: "claude", expectedNativeSessionID: "claude-session"),
+        AgentSessionCase(
+            name: "Copilot is the final supported fallback",
+            environment: ["COPILOT_AGENT_SESSION_ID": "Copilot-Session"],
+            expectedProviderID: "copilot", expectedNativeSessionID: "copilot-session"),
+        AgentSessionCase(
+            name: "a plain shell observes no agent session",
+            environment: [:], expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "a provider without a Sidecar session is no identity",
+            environment: ["SIDECAR_AGENT_CLIENT": "sidecar"],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "a Sidecar session without a provider is no identity",
+            environment: ["SIDECAR_AGENT_SESSION_ID": "session-only"],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "a whitespace provider is not concrete",
+            environment: [
+                "SIDECAR_AGENT_CLIENT": " \t ",
+                "SIDECAR_AGENT_SESSION_ID": "session",
+            ], expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "CODEX_THREAD_ID is deliberately not an alias",
+            environment: ["CODEX_THREAD_ID": "not-a-session"],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "an invalid session records no fabricated fallback",
+            environment: ["CODEX_SESSION_ID": "session:main"],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "a control scalar records no agent session",
+            environment: ["CODEX_SESSION_ID": "session\u{0007}"],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+        AgentSessionCase(
+            name: "a session longer than Sidecar's ceiling records nothing",
+            environment: ["CODEX_SESSION_ID": String(repeating: "a", count: 65)],
+            expectedProviderID: nil, expectedNativeSessionID: nil),
+    ]
+
     private func expectOriginFrozen(
         from born: DispatchRecord,
         through rewrites: [(name: String, before: DispatchRecord, after: DispatchRecord)],
@@ -128,6 +193,20 @@ struct DispatchOriginCaptureTests {
         try expectOrdinaryOrigin(on: written)
         #expect(table.readProcessIDs == [900, 800, 700],
                 "capture stops at the nearest tty-owning ancestor")
+    }
+
+    @Test(arguments: agentSessionCases)
+    func `agent session capture follows the approved environment ladder`(
+        _ sample: AgentSessionCase
+    ) async throws {
+        let harness = Harness(table: Self.ordinaryTable(), environment: sample.environment)
+
+        let id = try await harness.dispatcher.dispatch(
+            task: "capture the accepting agent session", backend: "helper", workspace: .unconfined)
+        let origin = try #require(harness.records.writes.first { $0.id == id }?.origin)
+
+        #expect(origin.agentSession?.providerID == sample.expectedProviderID)
+        #expect(origin.agentSession?.nativeSessionID == sample.expectedNativeSessionID)
     }
 
     @Test func `the nearest tty owning ancestor wins over its tty less child and older parent`()

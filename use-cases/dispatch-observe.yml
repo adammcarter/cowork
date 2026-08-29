@@ -16,6 +16,49 @@ metadata:
   lifecycle: planned
 
 use_cases:
+  - id: dispatch.observe.accepting_agent_session_is_durable_and_exact
+    title: A dispatch records the accepting agent session exactly, when the launched cowork can observe a complete identity pair
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, observe, provenance, durability, sidecar]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: design, ref: "agent-session capture contract — process identity is not agent session identity"}
+          - {kind: defect, ref: "process id, launcher, terminal and tmux pane cannot safely identify the accepting agent session"}
+    actor: A downstream consumer filtering work by an agent session
+    intent: Match only work accepted by one exact agent session, even after cowork exits.
+    preconditions:
+      - Cowork was launched by an agent whose environment exposes a complete supported identity pair.
+    trigger: The agent dispatches work and the consumer later reads status or list.
+    scenarios:
+      - id: dispatch.observe.accepting_agent_session_is_durable_and_exact.main
+        kind: steps
+        steps:
+          - Launch cowork with an observed provider and native session id in its environment.
+          - Dispatch a real worker and allow it to finish.
+          - Read the durable record and both caller-facing renderers.
+    observable_outcomes:
+      - The provider and normalized native session id are one complete pair in the durable origin record.
+      - Missing, partial, or invalid identity inputs record no pair and render `none observed`.
+      - Status and list render the same escaped provider and session values.
+      - A later reader does not reconstruct the identity from its own environment.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.observe.status_reports_what_was_recorded
     title: Status answers every question from the record — state, verdict, backend, containment, output settlement, and where the worker was put
     lifecycle: planned

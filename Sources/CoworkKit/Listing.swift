@@ -564,6 +564,12 @@ public struct DispatchRow: Equatable, Sendable {
                        ?? "none observed"))
                 lines.append("origin-working-directory-display: "
                     + HostileScalars.escaping(origin.workingDirectory))
+                lines.append("origin-agent-provider-display: "
+                    + (origin.agentSession.map { HostileScalars.escaping($0.providerID) }
+                       ?? "none observed"))
+                lines.append("origin-agent-session-display: "
+                    + (origin.agentSession.map { HostileScalars.escaping($0.nativeSessionID) }
+                       ?? "none observed"))
             }
             return lines.joined(separator: "\n")
         }
