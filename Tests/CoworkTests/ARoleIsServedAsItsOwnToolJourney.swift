@@ -220,7 +220,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
 
         // Clause 9: ONE dispatch, never two.
         let listed = try #require(replies[4]).text
-        #expect(listed.components(separatedBy: "id: ").count - 1 == 1, """
+        #expect(listed.split(separator: "\n").filter { $0.hasPrefix("id: ") }.count == 1, """
         a role expands to exactly one dispatch: \(listed)
         """)
 
