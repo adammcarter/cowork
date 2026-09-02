@@ -39,11 +39,25 @@ public enum DispatchState: String, Codable, Sendable, CaseIterable {
     /// and NOT terminal.
     ///
     /// The distinction it carries is the whole live-session feature:
-    /// **`awaiting_input` is a worker still running; `needs_input` is a worker
-    /// that has gone.** They both mean "cowork is waiting for a person", and
-    /// they differ on the only thing an orchestrator needs to know — whether
-    /// replying is possible at all. A build that aliased them would leave a
-    /// caller replying into a dispatch whose worker exited minutes ago.
+    /// **`awaiting_input` is a conversation that can still be continued;
+    /// `needs_input` is one that cannot.** They both mean "cowork is waiting
+    /// for a person", and they differ on the only thing an orchestrator needs
+    /// to know — whether replying is possible at all. A build that aliased them
+    /// would leave a caller replying into a dispatch that had ended.
+    ///
+    /// **This used to be spelled as a live PROCESS**, following ADR 018 clauses
+    /// 1 and 2 (*"a live worker waiting for `send`"*, *"while the worker
+    /// remains alive"*), and it was exactly true while the only driver held one
+    /// process open for a whole conversation. `resume-per-turn` runs a
+    /// conversation one process per turn with nothing alive between them, and
+    /// replying is still possible — the handle is held and the next turn will
+    /// run — so the distinction the clauses give as their own reason survives
+    /// intact while the mechanism they used to phrase it does not.
+    ///
+    /// **The ADR's own words have not been amended, and that is the owner's to
+    /// do rather than this build's.** It is said here rather than left for
+    /// somebody to trip over: when a rule and a mechanism disagree, the two
+    /// must at least both be readable.
     ///
     /// Only a SUCCESSFUL interactive turn reaches it (clause 2): a failed turn
     /// ends the dispatch, and the station claims either way — the worker

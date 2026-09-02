@@ -157,6 +157,7 @@ use_cases:
       - The same row still dispatches perfectly well one-shot; the refusal narrows the conversation and nothing else.
       - A turn that issues no handle ends the session naming `session.no-continuation-handle`, and never leaves it `awaiting_input`.
       - Replying into that session is refused, and starts no second process — a fresh worker that remembered nothing would answer just as fluently.
+      - Cancelling a conversation leaves no worker running, including one whose turn was still being launched — a record saying cancelled and a live process are two different facts.
     host_applicability:
       - host_surface: claude.cli
         supported: true

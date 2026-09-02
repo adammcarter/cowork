@@ -1692,6 +1692,26 @@ public actor Registry {
         }
         switch await launcher.launchTurn(id, resuming: handle, carrying: message) {
         case let .launched(deliveredAtExec):
+            // AN ENDING MAY HAVE WON WHILE THE SPAWN WAS RUNNING, and this is
+            // the one window in this driver where a worker could outlive the
+            // thing answerable for it. `launchTurn` suspends — it reads the
+            // record, reloads the row, resolves the workspace and forks — and a
+            // `cancel` arriving inside it settles the record, gives the slot up
+            // and takes the guardian away. The launch then attaches a LIVE
+            // worker to a dispatch that is already over: nothing supervises it,
+            // the drain has given up its slot, and it goes on running in the
+            // user's directory with nothing able to stop it.
+            //
+            // So the ending is re-read HERE, with no suspension between the
+            // read and the containment, and the worker this call just made is
+            // stopped. No evidence is settled: the ending that won settled its
+            // own, and a second settlement written over it would replace a real
+            // transcript after the waiters it released had already gone.
+            guard conversations[id] != nil, let current = try? records.record(id),
+                  !current.state.isTerminal else {
+                if let orphan = takeGuardian(of: id) { _ = await orphan.terminate(.cancelled) }
+                return
+            }
             // Only where the exec IS the delivery. A row that writes its task
             // to the worker's stdin has a hand-over cowork has not watched
             // finish, and `complete` there would vouch for bytes nobody saw

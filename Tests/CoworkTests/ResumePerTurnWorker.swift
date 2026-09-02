@@ -142,6 +142,30 @@ enum ResumePerTurnWorkers {
         """
     }
 
+    /// Opens the conversation briskly, and then makes every LATER turn a long
+    /// one that writes down its own pid before it starts waiting.
+    ///
+    /// The pid is what makes containment checkable from outside. "The record
+    /// says cancelled" is not the same claim as "no worker is still running" —
+    /// a process cowork lost track of would satisfy the first and leave the
+    /// user's directory being written to by something nothing can stop.
+    static func openingThenLingering(recording pidFile: String,
+                                     issuing handle: String, seconds: Int) -> String {
+        """
+        \(findingTheHandle)
+        if [ -n "$resumed" ]; then
+          trap 'exit 143' TERM
+          printf '%s\\n' "$$" >> '\(pidFile)'
+          printf '{"h":"%s","text":"A LONG TURN"}\\n' "$resumed"
+          sleep \(seconds) &
+          wait $!
+          exit 0
+        fi
+        printf '{"h":"%s","text":"OPENED"}\\n' '\(handle)'
+        exit 0
+        """
+    }
+
     /// Takes its turn and stays alive, so a journey can ask what happens to a
     /// reply while a turn is genuinely in flight.
     ///
@@ -211,3 +235,18 @@ func launchesRecorded(in file: String) -> Int {
     guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return 0 }
     return text.split(separator: "\n", omittingEmptySubsequences: true).count
 }
+
+/// Every pid a lingering worker wrote down. Empty when none ever started, which
+/// is a perfectly good outcome for a turn contained before its spawn.
+func pidsRecorded(in file: String) -> [pid_t] {
+    guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return [] }
+    return text.split(separator: "\n", omittingEmptySubsequences: true).compactMap {
+        pid_t($0.trimmingCharacters(in: .whitespaces))
+    }
+}
+
+// Whether a pid is still there is asked with `stillRunning`, which the shared
+// stage already owns (`JourneyStage.swift`). It asks the KERNEL rather than a
+// record, which is the whole point of the question here: a record saying
+// `cancelled` and a worker still writing to somebody's directory are two
+// different facts, and only one of them is in the store.

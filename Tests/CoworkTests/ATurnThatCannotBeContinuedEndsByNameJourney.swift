@@ -129,6 +129,53 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         """)
     }
 
+    /// **Cancelling a conversation leaves no worker behind — including one
+    /// whose turn was still being launched.**
+    ///
+    /// A turn's spawn is started off the reply, so there is a window in which an
+    /// ending can win with a process about to exist. A build that let the
+    /// launch complete regardless would attach a live worker to a record that
+    /// had already settled: nothing supervises it, the shutdown drain has given
+    /// its slot up, and it goes on running in the user's directory with nothing
+    /// able to stop it. `cancelled` on the record and a live process are two
+    /// different facts, and this asks the kernel about the second.
+    @Test func `cancelling a conversation leaves no worker running`() throws {
+        let pids = stage.path("lingering-pids")
+        let worker = try stage.script("lingering", ResumePerTurnWorkers
+            .openingThenLingering(recording: pids, issuing: "handle-lingering", seconds: 30))
+        let environment = try stage.configured(
+            stage.resumePerTurnBackend("lingering", running: worker))
+
+        let replies = try liveSession([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch",
+                         ["intent": "a journey dispatch", "task": turnPayload("open it"),
+                          "backend": "lingering", "workspace": NSNull(), "interactive": true]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "reply",
+                               ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
+                                "message": turnPayload("a turn nobody waits for")]) },
+            // Straight after the admission, which is deliberately the moment the
+            // spawn may not have happened yet.
+            { replies in .call(id: 5, "cancel", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 6, "status", ["id": dispatched(replies, at: 2)]) },
+        ], environment: environment)
+
+        let ended = try #require(replies[6]).text
+        #expect(fact("state", in: ended) == "cancelled", "\(ended)")
+
+        // Whichever way the race went — contained before the spawn, or after —
+        // the invariant is the same and it is the one that matters.
+        for pid in pidsRecorded(in: pids) {
+            #expect(!stillRunning(pid), """
+            a worker from a cancelled conversation is still running as \(pid). \
+            The record says cancelled and the process disagrees.
+            """)
+        }
+    }
+
     /// The same row dispatched ONE-SHOT is untouched. The refusal above narrows
     /// the conversation and nothing else.
     @Test func `the same row still dispatches perfectly well one-shot`() throws {
