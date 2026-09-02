@@ -99,6 +99,20 @@ struct ResumePerTurnConversation {
     /// asked for first, which on a three-turn conversation is two thirds of it.
     private var accumulated: CapturedOutput?
 
+    /// Whether the capture of the guardian this process is still holding has
+    /// already been folded in.
+    ///
+    /// **The one thing that makes appending idempotent**, and it was found by a
+    /// mutation rather than by reasoning: a conversation is folded from the
+    /// turns that reached a boundary plus the one that did not, and a `finish`
+    /// arrives from `awaiting_input` — where the last turn DID reach a boundary
+    /// and is already in. Folding the same guardian's rings again wrote the
+    /// worker's final answer down twice, in a transcript with nothing anywhere
+    /// to say it had not been given twice.
+    ///
+    /// True from a turn boundary until the next launch replaces the guardian.
+    var lastTurnFolded = false
+
     init(field: String, bounds: SessionBounds) {
         self.field = field
         self.bounds = bounds
@@ -121,8 +135,12 @@ struct ResumePerTurnConversation {
     ///
     /// Takes the last turn rather than assuming it was already accumulated,
     /// because a settlement can arrive on a turn that never reached the turn
-    /// boundary: a cancellation mid-turn, or a ceiling.
+    /// boundary: a cancellation mid-turn, or a ceiling. And ignores it when it
+    /// WAS already accumulated — a `finish` or a `cancel` from
+    /// `awaiting_input`, where the guardian still held is one whose turn is
+    /// long over and already counted.
     func sealing(_ last: CapturedOutput?) -> CapturedOutput? {
+        guard !lastTurnFolded else { return accumulated }
         var whole = self
         whole.accumulate(last)
         return whole.accumulated

@@ -131,6 +131,21 @@ struct AConversationRunsOneProcessPerTurnJourney {
         #expect(said.contains(turnPayload("turn one")), "\(said)")
     }
 
+    /// Appended ONCE each. A conversation is folded together from turns that
+    /// ended and the one that had not, and a turn counted in both halves would
+    /// hand a caller a transcript in which the last thing the worker said
+    /// happened twice — the same answer, apparently given again, with nothing
+    /// anywhere to say it did not.
+    @Test func `no turn's answer is written down twice`() throws {
+        let replies = try threeTurnsAndAClose()
+        let said = spokenOnStdout(try #require(replies[9]).text)
+
+        for turn in ["turn one", "turn two", "turn three"] {
+            let spoken = said.components(separatedBy: turnPayload(turn)).count - 1
+            #expect(spoken == 1, "\(turn) was spoken \(spoken) times in one transcript. \(said)")
+        }
+    }
+
     @Test func `finish from the awaited turn commits the session succeeded`() throws {
         let replies = try threeTurnsAndAClose()
         let closing = try #require(replies[8])

@@ -1654,6 +1654,11 @@ public actor Registry {
         // that never reached this boundary — and doing both to one turn would
         // write its bytes down twice.
         conversation.accumulate(await guardian.captured)
+        // And it must not be folded a second time. The guardian stays in the
+        // table until the next launch replaces it, so a `finish` or a `cancel`
+        // arriving from `awaiting_input` reaches settlement holding a capture
+        // that is already in.
+        conversation.lastTurnFolded = true
         conversation.handle = handle
         conversations[id] = conversation
 
@@ -1691,6 +1696,9 @@ public actor Registry {
             // to the worker's stdin has a hand-over cowork has not watched
             // finish, and `complete` there would vouch for bytes nobody saw
             // arrive — the turn boundary settles it honestly instead.
+            // A new process, with rings of its own: whatever settlement folds
+            // in from here is this turn's and has not been counted.
+            conversations[id]?.lastTurnFolded = false
             guard deliveredAtExec else { return }
             amend(id) { current in
                 guard current.session?.currentTurn == turn else { return nil }
