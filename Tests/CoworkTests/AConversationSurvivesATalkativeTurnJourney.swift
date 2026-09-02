@@ -1,3 +1,4 @@
+//: @use-case:session.a_conversation_survives_a_talkative_turn
 import Foundation
 import Testing
 
@@ -99,3 +100,4 @@ struct AConversationSurvivesATalkativeTurnJourney {
                 "and the conversation closed on its own terms. \(closed)")
     }
 }
+//: @use-case:end session.a_conversation_survives_a_talkative_turn
