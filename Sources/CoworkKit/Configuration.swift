@@ -113,6 +113,9 @@ public struct Configuration: Equatable, Sendable {
         /// configuration error a reason to refuse service rather than something
         /// to discover on the first dispatch.
         case modelArgsNameNoModel(table: String)
+        /// `effort_args` that names no `{effort}`. The model's twin, and the
+        /// same hazard: a flag whose value would be whatever came next.
+        case effortArgsNameNoEffort(table: String)
         /// A row declares both a model mechanism and a session driver.
         ///
         /// `SessionSelection` is a driver plus bounds and holds no grammar by
@@ -305,7 +308,7 @@ public struct Configuration: Equatable, Sendable {
         // The model, which belongs to the DISPATCH and not to the row. A row is
         // model-aware because it declares this and never because `{model}` was
         // sighted in `args`.
-        "model_args",
+        "model_args", "effort_args",
         // CLI credential pair: where to READ the secret, and which child-env
         // KEY to write it under. Both are acted on at dispatch (ADR 006 clause 9).
         "credential", "credential_env",
@@ -822,6 +825,25 @@ public struct Configuration: Equatable, Sendable {
             modelArguments = arguments
         }
 
+        var effortArguments: [String] = []
+        if let declared = table["effort_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "effort_args",
+                                 wanted: "a list of strings")
+            }
+            // Substring, never whole-element: `["-c", "model_reasoning_effort={effort}"]`
+            // is the shape this is FOR, and a whole-element check would refuse
+            // it and be wrong.
+            //
+            // Refused at LOAD exactly as `model_args` naming no `{model}` is:
+            // such a row takes an effort at dispatch and hands the worker a
+            // flag pointing at whatever came next in the argv.
+            guard arguments.contains(where: { $0.contains(Invocation.effortToken) }) else {
+                throw .effortArgsNameNoEffort(table: source)
+            }
+            effortArguments = arguments
+        }
+
         // Credential pair: reference + destination key. A half is refused
         // rather than guessed; a protected destination is refused at load as
         // the first lock (dispatch re-checks with `ChildEnvironment.isProtected`).
@@ -991,6 +1013,7 @@ public struct Configuration: Equatable, Sendable {
                            continuationField: continuationField,
                            resumeArguments: resumeArguments,
                            modelArguments: modelArguments,
+                           effortArguments: effortArguments,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey),
                 path,

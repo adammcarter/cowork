@@ -90,6 +90,10 @@ public struct DispatchStatus: Equatable, Sendable {
     /// is precisely the row where a reconstructed one would look plausible and
     /// be a model nobody chose.
     public let model: String?
+    /// How hard this dispatch was told to think, or `nil` where nobody said.
+    /// Beside the model and read the same way: absent means the caller named
+    /// none, never that cowork chose one quietly.
+    public let effort: String?
     /// What the workspace grant BOUGHT on the transport that ran — a starting
     /// directory, or a boundary the tool surface enforces. `nil` where no grant
     /// was made, and where a pre-route record cannot say which transport ran.
@@ -143,6 +147,7 @@ public struct DispatchStatus: Equatable, Sendable {
                 continuationHandle: String? = nil,
                 usage: UsageEvidence? = nil,
                 model: String? = nil,
+                effort: String? = nil,
                 workspaceSemantics: WorkspaceSemantics? = nil,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
@@ -172,6 +177,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.continuation = continuation
         self.continuationHandle = continuationHandle
         self.model = model
+        self.effort = effort
         self.workspaceSemantics = workspaceSemantics
         self.provisioned = provisioned
         self.teardown = teardown
@@ -341,6 +347,12 @@ public extension DispatchStatus {
         // supplied.
         if let model {
             lines.append("model: \(HostileScalars.escaping(model))")
+        }
+        // Beside the model, on the same rule: shown only where a caller named
+        // one, because a line on a dispatch that named none would be cowork
+        // stating something nobody supplied.
+        if let effort {
+            lines.append("effort: \(HostileScalars.escaping(effort))")
         }
         // WHICH SNAPSHOT ADMITTED THIS, under the same key `capabilities` and
         // `hands` already open with, so a caller comparing a finished dispatch
@@ -1255,6 +1267,7 @@ public struct Status: Sendable {
             // stored, and the one thing that tells a model somebody named apart
             // from a row somebody named whole.
             model: record.route.model,
+            effort: record.effort,
             // The same route, answering a different question: not which model
             // ran, but what the directory it was given actually bought.
             workspaceSemantics: WorkspaceSemantics.of(route: record.route,

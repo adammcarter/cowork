@@ -107,6 +107,16 @@ public struct DispatchRecord: Equatable, Sendable {
     /// and also a run that issued nothing. `ContinuationHandle.read` tells the
     /// two apart the only way anyone can: by asking the transcript as well.
     public private(set) var continuationHandle: String?
+    /// HOW HARD this dispatch was told to think, when a caller said.
+    ///
+    /// Beside the route rather than inside it, because the route says which
+    /// worker runs and this qualifies a run whose worker is already chosen —
+    /// and because the route is versioned bytes every reader already agrees
+    /// about, while this is an optional field an older reader ignores.
+    ///
+    /// `nil` is a dispatch that named none, which is every record written
+    /// before this existed and every row that takes no effort.
+    public private(set) var effort: String?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran, decided once at
     /// dispatch and never derived again.
     ///
@@ -259,6 +269,7 @@ public struct DispatchRecord: Equatable, Sendable {
                 workspace: ResolvedWorkspace?, session: LiveSession? = nil,
                 capture: CaptureState? = .active, standing: StandingEvidence? = nil,
                 continuation: ContinuationEvidence? = nil,
+                effort: String? = nil,
                 route: DispatchRoute = .exactCLI,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
@@ -286,6 +297,7 @@ public struct DispatchRecord: Equatable, Sendable {
         // Nothing has run, so nothing has issued a handle. It arrives with the
         // evidence for the ending and never before it.
         self.continuationHandle = nil
+        self.effort = (effort?.isEmpty == false) ? effort : nil
         self.id = id
         self.backend = backend
         self.task = task

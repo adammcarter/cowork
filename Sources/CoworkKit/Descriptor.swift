@@ -158,6 +158,15 @@ public struct Descriptor: Equatable, Sendable {
     /// Empty is a row that takes no dispatch-time model, and a model named
     /// against one is refused rather than dropped.
     public let modelArguments: [String]
+    /// The arguments that name how hard the worker should think, with
+    /// `{effort}` standing where the value goes.
+    ///
+    /// The model's twin: same substring rule, same refusal at load when the
+    /// array names no `{effort}`, same meaning when empty — a row that takes no
+    /// dispatch-time effort, and an effort named against one is refused rather
+    /// than dropped. Separate from `modelArguments` because the two choices are
+    /// independent, and a row that had to bake either was a row per pair.
+    public let effortArguments: [String]
     /// Where cowork READS the secret for this CLI row (`credential = "env:NAME"`).
     ///
     /// BUILDER: surface only — red tests of ADR 006 clause 9 need the field so
@@ -210,12 +219,14 @@ public struct Descriptor: Equatable, Sendable {
         continuationField: String? = nil,
         resumeArguments: [String] = [],
         modelArguments: [String] = [],
+        effortArguments: [String] = [],
         credential: CredentialReference? = nil,
         credentialEnvironmentKey: String? = nil
     ) {
         self.continuationField = continuationField
         self.resumeArguments = resumeArguments
         self.modelArguments = modelArguments
+        self.effortArguments = effortArguments
         self.credential = credential
         self.credentialEnvironmentKey = credentialEnvironmentKey
         self.executable = executable
@@ -263,4 +274,9 @@ public struct Descriptor: Equatable, Sendable {
     /// reached a descriptor at all, because the reader refuses it where the
     /// line was written.
     public var takesModel: Bool { !modelArguments.isEmpty }
+
+    /// Whether this row takes an effort at dispatch. Read the same way
+    /// `takesModel` is, and refused the same way when one is named against a
+    /// row that declares none.
+    public var takesEffort: Bool { !effortArguments.isEmpty }
 }

@@ -155,6 +155,11 @@ public struct Dispatcher: Sendable {
             /// baked with and answer as though the caller's model had been
             /// honoured.
             case modelNotDeclared(named: String, row: String)
+            /// An effort was named against a row that declares no `effort_args`.
+            /// The model's twin, and refused for the same reason: dropping it
+            /// would run the row at whatever effort it was baked with while the
+            /// caller believed they had chosen.
+            case effortNotDeclared(named: String, row: String)
             /// A teardown was declared for a workspace cowork will not own.
             /// Only a provisioned directory is cowork's to remove (ADR 027
             /// clause 1); a declaration against a caller grant or no directory
@@ -413,6 +418,13 @@ public struct Dispatcher: Sendable {
                 `model_args`, so there is nowhere to put one. Cowork will not drop it and run \
                 whatever the row was baked with — dispatch \(row) on its own, or give the row a \
                 `model_args` naming `{model}`.
+                """
+            case let .refused(.effortNotDeclared(named, row)):
+                """
+                dispatch.effort_not_declared: \(named) names an effort and \(row) declares no \
+                `effort_args`, so there is nowhere to put one. Cowork will not drop it and run \
+                whatever the row was baked with — dispatch \(row) without an effort, or give the \
+                row an `effort_args` naming `{effort}`.
                 """
             case .refused(.teardownNeedsProvisionedWorkspace):
                 """
@@ -773,6 +785,10 @@ public struct Dispatcher: Sendable {
         backend name: String,
         workspace: Workspace,
         interactive: Bool = false,
+        /// How hard the worker should think, when the caller names it. Refused
+        /// by name against a row that declares no `effort_args`, never dropped:
+        /// a caller who chose must not get whatever the row was baked with.
+        effort: String? = nil,
         standing: String? = nil,
         teardown: TeardownRequest? = nil,
         /// WHAT THIS DISPATCH IS FOR, in the handing-over caller's words — five
@@ -1038,9 +1054,19 @@ public struct Dispatcher: Sendable {
             provisioned = nil
         }
 
+        // An effort named against a row with nowhere to put one. Refused BY
+        // NAME rather than dropped, on the rule the model keeps one door along:
+        // running the row at whatever it was baked with, while the caller
+        // believes they chose, is the silent degradation ADR 016 clause 4
+        // forbids. Ahead of the launch, because for an argv row the spawn IS
+        // the disclosure of the task and no later refusal takes it back.
+        if effort?.isEmpty == false, !backend.takesEffort {
+            throw .refused(.effortNotDeclared(named: name, row: route.row ?? name))
+        }
+
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
-                                resuming: nil, route: route,
+                                resuming: nil, route: route, effort: effort,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
@@ -1189,6 +1215,11 @@ public struct Dispatcher: Sendable {
         continuation: ContinuationEvidence?,
         resuming handle: String?,
         route: DispatchRoute,
+        /// How hard this worker should think, when the caller named it. The
+        /// model's twin, handed down the same way rather than re-derived: this
+        /// is the layer that writes the record, and what it writes was decided
+        /// once, above, by whoever knew.
+        effort: String?,
         id dispatchID: DispatchID? = nil,
         rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
         teardown: TeardownDeclaration? = nil,
@@ -1286,6 +1317,7 @@ public struct Dispatcher: Sendable {
                                // reason once more: re-splitting this record's
                                // `backend` afterwards is reconstruction, and
                                // reconstruction can disagree with what ran.
+                               effort: effort,
                                route: route,
                                // Whether COWORK created this directory, and the
                                // teardown the caller declared over it — both
@@ -1357,7 +1389,7 @@ public struct Dispatcher: Sendable {
         // what ran.
         let invocation = Invocation.building(task, with: backend, in: granted,
                                              standingCarrier: carrier?.path, resuming: handle,
-                                             model: route.model)
+                                             model: route.model, effort: effort)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -1909,6 +1941,12 @@ public struct Dispatcher: Sendable {
             // the successor keeps it so the conversation stays followable
             // without anybody re-splitting a name again.
             route: record.route == .unrecorded ? .exactCLI : record.route,
+            // INHERITED, unlike the standing prose one line above, and the
+            // difference is what each one is. Prose is something a caller says
+            // to this worker; effort is part of how the predecessor was run, so
+            // a continuation that quietly dropped it would think less hard than
+            // the run it continues while reporting itself a continuation.
+            effort: record.effort,
             // WHAT THE NEW WORK IS FOR, handed down. It was validated at the
             // top of this call and then never passed on, so every dispatch
             // `resume` minted was sealed with `intent: null` however carefully

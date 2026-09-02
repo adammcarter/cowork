@@ -75,6 +75,21 @@ public struct Invocation: Equatable, Sendable {
     /// produce a second element — so one declared argument still yields exactly
     /// one argv element.
     static let modelToken = "{model}"
+    /// How hard the worker should think, named at dispatch time — meaningful in
+    /// `effort_args` and nowhere else.
+    ///
+    /// The model's twin in every respect, and a separate token rather than a
+    /// second use of `{model}` because they are two independent choices: the
+    /// same model runs at several efforts and the same effort applies to
+    /// several models. A row that baked one in was a row per PAIR, which is how
+    /// six codex rows came to differ in two values and repeat twenty arguments.
+    ///
+    /// Substring, like the model, so `["-c", "model_reasoning_effort={effort}"]`
+    /// works — that shape is the whole point, since this value arrives as part
+    /// of a larger argument rather than as one of its own. Replacing bytes
+    /// inside one element cannot produce a second element, so one declared
+    /// argument still yields exactly one argv element.
+    static let effortToken = "{effort}"
 
     /// Build the invocation this descriptor makes of this task, in this
     /// workspace, pointing at this dispatch's standing carrier.
@@ -89,7 +104,8 @@ public struct Invocation: Equatable, Sendable {
         in workspace: ResolvedWorkspace? = nil,
         standingCarrier carrier: String? = nil,
         resuming handle: String? = nil,
-        model: String? = nil
+        model: String? = nil,
+        effort: String? = nil
     ) -> Invocation {
         var arguments: [String]
         var stdin: Data?
@@ -136,6 +152,24 @@ public struct Invocation: Equatable, Sendable {
                 // another token. A model whose bytes are `{task}` reaches the
                 // worker as `{task}`.
                 $0.replacingOccurrences(of: modelToken, with: model)
+            }
+        }
+
+        // Straight after the model, and for the same reason the model comes
+        // first: these two together say WHICH WORKER RUNS, and the arrays below
+        // qualify a run whose worker is already chosen. Ordering is observable
+        // to a real agent, so it is decided here rather than left to whoever
+        // wrote the launch.
+        //
+        // Only when there is an effort to name, on the rule every array here
+        // keeps: a flag with nothing after it is worse than no flag at all.
+        if let effort, !descriptor.effortArguments.isEmpty {
+            arguments += descriptor.effortArguments.map {
+                // Rendered from the DECLARED argument, never from anything
+                // already rendered, so an inserted value is opaque: never
+                // re-scanned and never able to become another token. An effort
+                // whose bytes are `{model}` reaches the worker as `{model}`.
+                $0.replacingOccurrences(of: effortToken, with: effort)
             }
         }
 
