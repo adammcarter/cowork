@@ -159,3 +159,4 @@ struct ARowNamesItsCredentialOnceTests {
                 == .protectedEnvironmentKey(table: "cli.cursor", key: name))
     }
 }
+//: @use-case:end dispatch.configuration.a_row_names_its_credential_once

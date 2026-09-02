@@ -310,3 +310,108 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.configuration.a_secret_written_into_a_rows_environment_is_refused_by_name
+    title: A secret written into a row's environment table is refused, and the row is told where it belongs
+    lifecycle: planned
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-006, adr-005, configuration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 1 — configuration stores references; a literal secret is refused rather than used"}
+          - {kind: adr, ref: "ADR 006 clause 4 — a diagnostic is a sink a secret may not enter"}
+          - {kind: adr, ref: "ADR 005 clause 2 — a configuration error refuses service rather than being met on the first dispatch"}
+          - {kind: defect, ref: "measured 2026-09-02 in a live ~/.cowork/config.toml: a [cli.*.env] entry held an API key in plaintext, and cowork loaded it and handed it to the worker without comment. The same secret under `credential`, or inside a provider's URL, was already refused"}
+          - {kind: decided, ref: "2026-09-02: on the KEY'S NAME and never on the value. A rule reading entropy, length or prefixes would refuse an innocent setting on a bad day and pass a short key on a good one, and a user could predict neither"}
+          - {kind: decided, ref: "2026-09-02: ONE vocabulary of credential names, shared with the URL query rule rather than copied. A list kept in two places is a door left open in the shape of the door that was just closed"}
+          - {kind: decided, ref: "2026-09-02: an environment variable name matches on what it ENDS with, because a real one is prefixed by whoever owns it. A rule matching anywhere in the name would take SSH_AUTH_SOCK away from every worker that needs it"}
+    actor: A user who got an agent CLI working by exporting a key and pasted the export into their config
+    intent: Be told the key is now in a committable file, rather than have cowork quietly use it.
+    preconditions:
+      - A `[cli.*]` row declares an `env` table.
+    trigger: The row is read at configuration load.
+    scenarios:
+      - id: dispatch.configuration.a_secret_written_into_a_rows_environment_is_refused_by_name.main
+        kind: steps
+        steps:
+          - Load rows whose environment table declares a key named for a secret — the bare word, the vendor-prefixed word, and the two-word endings, in lower, upper and mixed case.
+          - Load the ordinary settings that must survive, including the four in the owner's live configuration and the near misses a substring rule gets wrong.
+          - Read what a refusal says, and check the secret is not in it.
+          - Load a row that takes the recommended route instead, and one that writes its secret as a number rather than a string.
+          - Start the built executable against a file holding a poisoned row.
+    observable_outcomes:
+      - A `[cli.*.env]` key whose name says it carries a secret refuses the whole file at load, before any tool is served.
+      - The refusal names the row, the key, and both keys to use instead, so the reader fixes it without going hunting.
+      - The refusal never repeats the value, whatever it was.
+      - The decision is on the NAME only — a key written as a number is still refused as a secret rather than reported as the wrong type.
+      - "The vocabulary is the same one the provider URL rule uses: a name added to it refuses that name in both places at once."
+      - An environment name matches on what it ENDS with, so `SSH_AUTH_SOCK`, `SSH_KEY_PATH`, `GITHUB_TOKEN_FILE`, `AWS_ACCESS_KEY_ID` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` all still load.
+      - The four settings in the owner's live configuration — `GROK_CLAUDE_MCPS_ENABLED`, `OPENCODE_MODEL`, `CODEX_HOME`, `XDG_CONFIG_HOME` — all still load, because a false positive here costs a working machine and leaks nothing.
+      - A row that points at its secret with `credential` still loads and still hands the worker the value, so the refusal cannot be satisfied by breaking the route it recommends.
+      - "NOT CLAIMED, decided rather than overlooked — any judgement about the VALUE. Cowork never asks whether a value looks like a key, so no vendor's key format can be one cowork failed to recognise."
+      - "NOT CLAIMED — `[cli.*.isolate]`. Its `seed` names a FILE to copy, not a secret value, and the isolate block is untouched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.configuration.a_row_names_its_credential_once
+    title: A row names its credential once, and the worker is handed a variable of that name
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, configuration, credentials]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 1 — a row points at its secret and never holds one"}
+          - {kind: adr, ref: "ADR 006 clause 6 — a credential's destination key is a child-env write, and an execution-sensitive destination is refused"}
+          - {kind: decided, ref: "2026-09-02: the ordinary row writes one name twice and is not making the second decision at all. `credential_env` stays, and still wins where it is written, for the CLI that wants the secret under a name of its own"}
+          - {kind: decided, ref: "2026-09-02: only one half of the both-or-neither rule relaxes. `credential_env` with no `credential` names a destination for a secret nothing points at, and stays refused"}
+    actor: A user writing a row for an agent CLI that reads its key from the variable it is stored under
+    intent: Say the name once.
+    preconditions:
+      - A `[cli.*]` row declares `credential` as an `env:` reference.
+    trigger: The row is read at configuration load, and then dispatched to.
+    scenarios:
+      - id: dispatch.configuration.a_row_names_its_credential_once.main
+        kind: steps
+        steps:
+          - Load a row declaring `credential` and no `credential_env`, and dispatch to it against an environment holding the secret.
+          - Read the variables the worker was actually spawned with.
+          - Load the same row with a DIFFERENT `credential_env`, and with an identical one, and dispatch to each.
+          - Load a row declaring `credential_env` alone, and a row whose credential names a protected variable.
+          - Start the built executable against a file whose row names its credential once.
+    observable_outcomes:
+      - "`credential` alone is a complete statement: the worker's environment carries a variable named after the credential, holding the resolved value."
+      - A stated `credential_env` always wins, and the defaulted name never arrives beside it.
+      - An identical `credential_env` still loads, because that is what is written in real configurations today.
+      - "`credential_env` with no `credential` is still refused by name, and the refusal names the missing key."
+      - A defaulted destination goes through the same protected-key lock a stated one does, so `credential = "env:PATH"` is refused rather than handing a worker its secret as the PATH it executes from.
+      - The shortest correct row is one the built server serves, because it is the form a refusal elsewhere recommends.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

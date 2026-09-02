@@ -43,6 +43,11 @@ struct ABrokenFileIsRefusedJourney {
     /// The same file with nothing wrong with it. Without this the suite could
     /// pass while cowork refused every configuration ever written, including
     /// the good ones.
+    ///
+    /// `cli.frugal` names its credential ONCE — no `credential_env` beside it —
+    /// because the shortest correct row is the one a refusal above recommends,
+    /// and a build that refused it would be sending users to a form it does not
+    /// accept.
     @Test func `a file with nothing wrong with it is served`() throws {
         let replies = try serving("""
         [cli.honest]
@@ -50,6 +55,13 @@ struct ABrokenFileIsRefusedJourney {
         args = ["-c", "true", "{task}"]
         task_delivery = "argv"
         verdict = "exit_code"
+
+        [cli.frugal]
+        executable = "/bin/sh"
+        args = ["-c", "true", "{task}"]
+        task_delivery = "argv"
+        verdict = "exit_code"
+        credential = "env:SOME_API_KEY"
 
         [provider.local]
         base_url = "http://127.0.0.1:8062"
@@ -160,6 +172,22 @@ struct ABrokenFileIsRefusedJourney {
         [provider.local]
         base_url = "https://api.example.com/v1?api_key=sk-journey-literal-secret-value"
         kind = "openai_compatible"
+
+        """),
+        // THE THIRD DOOR, and the one a real configuration walked through.
+        // Measured 2026-09-02 in a live `~/.cowork/config.toml`: the secret was
+        // not in `credential` and not in a URL, it was a `[cli.*.env]` entry in
+        // plaintext, and cowork loaded it and handed it to the worker. Refused
+        // on the KEY'S NAME, so no judgement about the value can be one a user
+        // cannot predict.
+        ("a secret written into a row's environment table", """
+        [cli.one]
+        executable = "/bin/sh"
+        args = ["{task}"]
+        task_delivery = "argv"
+
+        [cli.one.env]
+        CURSOR_API_KEY = "sk-journey-literal-secret-value"
 
         """),
         // A row that would launch a worker with no task at all, and then report

@@ -233,3 +233,4 @@ struct ASecretWrittenIntoARowsEnvironmentIsRefusedTests {
                 "the wrong-type refusal would not mention the fix: \(String(describing: refused))")
     }
 }
+//: @use-case:end dispatch.configuration.a_secret_written_into_a_rows_environment_is_refused_by_name

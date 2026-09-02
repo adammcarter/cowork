@@ -1,4 +1,3 @@
-//: @use-case:dispatch.configuration.a_secret_written_into_a_rows_environment_is_refused_by_name
 @testable import CoworkKit
 import Foundation
 import Testing
