@@ -90,8 +90,8 @@ enum CredentialShapedName {
     static func theCredentialPair(naming key: String) -> String {
         """
         the value belongs in the .env file beside this configuration; \
-        the row names it with credential = "env:\(key)", and \
-        credential_env = "\(key)" only where the worker wants another variable name
+        the row names it with credential = "env:\(key)", and adds \
+        credential_env = "\(key)" only to name the variable the worker receives it in
         """
     }
 }
