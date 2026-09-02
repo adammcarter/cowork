@@ -9,7 +9,7 @@ import Foundation
 /// cedes it — so a bounded run still ends at its own deadline, which is what
 /// these tests are asking about.
 func runWorker(_ invocation: Invocation, in workspace: ResolvedWorkspace? = nil,
-                within bound: ExecutionBound = .default,
+                within bound: ExecutionBound = .unbounded,
                 markedAs mark: DispatchID? = nil) async throws -> CompletedRun {
     let guardian = Guardian(invocation: invocation, workspace: workspace, bound: bound,
                             mark: mark, channel: nil,

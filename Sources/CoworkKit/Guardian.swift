@@ -480,12 +480,18 @@ public actor Guardian {
     }
 
     /// How long this worker has left before its total ceiling, or `nil` when
-    /// there is no ceiling left to run — nothing was started, or the run is
-    /// already over.
+    /// there is no ceiling to run at all.
+    ///
+    /// THREE things return nil and they are all the same answer to the caller —
+    /// there is nothing here to wait out. Nothing was started; the run is
+    /// already over; or the row declared no `timeout_seconds`, which is now the
+    /// ordinary case rather than an exotic one. A supervisor reads this to
+    /// decide whether to wait at all, so nil must never be filled in with a
+    /// number on the way past.
     ///
     /// Measured from the SPAWN rather than from the moment somebody asked, so
     /// a supervisor that arrives late inherits what is left of the worker's
-    /// wall time instead of granting it a fresh hour (ADR 019 clause 4).
+    /// wall time instead of granting it a fresh ceiling (ADR 019 clause 4).
     public var untilCeiling: Duration? {
         switch phase {
         case .notSpawned, .preventedBefore, .reaped: nil
@@ -598,7 +604,10 @@ public actor Guardian {
 
         let identity = Identity(pid: pid, group: pid)
         phase = .live(identity)
-        deadline = .now + bound.total
+        // Only where the row asked for one. No total is no deadline — not a
+        // distant one — so nothing here can ever produce a `timed_out` verdict
+        // off a bound nobody chose.
+        deadline = bound.total.map { .now + $0 }
 
         // The ledger entry, written the moment the pid exists (ADR 022 clause
         // 7). The start time travels with it because the pid alone is

@@ -287,7 +287,7 @@ use_cases:
       mode: none
 
   - id: dispatch.endpoint.a_deadline_is_cowork_stopping_its_wait
-    title: An endpoint dispatch runs under the standing ceiling, and reaching it is timed_out with an unknown remote outcome
+    title: An endpoint dispatch runs under no ceiling cowork chose, and a deadline ending is timed_out with an unknown remote outcome
     lifecycle: active
     value_tier: core
     journey_role: edge
@@ -298,7 +298,7 @@ use_cases:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "the bounds — an endpoint dispatch gets ExecutionBound.default, exactly as a CLI backend that declares no timeout does; a per-provider deadline is out of this bite and named as out"}
+          - {kind: design, ref: "the bounds — an endpoint dispatch gets no ceiling, exactly as a CLI backend that declares no timeout does; a per-provider deadline is out of this bite and named as out, so there is no key that could give one"}
           - {kind: design, ref: "the ending table — cowork's own deadline is timed_out, and an endpoint dispatch never carries exit_code_only in ANY ending"}
           - {kind: design, ref: "endpoint.remote_outcome=unknown, carried by every cancelled and timed_out endpoint dispatch, because that is the whole claim it can make"}
           - {kind: review, ref: "coverage review — timed_out had no test anywhere, and it is a whole terminal state"}
@@ -314,7 +314,8 @@ use_cases:
           - Dispatch to a provider whose host accepts the connection and then answers nothing, and read the record back shortly afterwards.
           - Read back a dispatch that ended at its ceiling, from the store it was written to.
     observable_outcomes:
-      - The dispatch is still running seconds later rather than ending on a clock nobody chose — it runs under the standing ceiling exactly as a CLI backend declaring no timeout does, and no provider key can shorten it.
+      - The dispatch is still running seconds later rather than ending on a clock nobody chose, and nothing is waiting a ceiling out for it — an endpoint dispatch has none, exactly as a CLI backend declaring no timeout does, and no provider key could declare one.
+      - "What the request carries on the wire is the transport's requirement rather than a cowork bound: far past any generation, never the sixty seconds an unset interval would silently mean."
       - A deadline ending is `timed_out` at the endpoint's own strength, and never `exit_code_only` — there is no exit code to have read in any ending an endpoint dispatch can reach.
       - The ending names which measured bound was exceeded, and says the provider's outcome is unknown; it never implies the generation was stopped, billed or logged differently.
       - The record survives the store it is written to, so a dispatch that ended correctly can still be reopened.

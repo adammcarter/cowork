@@ -778,15 +778,22 @@ public actor Registry {
     ///
     /// Nothing is watched for a dispatch this registry no longer holds a worker
     /// for: it has already settled, so a ceiling for it would enforce nothing
-    /// and expire an hour later against an ending that has long since stood.
+    /// and expire later against an ending that has long since stood.
+    ///
+    /// **Nor for a dispatch that has no ceiling.** A row declaring no
+    /// `timeout_seconds` is asking for a worker that runs as long as its work
+    /// takes, so there is nothing to wait out and no task is started. That also
+    /// keeps `isSupervising` honest: it answers whether cowork is waiting out
+    /// THIS dispatch's ceiling, and a task parked on a bound nobody chose would
+    /// make it say yes about a limit that does not exist.
     ///
     /// The task holds this registry weakly, so a waiting ceiling never keeps
     /// alive the thing it is waiting for.
-    public func beginSupervisingDeadline(of id: DispatchID) {
-        guard live[id] != nil else { return }
+    public func beginSupervisingDeadline(of id: DispatchID, within bound: ExecutionBound) {
+        guard live[id] != nil, bound.total != nil else { return }
         supervisors[id] = Task { [weak self] in
             guard let self else { return }
-            await self.superviseDeadline(of: id)
+            await self.superviseDeadline(of: id, within: bound)
         }
     }
 
@@ -803,13 +810,18 @@ public actor Registry {
     /// happened, so a worker that finished a microsecond inside its ceiling
     /// with only its exit notice running late would be recorded as having
     /// overrun.
-    public func superviseDeadline(of id: DispatchID) async {
+    public func superviseDeadline(of id: DispatchID, within bound: ExecutionBound) async {
+        // Nothing to enforce is nothing to wait for. Reached directly as well
+        // as through `beginSupervisingDeadline`, so the guard belongs on both
+        // sides: a caller that waited out an absent bound would be sleeping
+        // against a clock nobody set.
+        guard let ceiling = bound.total else { return }
         // An endpoint dispatch has no worker to ask how much of its ceiling is
         // left, and no exit that could have beaten the clock. What it has is
-        // one receive, running under the standing bound from the moment the
-        // request went out.
+        // one receive, running under this bound from the moment the request
+        // went out.
         if relays[id] != nil {
-            await superviseRelayDeadline(of: id)
+            await superviseRelayDeadline(of: id, within: ceiling)
             return
         }
         guard let guardian = guardians[id] else { return }
@@ -833,10 +845,13 @@ public actor Registry {
     /// Wait out an endpoint dispatch's ceiling, and decide what reaching it
     /// means.
     ///
-    /// The ceiling is the standing `ExecutionBound`, exactly as a CLI backend
-    /// declaring no timeout gets — there is no per-provider deadline, because
-    /// `timeout_seconds` is a `[cli.<name>]` key and the provider table is
-    /// closed to four names on purpose.
+    /// The ceiling is whatever the dispatch was given, and today that is never
+    /// one: `timeout_seconds` is a `[cli.<name>]` key and the provider table is
+    /// closed to four names on purpose, so an endpoint dispatch declares no
+    /// ceiling and this is never reached for one. It stays bound-driven rather
+    /// than deleted because the mechanism is right — if a provider ever gains a
+    /// ceiling key, this is what enforces it, and nothing here has to be
+    /// rediscovered.
     ///
     /// Unlike a cancellation this DOES stop the receive, and the difference is
     /// not an inconsistency: a cancellation says cowork stopped waiting and
@@ -844,12 +859,12 @@ public actor Registry {
     /// on how long a receive may run at all. Stopping it still does not close
     /// the capture path — whatever arrived is carried out as this ending's
     /// evidence, and the generation seals once the receive has settled.
-    private func superviseRelayDeadline(of id: DispatchID) async {
-        try? await Task.sleep(for: ExecutionBound.default.total)
+    private func superviseRelayDeadline(of id: DispatchID, within ceiling: Duration) async {
+        try? await Task.sleep(for: ceiling)
         guard !Task.isCancelled else { return }
         // Re-read on the way out of the sleep rather than captured on the way
-        // in: an hour is long enough for the dispatch to have ended and its
-        // relay to have been given up, and a ceiling holding one for that long
+        // in: a ceiling is long enough for the dispatch to have ended and its
+        // relay to have been given up, and one holding a relay for that long
         // would be a receive nothing could release.
         guard let relay = relays[id] else { return }
         guard case .won = claim(id, Self.relayOverran) else { return }
@@ -1452,7 +1467,7 @@ public actor Registry {
     /// driver keeps one layer up. A configuration reload must not be able to
     /// move a live conversation's deadlines or tell it to read its handle from
     /// somewhere else.
-    public func beginSupervisingSession(of id: DispatchID, bounds: SessionBounds = .default,
+    public func beginSupervisingSession(of id: DispatchID, bounds: SessionBounds = .unbounded,
                                         continuationField: String? = nil) {
         guard live[id] != nil else { return }
         // Two drivers reach this, and they are told apart by what the guardian
@@ -2004,22 +2019,33 @@ public actor Registry {
                 return
             }
 
-            // 4 · the three bounds. Total first: it is the one a caller cannot
-            // extend, and a session that has outlived it has outlived every
-            // other question about it.
-            if opened.duration(to: .now) >= bounds.total {
+            // 4 · the three bounds, each measured only where the row declared
+            // it. An undeclared bound is absent, not enormous: nothing below
+            // may produce a `timed_out` for a limit nobody chose.
+            //
+            // Total first: it is the one a caller cannot extend, and a session
+            // that has outlived it has outlived every other question about it.
+            if let total = bounds.total, opened.duration(to: .now) >= total {
                 _ = await end(id, Self.expired(.total), causing: .timedOut)
                 return
             }
             if current.state == .awaitingInput {
-                guard let since = waitingSince, since.duration(to: .now) >= bounds.inputWait
-                else { continue }
-                // A human is slow, not a hang. Reporting this as the turn limit
-                // would say the worker overran when the worker had finished.
-                _ = await end(id, Self.expired(.inputWait), causing: .timedOut)
-                return
+                // The `continue` is UNCONDITIONAL, and that is the whole shape
+                // of this branch. Falling through to the turn bound while
+                // waiting for a human would charge a person's thinking time to
+                // the worker and end the conversation with `turn` — the exact
+                // untruth the three separate bounds exist to prevent.
+                if let inputWait = bounds.inputWait, let since = waitingSince,
+                   since.duration(to: .now) >= inputWait
+                {
+                    // A human is slow, not a hang. Reporting this as the turn
+                    // limit would say the worker overran when it had finished.
+                    _ = await end(id, Self.expired(.inputWait), causing: .timedOut)
+                    return
+                }
+                continue
             }
-            if turnBegan.duration(to: .now) >= bounds.turn {
+            if let turnBound = bounds.turn, turnBegan.duration(to: .now) >= turnBound {
                 // The phase says which half of the turn ran out, and it is what
                 // settles input delivery as part of THIS bound rather than a
                 // fourth deadline wearing the same name.

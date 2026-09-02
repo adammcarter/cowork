@@ -108,10 +108,12 @@ public struct Descriptor: Equatable, Sendable {
     public let isolation: Isolation?
     public let output: Output
     public let verdict: VerdictRule
-    /// How long a dispatch to this backend may run. Per-row rather than global
-    /// because backends differ by an order of magnitude — a local model answers
-    /// in seconds where a coding agent works for many minutes, and one number
-    /// for both is either useless or dangerous (ADR 019 clause 4).
+    /// How long a dispatch to this backend may run, where the row said. Per-row
+    /// rather than global because backends differ by an order of magnitude — a
+    /// local model answers in seconds where a coding agent works for hours, and
+    /// one number for both is either useless or dangerous (ADR 019 clause 4).
+    /// Which is why there is no longer a number for both: a row that declares
+    /// no `timeout_seconds` runs unbounded.
     public let bound: ExecutionBound
     /// Which reviewed session driver this row SELECTS, and the bounds it runs
     /// a conversation under. `nil` is an ordinary one-shot backend, and
@@ -214,7 +216,7 @@ public struct Descriptor: Equatable, Sendable {
         isolation: Isolation? = nil,
         output: Output = .raw,
         verdict: VerdictRule = .exitCode,
-        bound: ExecutionBound = .default,
+        bound: ExecutionBound = .unbounded,
         session: SessionSelection? = nil,
         continuationField: String? = nil,
         resumeArguments: [String] = [],

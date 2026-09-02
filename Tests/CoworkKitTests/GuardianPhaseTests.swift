@@ -19,7 +19,7 @@ struct GuardianPhaseTests {
 
     private func guardian(_ control: RecordingProcessControl,
                           _ events: RecordingProcessEventSource,
-                          bound: ExecutionBound = .default) -> Guardian {
+                          bound: ExecutionBound = .unbounded) -> Guardian {
         Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "exit 0"]),
                  workspace: nil, bound: bound, mark: nil, channel: nil,
                  control: control, events: events)

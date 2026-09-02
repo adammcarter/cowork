@@ -4,12 +4,15 @@ import Testing
 
 /// What cowork is still watching, and for how long.
 ///
-/// Every dispatch is given a supervisor that sleeps until its ceiling and then
-/// asks whether the worker is still going. For a worker that runs the full hour
-/// that is exactly right. For the ordinary case — a worker that finishes in
-/// seconds — it is an hour-long sleep holding a guardian for work that is over,
-/// one per dispatch, for as long as the process lives. The answer it eventually
-/// gives is correct; it is the waiting that accumulates.
+/// A dispatch whose row declares a ceiling is given a supervisor that sleeps
+/// until it and then asks whether the worker is still going. For a worker that
+/// runs the whole way that is exactly right. For the ordinary case — a worker
+/// that finishes in seconds — it is a long sleep holding a guardian for work
+/// that is over, one per dispatch, for as long as the process lives. The answer
+/// it eventually gives is correct; it is the waiting that accumulates.
+///
+/// A row that declares NO ceiling starts no supervisor at all, which is a
+/// different question and lives in `ATimeCeilingIsOptInTests`.
 ///
 /// This is about a resident server rather than a test run. Nothing here fails
 /// visibly: the record is right, the worker is gone, and the only symptom is a
@@ -25,8 +28,9 @@ struct DeadlineSupervisionTests {
     }
 
     private func dispatcher(_ registry: Registry, running command: String) -> Dispatcher {
-        // An hour, which is the default and the point: nothing in this test may
-        // depend on waiting the ceiling out.
+        // An hour, DECLARED — there is no default to inherit any more, and a
+        // declared ceiling is what this suite is about. Long on purpose:
+        // nothing in this test may depend on waiting the ceiling out.
         let backend = Descriptor(executable: "/bin/sh", arguments: ["-c", command],
                                  taskDelivery: .argv,
                                  bound: ExecutionBound(total: .seconds(3600)))
@@ -46,14 +50,14 @@ struct DeadlineSupervisionTests {
         _ = await registry.wait(id, for: .seconds(10))
 
         #expect(await registry.isSupervising(id) == false,
-                "settled an hour ago in every sense that matters, and still being waited on")
+                "settled in every sense that matters, and still being waited on")
     }
 
     @Test func `a worker that is still going is still watched`() async throws {
         // The half that keeps the other honest. A supervisor dropped early is a
-        // ceiling nobody enforces, which is the worse of the two failures — an
-        // hour of sleeping tasks costs memory, an unenforced ceiling costs a
-        // worker that runs for ever.
+        // DECLARED ceiling nobody enforces, which is the worse of the two
+        // failures — sleeping tasks cost memory, an unenforced ceiling costs a
+        // user the limit they asked for.
         let registry = Registry(records: try FileSystemDispatchRecords(root: root),
                                 owner: Epoch(value: "epoch-ceiling"))
         let id = try await dispatcher(registry, running: "sleep 30")
