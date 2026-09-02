@@ -868,9 +868,17 @@ public struct Configuration: Equatable, Sendable {
             effortArguments = arguments
         }
 
-        // Credential pair: reference + destination key. A half is refused
-        // rather than guessed; a protected destination is refused at load as
-        // the first lock (dispatch re-checks with `ChildEnvironment.isProtected`).
+        // Credential: a reference, and the variable the worker receives it in.
+        // A protected destination is refused at load as the first lock (dispatch
+        // re-checks with `ChildEnvironment.isProtected`).
+        //
+        // `credential_env` is OPTIONAL and defaults to the name the reference
+        // points at, because the ordinary row writes one name twice and is not
+        // making the second decision at all. It stays available, and still wins
+        // where it is written, for the CLI that wants the secret under a name of
+        // its own. The other half of the rule does not relax: `credential_env`
+        // with no `credential` names a destination for a secret nothing points
+        // at, and is refused exactly as before.
         var credential: CredentialReference?
         if let declared = table["credential"] {
             guard let value = declared.string else {
@@ -891,10 +899,18 @@ public struct Configuration: Equatable, Sendable {
             }
             credentialEnvironmentKey = key
         }
-        if (credential == nil) != (credentialEnvironmentKey == nil) {
-            throw .missingKey(
-                table: source,
-                key: credential == nil ? "credential" : "credential_env")
+        if credentialEnvironmentKey == nil, let reference = credential {
+            // Through the same lock the stated key goes through, and not
+            // around it: `credential = "env:PATH"` would otherwise hand a
+            // worker its secret as the PATH it executes from — ADR 006
+            // clause 6's write, arriving through a key nobody had to type.
+            guard !ChildEnvironment.isProtected(reference.name) else {
+                throw .protectedEnvironmentKey(table: source, key: reference.name)
+            }
+            credentialEnvironmentKey = reference.name
+        }
+        if credential == nil, credentialEnvironmentKey != nil {
+            throw .missingKey(table: source, key: "credential")
         }
 
         var isolation: Descriptor.Isolation?
