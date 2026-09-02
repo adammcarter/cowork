@@ -1529,7 +1529,16 @@ private struct Stored: Codable {
         let driver = sessionDriverFingerprint.map {
             SessionDriver(identifier: sessionDriver, version: sessionDriverVersion,
                           fingerprint: $0)
-        } ?? SessionDriver(identifier: sessionDriver, version: sessionDriverVersion)
+        } ?? SessionDriver(
+            identifier: sessionDriver, version: sessionDriverVersion,
+            // A record that stored no fingerprint. This build can supply one
+            // only for a driver it has REVIEWED — its own protocol facts are
+            // what a fingerprint is over, and it holds none for an identifier
+            // it has never seen. Recomputing one from a grammar that belongs to
+            // a different driver is what the shared grammar used to do, and it
+            // would state one driver's wire format for another's.
+            fingerprint: SessionDriver.named(sessionDriver)?.fingerprint
+                ?? SessionDriver.fingerprintNotRecorded)
         return LiveSession(
             driver: driver,
             currentTurn: sessionCurrentTurn ?? 1,

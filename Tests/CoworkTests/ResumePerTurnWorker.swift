@@ -34,7 +34,10 @@ let resumePerTurnDriver = "resume-per-turn"
 /// alternative is the silent one — launching turn 2 with no handle would start
 /// a FRESH worker that remembers nothing and answer the caller as though the
 /// conversation had continued.
-let noContinuationHandleEnding = "session.no_continuation_handle"
+/// Spelled beside its sibling `session.turn-failed` rather than in the
+/// `follow_up.no_continuation_handle` style: this is a DIAGNOSTIC on an ending,
+/// and the diagnostics of this feature are kebab within their dot segment.
+let noContinuationHandleEnding = "session.no-continuation-handle"
 
 /// The refusal a row that selects this driver without the contract earns.
 ///

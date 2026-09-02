@@ -201,6 +201,26 @@ public actor Registry {
     /// and in the same place, so the three cannot drift apart.
     private var sessions: [DispatchID: Task<Void, Never>] = [:]
 
+    /// What each `resume-per-turn` conversation is holding between its turns:
+    /// the handle the last one issued, the bounds it runs under, and everything
+    /// its turns have said so far.
+    ///
+    /// Its own table beside the guardians' because it outlives them — a
+    /// conversation of three turns has three guardians, one at a time, and the
+    /// thing that makes those three one conversation is here. It is given up
+    /// with the slot and the guardian, on the same rule and in the same place.
+    private var conversations: [DispatchID: ResumePerTurnConversation] = [:]
+
+    /// What starts the next turn of a `resume-per-turn` conversation. `nil` is
+    /// a registry that cannot, which is every registry a unit test builds and
+    /// the honest state for one nobody wired a dispatcher to.
+    ///
+    /// Attached rather than injected at construction only because the registry
+    /// is built BEFORE the dispatcher that launches through it, and the
+    /// dispatcher is built from it. The composition root wires it in the same
+    /// breath as both.
+    private var turnLauncher: (any SessionTurnLauncher)?
+
     /// The key this records root commits configured values under, minted on
     /// first use and read back thereafter.
     ///
@@ -844,6 +864,13 @@ public actor Registry {
     /// an exit produced by cowork's own signal arrives at a record that was
     /// decided before the signal was sent, and loses to it.
     public func observed(_ id: DispatchID, exit: ExitStatus) async {
+        // A TURN ending is not a dispatch ending (ADR 018 clause 2), and for a
+        // process-per-turn conversation the two arrive through the same door:
+        // every turn is a process, and every process exits. Asked first, so a
+        // turn boundary is never published as the conversation's own outcome —
+        // which would settle the record, seal a generation and release every
+        // waiter after turn one of three.
+        if await concludedATurn(id, exit: exit) { return }
         let guardian = guardians[id]
         let run = await guardian?.settled()
             ?? CompletedRun(exitStatus: exit.code, standardOutput: Transcript(text: ""),
@@ -1402,10 +1429,37 @@ public actor Registry {
     /// because they enforce different things and one of them must not stop
     /// while the other runs. It holds the registry weakly, so watching a
     /// conversation never keeps alive the thing it is watching.
-    public func beginSupervisingSession(of id: DispatchID) {
-        guard live[id] != nil, guardians[id]?.conversation != nil else { return }
+    /// What starts the next turn of a process-per-turn conversation.
+    ///
+    /// Attached rather than passed to `init` because the dispatcher that
+    /// launches a turn is built FROM this registry, so it cannot exist when
+    /// this one does. Set once, by the composition root.
+    public func serveTurnsWith(_ launcher: any SessionTurnLauncher) {
+        turnLauncher = launcher
+    }
+
+    /// Watch this session: its turns, its declarations and its three bounds.
+    ///
+    /// `bounds` and `continuationField` are the row's, read at the launch and
+    /// handed down rather than looked up here — the same discipline the frozen
+    /// driver keeps one layer up. A configuration reload must not be able to
+    /// move a live conversation's deadlines or tell it to read its handle from
+    /// somewhere else.
+    public func beginSupervisingSession(of id: DispatchID, bounds: SessionBounds = .default,
+                                        continuationField: String? = nil) {
+        guard live[id] != nil else { return }
+        // Two drivers reach this, and they are told apart by what the guardian
+        // IS rather than by asking the record twice: `cowork-session-v1` hands
+        // its guardian a conversation, and `resume-per-turn` hands it nothing
+        // because its turn 1 is an ordinary launch.
+        if guardians[id]?.conversation == nil {
+            guard let record = try? records.record(id),
+                  ResumePerTurnSession.runs(record), let continuationField else { return }
+            conversations[id] = ResumePerTurnConversation(field: continuationField,
+                                                          bounds: bounds)
+        }
         sessions[id] = Task { [weak self] in
-            await self?.superviseSession(of: id)
+            await self?.superviseSession(of: id, bounds: bounds)
         }
     }
 
@@ -1426,7 +1480,7 @@ public actor Registry {
         guard bytes <= SessionBound.messageBytes else {
             return .failure(.messageOversized(bytes: bytes, limit: SessionBound.messageBytes))
         }
-        guard let guardian = guardianSpeakingFor(id) else {
+        guard holdsTheConversation(id) else {
             return .failure(cannotSupplyTheDriver(of: id))
         }
         var minted = 0
@@ -1456,7 +1510,30 @@ public actor Registry {
         // write is the writer thread's, off this actor entirely, because a
         // worker that stopped reading would otherwise hold the station's
         // ordering point and `cancel` would never be admitted.
-        await guardian.deliver(turn: minted, message: message)
+        //
+        // A process-per-turn conversation has no writer and no pipe: what is
+        // handed over is a LAUNCH. It is started in a task of its own for the
+        // identical reason — a spawn resolves a workspace, reads an executable
+        // and forks, and a `reply` that waited for all of it would hold the
+        // station's ordering point exactly as a blocked write would. The
+        // acknowledgement is the same one either way and it is worth saying:
+        // ADMISSION, never delivery.
+        if let conversation = conversations[id] {
+            guard let handle = conversation.handle else {
+                // Unreachable through the state machine — a conversation
+                // without a handle ended at its own turn boundary and could not
+                // have been `awaiting_input` for the claim above to stand. It
+                // is refused rather than trapped, and refused rather than
+                // launched: a turn started with no handle is the silent fresh
+                // worker this whole driver exists to prevent.
+                _ = await end(id, ResumePerTurnSession.issuedNoHandle, causing: .cancelled)
+                return .failure(.sessionOver(id, state: .failed))
+            }
+            let turn = minted
+            Task { await self.beginTurn(id, turn: turn, resuming: handle, carrying: message) }
+        } else {
+            await guardians[id]?.deliver(turn: minted, message: message)
+        }
         return .success(Admission(inResponseTo: expected, turnID: minted))
     }
 
@@ -1468,7 +1545,7 @@ public actor Registry {
     /// verdict. That is why nothing here claims one.
     public func finishSession(_ id: DispatchID, answering expected: Int) async
         -> Result<DispatchRecord?, TurnRefusal> {
-        guard let guardian = guardianSpeakingFor(id) else {
+        guard holdsTheConversation(id) else {
             return .failure(cannotSupplyTheDriver(of: id))
         }
         do {
@@ -1493,11 +1570,161 @@ public actor Registry {
         } catch {
             return .failure(.notASession(id))
         }
-        await guardian.endConversation()
+        // A process-per-turn conversation has nothing to close: no worker is
+        // alive between turns, so there is no stdin whose EOF would tell one it
+        // is over and no exit of its own to judge. `finish` IS the ending here,
+        // and it commits the successful last turn exactly as ADR 018 clause 2
+        // says a close does — through the same claim protocol every other
+        // ending cowork causes goes through, so a cancellation racing it still
+        // wins or loses rather than both standing.
+        if conversations[id] != nil {
+            _ = await end(id, Self.conversationFinished, causing: .cancelled)
+            return .success(try? records.record(id))
+        }
+        await guardians[id]?.endConversation()
         return .success(await settledAfterClosing(id))
     }
 
+    /// The ending a caller's own `finish` commits on a conversation with no
+    /// process left to close.
+    ///
+    /// `succeeded`, because every turn of it succeeded — a failed turn ends the
+    /// dispatch and never reaches `awaiting_input`, which is the only state
+    /// `finish` may be claimed from. `exitCodeOnly` because that is the channel
+    /// the turns were judged through, whatever the last of them exited with.
+    private static let conversationFinished = Verdict(
+        state: .succeeded, diagnostics: ["session.finished"], strength: .exitCodeOnly)
+
     // MARK: -
+
+    // MARK: One turn, one process
+
+    /// One turn of a `resume-per-turn` conversation has ended. Decide what that
+    /// means, and answer whether this exit was consumed as a TURN boundary.
+    ///
+    /// `false` for every other dispatch in the product, which is every dispatch
+    /// but these: a one-shot's exit, an endpoint's, and a `cowork-session-v1`
+    /// worker's are all the dispatch's own ending and go on being published as
+    /// one.
+    ///
+    /// The order below is the design's. The verdict is asked FIRST, because a
+    /// turn that failed is a failed turn whatever it printed — reading a handle
+    /// out of a run that went wrong and carrying on would continue a
+    /// conversation the worker did not finish.
+    private func concludedATurn(_ id: DispatchID, exit: ExitStatus) async -> Bool {
+        guard var conversation = conversations[id], let guardian = guardians[id] else {
+            return false
+        }
+        guard let current = try? records.record(id),
+              !current.state.isTerminal, let session = current.session else { return false }
+
+        let run = await guardian.settled()
+        let final = await guardian.completion
+        let stream = final?.streamResult
+        let verdict = Self.verdict(of: run, declaring: final?.declaration ?? .none,
+                                   streamResult: stream, under: guardian.verdictRule,
+                                   delivered: final?.delivery)
+        guard verdict.state == .succeeded else {
+            // Whatever this turn's own ending was, it is the dispatch's. A
+            // worker that declared `blocked` inside a turn ends `blocked`, and
+            // one that simply exited badly ends `failed` — the station claims
+            // either way, because the worker reported an outcome and never
+            // chose a destination.
+            _ = await end(id, verdict, causing: Self.cause(of: verdict.state))
+            return true
+        }
+
+        // THIS TURN'S OWN OUTPUT, and never the conversation's accumulated
+        // bytes. `ContinuationHandle.read` takes the LAST object carrying the
+        // field, so over accumulated output a turn that printed no handle would
+        // inherit the previous turn's — and cowork would report a continuation
+        // it never witnessed, on a launch that started a worker remembering
+        // nothing. It is read through that one door, which is where every rule
+        // about what a handle is lives.
+        let spoken = Self.retainedOutput(of: run, streamResult: stream,
+                                         output: guardian.outputKind,
+                                         continuationField: conversation.field)
+        guard let handle = ContinuationHandle.read(conversation.field, from: spoken) else {
+            _ = await end(id, ResumePerTurnSession.issuedNoHandle, causing: .cancelled)
+            return true
+        }
+
+        // The turn stood, so it joins the conversation. Folded in HERE and not
+        // at settlement, because settlement folds in the LAST turn — the one
+        // that never reached this boundary — and doing both to one turn would
+        // write its bytes down twice.
+        conversation.accumulate(await guardian.captured)
+        conversation.handle = handle
+        conversations[id] = conversation
+
+        // Matched under the lock, exactly as a journal result is: a boundary
+        // for a turn that is over is a stale event, and durable turn identity
+        // is what lets it be rejected — but only against the identity on disk
+        // now.
+        var moved = false
+        amend(id) { current in
+            guard current.session?.currentTurn == session.currentTurn else { return nil }
+            moved = true
+            return current.awaitingInput(after: session.currentTurn)
+        }
+        guard moved else { return true }
+        // Released here, because `awaiting_input` is a point at which the
+        // dispatch can make no further progress without the caller.
+        release(id)
+        return true
+    }
+
+    /// Start the next turn: a fresh process, resumed on the handle the last one
+    /// issued, carrying the caller's own message.
+    ///
+    /// Its own task off `admitReply`, so a `reply` answers without waiting for
+    /// a spawn — the same reason v1's frame is written on a thread of its own.
+    private func beginTurn(_ id: DispatchID, turn: Int, resuming handle: String,
+                           carrying message: String) async {
+        guard let launcher = turnLauncher else {
+            _ = await end(id, Self.noTurnLauncher, causing: .cancelled)
+            return
+        }
+        switch await launcher.launchTurn(id, resuming: handle, carrying: message) {
+        case let .launched(deliveredAtExec):
+            // Only where the exec IS the delivery. A row that writes its task
+            // to the worker's stdin has a hand-over cowork has not watched
+            // finish, and `complete` there would vouch for bytes nobody saw
+            // arrive — the turn boundary settles it honestly instead.
+            guard deliveredAtExec else { return }
+            amend(id) { current in
+                guard current.session?.currentTurn == turn else { return nil }
+                return current.transferring(.complete)
+            }
+        case let .failed(because):
+            // A turn nothing is running. The claim goes through the one ending
+            // protocol like every other, so a cancellation that arrived while
+            // the spawn was failing still decides which of them stands.
+            _ = await end(id, Self.turnCouldNotStart(because), causing: .cancelled)
+        }
+    }
+
+    /// The ending a turn that could not be started commits.
+    ///
+    /// `cancelled` rather than `failed`, on `transferFaulted`'s reasoning:
+    /// nothing about the worker went wrong, because there is no worker — the
+    /// launch never happened, and `failed` would say the work failed when the
+    /// work was never begun.
+    private static func turnCouldNotStart(_ because: String) -> Verdict {
+        Verdict(state: .cancelled,
+                diagnostics: ["session.turn-not-started", "reason=\(because)"],
+                strength: .exitCodeOnly, cause: .cancelled(.inputDeliveryFault))
+    }
+
+    /// The ending a conversation gets when this registry was never given
+    /// anything that could launch a turn.
+    ///
+    /// Reachable only from a build that wired a registry without one, and said
+    /// out loud rather than swallowed: a caller whose reply was ADMITTED and
+    /// then silently did nothing would wait on a turn that is never coming.
+    private static let noTurnLauncher = Verdict(
+        state: .cancelled, diagnostics: ["session.no-turn-launcher"],
+        strength: .exitCodeOnly, cause: .cancelled(.inputDeliveryFault))
 
     /// The guardian this process holds for a live session, or `nil`.
     ///
@@ -1508,6 +1735,18 @@ public actor Registry {
     private func guardianSpeakingFor(_ id: DispatchID) -> Guardian? {
         guard let guardian = guardians[id], guardian.conversation != nil else { return nil }
         return guardian
+    }
+
+    /// Whether THIS process can carry a turn of this dispatch's conversation.
+    ///
+    /// Two drivers, two things to hold, and the same answer either way: a held
+    /// pipe for `cowork-session-v1`, and for `resume-per-turn` the handle the
+    /// last turn issued — without which the next launch would start a worker
+    /// that remembers nothing. `false` is the honest answer for a second cowork
+    /// over the same records root, which can READ the conversation and holds
+    /// neither.
+    private func holdsTheConversation(_ id: DispatchID) -> Bool {
+        guardianSpeakingFor(id) != nil || conversations[id] != nil
     }
 
     /// The refusal a process that holds no worker for this session owes.
@@ -1586,9 +1825,11 @@ public actor Registry {
     /// that arrived mid-write must simply look again. A line it cannot parse is
     /// skipped rather than faulted, because a half-written last line is the
     /// ordinary case and not damage.
-    private func superviseSession(of id: DispatchID) async {
-        guard let guardian = guardians[id], let conversation = guardian.conversation else { return }
-        let bounds = conversation.bounds
+    /// `bounds` arrive from the launch rather than off a guardian, because a
+    /// process-per-turn conversation has a DIFFERENT guardian each turn and the
+    /// bounds belong to the conversation. For `cowork-session-v1` they are the
+    /// identical value its `Guardian.Conversation` was handed.
+    private func superviseSession(of id: DispatchID, bounds: SessionBounds) async {
         let opened = ContinuousClock.now
         var turnBegan = opened
         var waitingSince: ContinuousClock.Instant?
@@ -1620,6 +1861,14 @@ public actor Registry {
             unreadable = 0
             guard !current.state.isTerminal, let session = current.session else { return }
 
+            // RE-READ every pass, never captured once. A process-per-turn
+            // conversation has a different guardian each turn and NONE between
+            // them, so a supervisor holding turn 1's would be asking a reaped
+            // worker about turn 3 — and asking a guardian that is simply absent
+            // is the ordinary state of a conversation waiting for its caller,
+            // not a reason to stop enforcing three bounds.
+            let guardian = guardians[id]
+
             // A new turn resets the per-turn bound, and only a new turn does. A
             // bound re-armed by anything else would be one a caller could keep
             // pushing away by asking questions.
@@ -1641,7 +1890,7 @@ public actor Registry {
             // in its place. The converse writes `complete` over whatever the
             // record says now. `admitReply` documents this rule for itself;
             // this is the same rule, and it was missing here.
-            for settled in await guardian.transferSettlements() {
+            for settled in await guardian?.transferSettlements() ?? [] {
                 guard settled.settlement != .pending else { continue }
                 var claimed = false
                 amend(id) { current in
@@ -1658,7 +1907,7 @@ public actor Registry {
             }
 
             // 2 · what the worker said about the turn it was given.
-            let results = await guardian.turnResults()
+            let results = await guardian?.turnResults() ?? []
             if consumed < results.count {
                 let result = results[consumed]
                 consumed += 1
@@ -1700,7 +1949,7 @@ public actor Registry {
             // is still there, and that is the whole feature. A statement cowork
             // cannot yet parse is passed over rather than believed — the
             // journal is append-only and a mid-write read is ordinary.
-            if case let .declared(statement) = await guardian.declarationSoFar() {
+            if case let .declared(statement) = await guardian?.declarationSoFar() ?? .none {
                 _ = await end(id, Verdict.declaring(statement), causing: .cancelled)
                 return
             }
@@ -1837,13 +2086,32 @@ public actor Registry {
         // exit-code row stays byte-identical to the raw transcript.
         let stream = await guardian.completion?.streamResult
         let field = (try? records.record(id))?.continuation?.field
+        // ONE DISPATCH, ONE SEALED GENERATION — so a conversation that ran as
+        // several processes settles as everything its turns said, with this
+        // last one folded in. A record carries a single `CaptureState`, which
+        // is what decides this: per-turn generations would be a list on the
+        // record and a schema change reaching every reader. A build that sealed
+        // only the process that happened to run last would lose the answer the
+        // caller asked for first, and on a three-turn conversation that is two
+        // thirds of it.
+        //
+        // `sealing` and not `accumulate`: the turns that reached a boundary are
+        // already in, and this is the one that did not.
+        //
+        // Only a conversation widens anything. Every dispatch without one — the
+        // whole of the shipped product — settles the run and the capture it
+        // always did, byte for byte, because this is not a place to make a
+        // one-shot's evidence travel through a second derivation for nothing.
+        let last = await guardian.captured
+        let whole = conversations[id]?.sealing(last)
         settleEvidence(id,
-                       output: Self.retainedOutput(of: run, streamResult: stream,
+                       output: Self.retainedOutput(of: whole.map { Self.spanning(run, $0) } ?? run,
+                                                   streamResult: stream,
                                                    output: guardian.outputKind,
                                                    continuationField: field),
                        containment: containment,
                        sawEOF: await guardian.completion?.sawEOF ?? .unknown,
-                       captured: await guardian.captured,
+                       captured: whole ?? last,
                        usage: UsageEvidence(source: .cliUsageNotSupported))
     }
 
@@ -1860,6 +2128,23 @@ public actor Registry {
         settleEvidence(id, output: outcome.output, containment: .unchecked,
                        sawEOF: outcome.sawEOF, captured: outcome.captured,
                        usage: outcome.usage)
+    }
+
+    /// The run that ended, described over everything the dispatch's workers
+    /// said rather than only the last of them.
+    ///
+    /// The EXIT is the last process's and stays so — that is what ended, and
+    /// there is no such thing as a conversation's exit code. Only the
+    /// transcripts widen, and only when there is a wider capture to widen them
+    /// to: for every one-shot dispatch in the product `whole` is the run's own
+    /// capture and this returns the run untouched.
+    private static func spanning(_ run: CompletedRun,
+                                 _ whole: CapturedOutput) -> CompletedRun {
+        CompletedRun(exitStatus: run.exitStatus,
+                            standardOutput: whole.standardOutput.summarised,
+                            standardError: whole.standardError.summarised,
+                            terminatedBySignal: run.terminatedBySignal,
+                            reachedDeadline: run.reachedDeadline)
     }
 
     /// Settle an ending that had no worker behind it.
@@ -2164,6 +2449,12 @@ public actor Registry {
         // And the relay, on the same rule and for the same reason: this
         // dispatch's receive has settled, so there is nothing left to reach.
         relays[id] = nil
+        // And the conversation, which outlived every guardian it had. It is
+        // released HERE and not at the ending, on the same rule as the
+        // guardian: it holds the handle the next turn would be launched with,
+        // and while a turn could still be started there must still be something
+        // holding what would start it.
+        conversations[id] = nil
         // And the ceiling goes with both, here and nowhere else. Released
         // anywhere earlier it would be a limit nobody enforces, which is the
         // worse of the two failures: an abandoned sleep costs memory, an
