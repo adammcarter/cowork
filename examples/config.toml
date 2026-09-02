@@ -321,3 +321,51 @@ credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
 # Dispatch to `provider/model` — `local/some-model`, `anthropic/some-model`.
 # Models are never declared here: what a host serves changes minute to minute and
 # a config file records intent, never truth. `capabilities` probes for it.
+
+# ===========================================================================
+# HOLDING A CONVERSATION: `reply`, `finish`, and which driver runs the turns
+# ===========================================================================
+#
+# A session table selects a REVIEWED DRIVER by identifier and authors nothing
+# else. It may carry the identifier and three bounded numbers, and no delimiter,
+# regex, completion string or frame template — grammar in a file is a file that
+# can define success. There are two drivers:
+#
+#   cowork-session-v1   ONE PROCESS for the whole conversation. The worker must
+#                       read line-delimited JSON frames on a stdin cowork holds
+#                       open, and append its per-turn result to the file named
+#                       by $COWORK_TURN_PATH sealed with $COWORK_DECLARE_TOKEN.
+#                       No shipping CLI speaks it; a purpose-built worker does.
+#
+#   resume-per-turn     ONE PROCESS PER TURN, and nothing alive between them.
+#                       Turn one is this row's ordinary launch. Cowork reads the
+#                       handle out of that run through `continuation_field`, and
+#                       a reply launches the row again with `resume_args`
+#                       substituted and the message delivered by the row's own
+#                       `task_delivery`. So ANY row that can be resumed can hold
+#                       a conversation, with no key it does not already have.
+#
+# `resume-per-turn` REQUIRES both `continuation_field` and `resume_args`. A row
+# that selects it without them is refused at dispatch, before anything is
+# launched, with `cli.session-driver-needs-continuation`.
+#
+# What it costs, said plainly: each turn is a fresh process, so it pays whatever
+# that agent's own start-up and context reload costs, and everything it
+# remembers it remembers through its own handle rather than through anything
+# cowork keeps.
+#
+# The `[cli.claude.session]`, `[cli.grok.session]` and `[cli.codex.session]`
+# blocks above are a DIFFERENT, older shape: they name `protocol` rather than
+# `driver`, and this build reads a session table only when it carries `driver`.
+# They document an intent that is not implemented and they select nothing.
+#
+# A working example, on a row that already declares the contract:
+#
+#   [cli.claude.session]
+#   driver = "resume-per-turn"
+#   # Optional bounds, all three in seconds. A worker doing work, a human being
+#   # slow, and a conversation that must not be kept alive indefinitely by
+#   # continuing to answer it — three risks, so three numbers.
+#   # turn_seconds       = 1800
+#   # input_wait_seconds = 3600
+#   # total_seconds      = 86400

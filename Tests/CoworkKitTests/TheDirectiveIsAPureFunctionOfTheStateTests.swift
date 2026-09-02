@@ -219,7 +219,7 @@ struct TheDirectiveIsAPureFunctionOfTheStateTests {
     // MARK: Staging
 
     private var conversation: LiveSession {
-        LiveSession(driver: SessionDriver(identifier: "cowork-session-v1", version: "1"),
+        LiveSession(driver: .coworkSessionV1,
                     currentTurn: awaitedTurn, lastSuccessfulTurn: awaitedTurn - 1)
     }
 

@@ -27,7 +27,22 @@ final class LiveMirror: @unchecked Sendable {
         /// be reading a number stdout wrote — measured, on a channel whose own
         /// `bytes-read` was `0`.
         var sequence: UInt64 = 0
-        init(_ name: String, _ ring: CaptureRing) { self.name = name; self.ring = ring }
+
+        /// `alreadyMirrored` is what a PREVIOUS mirror over this same directory
+        /// left in this channel's file.
+        ///
+        /// It is zero for every dispatch that runs as one process, which is
+        /// nearly all of them. A conversation running one process per turn gets
+        /// a new mirror per turn over one directory, and `append` seeks to the
+        /// end — so the bytes accumulate correctly while a counter starting
+        /// again at zero would publish `mirror-bytes` going BACKWARDS at every
+        /// turn boundary, in the one field a reader uses to decide whether a
+        /// worker has gone quiet.
+        init(_ name: String, _ ring: CaptureRing, alreadyMirrored: Int) {
+            self.name = name
+            self.ring = ring
+            bytes = alreadyMirrored
+        }
     }
 
     private let directory: URL
@@ -51,7 +66,18 @@ final class LiveMirror: @unchecked Sendable {
         guard bound > 0 else { return nil }
         self.directory = directory
         self.bound = bound
-        channels = [Channel("stdout", output), Channel("stderr", errors)]
+        channels = [Channel("stdout", output,
+                            alreadyMirrored: Self.mirrored("stdout", under: directory)),
+                    Channel("stderr", errors,
+                            alreadyMirrored: Self.mirrored("stderr", under: directory))]
+    }
+
+    /// What a previous mirror over this directory already wrote for one
+    /// channel. Zero when there is no file, which is the ordinary case.
+    private static func mirrored(_ channel: String, under directory: URL) -> Int {
+        let file = directory.appendingPathComponent(channel).path
+        let size = (try? FileManager.default.attributesOfItem(atPath: file)[.size]) as? Int
+        return size ?? 0
     }
 
     func start() {

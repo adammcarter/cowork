@@ -48,6 +48,17 @@ public struct Dispatcher: Sendable {
             /// registry is CLOSED, so this comes from membership and never from
             /// a syntax check a plausible name would pass.
             case sessionDriverNotReviewed(named: String, driver: String, reviewed: [String])
+            /// The row selects a reviewed driver that runs on the row's own
+            /// continuation contract, and the row declares none of it.
+            ///
+            /// A separate refusal from `sessionDriverNotReviewed` because it is
+            /// a different mistake with a different fix: the driver is real and
+            /// the ROW is short of the two keys it runs on. Refused here rather
+            /// than at load for the reason the reviewed check is here — the
+            /// loader deliberately never consults the closed registry, so a
+            /// requirement that belongs to one driver cannot be asked there
+            /// without changing what a file naming an unreviewed driver does.
+            case sessionDriverNeedsContinuation(named: String, driver: String)
             /// Asked a MODEL for a conversation. Clause 8 puts interactive out
             /// of this bite entirely, and unspecified here has a specific bad
             /// shape: a one-shot request is sent, the caller is handed a
@@ -268,6 +279,15 @@ public struct Dispatcher: Sendable {
                 interactive is refused for \(named): \(driver) is not a reviewed session \
                 driver, and the registry is closed — a plausible name is not a reviewed one. \
                 Reviewed drivers: \(reviewed.joined(separator: ", "))
+                """
+            case let .refused(.sessionDriverNeedsContinuation(named, driver)):
+                """
+                \(ResumePerTurnSession.needsContinuation): interactive is refused for \
+                \(named): \(driver) runs a conversation as one process per turn, on the \
+                row's own continuation contract, and this row declares none of it. Give \
+                [cli.\(named)] both continuation_field, where the handle is read from, and \
+                resume_args carrying {resume}, how it goes back — the same two keys a \
+                resume needs. One without the other is a mechanism cowork cannot operate.
                 """
             case let .refused(.interactiveNotRelayed(named)):
                 """
@@ -942,6 +962,16 @@ public struct Dispatcher: Sendable {
                     named: name, driver: selection.driver,
                     reviewed: SessionDriver.reviewed.map(\.identifier)))
             }
+            // And whether the ROW can run the driver it selected. Beside the
+            // membership check and in the same position, because it is the same
+            // obligation: a row that declares no continuation contract cannot
+            // hold a conversation one process at a time, and finding that out
+            // after turn 1 would mean the caller's task was disclosed to a
+            // worker for a conversation that could never have had a turn 2.
+            if reviewed == .resumePerTurn, !backend.carriesContinuation {
+                throw .refused(.sessionDriverNeedsContinuation(
+                    named: name, driver: reviewed.identifier))
+            }
             driver = reviewed
         }
         // What issued whatever handle this run leaves behind, measured from the
@@ -1384,8 +1414,15 @@ public struct Dispatcher: Sendable {
         // out of an interactive launch entirely: a task written raw and then
         // framed would be the message twice, and a task written raw alone would
         // be a frame the worker's parser cannot read.
+        //
+        // `resume-per-turn` takes NONE of this: its turn 1 is the row's
+        // ordinary launch, task delivery and all, and it holds no pipe to frame
+        // anything down. So its guardian is an ordinary one-shot guardian — the
+        // stdin lifetime a `Conversation` decides is the one-shot lifetime, and
+        // giving it a conversation would hold open a descriptor a worker that
+        // slurps its task waits for ever on (the spike's finding C).
         let conversation = driver.flatMap { driver -> Guardian.Conversation? in
-            guard let channel else { return nil }
+            guard driver == .coworkSessionV1, let channel else { return nil }
             return Guardian.Conversation(driver: driver,
                                          bounds: backend.session?.bounds ?? .default,
                                          journal: channel.turnFile, token: channel.token,
@@ -1489,7 +1526,13 @@ public struct Dispatcher: Sendable {
         // inside it: they enforce different things, and the session's three
         // bounds have to go on being measured while the dispatch ceiling is
         // still nowhere near.
-        await registry.beginSupervisingSession(of: id)
+        // The bounds and the handle's field travel WITH the launch rather than
+        // being looked up later, the same discipline the frozen driver keeps:
+        // a configuration reload must not be able to move a live conversation's
+        // deadlines, or tell it to read its handle out of a different field.
+        await registry.beginSupervisingSession(
+            of: id, bounds: backend.session?.bounds ?? .default,
+            continuationField: backend.continuationField)
         // The run now outlives this call, so the commitment travels with it
         // rather than being given back on the way out of here.
         holdingCommitment = false
@@ -2092,5 +2135,123 @@ struct ModelBackend: Equatable, Sendable {
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
         provider = String(parts[0])
         model = String(parts[1])
+    }
+}
+
+// MARK: One turn of a process-per-turn conversation
+
+/// Launching turn N+1 of a `resume-per-turn` conversation.
+///
+/// It lives on the dispatcher and not in the registry because every rule about
+/// starting a worker lives here — which row runs, which credential it is handed,
+/// which directory it is granted, which bytes are redacted out of what it says.
+/// The registry is the authority over a dispatch's ENDINGS and it stays that;
+/// what it gains is the ability to ask for a turn, not the ability to build one.
+///
+/// What a turn is NOT is a new dispatch. `resume` mints a fresh identifier, a
+/// fresh record and a fresh lineage, because a follow-up continues a dispatch
+/// that is over. A turn continues one that is still going: same identifier,
+/// same record, same workspace, one more process.
+extension Dispatcher: SessionTurnLauncher {
+
+    public func launchTurn(_ id: DispatchID, resuming handle: String,
+                           carrying message: String) async -> SessionTurnLaunch {
+        let held: DispatchRecord?
+        do {
+            held = try await registry.record(id)
+        } catch {
+            return .failed("the dispatch record could not be read: \(error)")
+        }
+        guard let record = held else { return .failed("the dispatch record has gone") }
+
+        // The row is reloaded from TODAY'S configuration and its credential
+        // re-admitted, exactly as `resume` does and for the same reason: a
+        // secret is resolved at each launch rather than carried out of a
+        // predecessor, and a row that has since become unrunnable refuses here
+        // rather than being run from a snapshot nobody would recognise.
+        var backend: Descriptor
+        do {
+            guard let row = configuration.backends[record.backend] else {
+                return .failed("\(record.backend) is no longer a configured backend")
+            }
+            backend = try admittingCLICredential(into: row, named: record.backend)
+        } catch {
+            return .failed("\(record.backend) cannot be launched now: \(error)")
+        }
+        guard backend.carriesContinuation else {
+            return .failed("\(record.backend) no longer declares continuation_field "
+                + "and resume_args, so there is nowhere to put the handle")
+        }
+
+        // The workspace is RE-RESOLVED and never reused. `launch` hands its
+        // grant over and closes the directory on every way out, so turn 1's
+        // descriptor is long gone by here — and `posix_spawn` reads the
+        // descriptor as it runs, so a closed one is `EBADF` rather than a
+        // dispatch in the wrong place.
+        let granted: ResolvedWorkspace?
+        do {
+            granted = try workspaces.resolve(
+                record.workspace.map { .granted(path: $0.path) } ?? .unconfined)
+        } catch {
+            return .failed("the workspace this conversation was granted is gone: \(error)")
+        }
+        defer { granted?.directory?.close() }
+
+        let ringBytes = configuration.retention.liveBytesPerSource
+        let commitment = ringBytes * 2
+        let capturing = liveMemory.admit(commitment)
+        var holdingCommitment = capturing
+        defer { if holdingCommitment { liveMemory.release(commitment) } }
+
+        // A FRESH channel per turn, removed with the turn. Reusing turn 1's
+        // would let a statement it wrote be read again as this turn's, which is
+        // the stale-declaration hazard one door along from the stale turn
+        // result the record's own turn identity exists to reject.
+        let channel = DeclarationChannel.made()
+        let liveDirectory = await registry.prepareLiveMirror(for: id)
+        let invocation = Invocation.building(message, with: backend, in: granted,
+                                             standingCarrier: nil, resuming: handle,
+                                             model: record.route.model)
+        let guardian = Guardian(invocation: invocation,
+                                workspace: granted, bound: backend.bound, mark: id,
+                                root: lineage.root, channel: channel,
+                                control: control, events: events(),
+                                discovery: discovery,
+                                // No conversation: this worker holds no pipe and
+                                // reads no frames. Its stdin is a one-shot's,
+                                // which is what lets a row that slurps its task
+                                // reach EOF and start at all.
+                                conversation: nil,
+                                verdictRule: backend.verdict,
+                                outputKind: backend.output,
+                                ringBytes: capturing ? ringBytes : 0,
+                                liveDirectory: liveDirectory,
+                                mirrorBytes: configuration.retention.liveMirrorBytesPerSource,
+                                redacting: .resolved(backend.resolvedCredential),
+                                handOverBound: handOverBound)
+        do {
+            try await guardian.start()
+        } catch {
+            channel?.remove()
+            return .failed("the turn could not be started: \(error)")
+        }
+        // Handed over the instant a worker exists, exactly as a first launch
+        // does it: between the spawn and this line the registry cannot see the
+        // process it is answerable for, and a shutdown in that window would walk
+        // past a live worker.
+        await registry.attach(guardian, to: id)
+        holdingCommitment = false
+        let liveMemory = liveMemory
+        Task {
+            defer { channel?.remove() }
+            defer { if capturing { liveMemory.release(commitment) } }
+            _ = await guardian.settled()
+            guard let final = await guardian.completion else { return }
+            // The same door a first launch submits through. What this exit
+            // MEANS is the registry's to decide — and for a conversation still
+            // going, what it means is a turn boundary rather than an ending.
+            await registry.observed(id, exit: final.exit)
+        }
+        return .launched(deliveredAtExec: backend.taskDelivery == .argv)
     }
 }

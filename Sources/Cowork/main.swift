@@ -241,6 +241,15 @@ let dispatcher = Dispatcher(
     // hold are real processes the discovery may truthfully identify and end.
     discovery: RealProcessDiscovery(),
     lineage: lineage)
+/// And back the other way, once: the registry is the authority over a
+/// dispatch's endings and a process-per-turn conversation needs it to be able
+/// to START the next turn — but building an invocation is the dispatcher's, so
+/// what it gets is the ability to ask. It is wired here rather than at the
+/// registry's own construction because the dispatcher is built FROM the
+/// registry and cannot exist before it. A registry nobody wires this to cannot
+/// take a turn and says so by name rather than admitting a reply and doing
+/// nothing with it.
+await registry.serveTurnsWith(dispatcher)
 /// Both readers are handed THIS RUN'S epoch, and both stay read-only: the epoch
 /// is compared against a record's owner and never written anywhere. It is what
 /// tells a teardown this run began and has not finished apart from one a run
