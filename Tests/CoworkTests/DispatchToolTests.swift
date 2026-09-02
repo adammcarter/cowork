@@ -157,9 +157,9 @@ struct DispatchToolTests {
 
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(properties.keys.sorted()
-                    == ["backend", "intent", "interactive", "standing", "tags", "task", "teardown",
-                        "workspace"], """
-        `interactive`, `standing`, `tags` and `teardown` are DECLARED. Provisioning is the exact \
+                    == ["backend", "effort", "intent", "interactive", "standing", "tags", "task",
+                        "teardown", "workspace"], """
+        `effort`, `interactive`, `standing`, `tags` and `teardown` are DECLARED. Provisioning is the exact \
         workspace token `provisioned`, never a second key that can contradict the workspace \
         choice. `additionalProperties` is false, so an argument missing from this list is \
         one no conformant client may send at all.

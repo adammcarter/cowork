@@ -129,8 +129,8 @@ struct ARoleIsServedAsItsOwnToolJourney {
         let required = schema["required"] as? [String] ?? []
 
         #expect(properties.keys.sorted()
-            == ["backend", "brief", "intent", "interactive", "standing", "tags", "target", "teardown",
-                "workspace"],
+            == ["backend", "brief", "effort", "intent", "interactive", "standing", "tags", "target",
+                "teardown", "workspace"],
             """
             the declared slots and the dispatch choices, and nothing else: \
             \(properties.keys.sorted())
