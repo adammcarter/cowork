@@ -134,25 +134,54 @@ final class ContinuationScanner {
     var handle: String? { found }
 
     /// Produced bytes, in the order the ring will store them.
+    ///
+    /// **By the line and never by the byte**, and that is a measured
+    /// requirement rather than a preference. This runs under the ring's lock,
+    /// which is the lock the descriptor's read handler needs: work here does
+    /// not merely cost time, it stops the pipe draining and changes the worker
+    /// being observed. A per-byte loop over a megabyte of output with no
+    /// newline in it — `dd if=/dev/zero`, a worker printing a binary — held
+    /// that lock long enough that the live mirror's own byte account stopped
+    /// keeping up, and two mirror journeys that pass on main failed on this
+    /// branch while passing alone. Freeing the buffer's capacity at every
+    /// bound made it worse, regrowing it from nothing sixteen times per
+    /// megabyte.
+    ///
+    /// `firstIndex(of:)` over a `Data` slice is a vectorised search, so the
+    /// newline-free case now costs one scan of the chunk and no copying at all.
     func consume(_ bytes: Data) {
         guard !field.isEmpty else { return }
-        for byte in bytes {
-            guard byte != UInt8(ascii: "\n") else {
-                if !abandoning { judge(pending) }
-                pending.removeAll(keepingCapacity: true)
-                abandoning = false
-                continue
+        var rest = bytes[...]
+        while let newline = rest.firstIndex(of: UInt8(ascii: "\n")) {
+            if !abandoning {
+                let line = rest[rest.startIndex..<newline]
+                if pending.isEmpty {
+                    // The ordinary case — a whole line arrived in one read, so
+                    // it never has to be copied into the buffer to be judged.
+                    judge(line)
+                } else {
+                    pending.append(contentsOf: line)
+                    judge(pending[...])
+                }
             }
-            guard !abandoning else { continue }
-            pending.append(byte)
-            if pending.count > Self.lineBound {
-                // Dropped WHOLE rather than truncated. A prefix of a JSON
-                // object is not an object, and answering out of one would be
-                // cowork reading evidence it had already decided to discard.
-                pending.removeAll(keepingCapacity: false)
-                abandoning = true
-            }
+            pending.removeAll(keepingCapacity: true)
+            abandoning = false
+            rest = rest[rest.index(after: newline)...]
         }
+        guard !abandoning else { return }
+        // What is left has no newline in it, so it belongs to the line still
+        // being assembled.
+        if pending.count + rest.count > Self.lineBound {
+            // Dropped WHOLE rather than truncated. A prefix of a JSON object is
+            // not an object, and answering out of one would be cowork reading
+            // evidence it had already decided to discard. The capacity is KEPT:
+            // the next line will want it, and giving it back here is what made
+            // a newline-free megabyte expensive.
+            pending.removeAll(keepingCapacity: true)
+            abandoning = true
+            return
+        }
+        pending.append(contentsOf: rest)
     }
 
     /// Nothing more is coming: settle the final line and answer.
@@ -176,11 +205,16 @@ final class ContinuationScanner {
     }
 
     /// One complete line, if it is a candidate at all.
-    private func judge(_ line: [UInt8]) {
+    ///
+    /// Takes any byte slice, so the common path — a whole line delivered in one
+    /// read — is judged where it already sits rather than copied into `pending`
+    /// first.
+    private func judge<Bytes: RandomAccessCollection>(_ whole: Bytes)
+        where Bytes.Element == UInt8, Bytes.Index == Int {
         // CRLF: the carriage return goes before the parser sees it, exactly as
         // the stream-json extractor drops it.
-        var line = line
-        if line.last == UInt8(ascii: "\r") { line.removeLast() }
+        var line = whole[...]
+        if line.last == UInt8(ascii: "\r") { line = line.dropLast() }
         guard line.count >= quotedField.count, contains(quotedField, in: line) else { return }
         guard let object = try? JSONSerialization.jsonObject(with: Data(line)),
               let table = object as? [String: Any],
@@ -192,10 +226,11 @@ final class ContinuationScanner {
 
     /// A plain byte search. `Data.range(of:)` would allocate a `Data` per line;
     /// this walks the bytes already in hand.
-    private func contains(_ needle: [UInt8], in haystack: [UInt8]) -> Bool {
+    private func contains<Bytes: RandomAccessCollection>(_ needle: [UInt8], in haystack: Bytes)
+        -> Bool where Bytes.Element == UInt8, Bytes.Index == Int {
         guard !needle.isEmpty, haystack.count >= needle.count else { return false }
-        let last = haystack.count - needle.count
-        var start = 0
+        let last = haystack.endIndex - needle.count
+        var start = haystack.startIndex
         while start <= last {
             if haystack[start] == needle[0] {
                 var offset = 1
