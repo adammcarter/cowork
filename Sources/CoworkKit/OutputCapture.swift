@@ -255,7 +255,7 @@ final class CaptureRing: @unchecked Sendable {
         redactor = CredentialRedactor(redacting)
         // An empty field is a row declaring no mechanism, and it is a value
         // like any other: nothing is read and nothing is claimed.
-        scanner = (field?.isEmpty == false) ? field.map(ContinuationScanner.init) : nil
+        scanner = field.flatMap { $0.isEmpty ? nil : ContinuationScanner(field: $0) }
     }
 
     /// Bytes off the pipe, in the order the pipe produced them.
