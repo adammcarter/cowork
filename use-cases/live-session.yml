@@ -74,6 +74,101 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: session.a_conversation_runs_one_process_per_turn
+    title: A caller can hold a conversation with any backend that can resume a finished one
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-007, adr-016, adr-018, adr-031, session]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 6 — session support is protocol-selected, not vendor-recognised; a descriptor may select a reviewed session client such as framed JSON, ACP or MCP"}
+          - {kind: adr, ref: "ADR 007 clause 5 — a new evidence shape requires reviewed code and tests; configuration selects an identifier and authors nothing"}
+          - {kind: adr, ref: "ADR 018 clause 2 — a turn ending is not a dispatch ending; finish commits the successful last turn"}
+          - {kind: defect, ref: "2026-09-02 audit — reply and finish were unreachable on every configured backend, because the only reviewed driver needs a worker no shipping CLI is"}
+    actor: An orchestrating agent that needs to steer a real CLI worker while the work is still going
+    intent: Answer a worker turn by turn on a backend that was only ever able to be resumed once.
+    preconditions:
+      - A backend row declaring `continuation_field` and `resume_args`, selecting `driver = "resume-per-turn"`.
+    trigger: The agent dispatches interactively, then answers each turn as it completes.
+    scenarios:
+      - id: session.a_conversation_runs_one_process_per_turn.main
+        kind: steps
+        steps:
+          - Dispatch interactively to a row that declares only the keys a resume already needs.
+          - Reply to the turn the record says is awaiting an answer, twice.
+          - Finish from the turn the record last named.
+          - Read back what every turn said, and whether a later turn could recall what the first one wrote.
+    observable_outcomes:
+      - A conversation opens `awaiting_input` naming turn 1, on a row that declares no session grammar at all.
+      - Each accepted reply mints exactly the next turn, and a successful turn returns to `awaiting_input` rather than ending the dispatch.
+      - A later turn can read back a value only the first turn could have written, which is what tells a continued conversation from a fresh worker answering fluently.
+      - The caller's own message reaches each later turn through the row's own task delivery.
+      - Every turn's output survives to the end — the conversation is one sealed generation with its turns appended, and no turn's answer is written down twice.
+      - Finish commits the successful last turn, with no process left to close.
+      - A reply while a turn is in flight is refused by name and never queued.
+      - The input-wait bound goes on being measured while no process is alive at all.
+      - The `capabilities` tool names the driver the row selects, and reports interactive and resume as separate declared facts, before anything is dispatched.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: session.a_turn_that_cannot_be_continued_ends_by_name
+    title: A conversation that cannot be carried on says so, instead of quietly starting over
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-001, adr-003, adr-016, session]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — absent evidence is never filled in with success"}
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused BY NAME, ahead of every side effect"}
+          - {kind: design, ref: "the follow-up design's losingTheHandle shape — the work succeeded and the continuation was never witnessed are two claims that must not stand in for one another"}
+    actor: An orchestrating agent whose backend answered but issued nothing to continue with
+    intent: Find out that the conversation is over, rather than being handed a worker that remembers nothing.
+    preconditions:
+      - A row selecting `resume-per-turn`, either without the continuation contract or running a worker that issues no handle.
+    trigger: The agent dispatches interactively and the turn produces nothing cowork could resume from.
+    scenarios:
+      - id: session.a_turn_that_cannot_be_continued_ends_by_name.main
+        kind: steps
+        steps:
+          - Dispatch interactively to a row that selects the driver and declares no continuation contract, and count the launches.
+          - Dispatch interactively to a worker that answers well and issues no handle, and read the ending back.
+          - Reply into that ended session, and count the launches again.
+    observable_outcomes:
+      - A row selecting the driver without `continuation_field` and `resume_args` is refused by name, with no record written and nothing launched.
+      - The same row still dispatches perfectly well one-shot; the refusal narrows the conversation and nothing else.
+      - A turn that issues no handle ends the session naming `session.no-continuation-handle`, and never leaves it `awaiting_input`.
+      - Replying into that session is refused, and starts no second process — a fresh worker that remembered nothing would answer just as fluently.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: session.a_reply_says_it_was_admitted_and_never_that_it_landed
     title: A reply acknowledges durable admission, and never claims the worker has the message
     lifecycle: active
