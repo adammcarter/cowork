@@ -181,11 +181,20 @@ final class EndpointRelay: Sendable {
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
             return .unbuildable("the task could not be carried as JSON")
         }
-        // The bound is the standing `ExecutionBound`, handed to the loading
-        // system so it cannot impose one of its own. `URLSession`'s default is
-        // sixty seconds, and a caller whose model takes two minutes to think
-        // would read a timeout over a perfectly healthy generation.
-        let seconds = Double(bound.total.components.seconds)
+        // The dispatch's own bound, handed to the loading system so it cannot
+        // impose one of its own. `URLSession`'s default is sixty seconds, and a
+        // caller whose model takes two minutes to think would read a timeout
+        // over a perfectly healthy generation.
+        //
+        // With NO declared bound this still has to put a number here, and that
+        // is a transport requirement rather than a cowork bound: `URLRequest`
+        // takes a `TimeInterval` and reads anything <= 0 as "use the sixty
+        // second default", so an honest zero would silently reinstate exactly
+        // the ceiling this build removed. A year is the shape of "effectively
+        // unbounded" that this API can actually express — nothing reads it as a
+        // limit anybody chose, and no `timed_out` verdict is produced from it.
+        let seconds = bound.total.map { Double($0.components.seconds) }
+            ?? Self.transportRequiredSeconds
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
                                  timeoutInterval: seconds)
         request.httpMethod = "POST"
@@ -206,10 +215,11 @@ final class EndpointRelay: Sendable {
     /// The chat builder above is deliberately POST-and-chat-shaped, which is
     /// exactly why this is its own builder rather than a flag on that one.
     ///
-    /// Ten seconds, not the standing `ExecutionBound`. That bound defaults to an
-    /// hour because a model may legitimately think for minutes; a listing that
-    /// takes ten seconds is broken, and without a bound of its own the `timeout`
-    /// fault would name something nothing could produce.
+    /// Ten seconds, and this one is DELIBERATELY bounded while work is not. A
+    /// listing is not work: a model may legitimately think for hours, but a
+    /// provider that cannot say what models it offers within ten seconds is
+    /// broken, and without a bound of its own the `timeout` fault would name
+    /// something nothing could produce.
     static func modelsRequest(to provider: Provider, credential: String?,
                               timeout: TimeInterval = listingSeconds) -> Built {
         guard let path = provider.modelsPath else {
@@ -232,6 +242,17 @@ final class EndpointRelay: Sendable {
 
     /// How long one listing may take.
     static let listingSeconds: TimeInterval = 10
+
+    /// What goes on a request that cowork has NOT bounded.
+    ///
+    /// Not a ceiling and not a policy — a hole in the transport that has to be
+    /// filled. `URLRequest.timeoutInterval` is a non-optional `TimeInterval`
+    /// and reads anything <= 0 as "use the sixty-second default", so absence
+    /// cannot be expressed there and a naive zero would put back the very
+    /// ceiling this build removed. A year is far past any generation and far
+    /// short of overflow; nothing in cowork reports it, and no verdict is
+    /// derived from it.
+    static let transportRequiredSeconds: TimeInterval = 365 * 24 * 60 * 60
 
     /// How long one reachability observation may take.
     ///

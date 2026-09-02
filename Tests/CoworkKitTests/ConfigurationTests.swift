@@ -20,10 +20,10 @@ struct ConfigurationTests {
     // MARK: The ceiling a row asks for — ADR 019
 
     @Test func `a row's own ceiling reaches the backend`() throws {
-        // Without this the ceiling exists but nobody can choose it: every
-        // dispatch gets the standing default, which is set for the worst case
-        // and is therefore far too long for most work (ADR 019 clause 9 —
-        // explicit limits outrank defaults).
+        // Without this there is no ceiling at all: a time limit is opt-in, so
+        // this key is the only way any dispatch is ever bounded (ADR 019
+        // clause 9 — explicit limits outrank defaults, and there are no
+        // defaults left for one to outrank).
         let file = try read("""
         [cli.brisk]
         executable = "/bin/sh"
@@ -37,7 +37,7 @@ struct ConfigurationTests {
                 "a key this build now acts on must stop being reported as unbuilt")
     }
 
-    @Test func `a row that names no ceiling still has one`() throws {
+    @Test func `a row that names no ceiling has none`() throws {
         let file = try read("""
         [cli.quiet]
         executable = "/bin/sh"
@@ -45,8 +45,16 @@ struct ConfigurationTests {
         task_delivery = "stdin_raw"
         """)
 
-        #expect(file.backends["quiet"]?.bound == .default,
-                "every dispatch is bounded — unbounded was never one of the options")
+        // The TOTAL, not the whole bound. `== .unbounded` would compare the row
+        // against whatever that constant happens to hold, so putting an hour
+        // back inside it would leave this assertion green — a test that agrees
+        // with the defect it exists to catch.
+        #expect(file.backends["quiet"]?.bound.total == nil, """
+        a row that said nothing about time was given a ceiling anyway. A time \
+        limit is opt-in: `timeout_seconds` or nothing.
+        """)
+        #expect(file.backends["quiet"]?.bound.grace == .seconds(2),
+                "and it still gets a window to stop cleanly in, which is not a bound on work")
     }
 
     @Test(arguments: [0, -1])

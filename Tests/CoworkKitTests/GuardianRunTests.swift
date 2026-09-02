@@ -375,7 +375,7 @@ struct GuardianRunTests {
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/bash", arguments: ["-c", script],
                                    stdin: Data(repeating: UInt8(ascii: "x"), count: taskBytes)),
-            workspace: nil, bound: .default,
+            workspace: nil, bound: .unbounded,
             mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
             control: RealProcessControl(), events: RealProcessEventSource(),
             discovery: RealProcessDiscovery())
@@ -397,7 +397,7 @@ struct GuardianRunTests {
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"],
                                    stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
-            workspace: nil, bound: .default,
+            workspace: nil, bound: .unbounded,
             mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
             control: RealProcessControl(), events: RealProcessEventSource(),
             discovery: RealProcessDiscovery(),
@@ -431,7 +431,7 @@ struct GuardianRunTests {
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"],
                                    stdin: Data(repeating: UInt8(ascii: "x"), count: 1 << 20)),
-            workspace: nil, bound: .default, mark: id, channel: nil,
+            workspace: nil, bound: .unbounded, mark: id, channel: nil,
             control: RealProcessControl(), events: RealProcessEventSource(),
             discovery: RealProcessDiscovery(), handOverBound: .zero)
         await registry.attach(guardian, to: id)
@@ -535,7 +535,7 @@ struct GuardianRunTests {
         #expect(!FileManager.default.fileExists(atPath: "/tmp/cowork-must-not-exist"))
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"]),
-            workspace: nil, bound: .default,
+            workspace: nil, bound: .unbounded,
             mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
             control: RealProcessControl(), events: RealProcessEventSource(),
             discovery: RealProcessDiscovery())
@@ -572,7 +572,7 @@ struct GuardianRunTests {
         """
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/bash", arguments: ["-c", escapee]),
-            workspace: nil, bound: .default,
+            workspace: nil, bound: .unbounded,
             mark: DispatchID(value: "d_\(UUID().uuidString)"), channel: nil,
             control: RealProcessControl(), events: RealProcessEventSource(),
             discovery: RealProcessDiscovery())
@@ -608,7 +608,7 @@ struct GuardianRunTests {
                 // replaces the argument list the marker travels in.
                 invocation: Invocation(executable: "/bin/bash",
                                        arguments: ["-c", "sleep 10; true", marker]),
-                workspace: nil, bound: .default,
+                workspace: nil, bound: .unbounded,
                 mark: DispatchID(value: id), channel: nil,
                 control: RealProcessControl(), events: RealProcessEventSource(),
                 discovery: RealProcessDiscovery())

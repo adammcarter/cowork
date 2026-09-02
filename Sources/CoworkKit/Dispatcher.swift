@@ -1424,7 +1424,7 @@ public struct Dispatcher: Sendable {
         let conversation = driver.flatMap { driver -> Guardian.Conversation? in
             guard driver == .coworkSessionV1, let channel else { return nil }
             return Guardian.Conversation(driver: driver,
-                                         bounds: backend.session?.bounds ?? .default,
+                                         bounds: backend.session?.bounds ?? .unbounded,
                                          journal: channel.turnFile, token: channel.token,
                                          firstTurn: task)
         }
@@ -1520,8 +1520,11 @@ public struct Dispatcher: Sendable {
         // The ceiling is the registry's to hold rather than a bare task started
         // here. A task this dispatcher spawns is one nothing can call off, so
         // every worker that finishes early — which is nearly all of them —
-        // would leave an hour-long sleep behind it.
-        await registry.beginSupervisingDeadline(of: id)
+        // would leave a long sleep behind it.
+        //
+        // The row's bound travels with the call. A row that declared none gets
+        // no ceiling and no waiting task at all.
+        await registry.beginSupervisingDeadline(of: id, within: backend.bound)
         // And the conversation, if there is one. Beside the ceiling rather than
         // inside it: they enforce different things, and the session's three
         // bounds have to go on being measured while the dispatch ceiling is
@@ -1531,7 +1534,7 @@ public struct Dispatcher: Sendable {
         // a configuration reload must not be able to move a live conversation's
         // deadlines, or tell it to read its handle out of a different field.
         await registry.beginSupervisingSession(
-            of: id, bounds: backend.session?.bounds ?? .default,
+            of: id, bounds: backend.session?.bounds ?? .unbounded,
             continuationField: backend.continuationField)
         // The run now outlives this call, so the commitment travels with it
         // rather than being given back on the way out of here.
@@ -1986,9 +1989,15 @@ public struct Dispatcher: Sendable {
         // configuration this build cannot act on, and saying so is better than
         // a dispatch that mysteriously failed.
         let request: URLRequest
+        // UNBOUNDED, and it is a statement rather than an oversight. A provider
+        // row cannot declare a ceiling — `timeout_seconds` is a `[cli.<name>]`
+        // key and `providerKeys` closes the provider table to four names — so
+        // there is no ceiling for an endpoint dispatch to be given, and cowork
+        // inventing one would be the very default this build removed, wearing a
+        // different name. A model that thinks for an hour is thinking.
         switch EndpointRelay.request(to: provider, model: model.model, task: task,
                                      standing: prose,
-                                     credential: credential, bound: .default) {
+                                     credential: credential, bound: .unbounded) {
         case let .request(built): request = built
         case let .unbuildable(why): throw .refused(.unusableConfiguration(why))
         }
@@ -2103,7 +2112,10 @@ public struct Dispatcher: Sendable {
             throw .fault(.persistence(why))
         }
 
-        await registry.beginSupervisingDeadline(of: id)
+        // The same bound the request went out under, so nothing waits out a
+        // ceiling the wire was never given. Unbounded today for every endpoint
+        // dispatch, which means no waiting task is started at all.
+        await registry.beginSupervisingDeadline(of: id, within: .unbounded)
         holdingCommitment = false
         let liveMemory = liveMemory
         Task {

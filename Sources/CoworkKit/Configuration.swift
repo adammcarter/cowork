@@ -912,10 +912,14 @@ public struct Configuration: Equatable, Sendable {
             unimplemented.append(.parsedButNotPerformed(table: source, named: "verdict"))
         }
 
-        // The row's own ceiling, or the standing one. Read as an integer of
+        // The row's own ceiling, and only the row's. Read as an integer of
         // seconds because that is what the format has said since the legacy,
         // and a duration is what the spawn actually needs.
-        var bound = ExecutionBound.default
+        //
+        // A row that says nothing gets NO ceiling. There is no standing one to
+        // fall back to any more: a worker runs as long as its work takes unless
+        // this key says otherwise.
+        var bound = ExecutionBound.unbounded
         if let declared = table["timeout_seconds"] {
             guard let seconds = declared.integer else {
                 throw .wrongType(table: source, key: "timeout_seconds", wanted: "a whole number of seconds")
@@ -946,13 +950,17 @@ public struct Configuration: Equatable, Sendable {
             guard let identifier = driver.string else {
                 throw .wrongType(table: "\(source).session", key: "driver", wanted: "a string")
             }
-            let standing = SessionBounds.default
+            // Exactly what the row measured, and nothing beside it. There is no
+            // standing set to merge over any more: a row declaring
+            // `input_wait_seconds` alone is bounded on the human and on nothing
+            // else, because a number conjured next to a declared one is a limit
+            // nobody wrote down.
             let measured = try Self.measuredBounds(named: "\(source).session", from: entries)
             session = SessionSelection(
                 driver: identifier,
-                bounds: SessionBounds(turn: measured.turn ?? standing.turn,
-                                      inputWait: measured.inputWait ?? standing.inputWait,
-                                      total: measured.total ?? standing.total))
+                bounds: SessionBounds(turn: measured.turn,
+                                      inputWait: measured.inputWait,
+                                      total: measured.total))
         }
 
         // LAYER ONE of the cross-layer invariant, last of all the row's checks

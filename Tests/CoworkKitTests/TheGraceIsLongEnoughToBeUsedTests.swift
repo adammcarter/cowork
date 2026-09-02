@@ -24,8 +24,8 @@ import Testing
 ///
 /// ```
 ///   every production bound uses the DEFAULT grace
-///     Configuration.swift:924   ExecutionBound(total:) — grace never passed
-///     ExecutionBound.default    the same
+///     Configuration            ExecutionBound(total:) — grace never passed
+///     ExecutionBound.unbounded  the same
 ///   no test anywhere passes an explicit grace
 /// ```
 ///
@@ -53,8 +53,11 @@ struct TheGraceIsLongEnoughToBeUsedTests {
         // change to it is a decision rather than a tidy-up.
         #expect(ExecutionBound(total: .seconds(60)).grace == .seconds(2),
                 "a worker gets two seconds between being asked to stop and being made to")
-        #expect(ExecutionBound.default.grace == .seconds(2),
-                "and the bound a dispatch gets when nothing said otherwise carries it too")
+        #expect(ExecutionBound.unbounded.grace == .seconds(2), """
+        the bound a dispatch gets when nothing said otherwise has lost its grace. A worker with \
+        no TIME ceiling still gets a stopping window — the two are different things, and \
+        removing the ceiling must not take the politeness with it.
+        """)
     }
 
     @Test(.timeLimit(.minutes(1)))

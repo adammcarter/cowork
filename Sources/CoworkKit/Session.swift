@@ -149,27 +149,38 @@ public struct SessionDriver: Equatable, Sendable {
 /// answer it. Numbers are the only thing a session row may carry beyond the
 /// driver identifier — a bounded number is inert data where a delimiter is
 /// grammar.
+///
+/// **Each of the three is opt-in on its own**, and absent means absent. A
+/// conversation whose row declares nothing waits as long as its worker and its
+/// human take, exactly as a one-shot with no `timeout_seconds` does: three
+/// risks are three reasons a user might CHOOSE a limit, not three limits cowork
+/// gets to impose. Declaring one leaves the other two unbounded, because a
+/// number conjured beside a declared one would be a limit nobody wrote down.
 public struct SessionBounds: Equatable, Sendable {
-    /// Runs during delivery AND execution of one turn. Its `phase` says which
-    /// half expired, which is what settles that input delivery is part of this
-    /// bound rather than a fourth deadline wearing the same name.
-    public let turn: Duration
-    /// Runs in `awaiting_input`. A human is slow, not a hang, and reporting
-    /// this as the turn limit would say the worker overran when the worker had
-    /// finished and was waiting.
-    public let inputWait: Duration
-    /// Absolute, and runs throughout. The one a caller cannot extend.
-    public let total: Duration
+    /// Runs during delivery AND execution of one turn, where the row declares
+    /// one. Its `phase` says which half expired, which is what settles that
+    /// input delivery is part of this bound rather than a fourth deadline
+    /// wearing the same name.
+    public let turn: Duration?
+    /// Runs in `awaiting_input`, where the row declares one. A human is slow,
+    /// not a hang, and reporting this as the turn limit would say the worker
+    /// overran when the worker had finished and was waiting.
+    public let inputWait: Duration?
+    /// Absolute, and runs throughout. The one a caller cannot extend — where
+    /// the row asked for one at all.
+    public let total: Duration?
 
-    public init(turn: Duration = .seconds(3600),
-                inputWait: Duration = .seconds(3600),
-                total: Duration = .seconds(86_400)) {
+    public init(turn: Duration? = nil,
+                inputWait: Duration? = nil,
+                total: Duration? = nil) {
         self.turn = turn
         self.inputWait = inputWait
         self.total = total
     }
 
-    public static let `default` = SessionBounds()
+    /// A conversation nothing declared a limit for. It ends when the worker
+    /// ends it, when the caller finishes it, or when cowork is asked to stop.
+    public static let unbounded = SessionBounds()
 }
 
 /// What a `[cli.<name>.session]` row amounts to: a selected identifier and the
@@ -178,7 +189,7 @@ public struct SessionSelection: Equatable, Sendable {
     public let driver: String
     public let bounds: SessionBounds
 
-    public init(driver: String, bounds: SessionBounds = .default) {
+    public init(driver: String, bounds: SessionBounds = .unbounded) {
         self.driver = driver
         self.bounds = bounds
     }

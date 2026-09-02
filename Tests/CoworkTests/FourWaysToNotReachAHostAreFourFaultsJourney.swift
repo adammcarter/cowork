@@ -18,9 +18,10 @@ import Testing
 /// that could notice.
 ///
 /// **The fourth, a host that accepts and then says nothing, is not here.** It
-/// needs a bound `catalogue` does not have: the only ceiling in this build is
-/// `ExecutionBound.default`, one hour, so a journey staging a hang would hold
-/// the suite for an hour and then fail. The design names `timeout` in the fault
+/// needs a bound `catalogue` does not have, and there is no standing ceiling to
+/// borrow: a dispatch is bounded only where its row declares `timeout_seconds`,
+/// and a provider row cannot. So a journey staging a hang would hold the suite
+/// until something else stopped it. The design names `timeout` in the fault
 /// vocabulary without naming the bound that produces it, and that gap is
 /// reported rather than papered over with a test that cannot run.
 @Suite

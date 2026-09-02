@@ -48,7 +48,7 @@ struct CancellationProtocolTests {
         let events = RecordingProcessEventSource()
         let registry = try registry()
         let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 30"]),
-                                workspace: nil, bound: .default, mark: nil, channel: nil,
+                                workspace: nil, bound: .unbounded, mark: nil, channel: nil,
                                 control: control, events: events)
         try await guardian.start()
         let id = try await running(registry, guardian)
@@ -74,7 +74,7 @@ struct CancellationProtocolTests {
         let events = RecordingProcessEventSource()
         let registry = try registry()
         let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 30"]),
-                                workspace: nil, bound: .default, mark: nil, channel: nil,
+                                workspace: nil, bound: .unbounded, mark: nil, channel: nil,
                                 control: control, events: events)
         try await guardian.start()
         let id = try await running(registry, guardian)
@@ -96,7 +96,7 @@ struct CancellationProtocolTests {
         let events = RecordingProcessEventSource()
         let registry = Registry(records: RefusingStore(), owner: Epoch(value: "epoch-ours"))
         let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 30"]),
-                                workspace: nil, bound: .default, mark: nil, channel: nil,
+                                workspace: nil, bound: .unbounded, mark: nil, channel: nil,
                                 control: control, events: events)
         try await guardian.start()
         let id = DispatchID(value: "d_NOWHERE")
@@ -116,7 +116,7 @@ struct CancellationProtocolTests {
         let events = RecordingProcessEventSource()
         let registry = try registry()
         let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "exit 0"]),
-                                workspace: nil, bound: .default, mark: nil, channel: nil,
+                                workspace: nil, bound: .unbounded, mark: nil, channel: nil,
                                 control: control, events: events)
         try await guardian.start()
         let id = try await running(registry, guardian)
@@ -138,14 +138,14 @@ struct CancellationProtocolTests {
         let control = RecordingProcessControl()
         let events = RecordingProcessEventSource()
         let registry = try registry()
+        let declared = ExecutionBound(total: .milliseconds(150), grace: .milliseconds(50))
         let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 30"]),
-                                workspace: nil, bound: ExecutionBound(total: .milliseconds(150),
-                                                                      grace: .milliseconds(50)),
+                                workspace: nil, bound: declared,
                                 mark: nil, channel: nil, control: control, events: events)
         try await guardian.start()
         let id = try await running(registry, guardian)
 
-        await registry.superviseDeadline(of: id)
+        await registry.superviseDeadline(of: id, within: declared)
         try await Task.sleep(for: .milliseconds(600))
         // The guardian reports the exit its own signal produced.
         await registry.observed(id, exit: .killed(by: SIGKILL))
@@ -167,7 +167,7 @@ struct CancellationProtocolTests {
             let control = RecordingProcessControl()
             let events = RecordingProcessEventSource()
             let guardian = Guardian(invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "sleep 30"]),
-                                    workspace: nil, bound: .default, mark: nil, channel: nil,
+                                    workspace: nil, bound: .unbounded, mark: nil, channel: nil,
                                     control: control, events: events)
             try await guardian.start()
             ids.append(try await running(registry, guardian, DispatchID(value: "d_SHUT_\(index)")))
