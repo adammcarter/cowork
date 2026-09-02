@@ -1872,6 +1872,7 @@ public struct Dispatcher: Sendable {
             // its caller had labelled it — measured on three records, one of
             // which is the compatibility fixture in the test suite. Never
             // inherited from the predecessor: this is the caller's own argument.
+            intent: intent,
             tags: tags,
             origin: observedOrigin())
     }
