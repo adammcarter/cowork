@@ -135,11 +135,28 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
                         output: RetainedOutput?, containment: Containment,
                         sawEOF: SawEOF, owner: Epoch?,
                         usage: UsageEvidence?) throws -> Durability {
+        try settleEvidence(id, expecting: generation, output: output,
+                           containment: containment, sawEOF: sawEOF, owner: owner,
+                           usage: usage, continuationHandle: nil)
+    }
+
+    /// And the handle the capture read off stdout. Held for the reason the rest
+    /// of the settlement is: this spy models a store that KEEPS settlements, and
+    /// one that took the refusing default would lose the whole ending's evidence
+    /// over a field — leaving every follow-up in these tests looking for a
+    /// handle no settlement had written down.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle handle: String?) throws -> Durability {
         lock.withLock {
             guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
             written[index] = written[index].settling(output ?? written[index].output,
                                                      containment: containment, sawEOF: sawEOF)
                 .carrying(usage: usage)
+                .carrying(continuationHandle: handle)
             return held
         }
     }

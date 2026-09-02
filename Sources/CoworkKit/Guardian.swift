@@ -314,6 +314,15 @@ public actor Guardian {
     /// the configured answer (a stream-json `result` field, raw bytes, …)
     /// without consulting a configuration that may have moved.
     public nonisolated let outputKind: Descriptor.Output
+    /// WHERE this worker's continuation handle is read from, or `nil` for a row
+    /// that declares no continuation mechanism.
+    ///
+    /// Frozen here beside the verdict rule and the answer shape, and for their
+    /// reason: the row that admitted this launch is the row whose field the
+    /// capture reads, and a configuration told to read the handle from
+    /// somewhere else after the run must not change what THIS worker's stdout
+    /// was scanned for.
+    private nonisolated let continuationField: String?
 
     private var phase: Phase = .notSpawned
 
@@ -418,10 +427,12 @@ public actor Guardian {
                 conversation: Conversation? = nil,
                 verdictRule: Descriptor.VerdictRule = .exitCode,
                 outputKind: Descriptor.Output = .raw,
+                continuationField: String? = nil,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
                 redacting: CredentialRedaction = .none,
                 handOverBound: Duration = Guardian.handOverBound) {
+        self.continuationField = continuationField
         self.handOverBound = handOverBound
         self.ringBytes = ringBytes
         self.redacting = redacting
@@ -607,7 +618,12 @@ public actor Guardian {
         // worker can echo its environment to either, and a build that redacted
         // one branch of this expression would look correct in every test that
         // used the other.
-        let collected = (output: CaptureRing(capacity: ringBytes, redacting: redacting),
+        // STDOUT ONLY carries the continuation field. A handle is something a
+        // worker publishes in its answer, and scanning stderr as well would let
+        // a progress line on the wrong channel decide what a run issued.
+        let collected = (output: CaptureRing(capacity: ringBytes,
+                                             scanningFor: continuationField,
+                                             redacting: redacting),
                          errors: CaptureRing(capacity: ringBytes, redacting: redacting))
         streams = collected
         if let liveDirectory {

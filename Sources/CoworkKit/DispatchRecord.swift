@@ -87,6 +87,26 @@ public struct DispatchRecord: Equatable, Sendable {
     /// transcript that settled, so a follow-up reopens nothing and a settled
     /// record is not rewritten (ADR 018).
     public private(set) var continuation: ContinuationEvidence?
+    /// The handle this dispatch's worker ISSUED, read off its stdout as the
+    /// bytes streamed past and written down with the evidence for its ending.
+    ///
+    /// **A field rather than a derivation, because the derivation lost.** The
+    /// handle used to be read only from the retained transcript — the last two
+    /// thousand bytes of the last mebibyte of the stream — so a backend that
+    /// prints its handle once, on its first line, left nothing to read by the
+    /// time anybody looked. Measured 2026-09-02: not one of 187 codex-family
+    /// records on the user's disk had ever captured one, and every `resume`
+    /// against them was refused for a handle the worker had genuinely issued.
+    ///
+    /// Written ONCE, with the settlement, and never afterwards: it is evidence
+    /// about a run that has ended, and a record that could be amended later to
+    /// say it issued a handle would be an ending revised by evidence
+    /// (ADR 018 clause 5).
+    ///
+    /// `nil` is a record sealed before anything looked — most of the store —
+    /// and also a run that issued nothing. `ContinuationHandle.read` tells the
+    /// two apart the only way anyone can: by asking the transcript as well.
+    public private(set) var continuationHandle: String?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran, decided once at
     /// dispatch and never derived again.
     ///
@@ -263,6 +283,9 @@ public struct DispatchRecord: Equatable, Sendable {
         self.capture = capture
         self.standing = standing
         self.continuation = continuation
+        // Nothing has run, so nothing has issued a handle. It arrives with the
+        // evidence for the ending and never before it.
+        self.continuationHandle = nil
         self.id = id
         self.backend = backend
         self.task = task
@@ -418,6 +441,21 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(continuation: ContinuationEvidence?) -> DispatchRecord {
         var carrying = self
         carrying.continuation = continuation
+        return carrying
+    }
+
+    /// This record carrying the handle its worker issued — put back by a
+    /// decoder reading the disk, or written down by the settlement that
+    /// captured it.
+    ///
+    /// One transition for both, on the `carrying(usage:)` pattern and for its
+    /// reason: neither asserts anything, and a second spelling would be a
+    /// second place for the rule to be wrong. An empty string is stored as
+    /// `nil` — a worker that printed `""` issued no handle, and a record that
+    /// kept the empty string would send an empty operand to the next resume.
+    func carrying(continuationHandle handle: String?) -> DispatchRecord {
+        var carrying = self
+        carrying.continuationHandle = (handle?.isEmpty == false) ? handle : nil
         return carrying
     }
 

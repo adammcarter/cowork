@@ -81,6 +81,17 @@ public struct CapturedSource: Equatable, Sendable {
     /// this channel never carried it.
     public let redactions: Int
     public let ending: CaptureEnding
+    /// The continuation handle this channel carried, read off the bytes as they
+    /// went past rather than out of what survived the bound.
+    ///
+    /// `nil` for every channel nobody was reading one from — stderr, and every
+    /// row that declares no continuation mechanism — and for one that was read
+    /// and said nothing. Both are the same honest answer here: this capture has
+    /// no handle to offer, and the record says so rather than guessing.
+    ///
+    /// It is on the CAPTURE and not on the transcript because it is a fact
+    /// about the whole stream, and the transcript is a fact about its tail.
+    public let continuationHandle: String?
 
     public var bytesRetained: UInt64 { UInt64(bytes.count) }
 
@@ -88,12 +99,14 @@ public struct CapturedSource: Equatable, Sendable {
     /// from before redaction existed then says "nothing was replaced" by
     /// construction instead of by omission.
     init(bytes: Data, bytesRead: UInt64, bytesEvicted: UInt64,
-         redactions: Int = 0, ending: CaptureEnding) {
+         redactions: Int = 0, ending: CaptureEnding,
+         continuationHandle: String? = nil) {
         self.bytes = bytes
         self.bytesRead = bytesRead
         self.bytesEvicted = bytesEvicted
         self.redactions = redactions
         self.ending = ending
+        self.continuationHandle = continuationHandle
     }
 
     /// This channel as a DERIVED text view: the last two thousand bytes, and
@@ -221,11 +234,28 @@ final class CaptureRing: @unchecked Sendable {
     /// How many occurrences this ring replaced. Read off the redactor at the
     /// freeze, which is the only moment the answer is final.
     private var redactions = 0
+    /// The continuation field this channel is being read for, or `nil` when
+    /// nobody is reading one — stderr, an endpoint's rings, and every row that
+    /// declares no continuation mechanism. Absent, it costs nothing at all.
+    ///
+    /// **In FRONT of the window, which is the entire point.** A handle is
+    /// printed once, usually on the first line, and the ring is a bounded tail:
+    /// by the freeze there is nothing left to read it out of. The same argument
+    /// that put the redactor on the way IN puts this here — except that the
+    /// redactor is protecting the bytes and this is outliving them.
+    private var scanner: ContinuationScanner?
+    /// What the scanner settled at the freeze. Read once, there, because that
+    /// is the only moment the answer is final.
+    private var handle: String?
 
-    init(capacity: Int, redacting: CredentialRedaction = .none) {
+    init(capacity: Int, scanningFor field: String? = nil,
+         redacting: CredentialRedaction = .none) {
         self.capacity = max(0, capacity)
         storage = [UInt8](repeating: 0, count: max(0, capacity))
         redactor = CredentialRedactor(redacting)
+        // An empty field is a row declaring no mechanism, and it is a value
+        // like any other: nothing is read and nothing is claimed.
+        scanner = (field?.isEmpty == false) ? field.map(ContinuationScanner.init) : nil
     }
 
     /// Bytes off the pipe, in the order the pipe produced them.
@@ -252,6 +282,11 @@ final class CaptureRing: @unchecked Sendable {
     /// unredacted is ever written into this storage.
     private func retain(_ bytes: Data) {
         emitted &+= UInt64(bytes.count)
+        // BEFORE the capacity guard, so a dispatch running with capture
+        // explicitly off — a ring of no bytes, which accepts everything and
+        // keeps nothing — still leaves a conversation somebody can continue.
+        // A machine short of memory is not one that should lose its handles.
+        scanner?.consume(bytes)
         guard capacity > 0, !bytes.isEmpty else { return }
 
         // A single callback larger than the whole ring keeps its SUFFIX
@@ -374,6 +409,10 @@ final class CaptureRing: @unchecked Sendable {
                 retain(redactor.flush())
                 redactions = redactor.count
             }
+            // AFTER the redactor's hold-back has been retained, so the last
+            // line the scanner judges is the whole last line, and before the
+            // freeze, so nothing can arrive behind the answer.
+            handle = scanner?.finish()
             frozen = true
             let how = ending ?? .forcedCutoff
             ending = how
@@ -400,7 +439,8 @@ final class CaptureRing: @unchecked Sendable {
             return CapturedSource(bytes: bytes, bytesRead: read,
                                   bytesEvicted: produced > UInt64(bytes.count)
                                       ? produced - UInt64(bytes.count) : 0,
-                                  redactions: redactions, ending: how)
+                                  redactions: redactions, ending: how,
+                                  continuationHandle: handle)
         }
     }
 }

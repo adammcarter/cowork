@@ -873,13 +873,19 @@ public actor Registry {
         // The answer surface and the continuation handle are derived from the
         // same verified object the verdict used, never by inventing a reply.
         let field = (try? records.record(id))?.continuation?.field
+        let captured = await guardian?.captured
         settleEvidence(id,
                        output: Self.retainedOutput(of: run, streamResult: stream,
                                                    output: guardian?.outputKind ?? .raw,
                                                    continuationField: field),
                        containment: final?.containment ?? .unchecked,
                        sawEOF: final?.sawEOF ?? .unknown,
-                       captured: await guardian?.captured,
+                       captured: captured,
+                       // What the CAPTURE saw go past, which is a different
+                       // observation from what the transcript kept — and the
+                       // only one that survives a worker printing its handle
+                       // once and then a megabyte of progress.
+                       continuationHandle: captured?.standardOutput.continuationHandle,
                        // CLI has no usage channel cowork may read. Scavenging
                        // a `usage` object out of whatever the worker printed
                        // would be inventing a fact from agent-shaped text.
@@ -1112,6 +1118,7 @@ public actor Registry {
     public func settleEvidence(_ id: DispatchID, output: RetainedOutput?,
                                containment: Containment, sawEOF: SawEOF,
                                captured: CapturedOutput? = nil,
+                               continuationHandle: String? = nil,
                                usage: UsageEvidence? = nil) {
         defer {
             removeLiveArtifacts(for: id)
@@ -1137,7 +1144,7 @@ public actor Registry {
             let durability = try records.settleEvidence(
                 id, expecting: expecting, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner,
-                usage: usage)
+                usage: usage, continuationHandle: continuationHandle)
             switch durability {
             case .committed:
                 // The teardown trigger, and ONLY here: the gate reads the
@@ -1837,13 +1844,18 @@ public actor Registry {
         // exit-code row stays byte-identical to the raw transcript.
         let stream = await guardian.completion?.streamResult
         let field = (try? records.record(id))?.continuation?.field
+        let captured = await guardian.captured
         settleEvidence(id,
                        output: Self.retainedOutput(of: run, streamResult: stream,
                                                    output: guardian.outputKind,
                                                    continuationField: field),
                        containment: containment,
                        sawEOF: await guardian.completion?.sawEOF ?? .unknown,
-                       captured: await guardian.captured,
+                       captured: captured,
+                       // A worker cowork stopped may still have issued a handle
+                       // before it was stopped, and the capture holds it: the
+                       // ending decides nothing about what the run published.
+                       continuationHandle: captured?.standardOutput.continuationHandle,
                        usage: UsageEvidence(source: .cliUsageNotSupported))
     }
 

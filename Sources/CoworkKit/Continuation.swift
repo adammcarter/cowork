@@ -27,16 +27,34 @@ import Foundation
 
 public enum ContinuationHandle {
 
-    /// The handle a run left behind, read out of what its worker put on stdout.
+    /// The handle a run left behind: what the capture SAW, and — for a record
+    /// sealed before anything looked — what survived in its transcript.
     ///
-    /// The LAST object that carries the field, because a backend printing a
-    /// stream ends with the one describing the finished run — reading the first
-    /// would let an early progress frame decide what a later summary corrected.
+    /// **The one door, and it is record-first.** The stored handle was read off
+    /// stdout as the bytes went past, before any bound applied. The transcript
+    /// is a two-thousand byte tail of a one-mebibyte window of the same stream.
+    /// Where both answer they are answering about one run and the complete
+    /// observation is the one to believe; where only the transcript answers it
+    /// still does, because every record on every disk from before the capture
+    /// existed has nothing else to offer — and six servers on older builds are
+    /// reading those bytes right now.
+    ///
+    /// The transcript arm keeps the LAST object that carries the field, because
+    /// a backend printing a stream ends with the one describing the finished run
+    /// — reading the first would let an early progress frame decide what a later
+    /// summary corrected. `ContinuationScanner` keeps the same rule on the way
+    /// in, so the two arms cannot disagree about which object won.
     ///
     /// `nil` is a real answer and the honest one. A run that produced no
     /// completion object issued nothing, and a guess is not a handle: that is
     /// the whole reason a failed resume cannot be misread as a successful one.
-    public static func read(_ field: String, from output: RetainedOutput?) -> String? {
+    public static func read(_ field: String, stored: String?,
+                            from output: RetainedOutput?) -> String? {
+        // An empty stored handle is a store that wrote no handle. Sending one
+        // would put an empty operand behind the resume flag and turn a MISSING
+        // continuation into a failed one, which is a different thing to tell a
+        // caller.
+        if let stored, !stored.isEmpty { return stored }
         guard let text = output?.standardOutput.text else { return nil }
         var found: String?
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
@@ -46,6 +64,149 @@ public enum ContinuationHandle {
             found = handle
         }
         return found
+    }
+}
+
+// MARK: Reading the handle off the bytes as they go past
+
+/// The configured continuation field, taken off a worker's stdout AS IT
+/// STREAMS — in front of every bound cowork keeps.
+///
+/// **The measurement that put this here.** A handle used to be read only from
+/// the retained transcript, which is the last two thousand bytes of the last
+/// mebibyte of a stream. A backend that prints its handle ONCE, on the first
+/// line, therefore lost it on every run long enough to matter: measured
+/// 2026-09-02, not one of 187 codex-family dispatch records on the user's disk
+/// had ever captured a handle, and one run that streamed 4.8 MB retained 1,992
+/// bytes of the wrong end. The row had said `continuation_field = "thread_id"`
+/// the whole time; nothing consulted it until the run was over.
+///
+/// **Generic by construction.** The field is whatever the row named. Any
+/// complete newline-terminated line that parses as a JSON object with a
+/// non-empty STRING at that key is a candidate, and the LAST candidate wins —
+/// the rule `ContinuationHandle.read` already documents. There is no frame-type
+/// test and no product name here, because cowork knows formats and never
+/// products: a build that recognised one agent's completion frame would be a
+/// build that silently reads nothing for the next agent.
+///
+/// Owned by one `CaptureRing` and touched only under that ring's lock, exactly
+/// as `CredentialRedactor` is. It does no allocation per byte and no parsing at
+/// all for a line that does not mention the field: slow work here holds the
+/// lock the descriptor's read handler needs, which fills the kernel pipe and
+/// changes the worker being observed.
+final class ContinuationScanner {
+    /// What a line may reach before cowork stops buffering it, in bytes.
+    ///
+    /// A worker that never writes a newline must not be able to make cowork
+    /// hold its whole output in memory in FRONT of the bound that exists to
+    /// stop exactly that. Sixty-four kibibytes is far past any completion
+    /// object a real agent prints and far below anything that matters to a
+    /// supervisor holding a hundred dispatches.
+    static let lineBound = 64 * 1024
+
+    private let field: String
+    /// `"<field>"` as bytes: the cheap test a line has to pass before anything
+    /// is parsed. A key whose name were spelled with JSON escapes rather than
+    /// literally would slip past it — that is a handle MISSED, never a wrong one
+    /// recorded, and nothing emits a key that way.
+    private let quotedField: [UInt8]
+    /// The line being assembled, because a pipe delivers what it delivers and a
+    /// JSON object can arrive in three reads.
+    private var pending: [UInt8] = []
+    /// True while a line past the bound is being thrown away. Scanning resumes
+    /// at the next newline: abandoning one line may not cost the ones after it.
+    private var abandoning = false
+    private var found: String?
+
+    /// `nil` field is not expressible: a channel nobody reads a handle from
+    /// gets no scanner at all, so stderr and every row with no continuation
+    /// mechanism pay nothing.
+    init(field: String) {
+        self.field = field
+        quotedField = Array("\"\(field)\"".utf8)
+    }
+
+    /// The handle established so far, from complete lines only.
+    ///
+    /// An unterminated line is not evidence yet: nothing can tell a line the
+    /// worker has finished from one it is halfway through until either a
+    /// newline or the end of the stream arrives.
+    var handle: String? { found }
+
+    /// Produced bytes, in the order the ring will store them.
+    func consume(_ bytes: Data) {
+        guard !field.isEmpty else { return }
+        for byte in bytes {
+            guard byte != UInt8(ascii: "\n") else {
+                if !abandoning { judge(pending) }
+                pending.removeAll(keepingCapacity: true)
+                abandoning = false
+                continue
+            }
+            guard !abandoning else { continue }
+            pending.append(byte)
+            if pending.count > Self.lineBound {
+                // Dropped WHOLE rather than truncated. A prefix of a JSON
+                // object is not an object, and answering out of one would be
+                // cowork reading evidence it had already decided to discard.
+                pending.removeAll(keepingCapacity: false)
+                abandoning = true
+            }
+        }
+    }
+
+    /// Nothing more is coming: settle the final line and answer.
+    ///
+    /// The last line of a stream legitimately arrives without its newline — the
+    /// worker exited after writing it — and by here no further byte can
+    /// complete it. This is the same reading `ContinuationHandle.read`'s
+    /// transcript arm has always taken of a trailing fragment, and the two
+    /// doors have to agree: a truncated object does not parse, so nothing is
+    /// invented either way.
+    ///
+    /// Idempotent. The ring flushes at its freeze and the value is read off the
+    /// snapshot afterwards, so an answer that moved between those two would be a
+    /// handle whose presence depended on who asked first.
+    @discardableResult
+    func finish() -> String? {
+        if !abandoning, !pending.isEmpty { judge(pending) }
+        pending.removeAll(keepingCapacity: false)
+        abandoning = false
+        return found
+    }
+
+    /// One complete line, if it is a candidate at all.
+    private func judge(_ line: [UInt8]) {
+        // CRLF: the carriage return goes before the parser sees it, exactly as
+        // the stream-json extractor drops it.
+        var line = line
+        if line.last == UInt8(ascii: "\r") { line.removeLast() }
+        guard line.count >= quotedField.count, contains(quotedField, in: line) else { return }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(line)),
+              let table = object as? [String: Any],
+              let handle = table[field] as? String, !handle.isEmpty else { return }
+        // LAST wins, and a later line that names the field badly leaves the
+        // good one standing: it is not a candidate, so it does not replace one.
+        found = handle
+    }
+
+    /// A plain byte search. `Data.range(of:)` would allocate a `Data` per line;
+    /// this walks the bytes already in hand.
+    private func contains(_ needle: [UInt8], in haystack: [UInt8]) -> Bool {
+        guard !needle.isEmpty, haystack.count >= needle.count else { return false }
+        let last = haystack.count - needle.count
+        var start = 0
+        while start <= last {
+            if haystack[start] == needle[0] {
+                var offset = 1
+                while offset < needle.count, haystack[start + offset] == needle[offset] {
+                    offset += 1
+                }
+                if offset == needle.count { return true }
+            }
+            start += 1
+        }
+        return false
     }
 }
 

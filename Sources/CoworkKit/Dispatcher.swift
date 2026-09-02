@@ -1401,6 +1401,14 @@ public struct Dispatcher: Sendable {
                                 // not whatever configuration says later.
                                 verdictRule: backend.verdict,
                                 outputKind: backend.output,
+                                // WHERE this run's handle is read from, taken
+                                // off the evidence FROZEN a moment ago rather
+                                // than off the descriptor again. The writer and
+                                // the reader then key off one value: a capture
+                                // that scanned for a field the record does not
+                                // name would fill in a handle nobody would ever
+                                // look for.
+                                continuationField: continuation?.field,
                                 // Zero is capture OFF, and it is the SAME zero
                                 // the record already says out loud. A ring of
                                 // no bytes accepts every byte and keeps none,
@@ -1743,7 +1751,9 @@ public struct Dispatcher: Sendable {
         // the field IT froze — never through today's row, which may have been
         // told to read the handle from somewhere else entirely.
         guard let issuer = record.continuation,
-              let handle = ContinuationHandle.read(issuer.field, from: record.output) else {
+              let handle = ContinuationHandle.read(issuer.field,
+                                                   stored: record.continuationHandle,
+                                                   from: record.output) else {
             throw .refused(.noContinuationHandle(predecessor, backend: record.backend))
         }
 
@@ -1856,6 +1866,12 @@ public struct Dispatcher: Sendable {
             // the successor keeps it so the conversation stays followable
             // without anybody re-splitting a name again.
             route: record.route == .unrecorded ? .exactCLI : record.route,
+            // WHAT THE NEW WORK IS FOR, handed down. It was validated at the
+            // top of this call and then never passed on, so every dispatch
+            // `resume` minted was sealed with `intent: null` however carefully
+            // its caller had labelled it — measured on three records, one of
+            // which is the compatibility fixture in the test suite. Never
+            // inherited from the predecessor: this is the caller's own argument.
             tags: tags,
             origin: observedOrigin())
     }

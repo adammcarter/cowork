@@ -74,6 +74,13 @@ public struct DispatchStatus: Equatable, Sendable {
     /// What this dispatch froze about continuing. `nil` for a row that declares
     /// no continuation mechanism, which is most of them.
     public let continuation: ContinuationEvidence?
+    /// The handle this dispatch's worker ISSUED, as the record kept it.
+    ///
+    /// Carried on the projection so `continuationLines` can ask the one door
+    /// the same question `resume` asks it, and RENDERED NOWHERE — a handle is a
+    /// capability, and ADR 003 clause 8 and ADR 016 clause 2 both say `status`
+    /// never returns one. It decides only the presence words and the verdict.
+    public let continuationHandle: String?
     /// The model this dispatch named, read off the route the record kept.
     /// `nil` for a dispatch that named none.
     ///
@@ -133,6 +140,7 @@ public struct DispatchStatus: Equatable, Sendable {
                 containment: Containment, outputSettlement: OutputSettlement,
                 output: RetainedOutput?, session: LiveSession?,
                 standing: StandingEvidence?, continuation: ContinuationEvidence?,
+                continuationHandle: String? = nil,
                 usage: UsageEvidence? = nil,
                 model: String? = nil,
                 workspaceSemantics: WorkspaceSemantics? = nil,
@@ -162,6 +170,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.session = session
         self.standing = standing
         self.continuation = continuation
+        self.continuationHandle = continuationHandle
         self.model = model
         self.workspaceSemantics = workspaceSemantics
         self.provisioned = provisioned
@@ -936,7 +945,8 @@ public extension DispatchStatus {
         // never returned by `status` or `output`. It is used to derive the
         // presence words and the verdict below, and cowork keeps the bytes for
         // the launch `follow_up` builds from them.
-        let returned = ContinuationHandle.read(continuation.field, from: output)
+        let returned = ContinuationHandle.read(continuation.field,
+                                               stored: continuationHandle, from: output)
 
         if let attempt = continuation.attempt {
             lines.append("attempt-of: \(attempt.predecessor)")
@@ -1238,6 +1248,7 @@ public struct Status: Sendable {
             session: record.session,
             standing: record.standing,
             continuation: record.continuation,
+            continuationHandle: record.continuationHandle,
             usage: record.usage,
             // Off the ROUTE the record kept, never re-split out of the backend
             // name it sits inside — which is the whole reason the route is
