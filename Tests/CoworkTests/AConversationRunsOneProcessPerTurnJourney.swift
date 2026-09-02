@@ -159,6 +159,37 @@ struct AConversationRunsOneProcessPerTurnJourney {
                 """)
     }
 
+    /// A caller choosing a backend is told which protocol it speaks, before
+    /// dispatching anything — and told `interactive` and `resume` separately,
+    /// because one never implies the other.
+    @Test func `capabilities names the driver a row selects, before any dispatch`() throws {
+        let environment = try staged()
+
+        let replies = try liveSession([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 3, "list", ["scope": "global"]) },
+        ], environment: environment)
+
+        let offered = try #require(replies[2]).text
+        // Through the renderer, like every other free string somebody wrote in
+        // a file: a driver name is a VALUE, and rows here are joined by a blank
+        // line, so an unrendered one could forge whole fields.
+        #expect(offered.contains("session-driver-display: ")
+                    && offered.contains(resumePerTurnDriver),
+                "the identifier a caller needs to know which protocol it speaks. \(offered)")
+        #expect(fact("interactive", in: offered) == "declared_unverified",
+                """
+                declared and never verified: a look at a file is not a handshake \
+                with a worker, and this tool looks. \(offered)
+                """)
+        #expect(fact("resume", in: offered) == "declared_unverified",
+                "a separate fact, from the same two keys. \(offered)")
+        #expect(ListedPage(try #require(replies[3])).rows.isEmpty,
+                "and capabilities still dispatches nothing")
+    }
+
     /// A reply is REFUSED while a turn is in flight, never queued — unchanged,
     /// and it has to stay unchanged: queuing would make cowork the owner of an
     /// ordering nobody asked it to keep (ADR 031 clause 3).
