@@ -24,11 +24,21 @@ import Testing
 /// process and a real store: a journey that read only the rendering would miss
 /// a value written into `record.json`, and a unit test would miss both.
 ///
-/// **The scope, stated rather than assumed.** A CLI row has no `credential`
-/// key — only providers do, and endpoints are out of this bite by name. The
-/// configured `[cli.<name>.env]` table is the only place a CLI row can carry a
-/// secret-shaped value, so it is what this suite commits to and what it proves
-/// is never stored.
+/// **The scope, stated rather than assumed.** Endpoints are out of this bite by
+/// name. What a CLI row carries IN THE CONFIGURATION is its `[cli.<name>.env]`
+/// table, and a value declared there is what this suite commits to and proves is
+/// never stored.
+///
+/// **Why the entry is not called `FOLLOW_UP_KEY` any more.** It was, and the
+/// name is now refused at load: a `[cli.*.env]` key whose name says it carries a
+/// secret cannot be written into a configuration file at all
+/// (`environmentCarriesASecret`, pinned by
+/// `ASecretWrittenIntoARowsEnvironmentIsRefusedTests`). The claim this suite
+/// makes never rested on the name — the VALUE is the conspicuous secret, and it
+/// is the value that must reach the child, move the commitment when it rotates,
+/// and appear in no record. A row that points at its secret with `credential`
+/// instead is a different case and correctly not this one: the value then lives
+/// outside the configuration, so rotating it is not a change to the row.
 @Suite
 struct ASecretIsCommittedToAndNeverStoredJourney {
     private let stage: JourneyStage
@@ -50,10 +60,10 @@ struct ASecretIsCommittedToAndNeverStoredJourney {
     private func world(holding value: String) throws -> [String: String] {
         let image = try stage.continuationExecutable(
             "credentialled",
-            ContinuationWorkers.reportingAnEntry("FOLLOW_UP_KEY", issuing: handle,
+            ContinuationWorkers.reportingAnEntry("FOLLOW_UP_ENTRY", issuing: handle,
                                                  saying: followUpPayload(subject)))
         return try stage.configured(stage.continuingBackend(
-            "agent", running: image, environment: ["FOLLOW_UP_KEY": value]))
+            "agent", running: image, environment: ["FOLLOW_UP_ENTRY": value]))
     }
 
     @Test func `keeps the resolved value out of the record it commits to`() throws {
@@ -124,7 +134,7 @@ struct ASecretIsCommittedToAndNeverStoredJourney {
                 refusal that helpfully showed the caller both keys would have leaked two: \
                 \(refused.reply.text)
                 """)
-        #expect(refused.reply.text.contains("FOLLOW_UP_KEY"),
+        #expect(refused.reply.text.contains("FOLLOW_UP_ENTRY"),
                 """
                 the caller still learns WHICH entry moved, because that is the question they \
                 have to put to their user — the name is not the secret: \(refused.reply.text)

@@ -75,6 +75,20 @@ public struct Configuration: Equatable, Sendable {
         /// relay can speak; this names a scheme it cannot speak at all, or
         /// no scheme. The table and key travel; the offending bytes never do.
         case urlIsNotAnHTTPEndpoint(table: String, key: String)
+        /// A `[cli.*.env]` entry whose KEY NAME says it carries a secret.
+        ///
+        /// The last door ADR 006 clause 1 left open, measured shut on
+        /// 2026-09-02: `credential = "sk-…"` was refused, a secret in a
+        /// provider's URL was refused, and `[cli.cursor.env] CURSOR_API_KEY =
+        /// "…"` loaded in plaintext and was handed to the worker. Nothing in
+        /// clause 1's reasoning asks which key the secret was written under.
+        ///
+        /// On the NAME and never the value, which is what makes it predictable:
+        /// a rule reading entropy or length would refuse an innocent setting on
+        /// a bad day and pass a short key on a good one. `instead` carries the
+        /// route that works, because this reader has just been told the one
+        /// they took does not. The key travels; the value never does.
+        case environmentCarriesASecret(table: String, key: String, instead: String)
         /// A `[cli.*]` or `[provider.*]` name cannot be rendered as one
         /// operational row. `capabilities` prints `backend-id` raw, so a
         /// name that `HostileScalars` would escape is refused at load.
@@ -729,6 +743,16 @@ public struct Configuration: Equatable, Sendable {
                 guard !ChildEnvironment.isProtected(key) else {
                     throw .protectedEnvironmentKey(table: "\(source).env", key: key)
                 }
+                // ADR 006 clause 1, on the last route a literal secret had into
+                // a configuration file. Before the value is so much as read for
+                // its type: a secret written as a number is still a secret, and
+                // "that should be a string" is advice that gets it quoted and
+                // tried again.
+                guard !CredentialShapedName.isACredentialEnvironmentName(key) else {
+                    throw .environmentCarriesASecret(
+                        table: "\(source).env", key: key,
+                        instead: CredentialShapedName.theCredentialPair(naming: key))
+                }
                 guard let string = value.string else {
                     throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
                 }
@@ -1042,19 +1066,6 @@ public struct Configuration: Equatable, Sendable {
         return (read["turn_seconds"], read["input_wait_seconds"], read["total_seconds"])
     }
 
-    /// Query names that ARE a credential once lowercased and stripped of
-    /// `-`, `_` and `.`. Whole-name equality only: `max_tokens` contains
-    /// `token` and `api-version` prefixes `api-`, and both must keep loading.
-    private static let credentialShapedQueryNames: Set<String> = [
-        "key", "apikey", "xapikey", "accesskey", "secretkey", "subscriptionkey",
-        "token", "accesstoken", "refreshtoken", "idtoken", "authtoken",
-        "sastoken", "securitytoken", "xamzsecuritytoken",
-        "auth", "authorization",
-        "secret", "clientsecret", "password", "passwd", "pwd",
-        "credential", "credentials", "xamzcredential",
-        "sig", "signature", "xamzsignature",
-    ]
-
     /// ADR 008 clause 6: a URL is not a place to keep a secret. Userinfo
     /// and credential-shaped query names are refused at load; the table and
     /// key travel, the offending bytes never do.
@@ -1128,17 +1139,13 @@ public struct Configuration: Equatable, Sendable {
                 return true
             }
             return (components.queryItems ?? []).contains { item in
-                credentialShapedQueryNames.contains(normalizedQueryName(item.name))
+                CredentialShapedName.isACredentialQueryName(item.name)
             }
         }
         // Fail-closed: `URLComponents` answers nil for some userinfo URLs
         // (a space in the host is one). Giving up on nil would load the secret.
         // An unparseable URL with no `@` in its authority still loads.
         return rfc3986Authority(of: value)?.contains("@") == true
-    }
-
-    private static func normalizedQueryName(_ name: String) -> String {
-        name.lowercased().filter { $0 != "-" && $0 != "_" && $0 != "." }
     }
 
     /// The text between `://` and the first `/`, `?` or `#`. Nil when the
