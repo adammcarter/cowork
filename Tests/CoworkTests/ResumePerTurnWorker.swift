@@ -171,6 +171,45 @@ enum ResumePerTurnWorkers {
     ///
     /// BOUNDED and trapped, on the rule `ContinuationWorkers.stillGoing` fixes:
     /// an unbounded busy-wait once left 163 orphans burning three cores.
+    /// The same continuity proof, from a worker that **talks over its own
+    /// handle** — announces it on line one and then floods, which is the
+    /// ordinary shape of a real agent CLI and not an edge case.
+    ///
+    /// It exists because the retained transcript is a TAIL. A turn read through
+    /// that tail loses a line-one handle the moment the worker says more than
+    /// the bound, and the conversation then ends `session.no-continuation-handle`
+    /// while the record beside it holds the handle, scanned as the bytes went
+    /// past, present and proven. Measured on a real codex turn before this was
+    /// pinned: `output-dropped-bytes: 6839`, and a two-turn conversation that
+    /// could not reach turn 2.
+    ///
+    /// So the flood is the test. Without it every turn's handle sits inside the
+    /// tail and nothing here can fail.
+    static func rememberingWhileTalkingOverItsHandle(nonceDirectory: String,
+                                                     nonce: String, handle: String,
+                                                     floodLines: Int = 400) -> String {
+        """
+        \(findingTheHandle)
+        mkdir -p '\(nonceDirectory)'
+        if [ -n "$resumed" ]; then
+          remembered=$(cat '\(nonceDirectory)'/"$resumed" 2>/dev/null)
+          if [ -z "$remembered" ]; then remembered='NO-CONTINUITY'; fi
+          printf '{"h":"%s","text":"REMEMBERED %s","asked":"%s"}\\n' \
+            "$resumed" "$remembered" "$1"
+          exit 0
+        fi
+        printf '%s' '\(nonce)' > '\(nonceDirectory)/\(handle)'
+        printf '{"h":"%s","text":"OPENED","asked":"%s"}\\n' '\(handle)' "$1"
+        index=0
+        while [ $index -lt \(floodLines) ]; do
+          printf '{"type":"noise","index":%s,"pad":"%s"}\\n' "$index" \
+            'talking over the handle it already issued'
+          index=$((index + 1))
+        done
+        exit 0
+        """
+    }
+
     static func stillWorking(seconds: Int, issuing handle: String) -> String {
         """
         trap 'exit 143' TERM

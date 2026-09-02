@@ -1648,10 +1648,25 @@ public actor Registry {
         // it never witnessed, on a launch that started a worker remembering
         // nothing. It is read through that one door, which is where every rule
         // about what a handle is lives.
+        //
+        // The SCANNED handle is this turn's own too, and it has to be offered
+        // here or the retention bound decides whether a conversation may take a
+        // second turn. `retainedOutput` below is a 2000-byte tail on every row
+        // whose stream this build cannot extract an answer from, and a worker
+        // that announces its handle on line one and then talks — which is the
+        // ordinary shape — has it evicted before the tail begins. Measured on a
+        // real turn: `output-dropped-bytes: 6839`, the record's own scanned
+        // handle present and proven, and this door answering `nil` beside it.
+        // Both are per-TURN, because the guardian is: it is the process that
+        // ran this turn and no other.
+        let turnCapture = await guardian.captured
         let spoken = Self.retainedOutput(of: run, streamResult: stream,
                                          output: guardian.outputKind,
                                          continuationField: conversation.field)
-        guard let handle = ContinuationHandle.read(conversation.field, stored: nil, from: spoken) else {
+        guard let handle = ContinuationHandle.read(
+                  conversation.field,
+                  stored: turnCapture?.standardOutput.continuationHandle,
+                  from: spoken) else {
             _ = await end(id, ResumePerTurnSession.issuedNoHandle, causing: .cancelled)
             return true
         }
@@ -1660,7 +1675,7 @@ public actor Registry {
         // at settlement, because settlement folds in the LAST turn — the one
         // that never reached this boundary — and doing both to one turn would
         // write its bytes down twice.
-        conversation.accumulate(await guardian.captured)
+        conversation.accumulate(turnCapture)
         // And it must not be folded a second time. The guardian stays in the
         // table until the next launch replaces it, so a `finish` or a `cancel`
         // arriving from `awaiting_input` reaches settlement holding a capture
