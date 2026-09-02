@@ -189,8 +189,55 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.lifecycle.a_time_ceiling_is_opt_in
+    title: A worker runs as long as its work takes, and is stopped by the clock only where its row asked for a limit
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-019, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "the standing ceiling was one hour and no row chose it, so a coding agent doing three hours of real work was stopped at sixty minutes and reported timed_out — a verdict produced by a bound nobody wrote down"}
+          - {kind: defect, ref: "the reason given for always having a ceiling — the dispatch call blocks, so an unbounded worker takes the caller with it — stopped being true when dispatch began answering immediately with a wait hint; the hour outlived its justification"}
+          - {kind: adr, ref: "ADR 019 clause 9 — a bound that bounds nothing is refused where it was written rather than guessed at, and the same discipline says an undeclared bound is absent rather than invented"}
+    actor: An orchestrating agent whose worker is doing hours of real work
+    intent: Let long work finish, and still be able to ask for a limit where one is genuinely wanted.
+    preconditions:
+      - A CLI backend row, with or without `timeout_seconds`; and a session row, with or without its three measured bounds.
+    trigger: A dispatch runs longer than any default would have allowed.
+    scenarios:
+      - id: dispatch.lifecycle.a_time_ceiling_is_opt_in.main
+        kind: steps
+        steps:
+          - Load a row that declares no `timeout_seconds` and read the ceiling its dispatches run under.
+          - Start a worker under that row and ask what it is counting down to, and whether cowork is waiting anything out for it.
+          - Load a row that declares `timeout_seconds`, run a worker past it, and read the ending.
+          - Load a session row that declares none of its three bounds, and one that declares only the input-wait bound.
+    observable_outcomes:
+      - A row that declares no `timeout_seconds` produces dispatches with no ceiling at all — absent rather than large, so no `timed_out` verdict can ever be produced by a bound nobody chose.
+      - A worker running under such a row is counting down to nothing, and cowork starts no task to wait a ceiling out for it.
+      - A row that declares `timeout_seconds` still stops its worker at that number, and the ending still names the bound that expired rather than reporting the work as having failed.
+      - "Each of a session's three bounds is opt-in on its own: a conversation that declares none waits indefinitely for a turn and for a human, and one that declares only `input_wait_seconds` is measured on that and on nothing else."
+      - A worker with no time ceiling still gets its grace window to stop cleanly in, because a stopping window is not a bound on work.
+      - An endpoint dispatch, which has no key that could declare a ceiling, carries none — what the transport requires on the wire is not a limit cowork chose, and no verdict is derived from it.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.lifecycle.a_worker_that_never_finishes_is_ended_rather_than_waited_on
-    title: A worker that never finishes ends timed_out at its ceiling, and says so as a deadline rather than a signal
+    title: A worker that never finishes ends timed_out at the ceiling its row declared, and says so as a deadline rather than a signal
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -201,23 +248,23 @@ use_cases:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling applying to every dispatch"}
+          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling, per row, and it applies to every dispatch whose row declared one"}
           - {kind: adr, ref: "ADR 019 clause 11 — diagnostics name the measurement, and never say hung, stuck or wedged"}
           - {kind: defect, ref: "dispatch blocks the MCP handler, so one worker that never exited held the caller with no way back"}
     actor: A user whose agent CLI has wedged, as agent CLIs occasionally do
     intent: Get an answer back — even the answer that it did not finish.
     preconditions:
-      - A dispatch is running a worker that will not exit on its own.
-    trigger: The dispatch's total ceiling passes.
+      - A dispatch is running a worker that will not exit on its own, under a row that declared `timeout_seconds`.
+    trigger: The declared total ceiling passes.
     scenarios:
       - id: dispatch.lifecycle.a_worker_that_never_finishes_is_ended_rather_than_waited_on.main
         kind: steps
         steps:
-          - Start a worker that produces some output and then never exits, under a short ceiling.
+          - Start a worker that produces some output and then never exits, under a row declaring a short ceiling.
           - Read the ending and the diagnostics.
-          - Start one that finishes well inside a generous ceiling, and read its ending.
+          - Start one that finishes well inside a generous declared ceiling, and read its ending.
     observable_outcomes:
-      - The call returns at the ceiling rather than waiting the worker out.
+      - The call returns at the declared ceiling rather than waiting the worker out.
       - The ending is `timed_out`, not `failed` — a deadline is cowork's doing and a failure is the work's, and a caller responds to them differently.
       - The diagnostic names the measurement as a deadline, and does not report the signal cowork itself used to stop the worker.
       - What the worker managed to say before the ceiling is kept, not discarded because the run ended badly.
@@ -622,12 +669,12 @@ use_cases:
         origin: traced
         strength: scar
         sources:
-          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling applying to every dispatch"}
-          - {kind: defect, ref: "the deadline supervision task leaked: an ordinary worker finishes in seconds and its supervisor went on sleeping the whole hour it was given, one per dispatch, for as long as the process lived, and nothing about it was visible in any record"}
+          - {kind: adr, ref: "ADR 019 clause 4 — the total deadline is a safety ceiling, per row, applying to every dispatch whose row declared one"}
+          - {kind: defect, ref: "the deadline supervision task leaked: an ordinary worker finishes in seconds and its supervisor went on sleeping the whole ceiling it was given, one per dispatch, for as long as the process lived, and nothing about it was visible in any record"}
     actor: A user whose cowork stays up all day
-    intent: Have a ceiling that still bounds a runaway worker without paying for one per dispatch that finished in seconds.
+    intent: Have a declared ceiling still bound a runaway worker without paying for one per dispatch that finished in seconds.
     preconditions:
-      - Cowork is resident, and dispatches come and go under it.
+      - Cowork is resident, and dispatches come and go under it, some of them under rows that declare a ceiling.
     trigger: A dispatch finishes early, or keeps running.
     scenarios:
       - id: dispatch.lifecycle.a_ceiling_with_nothing_left_to_enforce_is_called_off.main
