@@ -1068,6 +1068,10 @@ private struct Stored: Codable {
     /// are reading this same store for `list` and `status` right now, and a
     /// version they do not know is a record they refuse.
     let continuationHandle: String?
+    /// HOW HARD this dispatch was told to think, when a caller said. Optional
+    /// at every version and decoded the same way the handle above is, so an
+    /// older reader ignores it rather than refusing the record.
+    let effort: String?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran. Three flat
     /// fields, on this file's own habit: a person reading `record.json` sees
     /// which kind of backend ran, which row, and on which model, without
@@ -1259,6 +1263,7 @@ private struct Stored: Codable {
         standingCleanup = record.standing?.cleanup?.rawValue
         continuation = record.continuation
         continuationHandle = record.continuationHandle
+        effort = record.effort
         route = record.route.storedWord
         routeRow = record.route.storedRow
         routeModel = record.route.storedModel
@@ -1373,6 +1378,9 @@ private struct Stored: Codable {
         // bytes would refuse every dispatch on every disk that predates it.
         continuationHandle = try stored.decodeIfPresent(String.self,
                                                         forKey: .continuationHandle)
+        // Same contract, same reason: a record sealed before an effort could be
+        // named has none, and demanding one would refuse every record on disk.
+        effort = try stored.decodeIfPresent(String.self, forKey: .effort)
         // Read as STRINGS, exactly as the cause fields are, and validated in
         // `record()` — the two absences mean different things and only the
         // version can tell them apart, which is a judgement and not a decode.
@@ -1436,6 +1444,7 @@ private struct Stored: Codable {
         }
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace,
+                                     effort: effort,
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration,
                                      lineage: lineage,
