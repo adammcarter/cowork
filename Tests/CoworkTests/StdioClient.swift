@@ -653,6 +653,19 @@ final class PostedClient {
     private let input = Pipe()
     private let answers = Answers()
 
+    /// The cowork this client is talking to — a session on its own pipes, or a
+    /// shim standing in for one.
+    var processID: pid_t { cowork.processIdentifier }
+
+    /// Hang up the way a client does: close what it was writing, and nothing
+    /// else. What the far side does about that is the fact under test.
+    func hangUp() {
+        try? input.fileHandleForWriting.close()
+    }
+
+    /// Whether the cowork is still a process, asked without waiting on it.
+    var isRunning: Bool { cowork.isRunning }
+
     /// `mode` is how a journey chooses between one session on these pipes and
     /// one session ATTACHED to the cowork serving this configuration. It
     /// defaults to `stdio`, so no journey acquires a daemon by accident.

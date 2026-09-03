@@ -220,10 +220,19 @@ private func carryBytes(between connection: Int32) async -> Never {
             guard writeWhole(framed, to: connection) else { break }
         }
     }
-    // The client hung up. Closing the connection is what tells the daemon this
-    // session is over, which is what ends its workers.
+    // The client hung up. Half-closing the connection is what tells the daemon
+    // this session is over, which is what ends its workers — and the daemon's
+    // last words, if any, still arrive on the read side.
     _ = Darwin.shutdown(connection, SHUT_WR)
-    while true { try? await Task.sleep(for: .seconds(3600)) }
+    // THEN THE SHIM ENDS, on a bound. It used to sleep here for ever, trusting
+    // the daemon to close its side and let the downstream reader exit — and
+    // the daemon never does, so every session that ever connected left a shim
+    // behind. Measured 2026-09-03 on the first live run: a client closed its
+    // stdin and the shim was still alive fifteen seconds later, with nobody to
+    // talk to and nobody to talk for. The bound is what a graceful ending is
+    // allowed to cost; past it, nothing the daemon could still say has a reader.
+    try? await Task.sleep(for: .seconds(2))
+    exit(0)
 }
 
 /// The requests a session is waiting on, so a daemon that dies can be reported

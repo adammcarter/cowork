@@ -234,6 +234,51 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: infra.daemon.a_shim_leaves_when_its_session_does
+    title: A shim ends when the session it stands in for ends, and not before
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, daemon, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-03, first live run of the daemon — a client closed its stdin and its shim was still alive fifteen seconds later. It had half-closed its connection and then slept for ever, trusting the daemon to close its side, which the daemon never does. One shim per session, for the life of the machine"}
+    actor: A session ending, as every session does
+    intent: Leave nothing behind.
+    preconditions:
+      - A session is attached through a shim and has been answered at least once.
+    trigger: The client closes the shim's stdin.
+    scenarios:
+      - id: infra.daemon.a_shim_leaves_when_its_session_does.leaves
+        kind: steps
+        steps:
+          - Attach a session, ask it something, and confirm the shim is a process.
+          - Close the shim's stdin, the way a client hangs up.
+          - Wait a bounded time and ask whether the shim is still a process.
+      - id: infra.daemon.a_shim_leaves_when_its_session_does.stays
+        kind: steps
+        steps:
+          - Attach a session, ask it something, and keep stdin open.
+          - Wait, and ask it something else.
+    observable_outcomes:
+      - Once its client hangs up the shim exits within a bound, leaving no process behind.
+      - While its client is still talking the shim stays, and keeps forwarding — a shim that exits on start would satisfy the first outcome and is refused by this one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: infra.daemon.a_cowork_that_dies_is_said_by_name
     title: A session is told by name when its cowork goes away, and is never left waiting
     lifecycle: active
