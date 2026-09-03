@@ -421,6 +421,16 @@ await server.onNotification(InitializedNotification.self) { _ in
 
 await registry.diagnose(with: diagnosticRelay)
 
+/// One of cowork's two family pictures, as the transport carries an icon.
+///
+/// The translation and nothing else, which is this file's whole job: the
+/// drawing, the MIME type and the sizes are CoworkKit's, beside the names and
+/// the hints they belong to, because a picture written here would be a second
+/// place for a tool's family to be decided.
+func drawn(_ icon: ToolIcon) -> Icon {
+    Icon(src: icon.source, mimeType: icon.mimeType, sizes: icon.sizes)
+}
+
 /// The four schema fragments a role tool shares with `dispatch`, written ONCE.
 ///
 /// ADR 013 clause 3 says a role tool's dispatch choices are "governed by the
@@ -720,14 +730,22 @@ struct ToolVocabulary {
     }
 
     func serving(_ description: String) -> Tool {
-        // The title and the hints come from `CoworkTool`, never from here: a
-        // second place to write them is a second place for them to disagree
-        // with the name they belong to.
+        // The title, the hints and the picture come from `CoworkTool`, never
+        // from here: a second place to write them is a second place for them to
+        // disagree with the name they belong to.
         guard let known = CoworkTool(rawValue: tool) else {
             // A role tool, which has no entry in the core registry. It keeps
             // the name as its own title rather than gaining a sentence cowork
             // would have to invent from a template somebody else wrote.
-            return Tool(name: tool, description: description, inputSchema: inputSchema)
+            //
+            // It is DRAWN, though, and drawn as a dispatch: a role is one
+            // ordinary dispatch from a named template (ADR 013 clause 3), and a
+            // tool list where some entries carry a picture and some do not is
+            // worse than one where none does — a client renders what it is
+            // given, so the undrawn tool reads as the odd one out rather than
+            // as the one nobody drew.
+            return Tool(name: tool, description: description, inputSchema: inputSchema,
+                        icons: [drawn(CoworkTool.Family.dispatch.icon)])
         }
         return Tool(name: tool, title: known.title, description: description,
                     inputSchema: inputSchema,
@@ -735,7 +753,8 @@ struct ToolVocabulary {
                                        readOnlyHint: known.isReadOnly,
                                        destructiveHint: known.isDestructive,
                                        idempotentHint: known.isIdempotent,
-                                       openWorldHint: known.isOpenWorld))
+                                       openWorldHint: known.isOpenWorld),
+                    icons: [drawn(known.family.icon)])
     }
 
     /// The refusal, or nil when every key is one this tool declares.

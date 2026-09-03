@@ -1,3 +1,5 @@
+import Foundation
+
 /// THE NAME OF EVERY TOOL COWORK SERVES, in the one place both layers read.
 ///
 /// ```
@@ -111,6 +113,68 @@ public enum CoworkTool: String, CaseIterable, Sendable {
     /// end a session.
     public var isDestructive: Bool { self == .cancel }
 
+    /// Which of the two jobs this tool does.
+    ///
+    /// The prefix already says it, and this is the same fact as a value rather
+    /// than as a string somebody has to slice. It exists because the ICON is
+    /// per family and not per tool: thirteen drawings would be decoration, and
+    /// what a person scanning a list needs is to see two jobs.
+    ///
+    /// Derived from the case rather than from the name's prefix, so a tool
+    /// added in the wrong family is a compile error here rather than a picture
+    /// that quietly disagrees with the word beside it.
+    public var family: Family {
+        switch self {
+        case .start, .resume, .reply, .finish, .cancel, .status, .wait, .output, .list, .tags:
+            .dispatch
+        case .backends, .models, .prove:
+            .backend
+        }
+    }
+
+    /// The two families, and the picture each one is drawn as.
+    public enum Family: String, CaseIterable, Sendable {
+        /// The work: start it, steer it, watch it, read it back.
+        case dispatch
+        /// What can do the work: which rows, which models, which prove out.
+        case backend
+
+        /// What a client renders beside every tool in this family.
+        public var icon: ToolIcon {
+            ToolIcon(drawing: drawing)
+        }
+
+        /// The SVG itself, written out rather than assembled, so what a client
+        /// renders is what a person reading this file sees.
+        private var drawing: String {
+            switch self {
+            // A bar and an arrow leaving it: cowork, and one piece of work sent
+            // out. The vertical stroke is what stops it reading as a bare "next"
+            // chevron, which is what a client's own affordances already look
+            // like.
+            case .dispatch:
+                """
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" \
+                stroke="#8A8A8E" stroke-width="2" stroke-linecap="round" \
+                stroke-linejoin="round"><path d="M4 4v16"/><path d="M9 12h11"/>\
+                <path d="M15 7l5 5-5 5"/></svg>
+                """
+            // Two stacked rows with a light on each: things that can do work,
+            // rather than the work. It is deliberately nothing like the arrow —
+            // the pair has to be told apart at the size a tool list renders,
+            // which is smaller than either of them was drawn at.
+            case .backend:
+                """
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" \
+                stroke="#8A8A8E" stroke-width="2" stroke-linecap="round" \
+                stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/>\
+                <rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01"/>\
+                <path d="M7 17h.01"/></svg>
+                """
+            }
+        }
+    }
+
     /// Whether calling it twice has the same effect as calling it once.
     ///
     /// Meaningful only where the tool is not read-only. `dispatch_cancel` and
@@ -123,6 +187,48 @@ public enum CoworkTool: String, CaseIterable, Sendable {
         default: false
         }
     }
+}
+
+/// A tool's picture, as the protocol carries one: a URI and a MIME type, never
+/// a character.
+///
+/// **INLINE, and that is the whole reason this ships at all.** `Icon.src` takes
+/// a URI, and the obvious reading of that is a URL — an image cowork does not
+/// have, served from a host cowork does not control, fetched by a client that
+/// may have no network. A `data:` URI carries the drawing itself, so the icon is
+/// SVG written in this repository's own source: text a person can read in a
+/// diff, no binary asset in the tree, and nothing to fetch.
+///
+/// Base64 rather than a percent-encoded body, because an SVG is dense in the
+/// characters a URI reserves and a hand-escaped one is a URI somebody eventually
+/// gets wrong. The DRAWING stays readable in the source; the encoding happens
+/// here, once.
+///
+/// One grey rather than a light icon and a dark one. The protocol allows a theme
+/// per icon and cowork does not know which theme a client renders in — a stroke
+/// that reads on both is honest about that, where guessing would be a picture
+/// that disappears half the time.
+public struct ToolIcon: Equatable, Sendable {
+    /// The SVG itself, exactly as this file wrote it.
+    public let drawing: String
+
+    public init(drawing: String) {
+        self.drawing = drawing
+    }
+
+    /// What the protocol carries: `data:image/svg+xml;base64,…`.
+    public var source: String {
+        "data:\(mimeType);base64,\(Data(drawing.utf8).base64EncodedString())"
+    }
+
+    /// Stated rather than left to be sniffed. A `data:` URI carries no file
+    /// extension, so a client with no MIME type has only the bytes to go on —
+    /// which is the case the field exists for.
+    public var mimeType: String { "image/svg+xml" }
+
+    /// An SVG is every size. Saying so is what stops a client picking one of a
+    /// set of raster sizes that does not exist.
+    public var sizes: [String] { ["any"] }
 }
 
 public extension CoworkTool {
