@@ -44,6 +44,85 @@ public enum CoworkTool: String, CaseIterable, Sendable {
 
     /// The served name, as a caller types it.
     public var name: String { rawValue }
+
+    /// What a PERSON reads in a tool list, where the name is what a caller
+    /// types.
+    ///
+    /// MCP carries both and cowork carried only the name, so a client that
+    /// renders the human one had nothing to render and fell back to printing
+    /// `dispatch_start`. Beside it in the same list, a server that sets its
+    /// titles reads as sentences — "Ask a provider", "Did this send land?" —
+    /// and that difference is the whole of why one list is scannable and the
+    /// other is not.
+    ///
+    /// A title is what the tool DOES, in the words somebody would use out
+    /// loud. It is not the name with its underscores removed, and it is not a
+    /// restatement of the description's first line.
+    public var title: String {
+        switch self {
+        case .start: "Start a worker on a task"
+        case .resume: "Continue a worker that has finished"
+        case .reply: "Answer a worker that is waiting"
+        case .finish: "End a conversation with a worker"
+        case .cancel: "Stop a worker now"
+        case .status: "How is one worker doing?"
+        case .wait: "Wait for a worker to reach an ending"
+        case .output: "Read what a worker wrote"
+        case .list: "Which workers are there?"
+        case .tags: "Which labels are workers grouped under?"
+        case .backends: "Which backends can do work?"
+        case .models: "Which models and efforts does a backend take?"
+        case .prove: "Prove a backend can really do work"
+        }
+    }
+
+    /// Whether the tool only READS. A caller may repeat one freely and nothing
+    /// it did needs undoing.
+    ///
+    /// The spec calls every one of these a HINT: a client must not decide what
+    /// is safe from them. They are here so a person scanning a list can see
+    /// which entries change something, which is the same job the title does.
+    public var isReadOnly: Bool {
+        switch self {
+        case .status, .wait, .output, .list, .tags, .backends, .models: true
+        case .start, .resume, .reply, .finish, .cancel, .prove: false
+        }
+    }
+
+    /// Whether the tool reaches BEYOND cowork's own records — spawning a
+    /// program, or opening a connection to something on a network.
+    ///
+    /// The two ASK tools are open-world AND read-only, and that pair is not a
+    /// contradiction: they contact an endpoint or run a program to find out
+    /// what it offers, and change nothing at either end.
+    public var isOpenWorld: Bool {
+        switch self {
+        case .status, .wait, .output, .list, .tags: false
+        case .start, .resume, .reply, .finish, .cancel, .backends, .models, .prove: true
+        }
+    }
+
+    /// Whether the tool may destroy work in progress.
+    ///
+    /// ONE tool, and stated narrowly. `dispatch_cancel` stops a worker that is
+    /// running, and whatever it had not finished is gone. `dispatch_finish`
+    /// closes a conversation whose turn already ended, which destroys nothing —
+    /// calling it destructive would teach a caller to fear the ordinary way to
+    /// end a session.
+    public var isDestructive: Bool { self == .cancel }
+
+    /// Whether calling it twice has the same effect as calling it once.
+    ///
+    /// Meaningful only where the tool is not read-only. `dispatch_cancel` and
+    /// `dispatch_finish` name a state to reach, and a second call reaches the
+    /// same one. `dispatch_start`, `dispatch_resume` and `dispatch_reply` each
+    /// mint something new every time, and `backend_prove` runs a fresh worker.
+    public var isIdempotent: Bool {
+        switch self {
+        case .cancel, .finish: true
+        default: false
+        }
+    }
 }
 
 public extension CoworkTool {
