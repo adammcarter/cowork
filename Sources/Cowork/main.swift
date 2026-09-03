@@ -2572,7 +2572,25 @@ func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
-func waited(_ arguments: [String: Value]) async -> CallTool.Result {
+/// **The one tool that can be abandoned mid-call**, so the one that throws.
+///
+/// A client that sends `notifications/cancelled` for a request has said it no
+/// longer wants the answer. The transport cancels this handler's task; the
+/// registry gives the waiter back; and then this function has a perfectly good
+/// reply in its hands for a caller that has gone. Returning it would put a
+/// response on the wire for a request the specification says gets none —
+/// advisory cancellation honoured everywhere except the one place it is
+/// observable. So the answer is thrown away rather than sent, here, where the
+/// fact that the caller left is still known.
+///
+/// It is `dispatch_wait` and nothing else. Every other tool answers in about
+/// ten milliseconds, so a cancellation for one has almost certainly already
+/// been overtaken by its own reply — and cancellation is best-effort, which
+/// covers exactly that. `backend_prove` is the one other call that can run long,
+/// and it is deliberately left alone: it spawns a real worker to establish that
+/// a row can do work, and abandoning cowork's wait would leave that worker
+/// running with nobody holding its result.
+func waited(_ arguments: [String: Value]) async throws -> CallTool.Result {
     let tool = CoworkTool.wait.name
     // A key nobody declared is a key nobody reads, and on THIS tool the silence
     // is at its most expensive. A caller that spells the limit `seconds` and is
@@ -2594,6 +2612,10 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "\(tool) needs timeout_seconds as a number of seconds")
     }
     let held = await registry.held(DispatchID(value: value), for: limit)
+    // Nothing is undone here and nothing needs to be: the wait touched no
+    // record, started nothing and stopped nothing, so throwing away the answer
+    // is the whole of what abandoning it costs.
+    try Task.checkCancellation()
     // Rendered from the store rather than from the record the wait returned, so
     // one reader decides what a dispatch looks like. A second rendering here
     // would be this file deciding something.
@@ -2685,7 +2707,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case CoworkTool.models.name: await catalogued(request.arguments ?? [:])
     case CoworkTool.prove.name: await proven(request.arguments ?? [:])
     case CoworkTool.cancel.name: await cancelled(request.arguments ?? [:])
-    case CoworkTool.wait.name: await waited(request.arguments ?? [:])
+    case CoworkTool.wait.name: try await waited(request.arguments ?? [:])
     case CoworkTool.reply.name: await replied(request.arguments ?? [:])
     case CoworkTool.finish.name: await finished(request.arguments ?? [:])
     case CoworkTool.output.name: paged(request.arguments ?? [:])

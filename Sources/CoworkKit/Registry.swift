@@ -1435,8 +1435,30 @@ public actor Registry {
         // `withCheckedContinuation` runs on this actor before the suspension
         // takes effect, so the read and the registration are one turn and
         // nothing can settle inside it.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiting[id, default: [:]][ticket] = continuation
+        //
+        // **AND THE CALLER MAY LEAVE.** A client that abandons the request this
+        // wait is answering used to leave cowork holding the wait until its own
+        // limit ran out — nothing lost, because a wait touches nothing, but a
+        // slot occupied for a reader that will never read it. The cancellation
+        // handler gives the waiter back the moment its caller has gone, and it
+        // does so by exactly the route the timeout uses: remove this ONE
+        // continuation and resume it. Nothing is written, no ending is
+        // invented, and no other waiter is disturbed.
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                // Already gone before the registration, which the handler below
+                // cannot catch: it runs on this actor and this body is running
+                // on it now, so an `abandon` it enqueued could not have
+                // interleaved. Answering here rather than registering is what
+                // keeps that case from waiting out the whole limit.
+                guard !Task.isCancelled else { return continuation.resume() }
+                waiting[id, default: [:]][ticket] = continuation
+            }
+        } onCancel: {
+            // An ordinary turn on this actor, for the reason the expiry gives:
+            // a release running concurrently with a settlement would be two
+            // claims on one continuation, and resuming one twice traps.
+            Task { await self.abandon(ticket, of: id) }
         }
         expiry.cancel()
         // Whether this call's OWN ceiling is what released it, taken from the
@@ -2646,6 +2668,26 @@ public actor Registry {
     private func release(_ id: DispatchID) {
         guard let pending = waiting.removeValue(forKey: id) else { return }
         for continuation in pending.values { continuation.resume() }
+    }
+
+    /// One waiter's CALLER has gone.
+    ///
+    /// The expiry's twin, and everything it deliberately does NOT do is the
+    /// point. It marks no `ranOut`, because no limit ran out — a wait released
+    /// this way learned that its caller left, which is a different thing from a
+    /// ceiling and must not be reported as one. It counts nothing towards
+    /// `waitsRunOut`, because nothing about this dispatch has run out. It writes
+    /// nothing at all: the record, the worker and every other waiter are exactly
+    /// as they were.
+    ///
+    /// A ticket with no continuation is a wait that has already been answered,
+    /// and this is a no-op for it. Cancellation is advisory in the specification
+    /// and best-effort here: arriving too late is the ordinary case, not a
+    /// failure.
+    private func abandon(_ ticket: Ticket, of id: DispatchID) {
+        guard let continuation = waiting[id]?.removeValue(forKey: ticket) else { return }
+        if waiting[id]?.isEmpty == true { waiting[id] = nil }
+        continuation.resume()
     }
 
     /// One waiter's limit ran out.
