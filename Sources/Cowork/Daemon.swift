@@ -121,6 +121,10 @@ func serveManySessionsOverASocket() async -> Never {
     _ = Darwin.chdir("/")
 
     let attachments = Attachments()
+    /// EVERY ATTACHED SESSION'S LIVE WORK, held by this process rather than by
+    /// whichever connection happened to start it. A session that hangs up keeps
+    /// its registry; one that reconnects finds it again. See `SessionRegistries`.
+    let sessions = SessionRegistries()
 
     /// THE WORKERS THIS DAEMON INHERITED, taken on before the first session may
     /// attach and before the retirement watch below can run.
@@ -175,6 +179,12 @@ func serveManySessionsOverASocket() async -> Never {
     Task.detached {
         while true {
             try? await Task.sleep(for: .milliseconds(250))
+            /// The registries of sessions that have hung up AND drained, on the
+            /// same tick. Nothing else would ever notice: the connection that
+            /// would have observed the last worker finish left an hour ago, and
+            /// without this the daemon holds one registry per session it has
+            /// ever served for as long as it lives.
+            await sessions.reapDrained(attachedTo: attachments)
             if await attachments.mayLeave() {
                 // The socket goes first, so the shim waiting for this daemon to
                 // finish sees it go rather than reconnecting to a process on its
@@ -187,10 +197,44 @@ func serveManySessionsOverASocket() async -> Never {
         }
     }
 
+    /// **THE OPERATOR'S STOP, AND IT MUST NOT ORPHAN.**
+    ///
+    /// A bare `SIGTERM` kills this process outright with no Swift running, so
+    /// until this handler existed a daemon stopped by hand left every worker it
+    /// held alive with a record still reading `running` — reconciled minutes or
+    /// hours later by whichever cowork next swept the root, as owner loss. That
+    /// was never a decision anybody made: `cancelled.shutdown` on a daemon
+    /// departure was only ever being written by the per-connection hangup, which
+    /// is the defect this change removes. Taking the hangup away without this
+    /// would leave the daemon with no honest departure at all.
+    ///
+    /// Every registry drains through its own `shutdown`, so each ending is
+    /// claimed and made DURABLE before any worker is signalled (ADR 018 clause
+    /// 7) — a caller reads cowork's own ending rather than the failure cowork's
+    /// signal would otherwise have produced.
+    ///
+    /// `SIGTERM` alone, and no new lifecycle beside it. The retire path
+    /// (`mayLeave`) is untouched and remains the graceful departure: it waits
+    /// for the work. This one is the stop that does not wait, and its whole job
+    /// is to leave nothing running behind it.
+    signal(SIGTERM, SIG_IGN)
+    let stopping = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+    stopping.setEventHandler {
+        // The socket goes FIRST, so a shim that reconnects while the drain runs
+        // finds nothing rather than attaching to a process on its way out.
+        unlink(socket.socketPath.path)
+        Task.detached {
+            await sessions.shutdownEverything()
+            await ground.adopted.shutdown()
+            exit(0)
+        }
+    }
+    stopping.resume()
+
     for await connection in arrivals {
         Task.detached {
             await serve(connection: connection, ground: ground, snapshot: snapshot,
-                        attachments: attachments, fingerprint: fingerprint,
+                        attachments: attachments, sessions: sessions, fingerprint: fingerprint,
                         socket: socket, listener: listener)
         }
     }
@@ -201,7 +245,7 @@ func serveManySessionsOverASocket() async -> Never {
 
 /// ONE SESSION, for as long as it is attached.
 private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfiguration,
-                   attachments: Attachments, fingerprint: String,
+                   attachments: Attachments, sessions: SessionRegistries, fingerprint: String,
                    socket: DaemonSocket, listener: Int32) async {
     func say(_ greeting: DaemonGreeting) {
         guard let framed = try? greeting.framed() else { return }
@@ -285,7 +329,8 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
                                    environment: hello.environment)
     let station: Station
     do {
-        station = try await Station.make(ground: ground, identity: identity, source: source)
+        station = try await Station.make(ground: ground, identity: identity, source: source,
+                                         sessions: sessions, attachments: attachments)
     } catch let refusal as Ground.Refused {
         say(.refused(message: refusal.message, status: refusal.status))
         close(connection)
@@ -298,14 +343,17 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
 
     say(.serving(notes: notes + station.complaints))
 
-    await attachments.attach(station.registry)
+    // Attaching to the drain is the STORE's now, done when a session's registry
+    // is made rather than when a connection arrives — a session's second
+    // connection must not attach a registry that is already attached, and its
+    // first hangup must not detach one that is still holding a worker.
     let server = Station.makeServer()
     await station.mount(on: server)
     let transport = SocketTransport(descriptor: connection, owningDescriptor: true)
     do {
         try await server.start(transport: transport)
     } catch {
-        await attachments.detach(station.registry)
+        await sessions.release(station.lineage.root, attachedTo: attachments)
         close(connection)
         return
     }
@@ -321,11 +369,24 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
     diagnostics.cancel()
     station.diagnosticRelay.queue.finish()
 
-    /// The session hung up, so its workers go with it — exactly what a server
-    /// dying with its session has always meant, and the reason no worker has to
-    /// be re-adopted by anybody.
-    await station.registry.shutdown()
-    await attachments.detach(station.registry)
+    /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.**
+    ///
+    /// This is where three lanes lost forty-five minutes of work on 2026-09-03.
+    /// The line that stood here shut the registry down — ending every worker
+    /// this session had started — because that is what a cowork server dying
+    /// with its session has always meant. It stopped being true when the daemon
+    /// landed: the process is still running, still holding the pipes, and a
+    /// `/mcp reconnect` is a hangup followed by a new connection from the same
+    /// place. Ending the workers on hangup is the one thing the daemon was
+    /// built to make unnecessary, and it was doing it anyway.
+    ///
+    /// So the connection lets go and nothing else happens. The registry, its
+    /// guardians, its waiters and its live slots stay with the SESSION, still
+    /// attached to the drain — so a worker orphaned by a hangup goes on
+    /// counting, and a daemon asked to retire still waits for it. It is dropped
+    /// when it has drained and nobody holds it, or ended outright when the
+    /// daemon itself leaves.
+    await sessions.release(station.lineage.root, attachedTo: attachments)
     await diagnostics.value
 }
 
