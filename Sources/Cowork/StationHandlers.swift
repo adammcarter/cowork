@@ -708,8 +708,14 @@ extension Station {
                 // line appears on FILTERED pages only — an unfiltered page below
                 // stays byte-identical to what shipped.
                 var pieces: [Answer.Entry] = [.list("dispatches", page.rows.map(\.answer))]
-                pieces.append(.field("advanced-this-page", .count(page.advancedThisPage),
-                                     spacing: .block))
+                // What this call actually did, as one paragraph: how many it
+                // matched, how much ground it covered, whether any is left,
+                // and how far the cursor moved. An empty page that states all
+                // four cannot be read as an empty store.
+                pieces.append(.field("matched", .count(page.matchedThisPage), spacing: .block))
+                pieces.append(.field("examined", .count(page.examinedThisPage)))
+                pieces.append(.field("more-remain", .flag(page.moreRemain)))
+                pieces.append(.field("advanced-this-page", .count(page.advancedThisPage)))
                 if let next = page.nextCursor {
                     pieces.append(.field("cursor", .exact(next), spacing: .block))
                 }
