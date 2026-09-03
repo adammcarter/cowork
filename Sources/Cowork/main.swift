@@ -549,6 +549,28 @@ let interactiveProperty: Value = .object([
         + "selects no reviewed session driver."),
 ])
 
+/// WHETHER THE WORKER OUTLIVES THIS SESSION, for one dispatch.
+///
+/// The most specific of the three layers that decide it: `[general] workers`
+/// says what the machine does, a `[cli.<row>] workers` key says what one backend
+/// does, and this says what one dispatch does. Omitting it is not `attached` —
+/// it is "I did not ask", which lets the row and then the machine answer.
+let workersProperty: Value = .object([
+    "type": .string("string"),
+    "enum": .array([.string("attached"), .string("detached")]),
+    "description": .string(
+        "Whether this worker dies with the cowork session that started it. "
+        + "`attached` is the standing behaviour: the session holds the worker's "
+        + "channels and the worker goes when the session does. `detached` gives "
+        + "the worker its own session and writes its output straight into the "
+        + "records store, so it SURVIVES this cowork and the next one over the "
+        + "same records adopts it — resuming a worker still running, or settling "
+        + "one that finished while nobody was watching. Omit this to take the "
+        + "backend row's answer, and then the machine's. Refused by name for a "
+        + "row that hands its worker a credential cowork resolved, and for an "
+        + "interactive dispatch."),
+])
+
 /// WHAT THE DISPATCH IS FOR, in the words of whoever handed the work over.
 ///
 /// Required on every road that starts a dispatch, and shared for the reason
@@ -940,6 +962,10 @@ extension ToolVocabulary {
             // `on` list lives beside the command it governs, so a policy with
             // nothing to run is unrepresentable rather than refused.
             ("teardown", teardownProperty),
+            // DECLARED, and optional. Omitting it is "I did not ask" rather
+            // than "attached", which is what lets the row and the machine
+            // answer — see `workersProperty`.
+            ("workers", workersProperty),
         ],
         // ADR 016 clause 2: `workspace` is REQUIRED and may be null. Null has to
         // be asked for. Letting it be omitted would make the widest grant the
@@ -1696,6 +1722,10 @@ struct DispatchChoices {
     /// every role tool take it, and a second reader is a second opinion about
     /// what an absent key means.
     let intent: String
+    /// Whether this dispatch's worker outlives the session, when the caller
+    /// said. `nil` is a caller who did not ask — the row answers next, and the
+    /// machine behind it.
+    let workers: WorkerAttachment?
     /// Caller-chosen labels that group this worker with related work.
     let tags: [String]
 }
@@ -1844,6 +1874,27 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
                                "\(tool) needs interactive as a boolean, or not at all"))
     }
 
+    // Present as one of the two words, or absent. Absent is "I did not ask" and
+    // never `attached`: it is what lets the row and then the machine answer, and
+    // reading it as a choice would make the most specific layer the one you get
+    // by saying nothing. A third word is refused by name rather than falling
+    // back, because a caller who asked to detach and was quietly attached finds
+    // out when a session dies and takes the work with it.
+    let workers: WorkerAttachment?
+    switch arguments["workers"] {
+    case let .string(word)?:
+        guard let attachment = WorkerAttachment.named(word) else {
+            return .refused(failed("refused",
+                                   "\(tool) needs workers as \(WorkerAttachment.vocabulary), "
+                                   + "or not at all; `\(word)` is neither"))
+        }
+        workers = attachment
+    case .none: workers = nil
+    default:
+        return .refused(failed("refused",
+                               "\(tool) needs workers as a string, or not at all"))
+    }
+
     let effort: String?
     switch arguments["effort"] {
     case let .string(value)?:
@@ -1940,7 +1991,8 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
 
     return .choices(DispatchChoices(backend: backend, workspace: workspace,
                                     interactive: interactive, effort: effort, standing: standing,
-                                    teardown: teardown, intent: intent, tags: tags))
+                                    teardown: teardown, intent: intent, workers: workers,
+                                    tags: tags))
 }
 
 func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
@@ -1973,7 +2025,8 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
                                                               standing: made.standing,
                                                               teardown: made.teardown,
                                                               intent: made.intent,
-                                                              tags: made.tags)))
+                                                              tags: made.tags,
+                                                              workers: made.workers)))
     } catch {
         return failed(error.kind, error.message)
     }

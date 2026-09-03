@@ -94,6 +94,15 @@ public struct DispatchStatus: Equatable, Sendable {
     /// Beside the model and read the same way: absent means the caller named
     /// none, never that cowork chose one quietly.
     public let effort: String?
+    /// How this dispatch's worker was held: whether it dies with the session
+    /// that started it, or outlives it.
+    ///
+    /// Reported on EVERY dispatch and never only on the detached ones, because
+    /// its absence would be the more misleading answer: a caller who asked to
+    /// detach and was silently attached — or the reverse — has no other way to
+    /// find out until a session dies, and by then the answer is a missing
+    /// worker rather than a line they could have read.
+    public let attachment: WorkerAttachment
     /// What the workspace grant BOUGHT on the transport that ran — a starting
     /// directory, or a boundary the tool surface enforces. `nil` where no grant
     /// was made, and where a pre-route record cannot say which transport ran.
@@ -140,6 +149,10 @@ public struct DispatchStatus: Equatable, Sendable {
     /// ordinary case, and every caller that predates them saying nothing is
     /// exactly right.
     public init(id: DispatchID, backend: String, intent: String? = nil, task: String,
+                /// How the worker was held. Defaulted to `attached`, so every
+                /// caller that predates this saying nothing is exactly right —
+                /// their workers all died with their session.
+                attachment: WorkerAttachment = .attached,
                 workspace: ResolvedWorkspace?, state: DispatchState, verdict: Verdict?,
                 containment: Containment, outputSettlement: OutputSettlement,
                 output: RetainedOutput?, session: LiveSession?,
@@ -164,6 +177,7 @@ public struct DispatchStatus: Equatable, Sendable {
         self.configurationSnapshotRevision = configurationSnapshotRevision
         self.id = id
         self.backend = backend
+        self.attachment = attachment
         self.task = task
         self.workspace = workspace
         self.state = state
@@ -356,6 +370,9 @@ public extension DispatchStatus {
         // A safe name passes through byte-identical, so an unremarkable backend
         // renders exactly as it always did.
         lines.append(.field("backend", .escaped(backend)))
+        // EXACT and not escaped: this is one of two words from a closed
+        // vocabulary, never anything a caller supplied.
+        lines.append(.field("workers", .exact(attachment.rawValue)))
         // The model as a FACT OF ITS OWN, and only when there is one. A caller
         // watching five dispatches against one row reads it off here rather
         // than re-splitting a name — and a `model:` line on a dispatch that
@@ -901,6 +918,10 @@ public extension DispatchStatus {
             .init("next-for", .string, required: true),
             .init("state", .string, required: true),
             .init("backend", .string, required: true),
+            // REQUIRED, because it is answered on every dispatch — see
+            // `attachment`, and the reason its absence would be the more
+            // misleading answer.
+            .init("workers", .string, required: true),
             .init("model", .string),
             .init("effort", .string),
             .init("configuration-snapshot-revision", .string),
@@ -1389,6 +1410,12 @@ public struct Status: Sendable {
             // written for a person is also the one cowork must not write.
             intent: record.intent,
             task: record.task,
+            // Off the RECORD, which is the only thing that can say. It was
+            // frozen at this dispatch's birth from the three configuration
+            // layers; asking the configuration again here would answer with
+            // whatever the file says now, about a worker started under
+            // something else.
+            attachment: record.attachment,
             workspace: record.workspace,
             state: record.state,
             verdict: record.verdict,

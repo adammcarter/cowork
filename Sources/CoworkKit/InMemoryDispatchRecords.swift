@@ -118,6 +118,23 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
         }
     }
 
+    /// The same fact the durable store keeps, under the same guards, so the two
+    /// stores never disagree: a terminal record is left exactly as it is,
+    /// because the run is over and there is no worker for anybody to find.
+    @discardableResult
+    public func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int? = nil,
+                           owner: Epoch? = nil) throws -> Durability {
+        try lock.withLock {
+            guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
+            guard !existing.state.isTerminal else {
+                return .notCommitted(
+                    "\(id.value) is \(existing.state.rawValue); no worker was recorded")
+            }
+            return install(existing.observing(worker, deadline: deadline)
+                .owned(by: owner ?? existing.owner))
+        }
+    }
+
     /// Write down what happened about this dispatch's teardown, without
     /// touching anything else the record says (ADR 027 clause 8).
     ///

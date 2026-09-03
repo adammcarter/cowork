@@ -184,6 +184,27 @@ public struct DeclarationChannel: Sendable, Equatable {
     /// declaration surface, which is visible rather than fatal — the variables
     /// are simply absent, and a worker that looks for them finds nothing rather
     /// than being handed a door that leads somewhere else (ADR 026 clause 6).
+    /// One channel, for one dispatch, in a place that OUTLIVES this process.
+    ///
+    /// **Not a nicety — a detached run is unreadable without it.** The ordinary
+    /// channel lives in the system temporary directory under a name carrying
+    /// this cowork's pid, which is exactly right while the process holding the
+    /// run is the process that reads the statement. A detached worker's
+    /// statement is read by a LATER cowork, and a later cowork can neither guess
+    /// that name nor tell the directory apart from any other dead server's
+    /// litter. So a detached dispatch's channel goes beside its transcript,
+    /// under the records store, where the adopter is already looking.
+    ///
+    /// `nil` on the same terms as `made()`: a dispatch with no declaration
+    /// surface runs without one rather than not at all.
+    public static func made(under home: URL) -> DeclarationChannel? {
+        let directory = home.appendingPathComponent("declare")
+        guard (try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])) != nil else { return nil }
+        return DeclarationChannel(directory: directory, token: UUID().uuidString)
+    }
+
     public static func made() -> DeclarationChannel? {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cowork-declare-\(getpid())-\(UUID().uuidString)")

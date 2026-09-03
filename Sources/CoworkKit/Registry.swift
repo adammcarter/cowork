@@ -309,6 +309,37 @@ public actor Registry {
         return outputRoot.appendingPathComponent(id.value).appendingPathComponent("live")
     }
 
+    /// Write down which worker a detached record is answerable for.
+    ///
+    /// A passthrough, and deliberately a thin one: the fact belongs to the store
+    /// and this is only how a dispatcher reaches it, exactly as the spawn
+    /// registration is. It carries this process's OWNER, so the record names
+    /// both the worker and who is answerable for it — a later cowork needs the
+    /// pair together to know whether the worker is anybody's to adopt.
+    ///
+    /// Nothing is written for a run with no worker to name; see
+    /// `Guardian.recordedWorker` for when that is honest.
+    @discardableResult
+    func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
+                    deadline: Int?) -> Durability {
+        guard let worker else { return .notCommitted("no worker was witnessed at the spawn") }
+        return (try? records.noteWorker(id, worker, deadline: deadline, owner: owner))
+            ?? .notCommitted("the worker could not be recorded")
+    }
+
+    /// Where a detached dispatch's four files go, or `nil` on a registry with
+    /// no durable root.
+    ///
+    /// Asked of the registry for the reason `prepareLiveMirror` is: the root is
+    /// the registry's, and a dispatcher holding a second copy of the same path
+    /// is two spellings that eventually drift. `nil` is a registry that cannot
+    /// offer a detached run anywhere to live — the caller then refuses the
+    /// launch rather than writing a worker's transcript into a directory nobody
+    /// chose.
+    func detachedSinks(for id: DispatchID, carryingATask task: Bool) -> DetachedSinks? {
+        outputRoot.map { DetachedSinks.of(id, under: $0, task: task) }
+    }
+
     private func removeLiveArtifacts(for id: DispatchID) {
         guard let outputRoot else { return }
         try? FileManager.default.removeItem(at: outputRoot.appendingPathComponent(id.value)
