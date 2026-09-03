@@ -344,7 +344,7 @@ public struct TranscriptResources: Sendable {
     ///
     /// Without it, a root full of live or unsealed dispatches would be walked
     /// whole in one call for a page of nothing — the same unbounded scan
-    /// `dispatch_list`'s filtered walk has an examination budget for. Spending
+    /// `dispatch_list`'s filtered walk has an examination ceiling for. Spending
     /// it returns an EMPTY page WITH a continuation, which is progress and not a
     /// stall: the next call resumes where this one stopped looking.
     public static let recordsExaminedPerPage = 512
