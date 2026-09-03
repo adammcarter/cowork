@@ -143,7 +143,12 @@ func serveManySessionsOverASocket() async -> Never {
         launch: EnvironmentCredentials(),
         file: (await snapshot.current()).map { CredentialFile(besides: $0) }),
         attachedTo: attachments)
-    let fingerprint = BuildFingerprint.own()
+    /// This build, by the path the kernel reports for it — after the `chdir`
+    /// above, `argv[0]` may no longer resolve, and a fingerprint of nothing
+    /// matches nobody.
+    let ownExecutable = BuildFingerprint.ownExecutable()
+    let fingerprint = BuildFingerprint.of(ownExecutable)
+    let tenancy = SocketTenancy(socket: socket, listener: listener, lock: lock)
 
     /// The age sweep, once, at the same point in the daemon's life it used to
     /// run at in a session's: a machine that comes back after a fortnight off
@@ -157,19 +162,7 @@ func serveManySessionsOverASocket() async -> Never {
     /// The one blocking thread in the design. `accept` waits, and it must not
     /// wait on any executor a session's work also runs on.
     let arrivals = AsyncStream<Int32> { continuation in
-        let thread = Thread {
-            while true {
-                let connection = accept(listener, nil, nil)
-                if connection < 0 {
-                    if errno == EINTR { continue }
-                    break
-                }
-                continuation.yield(connection)
-            }
-            continuation.finish()
-        }
-        thread.stackSize = 512 * 1024
-        thread.start()
+        Task { await tenancy.accept(into: continuation) }
     }
 
     /// Retirement is watched rather than checked at a convenient moment: the
@@ -185,14 +178,12 @@ func serveManySessionsOverASocket() async -> Never {
             /// without this the daemon holds one registry per session it has
             /// ever served for as long as it lives.
             await sessions.reapDrained(attachedTo: attachments)
+            // A daemon whose socket path went missing under it — a predecessor
+            // that unlinked by name on its way out — binds it again, so the
+            // next shim finds this daemon rather than starting a second one.
+            await tenancy.keepReachable()
             if await attachments.mayLeave() {
-                // The socket goes first, so the shim waiting for this daemon to
-                // finish sees it go rather than reconnecting to a process on its
-                // way out.
-                unlink(socket.socketPath.path)
-                close(listener)
-                close(lock)
-                exit(0)
+                await tenancy.leave()
             }
         }
     }
@@ -220,10 +211,12 @@ func serveManySessionsOverASocket() async -> Never {
     signal(SIGTERM, SIG_IGN)
     let stopping = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
     stopping.setEventHandler {
-        // The socket goes FIRST, so a shim that reconnects while the drain runs
-        // finds nothing rather than attaching to a process on its way out.
-        unlink(socket.socketPath.path)
         Task.detached {
+            // The socket goes FIRST, so a shim that reconnects while the drain
+            // runs finds nothing rather than attaching to a process on its way
+            // out — unless it was already let go at retirement, in which case
+            // the path is a successor's and not this daemon's to touch.
+            await tenancy.release()
             await sessions.shutdownEverything()
             await ground.adopted.shutdown()
             exit(0)
@@ -235,6 +228,7 @@ func serveManySessionsOverASocket() async -> Never {
         Task.detached {
             await serve(connection: connection, ground: ground, snapshot: snapshot,
                         attachments: attachments, sessions: sessions, fingerprint: fingerprint,
+                        ownExecutable: ownExecutable, tenancy: tenancy,
                         socket: socket, listener: listener)
         }
     }
@@ -246,6 +240,7 @@ func serveManySessionsOverASocket() async -> Never {
 /// ONE SESSION, for as long as it is attached.
 private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfiguration,
                    attachments: Attachments, sessions: SessionRegistries, fingerprint: String,
+                   ownExecutable: URL, tenancy: SocketTenancy,
                    socket: DaemonSocket, listener: Int32) async {
     func say(_ greeting: DaemonGreeting) {
         guard let framed = try? greeting.framed() else { return }
@@ -277,7 +272,27 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
     /// running. The shim waits, which is the accepted cost of never swapping
     /// code under live work.
     guard hello.fingerprint == fingerprint else {
+        // A DIFFERENT BUILD. Only one of those is a new install: the one now
+        // sitting at this daemon's own path. Any other — a debug build run from
+        // a worktree against the machine's configuration — is a stray, and it
+        // is refused by name rather than allowed to retire the daemon every
+        // other session on the machine is using. Measured 2026-09-03: two such
+        // strays retired the installed daemon under three hour-long workers.
+        guard hello.executablePath == ownExecutable.path else {
+            say(.refused(message: "cowork: this session is a different build "
+                + "(\(hello.executablePath ?? "unknown path")) from the cowork serving "
+                + "this machine (\(ownExecutable.path)). Install it, or run it against "
+                + "a configuration of its own.", status: 78))
+            close(connection)
+            return
+        }
         await attachments.retire(because: "a newer cowork is installed")
+        // THE SOCKET IS LET GO NOW, not when the last worker finishes. The
+        // shim that just connected starts the new build the moment the path
+        // is gone, and this daemon drains its workers off-socket. Before this,
+        // a retiring daemon held the socket for as long as its longest worker,
+        // refusing every session on the machine meanwhile.
+        await tenancy.release()
         // Nothing new attaches from here on — enforced by the check at the top
         // of this function rather than by closing the listener, because a
         // session that reaches the socket deserves to be TOLD the daemon is
@@ -429,5 +444,85 @@ actor LastGoodConfiguration {
             guard let held else { return .keptLastGood(nil, because: "\(path): \(error)") }
             return .keptLastGood(held, because: "\(path): \(error)")
         }
+    }
+}
+
+/// WHO HOLDS THE SOCKET, and the one place it is let go.
+///
+/// Three things used to touch the socket path — the retirement watcher, the
+/// SIGTERM handler, and the bind at start-up — and none of them knew about the
+/// others. That is how a retiring daemon came to unlink, on its way out hours
+/// later, a path that by then belonged to its successor. Every touch goes
+/// through here, and a path this daemon has released is never touched again.
+actor SocketTenancy {
+    private let socket: DaemonSocket
+    private var listener: Int32
+    private let lock: Int32
+    private var continuation: AsyncStream<Int32>.Continuation?
+    /// Once true, the path and the lock are somebody else's.
+    private(set) var released = false
+
+    init(socket: DaemonSocket, listener: Int32, lock: Int32) {
+        self.socket = socket
+        self.listener = listener
+        self.lock = lock
+    }
+
+    /// Feed every connection on the current listener — and on any listener
+    /// bound later by `keepReachable` — into one stream.
+    func accept(into continuation: AsyncStream<Int32>.Continuation) {
+        self.continuation = continuation
+        acceptOn(listener)
+    }
+
+    private func acceptOn(_ listener: Int32) {
+        guard let continuation else { return }
+        let thread = Thread {
+            while true {
+                let connection = Darwin.accept(listener, nil, nil)
+                if connection < 0 {
+                    if errno == EINTR { continue }
+                    break
+                }
+                continuation.yield(connection)
+            }
+            // The stream is NOT finished here: a listener whose path was
+            // released is dead, but a rebound one may be feeding the same
+            // stream, and the serve loop must outlive any single listener.
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+    }
+
+    /// Let go of the path and the lock, once, so a successor can take both
+    /// now. The listener stays open and simply never hears another connect;
+    /// closing it from another thread does not reliably wake `accept`.
+    func release() {
+        guard !released else { return }
+        released = true
+        unlink(socket.socketPath.path)
+        close(lock)
+    }
+
+    /// The path is this daemon's until released; if it has gone missing —
+    /// a predecessor unlinked it by name on its way out — bind it again.
+    /// A path that exists but is not ours is left alone: somebody else is
+    /// serving on it, and two daemons fighting over one path is worse than
+    /// one daemon unreachable.
+    func keepReachable() {
+        guard !released else { return }
+        var status = stat()
+        guard stat(socket.socketPath.path, &status) != 0, errno == ENOENT else { return }
+        guard let rebound = try? socket.bind() else { return }
+        listener = rebound
+        acceptOn(rebound)
+    }
+
+    /// The end. The path is unlinked only if it is still ours.
+    func leave() -> Never {
+        if !released { unlink(socket.socketPath.path) }
+        close(listener)
+        close(lock)
+        exit(0)
     }
 }

@@ -19,12 +19,14 @@ func connectOneSessionThroughTheDaemon() async -> Never {
     let own = SessionIdentity.own()
     let paths = Ground.paths(in: own.environment)
     let socket = DaemonSocket(besidesConfigurationAt: paths.configuration)
-    let fingerprint = BuildFingerprint.own()
+    let executable = BuildFingerprint.ownExecutable()
+    let fingerprint = BuildFingerprint.of(executable)
 
     let hello = ConnectionHello(
         processID: own.processID, workingDirectory: own.workingDirectory,
         environment: own.environment, recordsPath: paths.records,
-        configurationPath: paths.configuration, fingerprint: fingerprint)
+        configurationPath: paths.configuration, fingerprint: fingerprint,
+        executablePath: executable.path)
 
     // A drain can take as long as the longest worker, and waiting is the design
     // rather than a timeout to tune: the alternative is killing somebody's work
@@ -111,8 +113,7 @@ func connectOneSessionThroughTheDaemon() async -> Never {
 /// into one session's pipe would be writing into a protocol.
 @discardableResult
 private func startADaemon(socketDirectory: URL) -> Process? {
-    let executable = URL(fileURLWithPath: CommandLine.arguments[0])
-        .resolvingSymlinksInPath()
+    let executable = BuildFingerprint.ownExecutable()
     let daemon = Process()
     daemon.executableURL = executable
     daemon.arguments = ["serve"]

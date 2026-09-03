@@ -136,8 +136,8 @@ use_cases:
         kind: steps
         steps:
           - Attach a session and put a dispatch in flight.
-          - A session whose build differs asks the daemon to retire.
-          - Ask whether the daemon may leave.
+          - A session from the build now installed at the daemon's own path attaches.
+          - Ask whether the daemon may leave, and whether its socket is still held.
       - id: infra.daemon.a_new_build_waits_for_running_work.releases
         kind: steps
         steps:
@@ -147,7 +147,79 @@ use_cases:
       - A daemon nobody has retired never leaves, however idle it is.
       - A retired daemon with a dispatch live stays, and says so to the session that asked it to go.
       - Live work on any one session holds the whole daemon, because there is one process.
-      - A retired daemon with nothing live goes, and the newly installed build serves the next session.
+      - A retiring daemon lets go of its socket and its lock at once, so the newly installed build serves the very next session while the old daemon drains off-socket.
+      - A retired daemon with nothing live goes, and its leaving takes nothing from its successor.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.a_stray_build_is_refused_and_retires_nothing
+    title: A build that is not the install is refused by name, and retires nothing
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, daemon, upgrade]
+    actor: Someone running a debug build from a worktree against the machine's own configuration
+    intent: Be told plainly that this build is not the one serving the machine, without taking that cowork away from everybody else.
+    preconditions:
+      - A cowork is serving, and sessions from the installed build are attached.
+    trigger: A session from a different build, at a path that is not the daemon's own, attaches.
+    scenarios:
+      - id: infra.daemon.a_stray_build_is_refused_and_retires_nothing.stray
+        kind: steps
+        steps:
+          - A session from another build, at another path, says who it is.
+          - Attach a session from the installed build afterwards.
+      - id: infra.daemon.a_stray_build_is_refused_and_retires_nothing.unsaid
+        kind: steps
+        steps:
+          - A session from another build says no path at all.
+    observable_outcomes:
+      - The stray session is refused by name, naming both builds' paths, and exits.
+      - The daemon does not retire, keeps its socket, and serves the next session from the installed build.
+      - A hello that names no path is a stray too; absence never reads as the install.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.a_daemon_whose_socket_vanished_is_reachable_again
+    title: A daemon whose socket path went missing binds it again
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, daemon, upgrade]
+    actor: A session attaching after a predecessor daemon left
+    intent: Reach the cowork that is serving, even though the daemon that retired before it unlinked the socket path by name on its way out.
+    preconditions:
+      - A daemon is serving and holds the lock.
+    trigger: The socket path disappears under the serving daemon.
+    scenarios:
+      - id: infra.daemon.a_daemon_whose_socket_vanished_is_reachable_again.vanished
+        kind: steps
+        steps:
+          - Remove the socket path while the daemon is serving.
+          - Attach a session.
+    observable_outcomes:
+      - The daemon notices within a few beats and binds the path again.
+      - The next session reaches the same daemon, and no second daemon is started.
     host_applicability:
       - host_surface: claude.cli
         supported: true
