@@ -21,6 +21,48 @@ metadata:
   lifecycle: planned
 
 use_cases:
+  - id: dispatch.detach.an_attached_worker_that_outlives_its_owner_is_stopped
+    title: An attached worker that outlives the cowork that started it is stopped, so cancelled means cancelled
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, detachment, honesty]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-03 — three cursor workers spawned by a cowork replaced at 22:39 were still running at 22:54, reparented to launchd and committing to their branches, while their records said cancelled and dispatch_list running returned nothing. An attached worker dies with its parent only if it writes: it dies of SIGPIPE at its next write, and one quiet for an hour lives an hour"}
+    actor: The next cowork to start after one died holding attached workers
+    intent: Make every record's word true — a worker whose record says cancelled is not still working.
+    preconditions:
+      - An attached record left running by an owner that is gone, naming a worker whose pid and start time are recorded.
+    trigger: A cowork starts and sweeps the records root.
+    scenarios:
+      - id: dispatch.detach.an_attached_worker_that_outlives_its_owner_is_stopped.main
+        kind: steps
+        steps:
+          - Leave an attached record running under a dead owner, naming a live pid.
+          - Sweep, and read which signals reached which process group.
+          - Repeat with the pid now belonging to a stranger, and with the pid gone.
+    observable_outcomes:
+      - The record is settled cancelled as owner loss, exactly as before.
+      - The worker the record names receives SIGTERM to its group, so the word cancelled is true rather than a hope.
+      - A pid whose start time no longer matches is a stranger and is not signalled.
+      - A pid that is gone leaves nothing to stop and nothing is signalled.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.detach.a_worker_can_outlive_the_session_that_started_it
     title: A detached worker survives its cowork and finishes its work; an attached one does not
     lifecycle: active

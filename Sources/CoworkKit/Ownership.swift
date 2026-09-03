@@ -72,6 +72,10 @@ public final class Ownership: Sendable {
     /// is the one hazard that cannot be staged any other way — waiting for the
     /// kernel to recycle a pid is not a test.
     private let discovery: any ProcessDiscovery
+    /// What stops a worker the sweep finds still running under a dead owner.
+    /// Injected for the reason `discovery` is: a test plants a pid it controls
+    /// and reads which signals arrived, without a real worker to kill.
+    private let control: any ProcessControl
 
     /// Take this process's lease and keep it.
     ///
@@ -80,8 +84,10 @@ public final class Ownership: Sendable {
     /// unleased: a process that wrote records under an epoch it does not hold
     /// would advertise every one of them as reconcilable by anybody.
     public init(root: URL, epoch: Epoch,
-                discovery: any ProcessDiscovery = RealProcessDiscovery()) throws {
+                discovery: any ProcessDiscovery = RealProcessDiscovery(),
+                control: any ProcessControl = RealProcessControl()) throws {
         self.discovery = discovery
+        self.control = control
         guard EpochLease.isNameable(epoch) else {
             throw DispatchRecordFault.cannotWrite(
                 "epoch \(epoch.value) cannot name a lease file")
@@ -219,11 +225,47 @@ public final class Ownership: Sendable {
                         adoptable.append(taken)
                         continue
                     }
+                    // AN ATTACHED WORKER THAT OUTLIVED ITS OWNER IS STOPPED,
+                    // not merely written off. The record is settled `cancelled`
+                    // as owner loss, which is the truth about the RECORD — and
+                    // it used to be the whole of what happened, on the belief
+                    // that an attached worker dies with its parent. It does not:
+                    // measured 2026-09-03, three cursor workers spawned by a
+                    // cowork that was replaced at 22:39 were still running at
+                    // 22:54, reparented to launchd, committing to their branches,
+                    // while their records said `cancelled` and `dispatch_list
+                    // running` returned nothing. A record that says cancelled
+                    // beside a worker that is still working is the one state
+                    // "running" exists to make impossible.
+                    //
+                    // So the worker the record names is stopped, under the same
+                    // reused-pid guard adoption applies: a pid whose start time
+                    // no longer matches belongs to a stranger and is not
+                    // signalled on the strength of the number.
+                    stopOrphan(of: id, in: store)
                     try settleOwnerLoss(id, ownedBy: owner, in: store)
                 }
             }
         }
         return adoptable
+    }
+
+    /// Stop the attached worker a dead owner's record still names, if it is
+    /// still the same process.
+    ///
+    /// SIGTERM to the GROUP, as `dispatch_cancel` sends, so a worker's own
+    /// children go with it; the grace-then-SIGKILL that cancel applies is not
+    /// applied here, because nothing is left to observe the grace — the process
+    /// that would have waited is the one that died. A worker that ignores
+    /// SIGTERM is the accepted residue, and it is a smaller one than every
+    /// worker of every replaced cowork running for ever.
+    private func stopOrphan(of id: DispatchID, in store: FileSystemDispatchRecords) {
+        guard let record = try? store.record(id),
+              record.attachment == .attached, !record.state.isTerminal,
+              let worker = record.worker,
+              let identity = discovery.identity(of: worker.pid),
+              worker.isStill(identity) else { return }
+        _ = control.signalGroup(worker.group, SIGTERM)
     }
 
     /// Take a detached record over instead of settling it, or answer `nil` for
