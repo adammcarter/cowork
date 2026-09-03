@@ -19,7 +19,7 @@ import Testing
 /// The other half is that it stops AT ALL. A wait that ignored its caller's
 /// abandonment would sit out its whole limit holding a slot for nobody, which is
 /// the shipped behaviour this suite was written against: on the build before it,
-/// the timing arm below takes the full thirty seconds.
+/// the timing arm below takes the full two minutes.
 @Suite
 struct AWaitWhoseCallerHasGoneStopsAndDisturbsNothingTests {
     private let root: URL
@@ -58,7 +58,10 @@ struct AWaitWhoseCallerHasGoneStopsAndDisturbsNothingTests {
         let registry = try await running(id)
 
         let started = ContinuousClock.now
-        let waiting = Task { await registry.held(id, for: .seconds(30)) }
+        // TWO MINUTES, so the gap between the two behaviours is unmistakable
+        // rather than a matter of scheduling. A wait that ignores its caller
+        // returns at 120s; one that hears it returns in milliseconds.
+        let waiting = Task { await registry.held(id, for: .seconds(120)) }
         // Long enough for the wait to have registered its continuation, short
         // enough that the whole test is nowhere near the limit.
         try await Task.sleep(for: .milliseconds(300))
@@ -66,14 +69,15 @@ struct AWaitWhoseCallerHasGoneStopsAndDisturbsNothingTests {
         let held = await waiting.value
         let elapsed = ContinuousClock.now - started
 
-        // A THIRD of the limit, not a tenth. The property is "it stops rather
-        // than waiting the limit out", and the failure mode it discriminates
-        // against takes the whole thirty seconds — so ten leaves the assertion
-        // decisive while leaving room for a machine running several test suites
-        // at once. Measured: at five seconds this arm passed alone in under a
-        // second and failed once inside a full parallel run, which is a test
-        // measuring the machine rather than the code.
-        #expect(elapsed < .seconds(10), """
+        // A SIXTH of the limit. The property is "it stops rather than waiting
+        // the limit out", and the failure mode takes the whole two minutes —
+        // so twenty seconds is decisive while leaving room for a machine
+        // running several test suites at once. Measured: at five seconds and
+        // again at ten this arm passed alone in under a second and failed
+        // inside a full parallel run, which is a test measuring the machine
+        // rather than the code. The load-independent half of the property is
+        // the expiry assertion below, and that is the one that cannot drift.
+        #expect(elapsed < .seconds(20), """
         the wait went on after its caller had gone. Nothing is lost when that happens — the \
         dispatch is fine — but the call occupies a slot for a reader that will never read \
         it, until a limit nobody is waiting on runs out. \(elapsed)
