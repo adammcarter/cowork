@@ -45,6 +45,7 @@ public struct DetachedObserver: Sendable {
                 control: any ProcessControl,
                 events: @escaping @Sendable () -> any ProcessEventSource,
                 discovery: any ProcessDiscovery, root: URL,
+                credentials: (any Credentials)? = nil,
                 beat: Duration = DetachedObserver.beat) {
         self.registry = registry
         self.records = records
@@ -52,7 +53,34 @@ public struct DetachedObserver: Sendable {
         self.events = events
         self.discovery = discovery
         self.root = root
+        self.credentials = credentials
         self.beat = beat
+    }
+
+    /// Where the credential a record NAMES is resolved, so what this cowork
+    /// seals is redacted the way the launching cowork would have redacted it.
+    /// `nil` resolves nothing, and a record that names no credential asks for
+    /// nothing.
+    private let credentials: (any Credentials)?
+
+    /// What to strike from an adopted run's transcript: the value the record's
+    /// credential reference resolves to HERE, through this cowork's own file
+    /// and environment. A reference that no longer resolves — the name has
+    /// gone from the file — redacts nothing, because there is no value to
+    /// strike and inventing one would be worse than none.
+    ///
+    /// A credential file that FAULTS here — untrusted, oversized, malformed —
+    /// is treated the same way, and that is a decision rather than the collapse
+    /// ADR 032 clause 14 forbids: the alternative is to refuse to seal a run
+    /// that has already ended, leaving its transcript unservable over a file
+    /// that was fine at dispatch and is broken now. The fault is still reported
+    /// by name on the next dispatch that needs the file; it does not hide here.
+    private func redaction(for taken: Ownership.Adoptable) -> CredentialRedaction {
+        guard let credentials,
+              let spelled = taken.credentialReference,
+              let reference = CredentialReference(configValue: spelled)
+        else { return .none }
+        return .resolved(try? credentials.value(of: reference))
     }
 
     /// Settle everything that can be settled NOW, and hand back what still has
@@ -187,6 +215,9 @@ public struct DetachedObserver: Sendable {
             // judged by its exit code, which is what it ran under.
             verdictRule: record.verdictRule ?? .exitCode,
             outputKind: record.outputKind ?? .raw,
+            // And the credential it ran with, resolved afresh: the sealed
+            // transcript is produced HERE, so the redactor has to be here too.
+            redacting: redaction(for: taken),
             detached: sinks)
         do {
             try await guardian.adopt(taken.worker, deadline: taken.deadline)

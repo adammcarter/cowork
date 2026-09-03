@@ -1104,12 +1104,12 @@ public struct Dispatcher: Sendable {
         // the one that actually holds what cowork resolved for this launch.
         let attachment = configuration.attachment(of: name, asked: workers)
         if attachment == .detached {
-            // A detached worker writes into a file nothing redacts on the way
-            // in, so a resolved credential it echoed would reach the records
-            // store — see `detachedWithCredential`.
-            guard backend.resolvedCredential == nil else {
-                throw .refused(.detachedWithCredential(named: name))
-            }
+            // A credentialled row detaches like any other now. Its worker
+            // writes into a file the ring never sees, and the sealed generation
+            // is produced by running that file through the ring's own redactor
+            // — see `DetachedTranscript`. The refusal that stood here until
+            // 2026-09-03 made every credentialled row unable to detach, which
+            // on the owner's machine was every row that mattered.
             // A conversation is one open pipe, and a detached worker has none
             // for anybody to inherit — see `detachedConversation`.
             guard driver == nil else {
@@ -1497,7 +1497,14 @@ public struct Dispatcher: Sendable {
                                verdictRule: attachment == .detached
                                    ? backend.verdict : nil,
                                outputKind: attachment == .detached
-                                   ? backend.output : nil),
+                                   ? backend.output : nil,
+                               // And the NAME of its credential, so the cowork
+                               // that seals it — usually not this one — can
+                               // resolve the same value and redact it. The
+                               // reference, never the value: the record is
+                               // read by every later cowork on this root.
+                               credentialReference: attachment == .detached
+                                   ? backend.credential?.configValue : nil),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1694,15 +1701,19 @@ public struct Dispatcher: Sendable {
 
         switch await registry.registerSpawn(id, token: token) {
         case .continue:
-            // WHICH WORKER, written the instant the registration commits and
-            // only for a detached run. This is the fact the next cowork has
-            // nothing else to learn: the record already says the worker outlives
-            // this process, and without the pid and its start time beside it
-            // that record is one nobody can ever settle.
+            // WHICH WORKER, written the instant the registration commits, for
+            // EVERY run. Until 2026-09-03 this was written only for a detached
+            // run, on the belief that an attached worker's identity had a
+            // better home than a file — the live guardian holding it. The
+            // guardian dies with its process and the worker does not: three
+            // attached workers outlived a replaced cowork for an hour, and the
+            // sweep that exists to stop such a worker found records naming
+            // nobody. The pair is written for both, so a later cowork can find
+            // and stop an attached orphan exactly as it adopts a detached one.
             //
             // A record whose spawn was witnessed too late to read a start time
             // records nothing rather than half a pair, and `noteWorker` says so.
-            if sinks != nil {
+            do {
                 await registry.noteWorker(id, await guardian.recordedWorker,
                                           deadline: await guardian.deadlineUnixSeconds,
                                           // The secret the run's own statement

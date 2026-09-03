@@ -132,7 +132,13 @@ func serveManySessionsOverASocket() async -> Never {
     /// anybody connects still counts the worker it adopted. A daemon that
     /// retired out from under an inherited worker would be killing work that had
     /// just survived one death.
-    await ground.adopt(adoptable, attachedTo: attachments)
+    /// Redacted with the credentials THIS daemon can resolve, from the file
+    /// beside the configuration it just established and its own environment:
+    /// no session has attached yet, and the transcript is sealed here.
+    await ground.adopt(adoptable, credentials: ResolvedCredentials(
+        launch: EnvironmentCredentials(),
+        file: (await snapshot.current()).map { CredentialFile(besides: $0) }),
+        attachedTo: attachments)
     let fingerprint = BuildFingerprint.own()
 
     /// The age sweep, once, at the same point in the daemon's life it used to

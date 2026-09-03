@@ -102,7 +102,10 @@ func serveOneSessionOverStdio() async {
     /// session and dies with it, so it holds an adopted worker exactly as long
     /// as it is alive — which is what a session-scoped cowork has always meant,
     /// and the worker survives its death exactly as it survived the last one's.
-    await ground.adopt(adoptable)
+    /// The credentials an adopted run is redacted with come from THIS cowork's
+    /// file and environment — it is the one sealing the transcript.
+    await ground.adopt(adoptable, credentials: ResolvedCredentials(
+        launch: EnvironmentCredentials(), file: CredentialFile(besides: source)))
 
     /// Stderr is where every other start-up complaint goes, and it is the only
     /// stream a stdio server has that is not the protocol.

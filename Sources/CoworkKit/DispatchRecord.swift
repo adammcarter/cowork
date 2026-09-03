@@ -226,11 +226,14 @@ public struct DispatchRecord: Equatable, Sendable {
     /// The worker this record is answerable for, or `nil` when nobody has
     /// written one down.
     ///
-    /// Only a DETACHED dispatch records one, and the asymmetry is deliberate.
-    /// An attached worker is held by a live guardian in the process that owns
-    /// the record, so its identity has somewhere better to live than a file; a
-    /// detached one has no such holder the moment its parent goes, and a later
-    /// cowork holding only the record needs the pair to find it safely.
+    /// Every dispatch that spawned records one, attached or detached. Until
+    /// 2026-09-03 only a detached one did, on the belief that an attached
+    /// worker's identity had a better home than a file: the live guardian
+    /// holding it. The guardian dies with its process; a quiet worker does not,
+    /// and three ran on for an hour under launchd with records that named
+    /// nobody, so no cowork could stop them. The pair — pid and start time —
+    /// is what a later cowork needs to find a worker safely, whichever way it
+    /// was started.
     public private(set) var worker: RecordedWorker?
 
     /// The absolute second this run's ceiling passes, or `nil` for a run that
@@ -287,6 +290,17 @@ public struct DispatchRecord: Equatable, Sendable {
     /// record changes nothing about that, because an attacker who can read the
     /// record already owns the store outright.
     public private(set) var declarationToken: String?
+
+    /// The NAME of the credential a detached run was launched with, as the
+    /// row spells it — `env:NAME` — and never its value.
+    ///
+    /// Frozen for a detached run alone, beside `verdictRule`, and for the same
+    /// reason: the cowork that seals the run is usually not the one that
+    /// launched it, and a sealer that resolved nothing has nothing to redact
+    /// with. The next cowork resolves this reference through its own
+    /// credential file and environment and redacts what it finds. A record
+    /// that names no credential seals unredacted, which is what it ran under.
+    public private(set) var credentialReference: String?
 
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
@@ -364,7 +378,8 @@ public struct DispatchRecord: Equatable, Sendable {
                 /// through the guardian that holds it.
                 verdictRule: Descriptor.VerdictRule? = nil,
                 outputKind: Descriptor.Output? = nil,
-                declarationToken: String? = nil) {
+                declarationToken: String? = nil,
+                credentialReference: String? = nil) {
         self.attachment = attachment
         // Nothing has been spawned, so there is no worker to name and no
         // ceiling anchored to one. Both arrive with the spawn, from the process
@@ -375,6 +390,7 @@ public struct DispatchRecord: Equatable, Sendable {
         self.verdictRule = verdictRule
         self.outputKind = outputKind
         self.declarationToken = declarationToken
+        self.credentialReference = credentialReference
         self.origin = origin
         self.tags = tags
         self.intent = intent
@@ -517,7 +533,8 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(attachment: WorkerAttachment, worker: RecordedWorker?,
                   deadline: Int?, verdictRule: Descriptor.VerdictRule?,
                   outputKind: Descriptor.Output?,
-                  declarationToken: String?) -> DispatchRecord {
+                  declarationToken: String?,
+                  credentialReference: String? = nil) -> DispatchRecord {
         var carrying = self
         carrying.attachment = attachment
         carrying.worker = worker
@@ -525,6 +542,7 @@ public struct DispatchRecord: Equatable, Sendable {
         carrying.verdictRule = verdictRule
         carrying.outputKind = outputKind
         carrying.declarationToken = declarationToken
+        carrying.credentialReference = credentialReference
         return carrying
     }
 

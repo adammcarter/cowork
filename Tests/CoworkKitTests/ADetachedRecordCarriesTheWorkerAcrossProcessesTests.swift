@@ -81,6 +81,23 @@ struct ADetachedRecordCarriesTheWorkerAcrossProcessesTests {
         #expect(try reader().record(id)?.attachment == .detached)
     }
 
+    @Test func `a detached record carries the NAME of its credential, so the next cowork can redact`() throws {
+        let id = DispatchID()
+        try store.write(DispatchRecord(id: id, backend: "helper", task: "work",
+                                       workspace: nil, attachment: .detached,
+                                       credentialReference: "env:HELPER_KEY"))
+        #expect(try reader().record(id)?.credentialReference == "env:HELPER_KEY")
+        // The record is read by every later cowork on this root, so the bytes
+        // on disk name the credential and never hold it.
+        let bytes = try String(contentsOf: store.recordFile(of: id), encoding: .utf8)
+        #expect(bytes.contains("env:HELPER_KEY"))
+    }
+
+    @Test func `a record that names no credential reads as naming none`() throws {
+        let id = try write(attachment: .detached)
+        #expect(try reader().record(id)?.credentialReference == nil)
+    }
+
     @Test func `the worker's pid and its start time cross together`() throws {
         let id = try write(attachment: .detached)
         try store.noteWorker(id, RecordedWorker(pid: 4242, started: started, group: 4242))
