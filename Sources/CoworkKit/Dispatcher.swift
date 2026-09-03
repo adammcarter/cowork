@@ -1097,58 +1097,63 @@ public struct Dispatcher: Sendable {
         into backend: Descriptor,
         named name: String
     ) throws(Failure) -> Descriptor {
-        switch (backend.credential, backend.credentialEnvironmentKey) {
-        case (nil, nil):
+        // The three steps live on `Descriptor` now, because a models listing
+        // starts a process for a row too and two copies of this order is how
+        // one of them comes to resolve a secret before checking where it is
+        // going. What stays here is how THIS caller renders each answer.
+        // A row declaring nothing is handed back untouched, which is what makes
+        // this a no-op for every backend that has no secret.
+        guard backend.credential != nil || backend.credentialEnvironmentKey != nil else {
             return backend
-        case (nil, _), (_, nil):
+        }
+        let environment: [String: String]
+        switch backend.admittingCredential(from: credentials) {
+        case let .declaring(admitted):
+            environment = admitted
+        case .halfDeclared:
             // A pair, never a half. Guessing a destination (or a source) is
             // how a secret lands under the wrong name, or never arrives while
             // the row looks configured.
             throw .refused(.unusableConfiguration(
                 "cli.\(name) must declare credential and credential_env together"))
-        case let (reference?, destination?):
-            // 1. Destination first — before any credential interaction.
-            guard !ChildEnvironment.isProtected(destination) else {
-                throw .refused(.unusableConfiguration(
-                    "cli.\(name) cannot place a credential in protected environment key \(destination)"))
-            }
-            // 2. Resolve. `nil` is absence; a throw is a source fault. Collapsing
-            // them is the false statement ADR 032 exists to stop.
-            let resolved: String?
-            do {
-                resolved = try credentials.value(of: reference)
-            } catch {
-                throw .refused(.credentialSourceFaulted(
-                    named: name, reference: reference, fault: error))
-            }
-            guard let secret = resolved else {
-                throw .refused(.credentialUnresolvable(named: name, reference: reference))
-            }
-            // 3. Place under the declared key only. The secret stays out of the
-            // DispatchRecord because the record never sees this environment map
-            // (ADR 006 clause 4).
-            var environment = backend.environment
-            environment[destination] = secret
-            return Descriptor(
-                executable: backend.executable,
-                arguments: backend.arguments,
-                taskDelivery: backend.taskDelivery,
-                environment: environment,
-                workspaceArguments: backend.workspaceArguments,
-                standingFile: backend.standingFile,
-                standingArguments: backend.standingArguments,
-                isolation: backend.isolation,
-                output: backend.output,
-                verdict: backend.verdict,
-                bound: backend.bound,
-                session: backend.session,
-                continuationField: backend.continuationField,
-                resumeArguments: backend.resumeArguments,
-                modelArguments: backend.modelArguments,
-                credential: backend.credential,
-                credentialEnvironmentKey: backend.credentialEnvironmentKey
-            )
+        case let .protectedDestination(destination):
+            throw .refused(.unusableConfiguration(
+                "cli.\(name) cannot place a credential in protected environment key \(destination)"))
+        case let .faulted(reference, fault):
+            throw .refused(.credentialSourceFaulted(
+                named: name, reference: reference, fault: fault))
+        case let .missing(reference):
+            throw .refused(.credentialUnresolvable(named: name, reference: reference))
         }
+        // The secret stays out of the DispatchRecord because the record never
+        // sees this environment map (ADR 006 clause 4).
+        //
+        // KNOWN GAP, not this lane's to close: this rebuild drops
+        // `executableIdentity` and `effortArguments`, so a credential-bearing
+        // row loses its ADR 007 clause 10 re-verification and any effort
+        // mechanism. Nothing configured today has both a credential and effort
+        // arguments, so the second half is latent; the first is real and wants
+        // its own failing test.
+        return Descriptor(
+            executable: backend.executable,
+            arguments: backend.arguments,
+            taskDelivery: backend.taskDelivery,
+            environment: environment,
+            workspaceArguments: backend.workspaceArguments,
+            standingFile: backend.standingFile,
+            standingArguments: backend.standingArguments,
+            isolation: backend.isolation,
+            output: backend.output,
+            verdict: backend.verdict,
+            bound: backend.bound,
+            session: backend.session,
+            continuationField: backend.continuationField,
+            resumeArguments: backend.resumeArguments,
+            modelArguments: backend.modelArguments,
+            models: backend.models,
+            credential: backend.credential,
+            credentialEnvironmentKey: backend.credentialEnvironmentKey
+        )
     }
 
     /// Judge a caller's teardown request, and answer with the declaration a

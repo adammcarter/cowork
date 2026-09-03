@@ -293,4 +293,68 @@ public struct Descriptor: Equatable, Sendable {
     /// `takesModel` is, and refused the same way when one is named against a
     /// row that declares none.
     public var takesEffort: Bool { !effortArguments.isEmpty }
+
+    /// What resolving this row's credential came to, and the environment a
+    /// child should be born with if it came to anything.
+    ///
+    /// ONE RULE, because there are now two things that start a process for a
+    /// row: a dispatch and a models listing. Two copies of the order below is
+    /// how one of them comes to resolve a secret before checking where it is
+    /// going, or to report a source it could not read as a credential nobody
+    /// set — the exact false statement ADR 032 clause 14 exists to stop.
+    ///
+    /// The order is the rule:
+    ///
+    /// ```
+    ///   1. the DESTINATION, before any credential interaction at all, so a
+    ///      protected key cannot become a timing oracle for whether a secret
+    ///      exists.
+    ///   2. RESOLVE. `nil` is absence and a throw is a source fault, and the
+    ///      two stay apart: "you never set this" and "it is on the machine and
+    ///      cowork could not use it" need different fixes.
+    ///   3. PLACE, under the declared key and no other.
+    /// ```
+    func admittingCredential(from credentials: some Credentials) -> CredentialAdmission {
+        switch (credential, credentialEnvironmentKey) {
+        case (nil, nil):
+            return .declaring(environment)
+        case (nil, _):
+            return .halfDeclared("credential")
+        case (_, nil):
+            return .halfDeclared("credential_env")
+        case let (reference?, destination?):
+            guard !ChildEnvironment.isProtected(destination) else {
+                return .protectedDestination(destination)
+            }
+            let resolved: String?
+            do {
+                resolved = try credentials.value(of: reference)
+            } catch {
+                return .faulted(reference, error)
+            }
+            guard let secret = resolved else { return .missing(reference) }
+            var admitted = environment
+            admitted[destination] = secret
+            return .declaring(admitted)
+        }
+    }
+
+    /// The five answers `admittingCredential` can give. A word each, so a
+    /// caller branches rather than parsing English — and so a renderer can
+    /// decide for itself which of them a user is allowed to see.
+    enum CredentialAdmission {
+        /// The child environment, with a resolved secret under the row's
+        /// declared key if the row declared one. **The only member carrying a
+        /// secret**, which is what keeps every other one safe to render.
+        case declaring([String: String])
+        /// A pair, never a half. The value names the key that is MISSING.
+        case halfDeclared(String)
+        /// The destination decides what runs, who it runs as, or what is loaded
+        /// before the program's own code. The value is the key's NAME.
+        case protectedDestination(String)
+        /// The reference names nothing, in any source.
+        case missing(CredentialReference)
+        /// A source cowork could not read, trust or parse.
+        case faulted(CredentialReference, CredentialFault)
+    }
 }

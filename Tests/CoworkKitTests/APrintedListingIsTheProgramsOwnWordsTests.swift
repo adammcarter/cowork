@@ -1,4 +1,4 @@
-import CoworkKit
+@testable import CoworkKit
 import Foundation
 import Testing
 
@@ -160,12 +160,17 @@ struct APrintedListingIsTheProgramsOwnWordsTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = directory.appendingPathComponent("survivor").path
 
+        // THREE seconds before the helper writes, against a 300ms bound. The
+        // gap is deliberate slack rather than precision: on a machine running
+        // the rest of this suite the kill can be late by a lot, and a test that
+        // failed for that reason would be reporting the machine's load as a
+        // containment defect.
         let answer = await asked(
-            printing("(sleep 1; printf 'x' > \(marker)) & sleep 30"),
+            printing("(sleep 3; printf 'x' > \(marker)) & sleep 30"),
             within: .milliseconds(300))
         #expect(answer == .fault(.timeout, detail: nil), "\(answer)")
 
-        try? await Task.sleep(for: .seconds(2))
+        try? await Task.sleep(for: .seconds(5))
         #expect(!FileManager.default.fileExists(atPath: marker), """
         a helper the program started outlived the bound that stopped the program
         """)

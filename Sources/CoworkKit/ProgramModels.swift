@@ -69,6 +69,11 @@ public enum ProgramModels {
     ///     seam re-verifies it exactly as a dispatch does (ADR 007 clause 10).
     ///   - declared: the row's environment entries, plus a resolved credential
     ///     under the row's declared key, if any. Never logged, never rendered.
+    ///   - redacting: the values COWORK ITSELF RESOLVED for this row (ADR 006
+    ///     clause 7). A program's stdout is untrusted input and a program is
+    ///     free to print what it was given, so the one thing standing between a
+    ///     resolved secret and a rendered answer is this replacement. `.none`
+    ///     for a row that declared no credential, which costs nothing.
     ///   - bytes: the read bound. A parameter so a test can prove the bound is
     ///     the thing that stops a program rather than the test's patience.
     ///   - wait: the wall bound, a parameter for the same reason.
@@ -77,6 +82,7 @@ public enum ProgramModels {
         running executable: String,
         identity: FileIdentity? = nil,
         declaring declared: [String: String] = [:],
+        redacting redaction: CredentialRedaction = .none,
         control: any ProcessControl = RealProcessControl(),
         bytes: Int = ModelsBound.outputBytes,
         within wait: Duration = ModelsBound.wait
@@ -125,8 +131,8 @@ public enum ProgramModels {
                               deadline: ContinuousClock().now.advanced(by: wait))
 
         switch selection.source.wire {
-        case .commandOutput: return await printed(from: program)
-        case .stdioJSONRPCModelList: return await conversed(with: program)
+        case .commandOutput: return await printed(from: program, redacting: redaction)
+        case .stdioJSONRPCModelList: return await conversed(with: program, redacting: redaction)
         }
     }
 
@@ -279,7 +285,8 @@ public enum ProgramModels {
 
     // MARK: `command_output` — the program prints, cowork reproduces
 
-    private static func printed(from program: Program) async -> Answer {
+    private static func printed(from program: Program,
+                                redacting redaction: CredentialRedaction) async -> Answer {
         // Closed at once. A program handed a stdin that never ends is a program
         // that may wait on it forever, and this source has nothing to say.
         program.closeInput()
@@ -314,7 +321,13 @@ public enum ProgramModels {
         guard status == .exited(code: 0) else {
             return .fault(.commandFailed, detail: ending(status))
         }
-        guard let text = String(data: program.said.captured, encoding: .utf8) else {
+        // REDACTED BEFORE ANYTHING READS IT. A program prints what it likes,
+        // including the credential cowork just handed it, and a transcript is
+        // exactly the "retained transcript entry" ADR 006 clause 7 names. Done
+        // over the raw bytes rather than the decoded lines so a value split
+        // across what would become two lines is still one occurrence.
+        guard let text = String(data: redaction.applied(to: program.said.captured),
+                                encoding: .utf8) else {
             // Strictly: `String(decoding:as:)` would substitute U+FFFD and hand
             // back a transcript that is not what the program printed. A
             // transcript that has been edited is not a transcript.
@@ -347,10 +360,11 @@ public enum ProgramModels {
     /// stream. A program that never completes the handshake therefore never
     /// sees the question — and cowork reports that it did not answer rather
     /// than reporting a listing it never asked for.
-    private static func conversed(with program: Program) async -> Answer {
+    private static func conversed(with program: Program,
+                                  redacting redaction: CredentialRedaction) async -> Answer {
         program.send(frame(id: Self.handshakeID, method: "initialize",
                            params: Handshake()))
-        switch await awaiting(Self.handshakeID, from: program) {
+        switch await awaiting(Self.handshakeID, from: program, redacting: redaction) {
         case let .fault(fault, detail): return .fault(fault, detail: detail)
         case let .reply(object):
             guard object["error"] == nil else {
@@ -361,7 +375,7 @@ public enum ProgramModels {
 
         program.send(frame(id: Self.listingID, method: "model/list", params: NoParameters()))
         let reply: [String: Any]
-        switch await awaiting(Self.listingID, from: program) {
+        switch await awaiting(Self.listingID, from: program, redacting: redaction) {
         case let .fault(fault, detail): return .fault(fault, detail: detail)
         case let .reply(object): reply = object
         }
@@ -386,7 +400,8 @@ public enum ProgramModels {
     }
 
     /// Wait for the reply carrying this id, or say why one never came.
-    private static func awaiting(_ id: Int, from program: Program) async -> Waited {
+    private static func awaiting(_ id: Int, from program: Program,
+                                 redacting redaction: CredentialRedaction) async -> Waited {
         var programEnded: ContinuousClock.Instant?
         let clock = ContinuousClock()
         while true {
@@ -394,7 +409,11 @@ public enum ProgramModels {
                 program.end()
                 return .fault(.responseTooLarge, nil)
             }
-            if let line = replyLine(withID: id, in: program.said.captured) {
+            if let found = replyLine(withID: id, in: program.said.captured) {
+                // The reply is redacted before it is READ, not before it is
+                // rendered: a credential reflected back inside a model id would
+                // otherwise become an identifier cowork vouches for.
+                let line = redaction.applied(to: found)
                 // Duplicate keys first, and before the object exists.
                 // Foundation keeps the LAST of a repeated key, so
                 // `{"nextCursor":"x","nextCursor":null}` would read as complete

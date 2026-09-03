@@ -1,4 +1,4 @@
-import CoworkKit
+@testable import CoworkKit
 import Testing
 
 /// A row says WHICH format its program speaks when asked for its models, and

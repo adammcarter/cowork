@@ -1,4 +1,4 @@
-import CoworkKit
+@testable import CoworkKit
 import Foundation
 import Testing
 
