@@ -195,6 +195,17 @@ public struct Descriptor: Equatable, Sendable {
     /// key and under no other observed surface (argv, record, diagnostics).
     public let credentialEnvironmentKey: String?
 
+    /// Whether this row's workers outlive the session that started them, or
+    /// `nil` for a row that made no choice and takes the machine's.
+    ///
+    /// OPTIONAL rather than resolved, and that is what keeps the three layers
+    /// distinguishable. A descriptor carrying `.attached` because nobody said
+    /// otherwise would be indistinguishable from a row that wrote the word, so
+    /// a machine that later says `detached` in `[general]` could not tell which
+    /// of its rows had opted out — and `capabilities` would report a decision
+    /// nobody made.
+    public let workers: WorkerAttachment?
+
     /// What cowork RESOLVED for this launch, or `nil` for a row declaring no
     /// credential — the values ADR 006 clause 7 says cowork replaces at its own
     /// output boundaries.
@@ -234,8 +245,10 @@ public struct Descriptor: Equatable, Sendable {
         effortArguments: [String] = [],
         models: ModelsSelection? = nil,
         credential: CredentialReference? = nil,
-        credentialEnvironmentKey: String? = nil
+        credentialEnvironmentKey: String? = nil,
+        workers: WorkerAttachment? = nil
     ) {
+        self.workers = workers
         self.models = models
         self.continuationField = continuationField
         self.resumeArguments = resumeArguments

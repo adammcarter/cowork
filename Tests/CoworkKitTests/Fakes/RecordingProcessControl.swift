@@ -51,6 +51,17 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
         let identifier: pid_t
     }
 
+    /// One detached spawn, exactly as it was asked for. The sinks are kept
+    /// because WHERE a detached worker's bytes go is the dispatch decision
+    /// under test, exactly as the workspace is for an ordinary one.
+    struct DetachedSpawn: Equatable {
+        let invocation: Invocation
+        let workspace: ResolvedWorkspace?
+        let environment: [String: String]
+        let sinks: DetachedSinks
+        let identifier: pid_t
+    }
+
     /// One thing that was asked for, and of whom. The identifier is not part of
     /// `Call` because a test asserting the ORDER should not have to spell out
     /// numbers the fake invented — but the ordering question is per identifier,
@@ -74,6 +85,7 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     private var nextIdentifier: pid_t = 90_001
     private var spawned: pid_t = 0
     private var started: [Spawn] = []
+    private var startedDetached: [DetachedSpawn] = []
     private var refusesToSpawn = false
 
     /// What was asked for, in order.
@@ -81,6 +93,11 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
 
     /// Every spawn, in order, exactly as it was asked for.
     var spawns: [Spawn] { lock.withLock { started } }
+    /// The DETACHED spawns, kept in their own ledger rather than mixed into
+    /// `spawns` with a flag. A test asking "was this worker detached?" is asking
+    /// which VERB was called, and a shared list with a boolean on it is one an
+    /// assertion can pass on by forgetting to read the boolean.
+    var detachedSpawns: [DetachedSpawn] { lock.withLock { startedDetached } }
 
     /// Every identifier this fake handed out, in order, so a test can script an
     /// ending for each of many concurrent workers without having watched them
@@ -154,6 +171,25 @@ final class RecordingProcessControl: ProcessControl, @unchecked Sendable {
     /// on the other end. Nothing is written to them and nothing reads them.
     func pipes() -> (input: Pipe, output: Pipe, errors: Pipe) {
         (Pipe(), Pipe(), Pipe())
+    }
+
+    /// The detached verb, recorded in its own ledger and starting nothing —
+    /// exactly as `spawn` starts nothing, and for its reason.
+    func spawnDetached(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+                       environment: [String: String],
+                       sinks: DetachedSinks) throws -> pid_t {
+        try lock.withLock {
+            if refusesToSpawn { throw Fault.cannotSpawn }
+            let identifier = nextIdentifier
+            nextIdentifier += 1
+            spawned = identifier
+            live.insert(identifier)
+            startedDetached.append(DetachedSpawn(invocation: invocation, workspace: workspace,
+                                                 environment: environment, sinks: sinks,
+                                                 identifier: identifier))
+            events.append(Event(call: .spawn, identifier: identifier))
+            return identifier
+        }
     }
 
     func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,

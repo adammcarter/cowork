@@ -929,7 +929,18 @@ public struct Capabilities: Sendable {
                 // reference is also what actually distinguishes two
                 // configurations — a rotated key is the same file.
                 + "\(descriptor.flatMap(\.credential).map { "\($0.form.rawValue):\($0.name)" } ?? "")\t"
-                + "\(descriptor?.credentialEnvironmentKey ?? "")\n"
+                + "\(descriptor?.credentialEnvironmentKey ?? "")\t"
+                // WHETHER THIS ROW'S WORKERS OUTLIVE THE SESSION, on the same
+                // rule as `verdict` and `task_delivery`: it decides something a
+                // caller can observe about every dispatch to the row — whether
+                // the work survives a restart, and whether a later cowork adopts
+                // it — so two files differing here are two contracts.
+                //
+                // The ROW'S OWN answer and never the resolved one. `nil` here is
+                // a row that made no choice, which is a different file from a row
+                // that wrote `attached`, and the machine's own answer is digested
+                // once below rather than smeared across every row.
+                + "\(descriptor?.workers?.rawValue ?? "")\n"
         }
         for name in configuration.unrunnableBackends.keys.sorted() {
             canonical += "cli-rejected\t\(name)\t\(configuration.unrunnableBackends[name] ?? "")\n"
@@ -960,6 +971,12 @@ public struct Capabilities: Sendable {
                 // whatever the default becomes and the second does not.
                 + "\(configuration.declaredProviderPaths[name] ?? "")\n"
         }
+        // The machine's own standing answer, once, at the end. It decides what
+        // every row that made no choice does, so two files differing only in
+        // `[general] workers` authorise different work — and the revision is
+        // quoted in every `status` reply as the identity of the configuration
+        // that authorised it.
+        canonical += "general\t\(configuration.general.workers.rawValue)\n"
         return "cw-snapshot-1-" + digest(canonical)
     }
 

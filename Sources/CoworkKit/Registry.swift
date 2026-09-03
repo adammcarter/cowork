@@ -309,6 +309,83 @@ public actor Registry {
         return outputRoot.appendingPathComponent(id.value).appendingPathComponent("live")
     }
 
+    /// Write down which worker a detached record is answerable for.
+    ///
+    /// A passthrough, and deliberately a thin one: the fact belongs to the store
+    /// and this is only how a dispatcher reaches it, exactly as the spawn
+    /// registration is. It carries this process's OWNER, so the record names
+    /// both the worker and who is answerable for it — a later cowork needs the
+    /// pair together to know whether the worker is anybody's to adopt.
+    ///
+    /// Nothing is written for a run with no worker to name; see
+    /// `Guardian.recordedWorker` for when that is honest.
+    @discardableResult
+    /// Hold an ADOPTED worker: take the live slot for it, and hold its guardian.
+    ///
+    /// **A live slot is what makes a worker visible to everything that counts
+    /// them**, and an adopted run never passes through `authorizeLaunch` — the
+    /// launch it belongs to happened in a process that has since died. So
+    /// without this the registry holds a guardian for a worker that is running,
+    /// reports `liveCount` zero, and a daemon draining on that count retires out
+    /// from under work that had just survived one death. Measured: the drain
+    /// read zero with the observer watching a live worker.
+    ///
+    /// The slot is given up the ordinary way, by `relinquishIfSettled` when the
+    /// ending AND its evidence have arrived — the same rule every other
+    /// dispatch's slot keeps, so an adopted run cannot hold the drain open past
+    /// its own settlement.
+    ///
+    /// The ceiling is NOT ceded here, unlike a launched dispatch's: this
+    /// guardian holds no `ContinuousClock` deadline to enforce, because the
+    /// bound was anchored at a spawn in another process, and the observer asks
+    /// the wall clock instead.
+    func holdAdopted(_ guardian: Guardian, for id: DispatchID) {
+        guardians[id] = guardian
+        // A token nobody registers against. The launch it would have authorised
+        // is over; what the slot says here is only "this process is answerable
+        // for a worker that is running", which is exactly what the drain counts.
+        live[id] = LaunchToken()
+    }
+
+    func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
+                    deadline: Int?, declarationToken: String?) -> Durability {
+        guard let worker else { return .notCommitted("no worker was witnessed at the spawn") }
+        return (try? records.noteWorker(id, worker, deadline: deadline,
+                                        declarationToken: declarationToken, owner: owner))
+            ?? .notCommitted("the worker could not be recorded")
+    }
+
+    /// This adopted run's ceiling passed while nobody was watching it.
+    ///
+    /// **The same two steps the live supervisor takes, in the same order and
+    /// through the same door.** The verdict is CLAIMED first and the worker
+    /// stopped afterwards (ADR 018 clause 7): the worker cowork stops is killed
+    /// by a signal of cowork's own, and a guardian reports that exit honestly —
+    /// so an exit reaching this registry before the reason did would have the
+    /// record say the worker failed, publishing cowork's own action as the
+    /// worker's fault.
+    ///
+    /// It is a separate door only because the live supervisor sleeps out the
+    /// remainder of a bound it can measure, and this bound was measured by a
+    /// process that has died. What it MEANS is decided in one place, and this
+    /// reaches it.
+    func overranWhileNobodyWatched(_ id: DispatchID) async {
+        _ = await end(id, Self.overran, causing: .timedOut)
+    }
+
+    /// Where a detached dispatch's four files go, or `nil` on a registry with
+    /// no durable root.
+    ///
+    /// Asked of the registry for the reason `prepareLiveMirror` is: the root is
+    /// the registry's, and a dispatcher holding a second copy of the same path
+    /// is two spellings that eventually drift. `nil` is a registry that cannot
+    /// offer a detached run anywhere to live — the caller then refuses the
+    /// launch rather than writing a worker's transcript into a directory nobody
+    /// chose.
+    func detachedSinks(for id: DispatchID, carryingATask task: Bool) -> DetachedSinks? {
+        outputRoot.map { DetachedSinks.of(id, under: $0, task: task) }
+    }
+
     private func removeLiveArtifacts(for id: DispatchID) {
         guard let outputRoot else { return }
         try? FileManager.default.removeItem(at: outputRoot.appendingPathComponent(id.value)
@@ -643,6 +720,14 @@ public actor Registry {
     /// live work, shutdown most of all, asks this rather than the record,
     /// because a record cannot say whether THIS process is the one holding the
     /// worker.
+    /// How many dispatches this session is still holding — exactly the set
+    /// `shutdown` would end.
+    ///
+    /// It exists for one rule: a daemon may not leave while any dispatch is
+    /// live. Read off `live` rather than counted a second way, so "nothing dies
+    /// if this process exits now" and "this number is zero" cannot come apart.
+    public var liveCount: Int { live.count }
+
     public func isLive(_ id: DispatchID) -> Bool {
         live[id] != nil
     }

@@ -324,6 +324,20 @@ public actor Guardian {
     /// was scanned for.
     private nonisolated let continuationField: String?
 
+    /// Where this worker's four files are, or `nil` for an ordinary attached
+    /// run holding pipes.
+    ///
+    /// **One field decides the whole difference**, and it decides it in exactly
+    /// three places: which spawn verb `start` calls, whether any pipe, ring,
+    /// stream source or stdin writer is built at all, and where `conclude` takes
+    /// the transcript from. Everything else in this actor — the phase machine,
+    /// the ceiling, `terminate`, the survey, the reap — is untouched, because
+    /// none of it depends on how the bytes arrived.
+    ///
+    /// `nonisolated` because it is decided before the worker exists and never
+    /// changes, exactly as `conversation` and `verdictRule` are.
+    private nonisolated let detached: DetachedSinks?
+
     private var phase: Phase = .notSpawned
 
     /// The writer holding this session's stdin open. `nil` for a one-shot,
@@ -341,6 +355,22 @@ public actor Guardian {
     /// time the WORKER has had (ADR 019 clause 4) — anchoring it at the wait
     /// would hand a late caller a fresh hour.
     private var deadline: ContinuousClock.Instant?
+
+    /// The same ceiling on the wall clock, for the record a later process reads.
+    /// Set once, at the spawn, beside `deadline` — see `deadlineUnixSeconds`.
+    private var wallDeadline: Int?
+
+    /// The detached worker as the spawn witnessed it. Taken there and never
+    /// re-read — see `recordedWorker`.
+    private var recorded: RecordedWorker?
+
+    /// Whether this guardian took over a worker it did not start.
+    ///
+    /// It changes exactly two things and nothing else: the ending is read off
+    /// the disk rather than reaped, and the liveness is polled rather than
+    /// noticed. Both because the worker is not this process's child — see
+    /// `adopt`.
+    private var adopted = false
 
     /// The worker's three handles, held for the whole run.
     ///
@@ -431,7 +461,9 @@ public actor Guardian {
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
                 redacting: CredentialRedaction = .none,
-                handOverBound: Duration = Guardian.handOverBound) {
+                handOverBound: Duration = Guardian.handOverBound,
+                detached: DetachedSinks? = nil) {
+        self.detached = detached
         self.continuationField = continuationField
         self.handOverBound = handOverBound
         self.ringBytes = ringBytes
@@ -569,10 +601,15 @@ public actor Guardian {
             throw Refusal.alreadyStarted
         }
 
-        let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let environment = ChildEnvironment.built(declaring: invocation.environment,
                                                  marking: mark, rooted: root, offering: channel,
                                                  holdingAConversation: conversation != nil)
+        if let detached {
+            try startDetached(detached, environment: environment)
+            return
+        }
+
+        let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let pid = try control.spawn(invocation, in: workspace, environment: environment,
                                     stdio: handles)
 
@@ -683,6 +720,168 @@ public actor Guardian {
             Task { await self?.noticeExit() }
         }
     }
+
+    /// Start a worker that must outlive this process, and hold it while this
+    /// process is here to.
+    ///
+    /// **Everything the attached path builds is deliberately absent.** No pipes,
+    /// so nothing of this process's reaches the worker and its parent's death
+    /// cannot raise `SIGPIPE` in it; no rings, no stream sources and no live
+    /// mirror, because the files under the records store ARE the transcript and
+    /// a second copy of them in memory would be a second answer that can
+    /// disagree; no stdin writer, because the task was written to a file before
+    /// the spawn and the worker reads it at its own pace.
+    ///
+    /// Everything else is the same run. The exit notice, the ledger entry, the
+    /// deadline and the phase are all built exactly as an attached worker's are,
+    /// because a detached worker IS still this process's child — `setsid` moves
+    /// the session, not the parentage — and while this process lives it is held
+    /// in the ordinary way.
+    private func startDetached(_ sinks: DetachedSinks,
+                               environment: [String: String]) throws {
+        // The task first, and BEFORE the spawn: the worker opens this file as
+        // its own stdin as it starts, so a file written afterwards would be a
+        // brief the worker had already read past.
+        if let input = sinks.input {
+            do {
+                try FileManager.default.createDirectory(
+                    at: input.deletingLastPathComponent(), withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700])
+                try (invocation.stdin ?? Data()).write(to: input, options: .atomic)
+            } catch {
+                // A worker cannot be started on a brief that was not delivered.
+                // Spawning anyway would run it on an empty stdin and report
+                // whatever it did as this task's answer.
+                throw SpawnFailure.couldNotContain("writing the detached task file",
+                                                   errno: EIO)
+            }
+        }
+
+        let pid = try control.spawnDetached(invocation, in: workspace,
+                                            environment: environment, sinks: sinks)
+        // The pid IS the group, because the worker is a session leader — so
+        // `terminate`, the survey and every cancel path signal exactly what they
+        // signal for an attached worker.
+        let identity = Identity(pid: pid, group: pid)
+        phase = .live(identity)
+        deadline = bound.total.map { .now + $0 }
+        wallDeadline = bound.total.map {
+            Int(Date().timeIntervalSince1970) + Int($0.components.seconds)
+        }
+
+        // The ledger entry and the durable worker are ONE read, taken here, the
+        // instant the pid exists. Asking again later would be a race the record
+        // loses: a fast worker is a zombie within milliseconds, `identity(of:)`
+        // reports a corpse as gone, and the record would name no worker at all —
+        // so the next cowork would find a detached record with nothing to adopt
+        // and leave it `running` for ever, with its transcript sitting on the
+        // disk beside it.
+        if let discovery, let observed = discovery.identity(of: pid) {
+            ledger.append(SpawnLedgerEntry(pid: pid, started: observed.started))
+            recorded = RecordedWorker(pid: pid, started: observed.started, group: pid)
+        }
+
+        events.onExit(of: pid) { [weak self] in
+            Task { await self?.noticeExit() }
+        }
+    }
+
+    /// Take over a detached worker this process did NOT start.
+    ///
+    /// **The whole difference from `start()` is that there is no spawn and no
+    /// child.** The worker belongs to a cowork that is gone, so:
+    ///
+    /// ```
+    ///   liveness      polled through `identity(of:)`, because there is no exit
+    ///                 notice to subscribe to for a process that is not ours —
+    ///                 and the START TIME is re-checked on EVERY poll, so the
+    ///                 reuse guard runs continuously rather than once
+    ///   the ending    read off the file the worker's own wrapper wrote, because
+    ///                 `wait(2)` refuses a process that is not this process's
+    ///                 child and there is no status left in the kernel to take
+    ///   the ceiling   the absolute second off the record, so a bound set by a
+    ///                 process that has died is still the bound
+    /// ```
+    ///
+    /// Everything after that is the ordinary run: the phase machine, `terminate`,
+    /// the survey, the transcript off the files, and the same settlement path
+    /// every other dispatch takes. That is the point of doing it here rather
+    /// than in a second component — an adopted run must not be a second kind of
+    /// run with a second answer for what a verdict means.
+    ///
+    /// Refuses if this guardian has already been started or adopted, on the same
+    /// rule `start()` keeps.
+    public func adopt(_ worker: RecordedWorker, deadline: Int?) async throws {
+        switch phase {
+        case let .preventedBefore(cause): throw Refusal.launchPrevented(cause)
+        case .notSpawned: break
+        case .live, .exitObserved, .terminating, .verifying, .reaped:
+            throw Refusal.alreadyStarted
+        }
+        recorded = worker
+        wallDeadline = deadline
+        ledger.append(SpawnLedgerEntry(pid: worker.pid, started: worker.started))
+        phase = .live(Identity(pid: worker.pid, group: worker.group))
+        // No `ContinuousClock` deadline at all, even where the record names one.
+        // The bound this run is under was measured from a spawn in another
+        // process, and anchoring a fresh instant here would grant the worker a
+        // whole new ceiling — the exact defect measuring from the spawn exists
+        // to prevent. Whether it has already passed is asked of the WALL CLOCK,
+        // once, by the observer that adopted it.
+        adopted = true
+    }
+
+    /// Whether the worker this guardian holds is still the one that was
+    /// recorded, asked of the kernel right now.
+    ///
+    /// **The reused-pid guard, and it runs on every ask rather than once.** A
+    /// pid whose start time no longer matches is not this dispatch's worker: the
+    /// number was freed and reissued while nobody was watching, and everything
+    /// that follows — waiting on it, signalling it, calling its output this
+    /// dispatch's — would be about a stranger.
+    ///
+    /// `false` also for a worker that is simply gone, which is the ordinary way
+    /// an adopted run ends. The two are told apart by the caller, because they
+    /// mean different things: one is a finished run to settle, and the other is
+    /// a record whose worker cannot be found at all.
+    public func adoptedWorkerIsStillThere() -> Bool {
+        guard adopted, let recorded, let discovery,
+              let identity = discovery.identity(of: recorded.pid) else { return false }
+        return recorded.isStill(identity)
+    }
+
+    /// Whether this adopted run's ceiling passed before anybody was watching.
+    ///
+    /// Asked of the WALL CLOCK, because the bound was set by a process that has
+    /// since died and a monotonic instant does not cross that boundary. A run
+    /// whose row declared no ceiling is never past one.
+    public func adoptedRunIsPastItsBound(at now: Int = Int(Date().timeIntervalSince1970))
+        -> Bool {
+        guard adopted, let recorded else { return false }
+        return recorded.isPast(deadline: wallDeadline, at: now)
+    }
+
+    /// The worker this guardian started, as a later process would have to find
+    /// it — or `nil` when this run has no such worker to record.
+    ///
+    /// `nil` for every ATTACHED run, and that asymmetry is the point: an
+    /// attached worker's identity dies with the process holding it, so a file is
+    /// the wrong place for it. `nil` too for a detached worker already gone
+    /// before its start time could be read at the spawn, because half a pair is
+    /// not an identity — the mark and the group still cover it, and a pid
+    /// recorded alone is the reuse kill waiting to happen.
+    public var recordedWorker: RecordedWorker? { recorded }
+
+    /// The absolute second this run's ceiling passes, or `nil` for a run with
+    /// none — the wall-clock spelling of `deadline`, for a record another
+    /// process has to read.
+    ///
+    /// **Taken at the SPAWN and remembered**, never computed when somebody asks.
+    /// The bound is wall time the WORKER has had (ADR 019 clause 4), so a
+    /// deadline derived at the moment of the question would hand a late reader a
+    /// fresh ceiling — the exact defect anchoring `deadline` at the spawn
+    /// exists to prevent, arriving through the durable door.
+    public var deadlineUnixSeconds: Int? { wallDeadline }
 
     /// Stop this worker on somebody else's decision, and say what can be claimed
     /// about containment afterwards.
@@ -1005,14 +1204,31 @@ public actor Guardian {
             containment = await verifier.survey()
         }
 
+        // AN ADOPTED RUN IS NEVER REAPED, because it is not this process's
+        // child: `wait(2)` answers ECHILD, and there is no status left in the
+        // kernel to take. What the worker's own wrapper wrote down is the whole
+        // of what anybody can know about how it ended.
+        //
+        // A run whose wrapper never got to write — one cowork itself SIGKILLed,
+        // most plainly — comes back `unreported`, which is the case that
+        // already exists for an ending nobody could describe and whose code is
+        // negative so it can never be read as a success. Absent evidence is not
+        // filled in (ADR 001 clause 7).
         var exit = ExitStatus.unreported
-        do {
-            exit = ExitStatus(waitStatus: try control.reap(identity.pid))
-        } catch {
-            // A reap that failed means cowork cannot say the leader is gone.
-            // Whatever the survey earned, reporting it would vouch for
-            // containment nobody established — the fault outranks it.
-            containment = .fault
+        if adopted {
+            exit = detached.flatMap { DetachedEnding.read(from: $0.exit) }?.status ?? .unreported
+            // Nothing else happens here. The survey above already ran, the
+            // transcript below is taken off the files, and every remaining line
+            // of this method is the same for an adopted run as for any other.
+        } else {
+            do {
+                exit = ExitStatus(waitStatus: try control.reap(identity.pid))
+            } catch {
+                // A reap that failed means cowork cannot say the leader is
+                // gone. Whatever the survey earned, reporting it would vouch
+                // for containment nobody established — the fault outranks it.
+                containment = .fault
+            }
         }
 
         // The hand-over, collected AFTER the reap on purpose. The read end
@@ -1099,6 +1315,17 @@ public actor Guardian {
     /// this actor — and every other dispatch it serves — against a stream
     /// nothing can stop it reading.
     private func harvest() -> SawEOF {
+        // A detached run has no pipe to drain and nothing to be held open by a
+        // grandchild: its channels are files, and a file holds every byte
+        // anybody wrote to it whether or not the writer is still there.
+        //
+        // `yes` is EARNED here rather than assumed. The reap has already
+        // happened by the time this runs, so the worker is gone — nothing more
+        // can be appended by it — and what the files hold is the complete
+        // channel rather than a tail cowork stopped listening to. That is
+        // exactly what `sawEOF == .yes` claims, and it is the one claim a pipe
+        // cut short can never make.
+        if detached != nil { return .yes }
         guard let stdio, let streams else { return .unknown }
         // Both, never the first that answers. A stream left undrained loses the
         // end of what its channel said, and stderr is where a failing worker
@@ -1158,6 +1385,12 @@ public actor Guardian {
         if let streams, frozen == nil {
             frozen = CapturedOutput(standardOutput: streams.output.freezeAndSnapshot(),
                                     standardError: streams.errors.freezeAndSnapshot())
+        }
+        // A detached run's bytes were never in a ring, so they are taken off the
+        // disk here — at the same moment, and into the same value, so everything
+        // downstream reads one shape. See `DetachedTranscript.frozen`.
+        if let detached, frozen == nil {
+            frozen = DetachedTranscript.frozen(detached, keeping: ringBytes)
         }
     }
 

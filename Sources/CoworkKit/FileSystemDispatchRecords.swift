@@ -225,6 +225,41 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
         }
     }
 
+    /// Write down which worker this record is answerable for, and when its
+    /// ceiling passes.
+    ///
+    /// **Its own write rather than an argument to `spawned`**, and the split is
+    /// deliberate. `spawned` settles the launch race under the lock and refuses
+    /// a record that authorised nothing; this states a fact about a process that
+    /// now exists, and it has to be recordable for a DETACHED run whatever the
+    /// state machine is doing — including, at adoption, for a record another
+    /// process already moved to `running`.
+    ///
+    /// Only a detached run ever calls it. An attached worker's identity lives on
+    /// the guardian holding it, in the process that owns the record, which is a
+    /// better place than a file for a fact that dies with that process anyway.
+    @discardableResult
+    public func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
+                           deadline: Int? = nil, declarationToken: String? = nil,
+                           owner: Epoch? = nil) throws -> Durability {
+        try exclusively(id) {
+            guard let existing = try read(id) else {
+                throw DispatchRecordRefusal.noSuchRecord(id)
+            }
+            // A terminal record is left exactly as it is. The run is over, so
+            // there is no worker for anybody to go looking for, and writing one
+            // now would send a later cowork after a process that has ended.
+            guard !existing.state.isTerminal else {
+                return .notCommitted("""
+                    \(id.value) is \(existing.state.rawValue); no worker was recorded
+                    """)
+            }
+            return try install(existing
+                .observing(worker, deadline: deadline, declarationToken: declarationToken)
+                .owned(by: owner ?? existing.owner))
+        }
+    }
+
     @discardableResult
     public func settle(_ id: DispatchID, as verdict: Verdict,
                        with output: RetainedOutput?) throws -> Durability {
@@ -1117,6 +1152,37 @@ private struct Stored: Codable {
     /// toward inventing an outcome.
     let teardownHookFault: String?
     let teardownReclaim: String?
+    /// How this dispatch's worker was held: `attached` or `detached`. Absent is
+    /// `attached` at every version — every record ever written before this key
+    /// existed describes a worker that died with its parent, which is what the
+    /// word says, so its absence is history and never damage.
+    let attachment: String?
+    /// The worker a later cowork has to find, as the pair that identifies it.
+    /// Flattened like every other composite here, so the stored form stays
+    /// something a person can read.
+    ///
+    /// **Three keys, and a reader that has fewer than three has none.** Half a
+    /// pair is not an identity: a pid without its start time invites exactly the
+    /// reuse kill the pair exists to prevent, so the rebuild below refuses to
+    /// assemble a worker out of a subset.
+    let workerPID: pid_t?
+    let workerStartedSeconds: Int64?
+    let workerStartedMicroseconds: Int64?
+    let workerGroup: pid_t?
+    /// The absolute second this run's ceiling passes — the one wall-clock field
+    /// in this record, because a `ContinuousClock` instant means nothing to
+    /// another process. Absent is NO ceiling and never a distant one.
+    let deadlineUnixSeconds: Int?
+    /// The row's rules as this dispatch was born under them, for a DETACHED run
+    /// alone — see `DispatchRecord.verdictRule`. Absent is `exit_code` and
+    /// `raw`, which is what an attached record and every record written before
+    /// this existed ran under.
+    let verdictRule: String?
+    let outputKind: String?
+    /// The secret this run's declaration channel is sealed with — see
+    /// `DispatchRecord.declarationToken`. Absent on every attached record and
+    /// on every record written before this existed.
+    let declarationToken: String?
     /// The digest of the configuration snapshot that admitted this dispatch
     /// (ADR 005 clause 8), birth-frozen. One flat field, on this file's own
     /// habit: a person reading `record.json` sees which snapshot authorised the
@@ -1277,6 +1343,15 @@ private struct Stored: Codable {
         teardownHookDiagnostics = record.teardownFact?.hook?.diagnostics
         teardownHookFault = record.teardownFact?.hook?.fault?.rawValue
         teardownReclaim = record.teardownFact?.reclaim?.rawValue
+        attachment = record.attachment.rawValue
+        workerPID = record.worker?.pid
+        workerStartedSeconds = record.worker?.started.seconds
+        workerStartedMicroseconds = record.worker?.started.microseconds
+        workerGroup = record.worker?.group
+        deadlineUnixSeconds = record.deadline
+        verdictRule = record.verdictRule?.rawValue
+        outputKind = record.outputKind?.rawValue
+        declarationToken = record.declarationToken
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1404,6 +1479,22 @@ private struct Stored: Codable {
             String.self, forKey: .teardownHookDiagnostics)
         teardownHookFault = try stored.decodeIfPresent(String.self, forKey: .teardownHookFault)
         teardownReclaim = try stored.decodeIfPresent(String.self, forKey: .teardownReclaim)
+        // The detachment family, `decodeIfPresent` at EVERY version and with no
+        // gate at all. Unlike the snapshot revision there is no version at which
+        // absence could be damage: a record that names no attachment was written
+        // by a build whose workers all died with it, and `attached` is not a
+        // default standing in for an answer — it is the answer.
+        attachment = try stored.decodeIfPresent(String.self, forKey: .attachment)
+        workerPID = try stored.decodeIfPresent(pid_t.self, forKey: .workerPID)
+        workerStartedSeconds = try stored.decodeIfPresent(Int64.self,
+                                                          forKey: .workerStartedSeconds)
+        workerStartedMicroseconds = try stored.decodeIfPresent(
+            Int64.self, forKey: .workerStartedMicroseconds)
+        workerGroup = try stored.decodeIfPresent(pid_t.self, forKey: .workerGroup)
+        deadlineUnixSeconds = try stored.decodeIfPresent(Int.self, forKey: .deadlineUnixSeconds)
+        verdictRule = try stored.decodeIfPresent(String.self, forKey: .verdictRule)
+        outputKind = try stored.decodeIfPresent(String.self, forKey: .outputKind)
+        declarationToken = try stored.decodeIfPresent(String.self, forKey: .declarationToken)
         // **The version gates the DEMAND and never the contradiction**, the one
         // rule this decoder exists for.
         //
@@ -1592,6 +1683,22 @@ private struct Stored: Codable {
             inputTransfer: sessionInputTransfer.flatMap { InputTransfer(rawValue: $0) })
     }
 
+    /// The worker these bytes name, or `nil` unless every part of it is there.
+    ///
+    /// ALL FOUR or none. A pid rebuilt without its start time would be an
+    /// identity a later cowork could act on and must not — signalling or
+    /// adopting on the number alone is the reuse hazard the pair exists to
+    /// remove — so a partial write leaves no worker rather than half of one.
+    private var recordedWorker: RecordedWorker? {
+        guard let workerPID, let workerStartedSeconds, let workerStartedMicroseconds,
+              let workerGroup else { return nil }
+        return RecordedWorker(
+            pid: workerPID,
+            started: ProcessStartTime(seconds: workerStartedSeconds,
+                                      microseconds: workerStartedMicroseconds),
+            group: workerGroup)
+    }
+
     /// Put back what was stored, LAST — after the transitions that rebuild the
     /// record's shape. Those transitions derive a settlement from whether an
     /// ending arrived with its output, which is the right rule for a live
@@ -1612,6 +1719,21 @@ private struct Stored: Codable {
             // hand every pre-capture record on a user's disk a running capture
             // for a dispatch that ended long ago.
             .carrying(capture: CaptureState.restored(state: captureState, detail: captureDetail))
+            // How the worker was held, and — only if all four keys are there —
+            // which worker. A word this build has never heard of reads as
+            // `attached`, because the alternative is worse: a record whose
+            // attachment could not be understood must not send a later cowork
+            // hunting a pid on the strength of a word it cannot read.
+            .carrying(attachment: WorkerAttachment.named(attachment ?? "") ?? .attached,
+                      worker: recordedWorker, deadline: deadlineUnixSeconds,
+                      // A word this build cannot read leaves NOTHING rather than
+                      // a guess. An adopted run whose rule is unreadable falls
+                      // back to the exit code, which is the same answer as a
+                      // record that named no rule — and a rule invented here
+                      // would judge a worker by a contract nobody wrote.
+                      verdictRule: verdictRule.flatMap(Descriptor.VerdictRule.init(rawValue:)),
+                      outputKind: outputKind.flatMap(Descriptor.Output.init(rawValue:)),
+                      declarationToken: declarationToken)
             // Put back what was written, and NOTHING for a record that carries
             // no usage keys at all. A rebuild that supplied `not_reported` here
             // would hand every pre-feature record an observation nobody made.

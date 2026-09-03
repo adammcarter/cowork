@@ -19,11 +19,20 @@ let package = Package(
         // What the tools mean. Speaks plain Swift; cannot import MCP.
         .target(name: "CoworkKit",
                 dependencies: [.product(name: "TOML", package: "swift-toml")]),
+        // The wire one connection is served over, and nothing about what is
+        // said on it. It exists as a target of its own because the transport is
+        // the one piece of the daemon a test can drive without a binary, a
+        // socket path or a session — and the write serialisation it exists to
+        // guarantee is exactly the kind of claim that must be provable.
+        .target(name: "CoworkWire",
+                dependencies: ["CoworkKit",
+                               .product(name: "MCP", package: "swift-sdk")]),
         // The thin MCP layer: schemas in, results out, nothing else.
         .executableTarget(name: "Cowork",
-                          dependencies: ["CoworkKit",
+                          dependencies: ["CoworkKit", "CoworkWire",
                                          .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "CoworkKitTests", dependencies: ["CoworkKit"]),
+        .testTarget(name: "CoworkWireTests", dependencies: ["CoworkWire", "CoworkKit"]),
         // Drives the BUILT BINARY over real stdio. It imports nothing from
         // `Cowork`: the subject is the wire, and a test that reached inside
         // would stop being one.

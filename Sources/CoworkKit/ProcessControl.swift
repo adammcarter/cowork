@@ -74,6 +74,34 @@ public protocol ProcessControl: Sendable {
     func spawn(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
                environment: [String: String],
                stdio: (input: Pipe, output: Pipe, errors: Pipe)) throws -> pid_t
+    /// Start a worker that must OUTLIVE this process, and report its identifier.
+    ///
+    /// Everything the attached spawn promises still holds — the absolute image,
+    /// the admitted executable, the grant delivered by descriptor, no inherited
+    /// descriptors, a clean signal mask — and two things change:
+    ///
+    /// ```
+    ///   the stdio are FILES        no pipe of this process reaches the worker,
+    ///                              so the parent's death cannot raise SIGPIPE
+    ///                              in it — the measured cause of an attached
+    ///                              worker dying
+    ///   its own SESSION            no controlling terminal, so a ^C to the
+    ///                              starting session's foreground group never
+    ///                              reaches it
+    /// ```
+    ///
+    /// The identifier is still the group: a session leader leads its own group,
+    /// so `killpg` works exactly as it does for an attached worker and cancel is
+    /// unchanged. It is still this process's CHILD while this process lives —
+    /// `setsid` changes the session and not the parentage — so an attached-style
+    /// wait still works here, and only a LATER cowork has to read the ending off
+    /// the disk.
+    ///
+    /// There is no handle to hand back and nothing for the caller to close. The
+    /// files are the transcript, and they are the caller's to read afterwards.
+    func spawnDetached(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+                       environment: [String: String],
+                       sinks: DetachedSinks) throws -> pid_t
     /// Status WITHOUT reaping — the zombie keeps the group id reserved,
     /// which is the whole pid-reuse defence.
     ///
@@ -92,6 +120,27 @@ public protocol ProcessControl: Sendable {
     /// reuse from the instant it returns, so a later signal is aimed at
     /// whichever process was given it next.
     func reap(_ pid: pid_t) throws -> Int32
+}
+
+public extension ProcessControl {
+    /// A seam that has not been taught to detach REFUSES to, and says so.
+    ///
+    /// Loudly rather than quietly, and that is the whole reason this default
+    /// exists at all. The alternative shapes are both worse: making every
+    /// implementation write the verb turns a fake that will never be asked into
+    /// a page of dead code, and a default that spawned an ATTACHED worker
+    /// instead would hand back a running pid for a dispatch whose record says
+    /// its worker outlives this process — so a later cowork would go looking to
+    /// adopt something that died with its parent.
+    ///
+    /// `couldNotContain` and not `couldNotStart`: nothing ran, and what failed
+    /// is the containment this seam was asked to provide.
+    func spawnDetached(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+                       environment: [String: String],
+                       sinks: DetachedSinks) throws -> pid_t {
+        throw SpawnFailure.couldNotContain("detaching is not built into this spawn seam",
+                                           errno: ENOTSUP)
+    }
 }
 
 /// The real one: these are the syscalls themselves, and every flag below was
@@ -219,6 +268,127 @@ public struct RealProcessControl: ProcessControl {
             throw SpawnFailure.couldNotContain("the granted directory", errno: EBADF)
         }
         return started
+    }
+
+    public func spawnDetached(_ invocation: Invocation, in workspace: ResolvedWorkspace?,
+                              environment: [String: String],
+                              sinks: DetachedSinks) throws -> pid_t {
+        // AGAINST THE ROW'S OWN IMAGE, and this is the ordering that matters
+        // most on this path. The image `posix_spawn` is handed below is
+        // `/bin/sh` — the wrapper — so a build that audited the SPAWNED image
+        // would audit the shell and let a relative or replaced row image through
+        // underneath it. Layers two and three are asked about the executable the
+        // row named, before the wrapper argv exists.
+        try demandAnAbsoluteProcessImage(invocation.executable)
+        try demandTheAdmittedExecutable(invocation)
+
+        // The directory the four files live in, made before anything is opened:
+        // `posix_spawn_file_actions_addopen` reports its failure at the SPAWN
+        // and not at the add, so a missing directory would come back as a spawn
+        // that started nothing with no idea why.
+        do {
+            try FileManager.default.createDirectory(
+                at: sinks.output.deletingLastPathComponent(),
+                withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw SpawnFailure.couldNotContain("the detached output directory", errno: EIO)
+        }
+
+        // The row's command, wrapped so the shell writes down how it ended. The
+        // wrapper substitutes nothing and knows nothing about which agent this
+        // is: `$0` is the exit file and `"$@"` is the row's own executable and
+        // arguments, passed through in order.
+        let wrapped = Invocation(
+            executable: DetachedEnding.shell,
+            // NO identity, deliberately. The identity that was admitted belongs
+            // to the row's image and has already been checked against it above;
+            // carrying it onto `/bin/sh` would compare the shell's inode with a
+            // baseline taken of something else and refuse every detached launch.
+            arguments: ["-c", DetachedEnding.program, sinks.exit.path,
+                        invocation.executable] + invocation.arguments,
+            environment: invocation.environment)
+
+        guard let workspace else {
+            return try startDetached(wrapped, movingInto: nil,
+                                     environment: environment, sinks: sinks)
+        }
+        let started = try workspace.directory.flatMap { directory in
+            try directory.whileOpen { descriptor in
+                try startDetached(wrapped, movingInto: descriptor,
+                                  environment: environment, sinks: sinks)
+            }
+        }
+        guard let started else {
+            throw SpawnFailure.couldNotContain("the granted directory", errno: EBADF)
+        }
+        return started
+    }
+
+    private func startDetached(_ invocation: Invocation, movingInto directory: Int32?,
+                               environment: [String: String],
+                               sinks: DetachedSinks) throws -> pid_t {
+        var actions = posix_spawn_file_actions_t?(nil)
+        try demand("file actions", posix_spawn_file_actions_init(&actions))
+        defer { posix_spawn_file_actions_destroy(&actions) }
+
+        // Stdin from the TASK FILE where the row delivers one, and `/dev/null`
+        // where it does not. Never a descriptor of this process's: a worker that
+        // reads its own stdin has to reach end-of-file, and the parent that
+        // would have closed a pipe for it may already be gone.
+        let stdin = sinks.input?.path ?? "/dev/null"
+        try demand("stdin", posix_spawn_file_actions_addopen(&actions, 0, stdin, O_RDONLY, 0))
+        // APPEND, so the worker and anything it starts interleave whole writes
+        // rather than overwriting each other at a shared offset. TRUNC as well,
+        // so a re-used directory never prepends a previous run's bytes to this
+        // one's transcript.
+        let sink = O_WRONLY | O_CREAT | O_APPEND | O_TRUNC | O_NOFOLLOW
+        try demand("stdout", posix_spawn_file_actions_addopen(&actions, 1, sinks.output.path,
+                                                              sink, 0o600))
+        try demand("stderr", posix_spawn_file_actions_addopen(&actions, 2, sinks.errors.path,
+                                                              sink, 0o600))
+        if let directory {
+            try demand("workspace", Self.addDirectory(directory, to: &actions))
+        }
+
+        var attributes = posix_spawnattr_t?(nil)
+        try demand("spawn attributes", posix_spawnattr_init(&attributes))
+        defer { posix_spawnattr_destroy(&attributes) }
+
+        var empty = sigset_t()
+        var every = sigset_t()
+        sigemptyset(&empty)
+        sigfillset(&every)
+        try demand("signal mask", posix_spawnattr_setsigmask(&attributes, &empty))
+        try demand("signal dispositions", posix_spawnattr_setsigdefault(&attributes, &every))
+        // SETSID INSTEAD OF SETPGROUP, and it is a replacement rather than an
+        // addition: a session leader leads its own group by construction, so
+        // `killpg(pid, …)` still reaches the whole tree and cancel is unchanged.
+        //
+        // What it buys is stated honestly, because it is NOT what keeps the
+        // worker alive — measured 2026-09-03, a worker with files and its own
+        // group survives its parent's SIGKILL with no session change at all.
+        // What the new session buys is a worker with NO CONTROLLING TERMINAL:
+        // a `^C` delivered to the starting session's foreground group, or a
+        // SIGHUP when that terminal closes, reaches every attached worker and no
+        // detached one.
+        try demand("spawn flags", posix_spawnattr_setflags(&attributes,
+            Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID
+                | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF)))
+
+        let argv = ([invocation.executable] + invocation.arguments)
+            .map { strdup($0) } + [nil]
+        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            argv.forEach { $0.map { free($0) } }
+            envp.forEach { $0.map { free($0) } }
+        }
+
+        var pid: pid_t = 0
+        let spawned = posix_spawn(&pid, invocation.executable, &actions, &attributes, argv, envp)
+        guard spawned == 0 else {
+            throw SpawnFailure.couldNotStart(invocation.executable, errno: spawned)
+        }
+        return pid
     }
 
     private func start(_ invocation: Invocation, movingInto directory: Int32?,

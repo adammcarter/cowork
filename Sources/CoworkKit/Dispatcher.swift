@@ -44,6 +44,38 @@ public struct Dispatcher: Sendable {
             /// ordinary one-shot dispatch and an identifier, and never learns
             /// the difference.
             case interactiveNotSupported(named: String)
+            /// Asked to detach a worker whose row hands it a credential cowork
+            /// itself resolved.
+            ///
+            /// **Refused rather than quietly detached, because the alternative
+            /// is a secret on the disk.** ADR 006 clause 7's replacement happens
+            /// on the way INTO the capture ring — the ring's own words are that
+            /// nothing unredacted is ever written into its storage — and a
+            /// detached worker writes straight into a file that has gone past no
+            /// such door. Detaching such a row would put every occurrence of a
+            /// resolved credential the worker echoes into the records store, and
+            /// then into the sealed generation, and then into `dispatch_output`.
+            ///
+            /// A redactor bolted onto the read would not fix it: by then the
+            /// bytes are already on the disk, and what is on the disk is what an
+            /// attacker or a backup has. So the answer is to say no, by name,
+            /// with the row named so the fix is obvious — run this row attached,
+            /// or take the credential off it.
+            case detachedWithCredential(named: String)
+            /// Asked to detach a conversation.
+            ///
+            /// A turn-taking worker is held together by ONE OPEN PIPE: the next
+            /// turn is written down it, and closing it is how the worker is told
+            /// the conversation is over. A detached worker's stdin is a file it
+            /// read once and reached the end of, and there is no descriptor for
+            /// a later cowork to inherit — so `dispatch_reply` would have
+            /// nowhere to write and `dispatch_finish` nothing to close.
+            ///
+            /// Said plainly instead of degraded silently, which is the same rule
+            /// `interactiveNotSupported` keeps: a caller handed an identifier for
+            /// a conversation that can never take a second turn learns the
+            /// difference far too late.
+            case detachedConversation(named: String)
             /// The row selects a driver no reviewed registry holds. The
             /// registry is CLOSED, so this comes from membership and never from
             /// a syntax check a plausible name would pass.
@@ -278,6 +310,22 @@ public struct Dispatcher: Sendable {
                 interactive is not something \(named) can do: the row selects no reviewed \
                 session driver, so it holds no conversation. Dispatch it one-shot, or give \
                 the row a [cli.\(named).session] driver a reviewed registry holds.
+                """
+            case let .refused(.detachedWithCredential(named)):
+                """
+                detached is refused for \(named): the row hands its worker a credential \
+                cowork resolved, and a detached worker writes straight to a file that \
+                nothing redacts on the way in — so the resolved value would reach the \
+                records store and every transcript read out of it. Dispatch this row \
+                attached, or take the credential off the row.
+                """
+            case let .refused(.detachedConversation(named)):
+                """
+                detached is refused for \(named): a conversation is held together by one \
+                open pipe — the next turn is written down it, and closing it is how the \
+                worker is told the conversation is over — and a detached worker has no \
+                such channel for anybody to inherit. Dispatch it attached, or dispatch \
+                it one-shot detached.
                 """
             case let .refused(.sessionDriverNotReviewed(named, driver, reviewed)):
                 """
@@ -585,6 +633,42 @@ public struct Dispatcher: Sendable {
     private let originEnvironment: [String: String]
     private let originWorkingDirectory: String
 
+    /// The dispatcher one CONNECTION accepts through.
+    ///
+    /// Everything about WHO is asking is a parameter here, and that is the
+    /// daemon's whole identity story. One cowork process serving many sessions
+    /// must stamp each record with the session's own marks, never with its own:
+    /// `originProcessID` is the shim holding that session's stdio, so the
+    /// launcher walk starts at the client's child and reports the client's
+    /// terminal; `originEnvironment` and `originWorkingDirectory` are the
+    /// session's, so its tmux pane, its agent session, its project and its
+    /// `env:NAME` credentials are the ones a dispatch runs under.
+    ///
+    /// The process reader stays the real one — the walk is the same walk, from a
+    /// different row.
+    public init(
+        configuration: Configuration,
+        registry: Registry,
+        control: any ProcessControl = RealProcessControl(),
+        credentials: any Credentials,
+        workspaceRoot: WorkspaceRoot?,
+        discovery: (any ProcessDiscovery)?,
+        originProcessID: pid_t,
+        originEnvironment: [String: String],
+        originWorkingDirectory: String,
+        lineage: Lineage
+    ) {
+        self.init(configuration: configuration, registry: registry, control: control,
+                  events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces(),
+                  credentials: credentials, workspaceRoot: workspaceRoot,
+                  discovery: discovery, handOverBound: Guardian.handOverBound,
+                  originProcessID: originProcessID,
+                  readOriginProcess: RealDispatchOriginProcessTable.read,
+                  originEnvironment: originEnvironment,
+                  originWorkingDirectory: originWorkingDirectory,
+                  makeDispatchID: { DispatchID() }, lineage: lineage)
+    }
+
     public init(
         configuration: Configuration,
         registry: Registry,
@@ -807,7 +891,13 @@ public struct Dispatcher: Sendable {
         /// parameter rather than something inferred here because the composing
         /// happened above this layer — a dispatcher that guessed at a role from
         /// the shape of a task would be inventing attribution.
-        role: RoleProvenance? = nil
+        role: RoleProvenance? = nil,
+        /// Whether THIS dispatch's worker outlives the session that starts it,
+        /// when the caller says. `nil` is a caller who did not ask, and the row
+        /// then answers, and the machine behind it — see
+        /// `Configuration.attachment(of:asked:)`, which holds the whole order in
+        /// one place.
+        workers: WorkerAttachment? = nil
     ) async throws(Failure) -> DispatchID {
         // Refusals first: every one of them happens before any side effect.
 
@@ -1002,6 +1092,30 @@ public struct Dispatcher: Sendable {
             }
             driver = reviewed
         }
+        // How this worker is held, resolved from all three layers at once, and
+        // its two refusals — BEFORE the workspace is opened, before the record
+        // is written, before anything is spawned. Same position as the
+        // interactive gate and for its reason: for a row carrying its task in
+        // argv the SPAWN is the disclosure, and no later refusal takes it back.
+        //
+        // AFTER the credential gate, deliberately, because the first refusal
+        // asks a question only that gate can answer: `resolvedCredential` is
+        // read off the descriptor `admittingCLICredential` returned, which is
+        // the one that actually holds what cowork resolved for this launch.
+        let attachment = configuration.attachment(of: name, asked: workers)
+        if attachment == .detached {
+            // A detached worker writes into a file nothing redacts on the way
+            // in, so a resolved credential it echoed would reach the records
+            // store — see `detachedWithCredential`.
+            guard backend.resolvedCredential == nil else {
+                throw .refused(.detachedWithCredential(named: name))
+            }
+            // A conversation is one open pipe, and a detached worker has none
+            // for anybody to inherit — see `detachedConversation`.
+            guard driver == nil else {
+                throw .refused(.detachedConversation(named: name))
+            }
+        }
         // What issued whatever handle this run leaves behind, measured from the
         // same snapshot the launch below is built from — so what was measured
         // and what runs cannot drift apart between the two. `nil` for a row that
@@ -1085,7 +1199,8 @@ public struct Dispatcher: Sendable {
                                 role: role,
                                 intent: intent,
                                 tags: tags,
-                                origin: origin)
+                                origin: origin,
+                                attachment: attachment)
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -1253,7 +1368,13 @@ public struct Dispatcher: Sendable {
         /// Human grouping labels, frozen with the durable record.
         tags: [String] = [],
         /// The mechanical observation made by the accepting cowork process.
-        origin: DispatchOrigin?
+        origin: DispatchOrigin?,
+        /// How this worker is held, RESOLVED — the caller's answer, the row's,
+        /// or the machine's, decided once above by whoever knew and handed down
+        /// like the route and the snapshot. A follow-up takes the standing
+        /// answer: it is a NEW dispatch, and inheriting a predecessor's
+        /// detachment would be a lifecycle decision nobody made for it.
+        attachment: WorkerAttachment = .attached
     ) async throws(Failure) -> DispatchID {
         // The grant is resolved by the CALLER and handed over here, because the
         // two callers refuse an unusable one under different names — a caller's
@@ -1369,7 +1490,24 @@ public struct Dispatcher: Sendable {
                                // label for the one job it has.
                                intent: intent,
                                tags: tags,
-                               origin: origin),
+                               origin: origin,
+                               // How this worker is held, birth-frozen beside
+                               // the driver and the route: the answer was
+                               // resolved once, above, and only the record can
+                               // say which for a process that was not there.
+                               attachment: attachment,
+                               // And, for a detached run only, the rules that
+                               // judge it. An attached run judges through the
+                               // guardian holding it, which is the better place
+                               // — it dies with the run and so does the
+                               // question. An adopted run has no such guardian,
+                               // and reading the rule out of a later process's
+                               // configuration would judge a worker by a file
+                               // that may have changed or may not hold the row.
+                               verdictRule: attachment == .detached
+                                   ? backend.verdict : nil,
+                               outputKind: attachment == .detached
+                                   ? backend.output : nil),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
@@ -1433,7 +1571,29 @@ public struct Dispatcher: Sendable {
         // way out of this call: the worker now outlives the call, and taking the
         // channel away underneath it would shut the door while it was still
         // being handed the key.
-        let channel = DeclarationChannel.made()
+        // UNDER THE RECORDS STORE for a detached run, and in the system
+        // temporary directory for every other one. A detached worker's
+        // statement is read by a LATER cowork, which can neither guess a name
+        // carrying this process's pid nor tell that directory apart from any
+        // dead server's litter — see `DeclarationChannel.made(under:)`.
+        let sinks = attachment == .detached
+            ? await registry.detachedSinks(for: id,
+                                           carryingATask: backend.taskDelivery == .stdinRaw)
+            : nil
+        // A DETACHED RUN WITH NOWHERE TO LIVE IS REFUSED, never quietly run
+        // attached. The record would say the worker outlives this process while
+        // its pipes said otherwise, and the next cowork would go hunting
+        // something that died with its parent — the same silent degradation the
+        // spawn seam's own default refuses.
+        if attachment == .detached, sinks == nil {
+            await registry.observedLaunchFailure(
+                id, because: "a detached worker needs a durable records root and this "
+                    + "cowork has none")
+            throw .fault(.spawn("a detached worker needs a durable records root"))
+        }
+        let channel = sinks.flatMap {
+            DeclarationChannel.made(under: $0.output.deletingLastPathComponent())
+        } ?? DeclarationChannel.made()
 
         let token: LaunchToken
         switch await registry.authorizeLaunch(id) {
@@ -1509,7 +1669,11 @@ public struct Dispatcher: Sendable {
                                 // and a first dispatch each redact the value
                                 // their own worker was handed.
                                 redacting: .resolved(backend.resolvedCredential),
-                                handOverBound: handOverBound)
+                                handOverBound: handOverBound,
+                                // The one field that decides the whole
+                                // difference. `nil` is every attached run, which
+                                // is untouched.
+                                detached: sinks)
         do {
             try await guardian.start()
         } catch {
@@ -1540,6 +1704,26 @@ public struct Dispatcher: Sendable {
 
         switch await registry.registerSpawn(id, token: token) {
         case .continue:
+            // WHICH WORKER, written the instant the registration commits and
+            // only for a detached run. This is the fact the next cowork has
+            // nothing else to learn: the record already says the worker outlives
+            // this process, and without the pid and its start time beside it
+            // that record is one nobody can ever settle.
+            //
+            // A record whose spawn was witnessed too late to read a start time
+            // records nothing rather than half a pair, and `noteWorker` says so.
+            if sinks != nil {
+                await registry.noteWorker(id, await guardian.recordedWorker,
+                                          deadline: await guardian.deadlineUnixSeconds,
+                                          // The secret the run's own statement
+                                          // is sealed with. Without it an
+                                          // adopted `declared_result` worker
+                                          // would be judged by its exit code —
+                                          // a worker that declared a failure
+                                          // and exited zero settling as a
+                                          // success.
+                                          declarationToken: channel?.token)
+            }
             break
         case let .terminateBecause(ending):
             // An ending won while the guardian was inside the spawn syscall, or

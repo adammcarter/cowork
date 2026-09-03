@@ -57,6 +57,21 @@ public protocol DispatchRecords: Sendable {
     /// cannot say.
     @discardableResult
     func spawned(_ id: DispatchID, owner: Epoch?) throws -> Durability
+    /// Write down which worker this record is answerable for, and the absolute
+    /// second its ceiling passes.
+    ///
+    /// On the PROTOCOL rather than on the durable store alone, so a registry
+    /// holding either one writes the fact through the same door. The in-memory
+    /// store keeps it faithfully even though nothing will ever read it back
+    /// across a process — a store that silently dropped it would make every test
+    /// over the in-memory one prove less than it appears to.
+    ///
+    /// Only a DETACHED run ever calls this. An attached worker's identity lives
+    /// on the guardian holding it, in the process that owns the record, which
+    /// outlives neither and needs no file.
+    @discardableResult
+    func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int?,
+                    declarationToken: String?, owner: Epoch?) throws -> Durability
     @discardableResult
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws -> Durability
     /// The same ending, naming the epoch answerable for the record.
@@ -157,6 +172,21 @@ public protocol DispatchRecords: Sendable {
 }
 
 public extension DispatchRecords {
+    /// A store that does not record a worker SAYS SO, rather than appearing to.
+    ///
+    /// The default exists so the two real stores carry the fact and a test
+    /// double that will never be asked for it stays a few lines long — but it
+    /// refuses rather than succeeding quietly, because the one thing a caller
+    /// must never be told is that a worker was written down when it was not. A
+    /// record that claims a detached worker and names none is a record nobody
+    /// can ever settle.
+    @discardableResult
+    func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int?,
+                    declarationToken: String?, owner: Epoch?) throws -> Durability {
+        .notCommitted("this store does not record which worker a dispatch is answerable for")
+    }
+
+
     /// Settling an ending with nothing retained — a dispatch that produced no
     /// output cowork could keep, or a caller that only cares about the ending.
     /// Kept so "there was no output" stays sayable without inventing an empty
