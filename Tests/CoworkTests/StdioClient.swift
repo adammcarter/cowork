@@ -653,14 +653,17 @@ final class PostedClient {
     private let input = Pipe()
     private let answers = Answers()
 
-    init(environment: [String: String]) throws {
+    /// `mode` is how a journey chooses between one session on these pipes and
+    /// one session ATTACHED to the cowork serving this configuration. It
+    /// defaults to `stdio`, so no journey acquires a daemon by accident.
+    init(environment: [String: String], mode: String = "stdio") throws {
         cowork.executableURL = try coworkBinary()
     // THE MODE IS NAMED. A bare invocation is the shim now — it would find or
     // START the one cowork on this machine, which is the owner's, and file this
     // journey's work into somebody else's records root. `stdio` is what these
     // journeys have always driven: one session, on this process's own pipes,
     // sharing nothing with anybody.
-    cowork.arguments = ["stdio"]
+        cowork.arguments = [mode]
         cowork.environment = ProcessInfo.processInfo.environment
             .merging(environment) { _, new in new }
         let output = Pipe()

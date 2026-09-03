@@ -33,13 +33,21 @@ func connectOneSessionThroughTheDaemon() async -> Never {
     // holding a session forever.
     let attemptCeiling = 4 * 60 * 60 * 4      // four hours at 250 ms
     var attempts = 0
+    var starting = false
     while attempts < attemptCeiling {
         attempts += 1
         guard let connection = socket.connect() else {
             // Nobody serving. Start one and come back — losing the race to
             // another session is fine, because the loser exits and both of us
             // then find the winner.
-            startADaemon()
+            // Started ONCE per absence, not once per tick. A shim that spawned
+            // a cowork every 250 ms while a daemon was still binding its socket
+            // would put a burst of losing processes on the machine for no
+            // reason — every one of them takes the lock, loses, and exits.
+            if !starting {
+                starting = true
+                startADaemon(socketDirectory: socket.directory)
+            }
             try? await Task.sleep(for: .milliseconds(250))
             continue
         }
@@ -51,6 +59,7 @@ func connectOneSessionThroughTheDaemon() async -> Never {
         }
         switch readGreeting(from: connection) {
         case let .serving(notes):
+            starting = false
             for note in notes { FileHandle.standardError.write(Data("\(note)\n".utf8)) }
             await carryBytes(between: connection)
         case let .retiring(reason):
@@ -82,7 +91,7 @@ func connectOneSessionThroughTheDaemon() async -> Never {
 /// daemon serves every session on the machine and must not die with whichever
 /// one started it. Its stdio is closed rather than inherited — a daemon writing
 /// into one session's pipe would be writing into a protocol.
-private func startADaemon() {
+private func startADaemon(socketDirectory: URL) {
     let executable = URL(fileURLWithPath: CommandLine.arguments[0])
         .resolvingSymlinksInPath()
     let daemon = Process()
@@ -90,9 +99,20 @@ private func startADaemon() {
     daemon.arguments = ["serve"]
     daemon.standardInput = FileHandle.nullDevice
     daemon.standardOutput = FileHandle.nullDevice
-    // Its complaints are worth keeping, and this is the one session that can
-    // see them at the moment it fails to start.
-    daemon.standardError = FileHandle.standardError
+    // ITS COMPLAINTS GO TO A FILE, NEVER TO THIS SESSION'S STDERR. A daemon
+    // holding one client's pipe holds it for the daemon's whole life, so that
+    // client never sees the end of its own error stream — and every later
+    // session's complaints would arrive in the terminal of whoever happened to
+    // start the daemon first.
+    let log = socketDirectory.appendingPathComponent("cowork.log")
+    if !FileManager.default.fileExists(atPath: log.path) {
+        FileManager.default.createFile(atPath: log.path, contents: nil,
+                                       attributes: [.posixPermissions: 0o600])
+    }
+    daemon.standardError = (try? FileHandle(forWritingTo: log)).map { handle -> FileHandle in
+        handle.seekToEndOfFile()
+        return handle
+    } ?? FileHandle.nullDevice
     daemon.currentDirectoryURL = URL(fileURLWithPath: "/")
     try? daemon.run()
 }
@@ -107,9 +127,16 @@ private func startADaemon() {
 private func carryBytes(between connection: Int32) async -> Never {
     let outstanding = OutstandingRequests()
 
-    // The daemon's answers, straight through. Nothing is parsed on the way out:
-    // what the daemon said is what the client reads, byte for byte.
+    // The daemon's answers, forwarded EXACTLY and noticed on the way past.
+    //
+    // The bytes a client reads are the bytes the daemon sent, unchanged. The
+    // frames are read as well as forwarded for one reason: an answer is what
+    // takes a request off the outstanding list, and a shim that only watched
+    // requests would answer an already-answered id when the daemon went away —
+    // two responses under one id, which is worse than the silence it was
+    // fixing.
     let downstream = Thread {
+        var pending = Data()
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
             let read = buffer.withUnsafeMutableBytes {
@@ -121,6 +148,11 @@ private func carryBytes(between connection: Int32) async -> Never {
             }
             _ = buffer.withUnsafeBytes {
                 writeWhole(Data($0[..<read]), to: STDOUT_FILENO)
+            }
+            pending.append(contentsOf: buffer[..<read])
+            while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
+                outstanding.answered(Data(pending[..<newline]))
+                pending = pending[(newline + 1)...]
             }
         }
         // THE DAEMON IS GONE. Every request this session is still waiting on is
@@ -177,15 +209,29 @@ private final class OutstandingRequests: @unchecked Sendable {
         guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               object["method"] != nil, let id = object["id"]
         else { return }
-        let rendered: String
-        switch id {
-        case let number as Int: rendered = "\(number)"
-        case let text as String: rendered = "\"\(text)\""
-        default: return
-        }
+        guard let rendered = Self.spelling(of: id) else { return }
         lock.lock()
         ids.append(rendered)
         lock.unlock()
+    }
+
+    /// One line the daemon sent. An answer carries an id and no method, and it
+    /// is what closes that request.
+    func answered(_ line: Data) {
+        guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              object["method"] == nil, let id = object["id"], let rendered = Self.spelling(of: id)
+        else { return }
+        lock.lock()
+        if let index = ids.firstIndex(of: rendered) { ids.remove(at: index) }
+        lock.unlock()
+    }
+
+    private static func spelling(of id: Any) -> String? {
+        switch id {
+        case let number as Int: "\(number)"
+        case let text as String: "\"\(text)\""
+        default: nil
+        }
     }
 
     func take() -> [String] {

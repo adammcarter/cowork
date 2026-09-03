@@ -40,8 +40,21 @@ case "stdio":
     await serveOneSessionOverStdio()
 case "serve":
     await serveManySessionsOverASocket()
-default:
+// Saying nothing means this, which is what keeps every client configuration
+// on the machine untouched; the word exists so a harness can be explicit.
+case .none, "connect":
     await connectOneSessionThroughTheDaemon()
+case let .some(word):
+    // A WORD COWORK DOES NOT KNOW IS REFUSED BY NAME, never read as the bare
+    // invocation. Saying nothing means "serve this session"; `cowork stdioo`
+    // means somebody made a mistake, and answering it with a working session
+    // would hide the mistake behind something that appeared to work.
+    let commands = "Say nothing to serve this session, `stdio` to serve it on "
+        + "this process's own pipes, `serve` to be the cowork every session "
+        + "attaches to, or `monitor` to watch a dispatch."
+    FileHandle.standardError.write(
+        Data("cowork: `\(word)` is not a cowork command. \(commands)\n".utf8))
+    exit(64)   // EX_USAGE
 }
 
 /// One session, on this process's own stdin and stdout — cowork as it has always

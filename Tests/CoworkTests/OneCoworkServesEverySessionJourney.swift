@@ -110,6 +110,72 @@ import Testing
                 "two sessions through one cowork stamped their records with the same origin — the daemon's own, rather than each session's")
     }
 
+    /// TWO SESSIONS STARTING AT THE SAME MOMENT LEAVE ONE COWORK.
+    ///
+    /// Both look, both find nothing, and both try to start one. The lock is what
+    /// makes the answer "one daemon and two connections" rather than "two
+    /// daemons on one records root", and nothing about the losing side is an
+    /// error: it simply finds the winner and attaches.
+    @Test func twoSessionsStartingAtOnceLeaveOneCowork() throws {
+        let stage = try JourneyStage()
+        let environment = try stage.configured(
+            stage.backend("quick", running: try stage.script("quick", "#!/bin/sh\necho done\n")))
+        defer { stopTheDaemon(servingIn: environment) }
+
+        let both = DispatchGroup()
+        for _ in 0..<2 {
+            both.enter()
+            Thread {
+                _ = try? attaching([{ _ in Message.call(id: 1, "backend_list", [:]) }],
+                                   environment: environment)
+                both.leave()
+            }.start()
+        }
+        #expect(both.wait(timeout: .now() + 60) == .success)
+
+        let run = daemonRunDirectory(besidesConfigurationAt: environment["COWORK_CONFIG"]!)
+        let serving = try #require(daemonProcess(in: run))
+        #expect(kill(serving, 0) == 0, "nothing is serving after two sessions both started one")
+        // ONE, and the pid file is the whole population: a second daemon would
+        // have had to take the lock to write one, and it could not.
+        let others = otherCoworksServing(environment["COWORK_CONFIG"]!, besides: serving)
+        #expect(others.isEmpty, "two sessions racing left more than one cowork serving one root")
+    }
+}
+
+/// Every OTHER cowork serving this configuration, which must always be none.
+///
+/// Found by asking the operating system rather than by reading cowork's own
+/// pid file: a file says what one process wrote, and the question here is
+/// whether a second process exists that never got to write anything.
+func otherCoworksServing(_ configurationPath: String, besides serving: pid_t) -> [pid_t] {
+    let listing = Process()
+    listing.executableURL = URL(fileURLWithPath: "/bin/ps")
+    listing.arguments = ["-Ao", "pid=,command="]
+    let output = Pipe()
+    listing.standardOutput = output
+    try? listing.run()
+    let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    listing.waitUntilExit()
+    return text.split(separator: "\n").compactMap { line in
+        guard line.contains("cowork serve") else { return nil }
+        guard let pid = pid_t(line.trimmingCharacters(in: .whitespaces)
+            .prefix(while: { $0.isNumber })), pid != serving
+        else { return nil }
+        // Only one serving THIS configuration. Another lane's daemon on this
+        // machine is none of this journey's business.
+        var environmentOfIt = Process()
+        environmentOfIt = Process()
+        environmentOfIt.executableURL = URL(fileURLWithPath: "/bin/ps")
+        environmentOfIt.arguments = ["-p", "\(pid)", "-Eo", "command="]
+        let seen = Pipe()
+        environmentOfIt.standardOutput = seen
+        try? environmentOfIt.run()
+        let described = String(decoding: seen.fileHandleForReading.readDataToEndOfFile(),
+                               as: UTF8.self)
+        environmentOfIt.waitUntilExit()
+        return described.contains(configurationPath) ? pid : nil
+    }
 }
 //: @use-case:end infra.daemon.one_cowork_serves_every_session
 

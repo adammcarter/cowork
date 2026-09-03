@@ -1,4 +1,3 @@
-//: @use-case:infra.daemon.a_new_build_waits_for_running_work
 import CoworkKit
 import Foundation
 import Testing
@@ -16,6 +15,11 @@ import Testing
 /// "Live" means exactly the set `Registry.shutdown` would end, which is what
 /// makes "no dispatch is live" the same sentence as "nothing dies if this
 /// process exits now".
+///
+/// The ROW for this rule is proved by `ANewBuildWaitsForRunningWorkJourney`,
+/// against a real daemon with a real worker. These cases are the rule itself,
+/// where a mutation can be aimed at it directly — and where removing the
+/// live-dispatch check turns three of the five red.
 @Suite struct ADaemonNeverLeavesWhileWorkIsLiveTests {
     /// A daemon nobody has asked to retire never leaves, however idle it is.
     /// Sessions attach to it for days.
@@ -104,4 +108,3 @@ import Testing
         return id
     }
 }
-//: @use-case:end infra.daemon.a_new_build_waits_for_running_work

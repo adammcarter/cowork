@@ -66,6 +66,32 @@ import Testing
         #expect(Set(frames) == Set(messages))
     }
 
+    /// ONE SESSION THAT STOPPED READING DOES NOT STOP THE OTHERS.
+    ///
+    /// The daemon serves every session on the machine, so a client that wedges
+    /// with a full socket buffer must cost that client and nobody else. It is
+    /// the reason the wait for room happens on this connection's own queue
+    /// rather than on the threads every session's work shares: a handful of
+    /// blocked connections would otherwise be the whole cooperative pool.
+    @Test func aSessionThatStoppedReadingDoesNotHoldUpAnother() async throws {
+        let wedged = try SocketPair()
+        let healthy = try SocketPair()
+        let stuck = SocketTransport(descriptor: wedged.near)
+        let fine = SocketTransport(descriptor: healthy.near)
+        try await stuck.connect()
+        try await fine.connect()
+
+        // Nobody ever reads `wedged.far`, so this fills the buffer and stays
+        // unfinished for the whole test.
+        let held = Task { try await stuck.send(Data(String(repeating: "W", count: 4 << 20).utf8)) }
+        let reader = Task { try Frames.read(1, from: healthy.far) }
+        let passing = Data(String(repeating: "H", count: 256 * 1024).utf8)
+        try await fine.send(passing)
+        #expect(try await reader.value == [passing],
+                "a session that stopped reading held up a session that had not")
+        held.cancel()
+    }
+
     /// A message goes out whole even when the reader takes its time — the case
     /// that produces the short write in the first place.
     @Test func aSlowReaderStillReceivesAWholeMessage() async throws {

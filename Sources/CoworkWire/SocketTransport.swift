@@ -16,14 +16,15 @@ import System
 /// written went out INTO THE MIDDLE OF IT. Measured 2026-09-02 as a client-side
 /// parse error at column 65538, one pipe buffer in.
 ///
-/// So a message is claimed before it is written and released only once every one
-/// of its bytes has gone. Each `send` waits for the message in front of it,
-/// which makes the wire a queue rather than a race, and gives a caller its own
-/// error rather than somebody else's.
+/// So every write on a connection goes through one serial queue: a message is
+/// written whole before the next begins, and each caller gets its own error
+/// rather than somebody else's. A queue rather than the actor, because waiting
+/// for room on a socket is a BLOCKING wait, and blocking on the cooperative pool
+/// would spend one of its handful of threads per open connection.
 ///
 /// ```
-///   send(A) ──► joins the chain, writes A whole ──► returns
-///   send(B) ──► waits for A ─────────► writes B whole ──► returns
+///   send(A) ──► takes the queue, writes A whole ──► returns
+///   send(B) ──► waits for A ────────► writes B whole ──► returns
 /// ```
 public actor SocketTransport: Transport {
     public nonisolated let logger: Logger
@@ -34,19 +35,21 @@ public actor SocketTransport: Transport {
     /// manages itself says so.
     private let owningDescriptor: Bool
     private var isConnected = false
-    /// THE CHAIN. The write in front of this one, which the next write waits
-    /// for. Nothing else guarantees two messages do not interleave.
-    private var lastWrite: Task<Void, Never>?
-
     private let messageStream: AsyncThrowingStream<Data, Swift.Error>
     private let messageContinuation: AsyncThrowingStream<Data, Swift.Error>.Continuation
-    private var reading: Task<Void, Never>?
+    private var readingThread: Thread?
+    /// One connection's writes, in order, off the cooperative pool. The QUEUE is
+    /// the serialisation — a message is written whole before the next begins —
+    /// and being a queue rather than an actor is what keeps a blocking wait for
+    /// room off the threads every session's work shares.
+    private let writes: DispatchQueue
 
     public init(descriptor: Int32, owningDescriptor: Bool = false, logger: Logger? = nil) {
         self.descriptor = descriptor
         self.owningDescriptor = owningDescriptor
         self.logger = logger ?? Logger(label: "cowork.transport.socket",
                                        factory: { _ in SwiftLogNoOpLogHandler() })
+        writes = DispatchQueue(label: "cowork.transport.socket.writes.\(descriptor)")
         var continuation: AsyncThrowingStream<Data, Swift.Error>.Continuation!
         messageStream = AsyncThrowingStream { continuation = $0 }
         messageContinuation = continuation
@@ -65,18 +68,24 @@ public actor SocketTransport: Transport {
         _ = setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on,
                        socklen_t(MemoryLayout<Int32>.size))
         isConnected = true
-        // DETACHED, and it must be. The loop waits on the descriptor rather
-        // than on the clock, and a wait that ran on this actor would hold the
-        // wire shut against every `send` for as long as nobody was talking.
+        // A THREAD, NOT A TASK, and at seven sessions the difference is the
+        // whole machine. The loop waits on the descriptor, and a wait inside a
+        // `Task` occupies one of the cooperative pool's handful of threads for
+        // as long as the connection lasts — so a daemon serving seven sessions
+        // would spend seven of about ten threads on connections that are merely
+        // open, before a single handler ran.
         let continuation = messageContinuation
         let reader = descriptor
-        reading = Task.detached { Self.readLoop(reader, into: continuation) }
+        let thread = Thread { Self.readLoop(reader, into: continuation) }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        readingThread = thread
     }
 
     public func disconnect() async {
         guard isConnected else { return }
         isConnected = false
-        reading?.cancel()
+        readingThread?.cancel()
         messageContinuation.finish()
         if owningDescriptor { close(descriptor) }
     }
@@ -91,25 +100,21 @@ public actor SocketTransport: Transport {
         var framed = message
         framed.append(UInt8(ascii: "\n"))
 
-        let previous = lastWrite
         let descriptor = descriptor
-        // The task is non-throwing so the CHAIN never breaks on one message's
-        // failure: a write that fails must not silently take the next caller's
-        // message down with it, and the failure still reaches the caller below
-        // through the box.
-        let outcome = WriteOutcome()
-        let write = Task.detached {
-            await previous?.value
-            await outcome.settle(Self.writeWhole(framed, to: descriptor))
+        let queue = writes
+        try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
+            queue.async {
+                if let error = Self.writeWhole(framed, to: descriptor) {
+                    waiting.resume(throwing: MCPError.transportError(error))
+                } else {
+                    waiting.resume()
+                }
+            }
         }
-        lastWrite = write
-        await write.value
-        if let error = await outcome.error { throw MCPError.transportError(error) }
     }
 
-    /// Every byte, or the reason it stopped. Not isolated to the actor: it is
-    /// reached only from inside the chain, and the chain — not isolation — is
-    /// what makes it exclusive.
+    /// Every byte, or the reason it stopped. Reached only from inside the serial
+    /// queue, which — not isolation — is what makes it exclusive.
     private nonisolated static func writeWhole(_ data: Data, to descriptor: Int32) -> (any Error)? {
         var remaining = data
         while !remaining.isEmpty {
@@ -171,9 +176,3 @@ public actor SocketTransport: Transport {
     }
 }
 
-/// One write's own answer, so a failure reaches the caller that asked for it and
-/// nobody else.
-private actor WriteOutcome {
-    private(set) var error: (any Error)?
-    func settle(_ error: (any Error)?) { self.error = error }
-}

@@ -233,3 +233,44 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: infra.daemon.a_cowork_that_dies_is_said_by_name
+    title: A session is told by name when its cowork goes away, and is never left waiting
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, daemon, honesty]
+    actor: A session waiting on a call when its cowork dies
+    intent: Find out what happened rather than wait forever for a reply nobody will send.
+    preconditions:
+      - A session is attached and has a dispatch running.
+    trigger: The cowork serving the machine dies.
+    scenarios:
+      - id: infra.daemon.a_cowork_that_dies_is_said_by_name.told
+        kind: steps
+        steps:
+          - Start a worker and then call `dispatch_wait` on it.
+          - Kill the cowork serving the session while that call is outstanding.
+          - Read what the session receives.
+      - id: infra.daemon.a_cowork_that_dies_is_said_by_name.after
+        kind: steps
+        steps:
+          - Attach a new session afterwards and list every dispatch in the root.
+    observable_outcomes:
+      - Every request the session was waiting on is answered, by name, rather than left hanging.
+      - The answer says the cowork went away and that its workers went with it.
+      - A request that had already been answered is not answered a second time.
+      - The next session starts a fresh cowork, and the records the dead one left are reported by the durability rules already in force.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+

@@ -43,6 +43,14 @@ enum DaemonGreeting: Codable, Sendable {
 /// configuration were when that session started. One daemon means one place to
 /// fix, and a configuration re-read for every session that attaches.
 func serveManySessionsOverASocket() async -> Never {
+    /// **A SESSION OF ITS OWN, BEFORE ANYTHING ELSE.** The daemon is started by
+    /// whichever shim happened to look first, and without this it inherits that
+    /// shim's process group and controlling terminal — so closing that one
+    /// terminal sends SIGHUP to the cowork serving every session on the machine,
+    /// and takes all of their workers with it. `setsid` is what makes "outlives
+    /// the client that started it" true rather than intended.
+    _ = setsid()
+
     let own = SessionIdentity.own()
     let paths = Ground.paths(in: own.environment)
     let socket = DaemonSocket(besidesConfigurationAt: paths.configuration)
@@ -186,6 +194,17 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
         return
     }
 
+    /// RETIRING IS ASKED FIRST, before this session's build is even looked at.
+    /// A daemon that went on serving same-build sessions while draining would
+    /// extend its own drain indefinitely — every new session's work is another
+    /// dispatch the new build has to wait for — and the whole point of retiring
+    /// is that it ends.
+    if let reason = await attachments.retiring {
+        say(.retiring(reason: reason))
+        close(connection)
+        return
+    }
+
     /// **A DIFFERENT BUILD MEANS THIS DAEMON IS THE OLD ONE.** The session in
     /// front of us is the binary the user actually installed, so the honest
     /// answer is to stop taking sessions and go — but only once nothing is
@@ -193,9 +212,10 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
     /// code under live work.
     guard hello.fingerprint == fingerprint else {
         await attachments.retire(because: "a newer cowork is installed")
-        // Nothing new attaches from here on. Sessions already attached keep
-        // everything they have.
-        _ = Darwin.shutdown(listener, SHUT_RD)
+        // Nothing new attaches from here on — enforced by the check at the top
+        // of this function rather than by closing the listener, because a
+        // session that reaches the socket deserves to be TOLD the daemon is
+        // going rather than meeting a refused connection it cannot explain.
         let live = await attachments.liveDispatches()
         say(.retiring(reason: live == 0
             ? "a newer cowork is installed and this one has nothing left to finish"
@@ -225,6 +245,11 @@ private func serve(connection: Int32, ground: Ground, snapshot: LastGoodConfigur
     case let .loaded(fresh):
         source = fresh
     case let .keptLastGood(held, because: reason):
+        guard let held else {
+            say(.refused(message: "cowork: \(reason)", status: 78))
+            close(connection)
+            return
+        }
         source = held
         // SAID, on this connection, by name. A session running under a snapshot
         // that is not what the file says is a fact it is entitled to, and the
@@ -294,7 +319,7 @@ actor LastGoodConfiguration {
 
     enum Read {
         case loaded(ConfigurationSource)
-        case keptLastGood(ConfigurationSource, because: String)
+        case keptLastGood(ConfigurationSource?, because: String)
     }
 
     func establish(at path: String) throws {
@@ -314,7 +339,11 @@ actor LastGoodConfiguration {
             held = fresh
             return .loaded(fresh)
         } catch {
-            guard let held else { return .loaded((try? ConfigurationSource.acquire(at: path))!) }
+            // Nothing good has ever been held — the daemon refuses to start
+            // without one — so this is unreachable in the daemon. It is written
+            // as an answer rather than a crash because a `!` here would turn a
+            // situation nobody has met into the one thing a daemon may never do.
+            guard let held else { return .keptLastGood(nil, because: "\(path): \(error)") }
             return .keptLastGood(held, because: "\(path): \(error)")
         }
     }
