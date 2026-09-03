@@ -33,15 +33,26 @@ public struct ConnectionHello: Codable, Sendable, Equatable {
     /// WHICH BUILD the shim is. A daemon whose own fingerprint differs is
     /// serving code the user has since replaced, and is asked to retire.
     public let fingerprint: String
+    /// Where the connecting build lives, resolved. It is how a daemon tells a
+    /// NEW INSTALL — a different build at the daemon's own path, which retires
+    /// it — from a STRAY build somewhere else, which must not: a debug build
+    /// run from a worktree against the machine's configuration retired the
+    /// installed daemon under three hour-long workers on 2026-09-03, and every
+    /// other session on the machine waited behind them. Optional on the wire
+    /// so a hello written before this existed still decodes; absent reads as
+    /// "not the install".
+    public let executablePath: String?
 
     public init(processID: Int32, workingDirectory: String, environment: [String: String],
-                recordsPath: String, configurationPath: String, fingerprint: String) {
+                recordsPath: String, configurationPath: String, fingerprint: String,
+                executablePath: String? = nil) {
         self.processID = processID
         self.workingDirectory = workingDirectory
         self.environment = environment
         self.recordsPath = recordsPath
         self.configurationPath = configurationPath
         self.fingerprint = fingerprint
+        self.executablePath = executablePath
     }
 
     /// One line, newline-terminated, exactly as the protocol frames everything
@@ -109,7 +120,22 @@ public enum BuildFingerprint {
 
     /// This process's own.
     public static func own() -> String {
-        of(URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath())
+        of(ownExecutable())
+    }
+
+    /// WHERE THIS PROCESS'S BINARY IS, from the kernel rather than from
+    /// `argv[0]`. A daemon that has `chdir("/")` cannot resolve a relative
+    /// `argv[0]` any more, and a fingerprint of a path that no longer resolves
+    /// is "unknown" — which matched no hello, and retired the daemon on the
+    /// first session to attach.
+    public static func ownExecutable() -> URL {
+        var size: UInt32 = 0
+        _ = _NSGetExecutablePath(nil, &size)
+        var buffer = [CChar](repeating: 0, count: Int(size) + 1)
+        guard _NSGetExecutablePath(&buffer, &size) == 0 else {
+            return URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        }
+        return URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksInPath()
     }
 }
 

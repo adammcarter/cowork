@@ -44,32 +44,41 @@ import Testing
         let run = daemonRunDirectory(besidesConfigurationAt: environment["COWORK_CONFIG"]!)
         let daemon = try #require(daemonProcess(in: run))
 
-        // A session from a build the daemon is not running.
+        // A session from the build now INSTALLED at the daemon's own path — the
+        // one case that is a new install rather than a stray.
+        let installed = try coworkBinary().resolvingSymlinksInPath().path
         let answer = try #require(greeting(atSocketIn: run, fingerprint: "a-different-build",
-                                           environment: environment))
+                                           executablePath: installed, environment: environment))
         #expect(answer.contains("retiring"),
                 "a daemon served a session from another build instead of standing down")
 
-        // AND IT IS STILL THERE, with somebody's worker still going.
+        // **THE SOCKET IS LET GO AT ONCE**, while the daemon and its worker both
+        // stay. Before this, a retiring daemon held the socket until its last
+        // worker finished and refused every session on the machine meanwhile —
+        // measured 2026-09-03 with three hour-long workers behind it.
+        var status = stat()
+        #expect(stat(run.appendingPathComponent("cowork.sock").path, &status) != 0,
+                "a retiring daemon kept its socket, so every new session waits on its longest worker")
         usleep(500_000)
         #expect(kill(daemon, 0) == 0,
                 "the daemon left while a worker was still running — installing a binary killed live work")
 
-        // A second session arriving mid-drain is told the same thing rather than
-        // being served, which is what lets a drain ever end.
-        let during = try #require(greeting(atSocketIn: run, fingerprint: "a-different-build",
-                                           environment: environment))
-        #expect(during.contains("retiring"))
+        // AND THE NEXT SESSION IS SERVED NOW, by a successor started from the
+        // installed build, while the old daemon drains off-socket.
+        let next = try PostedClient(environment: environment, mode: "connect")
+        defer { next.stop() }
+        next.post(Message.call(id: 1, "dispatch_list", ["scope": "global"]))
+        #expect(next.reply(to: 1, within: 30) != nil,
+                "no successor served the next session while the old daemon drained")
+        let successor = try #require(daemonProcess(in: run))
+        #expect(successor != daemon, "the retiring daemon served a session it had already refused")
+        #expect(kill(daemon, 0) == 0, "the predecessor left before its worker finished")
 
         // **THE SESSION HANGS UP AND ITS WORKER DOES NOT GO WITH IT.**
         //
-        // This used to be how the drain ended: the hangup killed the worker, so
-        // the daemon had nothing left to finish a moment later. That was the
-        // defect — a `/mcp reconnect` is a hangup too, and it cost three lanes
-        // their work. Now a hung-up session's worker runs to its own end, and
-        // the daemon waits for it. That makes this a STRONGER proof of the row
-        // than it was: the daemon is observed still standing over work nobody
-        // is attached to, and leaving only once that work is genuinely over.
+        // A `/mcp reconnect` is a hangup too, and it once cost three lanes their
+        // work. A hung-up session's worker runs to its own end and the old
+        // daemon waits for it, off-socket, and leaves only once it is over.
         session.stop()
         let worker = try #require(processesRecorded(in: heldPids).first)
         defer { stopSurvivors([worker]) }
@@ -87,11 +96,18 @@ import Testing
             gone = kill(daemon, 0) != 0
         }
         #expect(gone, "a retired daemon would not go after its last worker had finished")
+
+        // AND ITS LEAVING TOOK NOTHING FROM THE SUCCESSOR: the socket it once
+        // held is the successor's now, and it is still there.
+        #expect(kill(successor, 0) == 0, "the successor left with the predecessor")
+        #expect(stat(run.appendingPathComponent("cowork.sock").path, &status) == 0,
+                "the predecessor unlinked the successor's socket on its way out")
     }
 
     /// One line on the wire, in the daemon's own words: who this session is, and
     /// what the daemon says back.
-    private func greeting(atSocketIn run: URL, fingerprint: String,
+    func greeting(atSocketIn run: URL, fingerprint: String,
+                          executablePath: String? = nil,
                           environment: [String: String]) -> String? {
         let path = run.appendingPathComponent("cowork.sock").path
         let end = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -107,7 +123,7 @@ import Testing
         }
         guard joined == 0 else { return nil }
 
-        let hello: [String: Any] = [
+        var hello: [String: Any] = [
             "processID": Int(getpid()),
             "workingDirectory": FileManager.default.currentDirectoryPath,
             "environment": environment,
@@ -115,6 +131,7 @@ import Testing
             "configurationPath": environment["COWORK_CONFIG"]!,
             "fingerprint": fingerprint,
         ]
+        if let executablePath { hello["executablePath"] = executablePath }
         guard var line = try? JSONSerialization.data(withJSONObject: hello) else { return nil }
         line.append(UInt8(ascii: "\n"))
         _ = line.withUnsafeBytes { Darwin.write(end, $0.baseAddress, $0.count) }
