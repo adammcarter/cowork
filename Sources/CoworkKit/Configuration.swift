@@ -176,6 +176,18 @@ public struct Configuration: Equatable, Sendable {
         /// inequality that makes the aggregate bound real, checked at load
         /// rather than described as coherent.
         case incoherentBudget(perSource: Int, total: Int)
+        /// A `workers` key naming neither `attached` nor `detached`.
+        ///
+        /// Its own case beside `unknownOutput` and `unknownVerdictRule`, and
+        /// refused for the reason those are: the vocabulary is CLOSED, and a
+        /// plausible-looking word — `orphan`, `background`, `daemon` — is not
+        /// one of the two. Refusing by name lets the message enumerate both.
+        ///
+        /// The alternative is the worst failure this key could have: an
+        /// unreadable word falling back to the standing answer, so a machine
+        /// that asked for detached workers gets attached ones and nothing says
+        /// so until a session dies and takes the work with it.
+        case unknownWorkerAttachment(table: String, named: String)
     }
 
     public let backends: [String: Descriptor]
@@ -231,8 +243,12 @@ public struct Configuration: Equatable, Sendable {
     /// could trust itself would be a project declaring its own authority, which
     /// is exactly what ADR 004 refuses.
     public let trustedRoleProjects: [String]
+    /// Cowork's own properties, as opposed to any one backend's — the
+    /// `[general]` table. The standing settings when the file names none.
+    public let general: GeneralSettings
 
     public init(
+        general: GeneralSettings = .default,
         backends: [String: Descriptor] = [:],
         unrunnableBackends: [String: String] = [:],
         configuredExecutables: [String: String] = [:],
@@ -244,6 +260,7 @@ public struct Configuration: Equatable, Sendable {
         retention: RetentionBudget = .default,
         trustedRoleProjects: [String] = []
     ) {
+        self.general = general
         self.trustedRoleProjects = trustedRoleProjects
         self.retention = retention
         self.backends = backends
@@ -315,12 +332,37 @@ public struct Configuration: Equatable, Sendable {
                                                      from: profiles, of: catalogue)
     }
 
+    /// Whether ONE dispatch's worker outlives the session that starts it.
+    ///
+    /// The whole override order, in one place, most specific first:
+    ///
+    /// ```
+    ///   asked          what this dispatch_start asked for, if it asked
+    ///   row.workers    what the [cli.<row>] row says, if it says
+    ///   general        what [general] says
+    ///   attached       what all three saying nothing means
+    /// ```
+    ///
+    /// A name this file never declared still gets an answer rather than a
+    /// refusal: whether a worker is held is a property of THIS cowork, and a
+    /// dispatch that is going to be refused for an unknown backend is refused
+    /// where backends are resolved, not here.
+    public func attachment(of backend: String,
+                           asked: WorkerAttachment? = nil) -> WorkerAttachment {
+        asked ?? backends[backend]?.workers ?? general.workers
+    }
+
     // MARK: The closed schema — ADR 005 clause 3
 
     /// Keys this build reads and acts on.
     private static let cliKeys: Set<String> = [
         "executable", "args", "task_delivery", "workspace_args", "standing_file",
         "standing_args", "output", "verdict", "timeout_seconds",
+        // Whether this row's workers outlive the session that started them.
+        // On the ROW rather than only on `[general]` because a machine
+        // ordinarily wants one answer and one exception — a long research run
+        // that must survive a restart beside a linter that must not.
+        "workers",
         // Both halves of the continuation contract, and the slice that gives
         // them their meaning is `follow_up`. They were accepted, reported
         // unimplemented and acted on by nothing for as long as there was no
@@ -428,8 +470,8 @@ public struct Configuration: Equatable, Sendable {
     /// What the global file may contain at the top level. Anything else is a
     /// misspelling or a table this build has never heard of, and either way it
     /// would take effect as silence.
-    private static let topLevelTables: Set<String> = ["cli", "provider", "profile", "retention",
-                                                      "roles"]
+    private static let topLevelTables: Set<String> = ["general", "cli", "provider", "profile",
+                                                      "retention", "roles"]
 
     public static func read(_ document: [String: CoworkTOML.Value]) throws(Invalid) -> Configuration {
         // The boundary the rest of this only matters inside: without it a
@@ -498,7 +540,8 @@ public struct Configuration: Equatable, Sendable {
             profiles.append(try profile(named: name, from: table))
         }
 
-        return Configuration(backends: backends, unrunnableBackends: unrunnable,
+        return Configuration(general: try general(document["general"]),
+                                 backends: backends, unrunnableBackends: unrunnable,
                                  configuredExecutables: configuredExecutables,
                                  providers: providers,
                                  declaredProviderPaths: declaredProviderPaths,
@@ -506,6 +549,53 @@ public struct Configuration: Equatable, Sendable {
                                  unimplemented: unimplemented.sorted(),
                                  retention: try retention(document["retention"]),
                                  trustedRoleProjects: try trustedRoleProjects(document["roles"]))
+    }
+
+    /// The `[general]` table: cowork's own properties, or the standing ones when
+    /// the file names none.
+    ///
+    /// ```
+    ///   [general]
+    ///   workers = "detached"   # or "attached", which is what absent means
+    /// ```
+    ///
+    /// Closed like every other table here, and for the reason the top level is:
+    /// a misspelled `worker = "detached"` that loaded and did nothing would be a
+    /// user who believes their work survives a restart and finds out otherwise
+    /// the first time a session dies.
+    private static func general(
+        _ declared: CoworkTOML.Value?
+    ) throws(Invalid) -> GeneralSettings {
+        guard let declared else { return .default }
+        guard let table = declared.table else {
+            throw .wrongType(table: "", key: "general", wanted: "a table")
+        }
+        for key in table.keys.sorted() where !GeneralSettings.keys.contains(key) {
+            throw .unknownKey(table: "general", key: key)
+        }
+        return GeneralSettings(
+            workers: try attachment(table["workers"], table: "general") ?? .standing)
+    }
+
+    /// One `workers` value, wherever it was written.
+    ///
+    /// ONE reader for both layers rather than two spellings of the same three
+    /// lines. The table name travels in so a refusal points at the line the user
+    /// wrote — `general` or `cli.<row>` — and the vocabulary is enumerated from
+    /// the type rather than restated here, so a third word could never be
+    /// accepted in one place and refused in the other.
+    private static func attachment(
+        _ declared: CoworkTOML.Value?, table: String
+    ) throws(Invalid) -> WorkerAttachment? {
+        guard let declared else { return nil }
+        guard let word = declared.string else {
+            throw .wrongType(table: table, key: "workers",
+                             wanted: "a string, \(WorkerAttachment.vocabulary)")
+        }
+        guard let attachment = WorkerAttachment.named(word) else {
+            throw .unknownWorkerAttachment(table: table, named: word)
+        }
+        return attachment
     }
 
     /// The `[roles]` table: which projects' own role directories this user has
@@ -1036,6 +1126,15 @@ public struct Configuration: Equatable, Sendable {
         // the key loop above has already said so. What `driver` marks is a row
         // speaking the new contract, and inside that contract nothing may be
         // authored.
+        // This row's answer, or none — in which case the machine's stands. It is
+        // read here rather than resolved against `[general]` because a
+        // descriptor is what a LAUNCH needs and the resolution belongs to the
+        // configuration that holds both layers: a row that had already absorbed
+        // the machine's answer could never be told apart from one that stated
+        // it, and `capabilities` would report a row as detaching workers on the
+        // strength of a default it never wrote down.
+        let workers = try Self.attachment(table["workers"], table: source)
+
         var session: SessionSelection?
         if let declared = table["session"], let entries = declared.table,
            let driver = entries["driver"] {
@@ -1138,7 +1237,8 @@ public struct Configuration: Equatable, Sendable {
                            effortArguments: effortArguments,
                            models: models,
                            credential: credential,
-                           credentialEnvironmentKey: credentialEnvironmentKey),
+                           credentialEnvironmentKey: credentialEnvironmentKey,
+                           workers: workers),
                 path,
                 unimplemented)
     }
