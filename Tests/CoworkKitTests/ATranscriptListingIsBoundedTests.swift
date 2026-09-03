@@ -42,6 +42,32 @@ struct ATranscriptListingIsBoundedTests {
                             pages: OutputPages(records: records, root: root))
     }
 
+    /// The bound is a NUMBER and not merely a name.
+    ///
+    /// Every other assertion in this file derives its expectation from
+    /// `transcriptsPerPage`, so all of them stay green if the constant is
+    /// raised to ten thousand — measured: setting it to 51 turned none of them
+    /// red. That is the right shape for the loop, which is what those rows are
+    /// about, and it leaves the constant itself unheld. This is the row that
+    /// holds it: a "bound" that carries a machine's whole history in one answer
+    /// is not one, whatever it is called.
+    @Test func `the declared bound is small enough to be a bound`() {
+        #expect(TranscriptResources.transcriptsPerPage <= 100, """
+        a page of \(TranscriptResources.transcriptsPerPage) transcripts is \
+        \(TranscriptResources.transcriptsPerPage * 2) resources in one answer, which is \
+        not a bounded answer — `resources/list` has no argument a caller could use to \
+        narrow it.
+        """)
+        #expect(TranscriptResources.transcriptsPerPage >= 1, """
+        a page that can carry nothing never advances, whatever its cursor says.
+        """)
+        #expect(TranscriptResources.recordsExaminedPerPage
+            >= TranscriptResources.transcriptsPerPage, """
+        the walk gives up looking before it could fill a page, so a root of sealed work \
+        pages one call at a time for no reason.
+        """)
+    }
+
     @Test func `one page carries the bound and no more, and says there is more`() throws {
         // Exactly one past the bound: the smallest root that can tell a build
         // which stops AT the bound from one that stops NEAR it.
