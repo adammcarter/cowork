@@ -51,21 +51,34 @@ public struct UsageEvidence: Equatable, Sendable {
     ///
     /// Count lines appear only for members that were actually read — never
     /// zeros, never blanks, never a total invented from prompt and completion.
-    var renderedLines: [String] {
-        var lines = [
-            "usage: \(isReported ? "reported" : "not_reported")",
-            "usage-source: \(source.rawValue)",
+    var renderedEntries: [Answer.Entry] {
+        var lines: [Answer.Entry] = [
+            .field("usage", .exact(isReported ? "reported" : "not_reported")),
+            .field("usage-source", .exact(source.rawValue)),
         ]
         if let promptTokens {
-            lines.append("usage-prompt-tokens: \(promptTokens)")
+            lines.append(.field("usage-prompt-tokens", .count(promptTokens)))
         }
         if let completionTokens {
-            lines.append("usage-completion-tokens: \(completionTokens)")
+            lines.append(.field("usage-completion-tokens", .count(completionTokens)))
         }
         if let totalTokens {
-            lines.append("usage-total-tokens: \(totalTokens)")
+            lines.append(.field("usage-total-tokens", .count(totalTokens)))
         }
         return lines
+    }
+
+    /// The same lines, for anything that still wants text. Derived from the
+    /// entries so the two cannot come apart.
+    var renderedLines: [String] { Answer(renderedEntries).text.split(separator: "\n").map(String.init) }
+
+    /// What a schema declares about these five keys — read off the widest
+    /// possible observation rather than written out again.
+    static var schemaProperties: [AnswerSchema.Property] {
+        [.init("usage", .string), .init("usage-source", .string),
+         .init("usage-prompt-tokens", .number),
+         .init("usage-completion-tokens", .number),
+         .init("usage-total-tokens", .number)]
     }
 
     /// Usage evidence taken from a completion object that already passed

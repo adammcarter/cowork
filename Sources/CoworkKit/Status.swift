@@ -302,13 +302,29 @@ public extension DispatchStatus {
     /// transport for the same reason: WHERE the exact bytes go in the reply is a
     /// decision, and it is the decision the escaping story rests on.
     func rendered(after expiry: WaitExpiry?, includingExactTask: Bool = false) -> String {
+        answer(after: expiry, includingExactTask: includingExactTask).text
+    }
+
+    /// The same reply as the ONE VALUE both views come off.
+    ///
+    /// This function is where the bytes above were decided, and it still is:
+    /// `rendered` is a fold over what it returns. What changed is that each
+    /// decision is now stated as an ENTRY rather than as an interpolated line,
+    /// so the structured answer is a second walk over the same entries instead
+    /// of a second walk over the same fifty conditions. There is nowhere left to
+    /// put a field that reaches one view and not the other.
+    func answer(after expiry: WaitExpiry?, includingExactTask: Bool = false) -> Answer {
         // THE CONTROL REGION, and it is FIRST because position is the only
         // defence there is. A caller's own task is rendered by this function
         // verbatim, so "above the stdout fence" is a place an attacker reaches;
         // the first line is not. Nothing below line one is cowork instructing
         // anybody, and every reader in this repository is written that way.
-        var lines: [String] = []
-        if let nextCall { lines.append("next: \(nextCall)") }
+        //
+        // Position is a TEXT defence and has no structural analogue, and does
+        // not need one: a key in an object is a key, and a task cannot forge
+        // one. The ordering below is therefore still exactly the text's.
+        var lines: [Answer.Entry] = []
+        if let nextCall { lines.append(.field("next", .exact(nextCall))) }
         // TWO QUESTIONS, and the state alone was never the whole of it. A
         // dispatch that has not ended is a dispatch that MIGHT be watchable;
         // whether there is a mirror to watch is decided by `rendered(for:)`,
@@ -316,17 +332,17 @@ public extension DispatchStatus {
         // An endpoint dispatch is never mirrored, so it is told nothing here
         // rather than handed a command that resolves nothing and exits 66 in
         // silence.
-        if !state.isTerminal, let directive = MonitorDirective.rendered(for: id) {
-            lines.append(directive)
+        if !state.isTerminal {
+            lines += MonitorDirective.entries(for: id)
         }
-        lines.append("id: \(HostileScalars.escaping(id.value))")
+        lines.append(.field("id", .escaped(id.value)))
         // The dispatch a directive is about, named beside it. It is NOT an
         // omission control and must never be sold as one: `next-for` without
         // `next` is *defined* as "no call advances this one", so the omission it
         // would be meant to catch is once again the intended encoding. It is
         // here because naming the dispatch is worth having on its own.
-        lines.append("next-for: \(HostileScalars.escaping(id.value))")
-        lines.append("state: \(state.rawValue)")
+        lines.append(.field("next-for", .escaped(id.value)))
+        lines.append(.field("state", .exact(state.rawValue)))
         // ESCAPED, and it did not have to be until this slice. This line was
         // `backend: \(backend)` interpolated with no renderer anywhere near it
         // — safe for exactly as long as a backend name was a TOML table key,
@@ -339,20 +355,20 @@ public extension DispatchStatus {
         //
         // A safe name passes through byte-identical, so an unremarkable backend
         // renders exactly as it always did.
-        lines.append("backend: \(HostileScalars.escaping(backend))")
+        lines.append(.field("backend", .escaped(backend)))
         // The model as a FACT OF ITS OWN, and only when there is one. A caller
         // watching five dispatches against one row reads it off here rather
         // than re-splitting a name — and a `model:` line on a dispatch that
         // named none would be cowork stating something the caller never
         // supplied.
         if let model {
-            lines.append("model: \(HostileScalars.escaping(model))")
+            lines.append(.field("model", .escaped(model)))
         }
         // Beside the model, on the same rule: shown only where a caller named
         // one, because a line on a dispatch that named none would be cowork
         // stating something nobody supplied.
         if let effort {
-            lines.append("effort: \(HostileScalars.escaping(effort))")
+            lines.append(.field("effort", .escaped(effort)))
         }
         // WHICH SNAPSHOT ADMITTED THIS, under the same key `capabilities` and
         // `hands` already open with, so a caller comparing a finished dispatch
@@ -381,28 +397,11 @@ public extension DispatchStatus {
         // no character to escape and passes through byte-identical, so the
         // three surfaces still compare without translating.
         if let configurationSnapshotRevision {
-            lines.append("configuration-snapshot-revision: "
-                + "\(HostileScalars.escaping(configurationSnapshotRevision))")
+            lines.append(.field("configuration-snapshot-revision",
+                                .escaped(configurationSnapshotRevision)))
         }
         if let origin {
-            lines.append("origin-process-id: \(origin.processID)")
-            lines.append("origin-started-at-seconds: \(origin.startedAt.seconds)")
-            lines.append("origin-started-at-microseconds: \(origin.startedAt.microseconds)")
-            lines.append("origin-launcher-process-id: \(origin.launcherProcessID.map { String($0) } ?? "none observed")")
-            lines.append("origin-launcher-command-display: "
-                + (origin.launcherCommand.map { HostileScalars.escaping($0) } ?? "none observed"))
-            lines.append("origin-terminal-display: "
-                + (origin.terminal.map { HostileScalars.escaping($0) } ?? "none observed"))
-            lines.append("origin-tmux-pane-display: "
-                + (origin.tmuxPane.map { HostileScalars.escaping($0) } ?? "none observed"))
-            lines.append("origin-working-directory-display: "
-                + HostileScalars.escaping(origin.workingDirectory))
-            lines.append("origin-agent-provider-display: "
-                + (origin.agentSession.map { HostileScalars.escaping($0.providerID) }
-                   ?? "none observed"))
-            lines.append("origin-agent-session-display: "
-                + (origin.agentSession.map { HostileScalars.escaping($0.nativeSessionID) }
-                   ?? "none observed"))
+            lines += DispatchOrigin.entries(of: origin)
         }
         // WHICH TEMPLATE composed this task (ADR 013 clause 6), off the record
         // and frozen at admission. The DIGEST is what makes it worth reading: a
@@ -418,9 +417,9 @@ public extension DispatchStatus {
         // their shape on the way back in. A role name this build would serve
         // has no character to escape and passes through byte-identical.
         if let role {
-            lines.append("role: \(HostileScalars.escaping(role.name))")
-            lines.append("role-origin: \(HostileScalars.escaping(role.origin.rawValue))")
-            lines.append("role-digest: \(HostileScalars.escaping(role.digest))")
+            lines.append(.field("role", .escaped(role.name)))
+            lines.append(.field("role-origin", .escaped(role.origin.rawValue)))
+            lines.append(.field("role-digest", .escaped(role.digest)))
         }
         // Said, not omitted: an absent line reads as a workspace nobody
         // recorded, and applying no directory action is a choice somebody made.
@@ -430,7 +429,9 @@ public extension DispatchStatus {
         // of the kind. What it did is narrower and duller, and it is all it may
         // say: it applied no directory-changing action, and whatever the worker
         // can reach it could reach anyway.
-        lines.append("workspace: \(workspace?.path ?? "none applied")")
+        lines.append(.field("workspace",
+                            workspace.map { Answer.Scalar.exact($0.path) }
+                                ?? .exact("none applied")))
         // The path alone conflated two different grants. A local worker and an
         // endpoint handed the same directory rendered identically, while only
         // one of them is enforced by anything — so the line that reads as
@@ -440,7 +441,7 @@ public extension DispatchStatus {
         // be invented: no grant, and a record from before routes were written
         // down. A guessed boundary is worse than an absent one.
         if let workspaceSemantics {
-            lines.append("workspace-semantics: \(workspaceSemantics.rawValue)")
+            lines.append(.field("workspace-semantics", .exact(workspaceSemantics.rawValue)))
         }
         if let expiry {
             // What the CALL established, not what the record says. A wait that
@@ -450,8 +451,9 @@ public extension DispatchStatus {
             // to use a fact it had just acquired. The count is what makes a
             // repeat legible as a repeat; cowork still does not decide when a
             // caller should give up, because it has no basis to.
-            lines.append("wait-expired-after: \(expiry.limit.components.seconds)s")
-            lines.append("waits-expired: \(expiry.count)")
+            lines.append(.field("wait-expired-after",
+                                .exact("\(expiry.limit.components.seconds)s")))
+            lines.append(.field("waits-expired", .count(expiry.count)))
         }
         // A live worker with an entirely silent reply is the stranding this
         // whole feature exists to end. It is a REQUIREMENT and never a call:
@@ -459,15 +461,21 @@ public extension DispatchStatus {
         // `expected_turn_id` it refuses without, so a directive here would be an
         // instruction no agent could carry out.
         if state == .awaitingInput {
-            lines.append("awaiting-input: the message is the caller's to give — "
-                + "cowork has no basis to compose one")
+            lines.append(.field("awaiting-input",
+                                .exact("the message is the caller's to give — "
+                                       + "cowork has no basis to compose one")))
         }
         // What the worker said about stopping, in the worker's own words.
         // Cowork knows it stopped and what it said; that no cowork call could
         // advance this, and that a person is the right actor, are both
         // inventions and neither is here.
         if let declaredStop {
-            lines.append("\(declaredStop.key): \(Self.oneLine(declaredStop.reason))")
+            // FOLDED for the text and RAW for the structure, on the rule every
+            // other caller value here keeps: the fold exists because a newline
+            // turns a value into a field, and a structured member cannot be
+            // turned into one.
+            lines.append(.field(declaredStop.key,
+                                .folded(declaredStop.reason)))
         }
         // THE TASK, AS A BOUNDED HEAD AND THE COUNTS THAT SAY WHAT IS MISSING.
         //
@@ -502,20 +510,21 @@ public extension DispatchStatus {
         // reads. `none supplied` is the renderer's own word for a record from
         // before intents existed; an absent line would read as a build that
         // does not report them.
-        lines.append("intent-display: "
-            + (intent.map { HostileScalars.escaping($0) } ?? "none supplied"))
+        lines.append(.field("intent-display",
+                            intent.map { Answer.Scalar.escaped($0) }
+                                ?? .exact("none supplied")))
         let head = RenderedField.BoundedHead(task, characters: Self.taskHeadCharacters,
                                              within: Self.taskHeadBytes)
-        lines.append(head.displayLine("task"))
+        lines.append(head.displayEntry("task"))
         // Each of the three a FACT OF ITS OWN a caller reads off, never
         // arithmetic it has to do over two other values. A caller whose view is
         // complete is TOLD so — `0` and `none` are stated rather than implied —
         // because making it compare numbers to find out is how a truncated task
         // gets acted on as a whole one.
-        lines.append("task-characters: \(task.count)")
-        lines.append("task-elided-characters: "
-            + "\(task.count - head.charactersRepresented)")
-        lines.append("task-bound-by: \(head.boundBy.rawValue)")
+        lines.append(.field("task-characters", .count(task.count)))
+        lines.append(.field("task-elided-characters",
+                            .count(task.count - head.charactersRepresented)))
+        lines.append(.field("task-bound-by", .exact(head.boundBy.rawValue)))
         // THE CALL that fetches the exact text, ready to send, in the grammar
         // `next:` already uses. Prose a caller has to compose a call FROM is how
         // two callers compose two different calls. It names `dispatch_status`
@@ -523,9 +532,10 @@ public extension DispatchStatus {
         // — prior
         // art for a reply naming another tool is the monitor's terminal block at
         // `LiveMirror.swift:413`.
-        lines.append("task-info: "
-            + Self.call(CoworkTool.status.name, ["id": id.value,
-                                   "detail": TaskDetail.withFullTask.rawValue]))
+        lines.append(.field("task-info",
+                            .exact(Self.call(CoworkTool.status.name,
+                                             ["id": id.value,
+                                              "detail": TaskDetail.withFullTask.rawValue]))))
         // The conversation, before the ending, because a caller reading a live
         // session is reading it to decide what to say next.
         if let session {
@@ -534,42 +544,55 @@ public extension DispatchStatus {
             // name alone cannot say which reviewed version was frozen, and the
             // fingerprint is what proves exact compatibility to a process that
             // never held the driver.
-            lines.append("session-driver: \(session.driver.identifier)")
-            lines.append("session-driver-version: \(session.driver.version)")
-            lines.append("session-driver-fingerprint: \(session.driver.fingerprint)")
-            lines.append("current-turn: \(session.currentTurn)")
+            lines.append(.field("session-driver", .exact(session.driver.identifier)))
+            lines.append(.field("session-driver-version", .exact(session.driver.version)))
+            lines.append(.field("session-driver-fingerprint",
+                                .exact(session.driver.fingerprint)))
+            lines.append(.field("current-turn", .count(session.currentTurn)))
             if let last = session.lastSuccessfulTurn {
-                lines.append("last-successful-turn: \(last)")
+                lines.append(.field("last-successful-turn", .count(last)))
             }
             if let transfer = session.inputTransfer {
-                lines.append("input-transfer: \(transfer.rawValue)")
+                lines.append(.field("input-transfer", .exact(transfer.rawValue)))
             }
             // The turn a caller must NAME to answer this session, and only
             // while there is one to answer. There is no absent, zero, wildcard
             // or latest shortcut, so a caller reads the number here and hands
             // exactly it back.
             if state == .awaitingInput {
-                lines.append("awaiting-reply-to-turn: \(session.currentTurn)")
+                lines.append(.field("awaiting-reply-to-turn", .count(session.currentTurn)))
             }
         }
         if let verdict {
-            lines.append("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))")
+            // The word AND its strength, on one line and in one member. Splitting
+            // them apart in the structure alone would be the structured view
+            // making a decision the text does not, which is exactly the drift
+            // this whole seam exists to make impossible.
+            lines.append(.field("verdict",
+                                .exact("\(verdict.state.rawValue) "
+                                       + "(\(verdict.strength.rawValue))")))
             // The cause the word cannot carry alone. Rendered as its own lines
             // rather than folded into the verdict, because a caller branches on
             // them: `timed_out` does not mean the worker computed too long, and
             // `cancelled` has never meant only that somebody asked.
             switch verdict.cause {
             case let .timedOut(limit, phase):
-                lines.append("timeout-limit: \(limit.rawValue)")
-                if let phase { lines.append("timeout-phase: \(phase.rawValue)") }
+                lines.append(.field("timeout-limit", .exact(limit.rawValue)))
+                if let phase {
+                    lines.append(.field("timeout-phase", .exact(phase.rawValue)))
+                }
             case let .cancelled(cause):
-                lines.append("cancellation-cause: \(cause.rawValue)")
+                lines.append(.field("cancellation-cause", .exact(cause.rawValue)))
             case .none:
                 break
             }
             // One diagnostic per line: they are separate observations, and
-            // joining them loses where one ends and the next begins.
-            lines += verdict.diagnostics.map { "diagnostic: \($0)" }
+            // joining them loses where one ends and the next begins. An ARRAY in
+            // the structure for the same reason — a JSON object cannot hold one
+            // key twice, and a caller reading the third diagnostic must not have
+            // to count lines for it.
+            lines.append(.repeated("diagnostic",
+                                   verdict.diagnostics.map { Answer.Scalar.exact($0) }))
         }
         // What cowork DID about the caller's standing prose, and never what the
         // worker read. Round 1 finding 3: the record carries the stages cowork
@@ -579,35 +602,39 @@ public extension DispatchStatus {
             // The size beside the fact, rather than a bare token and a separate
             // count. It is what lets a later reader tell rules that were in
             // force apart from a caller whose prose was quietly dropped.
-            lines.append("standing.requested=\(standing.requestedBytes)")
+            lines.append(.pair("standing.requested", .count(standing.requestedBytes)))
             // The path too, because it is the one thing that makes the claim
             // checkable: a reader can go and see whether the prose is still
             // there, and against what the worker was launched with.
             if let claim = standing.claim {
-                lines.append("standing.written=\(claim.path)")
+                lines.append(.pair("standing.written", .exact(claim.path)))
             }
             switch standing.carriage {
             case .argv:
-                lines.append("standing.offered=argv")
+                lines.append(.pair("standing.offered", .exact("argv")))
                 // ALWAYS, for the CLI carrier. Cowork cannot see a file being
                 // opened, and prose an agent never read looks exactly like
                 // prose that did not help.
-                lines.append("standing.load=unverified")
+                lines.append(.pair("standing.load", .exact("unverified")))
             case .request:
                 // A DIFFERENT claim rather than a stronger one: it is about the
                 // request cowork sent, so it borrows neither the CLI carrier's
                 // word nor its uncertainty.
-                lines.append("endpoint.standing-in-request")
+                //
+                // A bare token, and its PRESENCE is the whole fact — so the
+                // structure states it as `true` rather than as an empty value,
+                // which would read as something nobody supplied.
+                lines.append(.marker("endpoint.standing-in-request"))
             case .none:
                 break
             }
             if let cleanup = standing.cleanup {
-                lines.append("standing.cleanup=\(cleanup.rawValue)")
+                lines.append(.pair("standing.cleanup", .exact(cleanup.rawValue)))
             }
         }
         // Also said out loud: "nobody looked" is not nothing (ADR 001 clause 7).
-        lines.append("containment: \(containment.rawValue)")
-        lines.append("output: \(outputSettlement.rawValue)")
+        lines.append(.field("containment", .exact(containment.rawValue)))
+        lines.append(.field("output", .exact(outputSettlement.rawValue)))
         // WHICH ANSWER THIS SURFACE IS SERVING, in the same word `output` uses
         // for the same question.
         //
@@ -628,15 +655,16 @@ public extension DispatchStatus {
         // claim, and absence is the one thing a reader cannot trust: nothing
         // renders it, so anybody else's bytes can supply it.
         if let output {
-            lines.append("served: " + (output.extractedBy.map {
-                "extracted_answer (\($0.rawValue))"
-            } ?? "transcript"))
+            lines.append(.field("served",
+                                .exact(output.extractedBy.map {
+                                    "extracted_answer (\($0.rawValue))"
+                                } ?? "transcript")))
         }
         // Usage immediately after output, and only when an observation was
         // recorded. `nil` renders no usage lines at all so a pre-feature record
         // stays byte-identical; an observed `not_reported` still speaks.
         if let usage {
-            lines += usage.renderedLines
+            lines += usage.renderedEntries
         }
         lines += teardownLines
         lines += continuationLines
@@ -648,11 +676,13 @@ public extension DispatchStatus {
             // Loss before content, so a reader cannot take the tail for the
             // whole answer without having been told (ADR 020 clause 5).
             if !output.isComplete {
-                lines.append("output-dropped-bytes: "
-                    + "\(output.standardOutput.droppedBytes + output.standardError.droppedBytes)")
+                lines.append(.field("output-dropped-bytes",
+                                    .count(output.standardOutput.droppedBytes
+                                           + output.standardError.droppedBytes)))
             }
             if !output.standardOutput.isValidText || !output.standardError.isValidText {
-                lines.append("output-not-text: characters were replaced to render this")
+                lines.append(.field("output-not-text",
+                                    .exact("characters were replaced to render this")))
             }
             // What was TAKEN OUT, beside what was dropped and what was mangled,
             // and before the bytes themselves for the same reason as both:
@@ -667,7 +697,7 @@ public extension DispatchStatus {
             // fact is about this dispatch's retained output.
             let redactions = output.standardOutput.redactions + output.standardError.redactions
             if redactions > 0 {
-                lines.append("output-redactions: \(redactions)")
+                lines.append(.field("output-redactions", .count(redactions)))
             }
         }
         // THE RULE EVERYTHING BELOW OBEYS, AND IT ADMITS EXACTLY ONE EXCEPTION.
@@ -721,12 +751,10 @@ public extension DispatchStatus {
             // Labelled and kept apart, because which channel said a thing is
             // part of what it means (ADR 020 clause 2).
             if !output.standardOutput.text.isEmpty {
-                lines.append("--- stdout ---")
-                lines.append(output.standardOutput.text)
+                lines.append(.fenced("stdout", output.standardOutput.text))
             }
             if !output.standardError.text.isEmpty {
-                lines.append("--- stderr ---")
-                lines.append(output.standardError.text)
+                lines.append(.fenced("stderr", output.standardError.text))
             }
         }
         // The prose itself, retained with the dispatch (ADR 025 clause 10) so a
@@ -748,8 +776,7 @@ public extension DispatchStatus {
         // journey's stderr arm reddens and its stdout arm stays green, so each
         // channel is guarded on its own rather than both riding on one assertion.
         if let standing {
-            lines.append("--- standing ---")
-            lines.append(standing.prose)
+            lines.append(.fenced("standing", standing.prose))
         }
         // WHAT THE MIRROR PUBLISHED, AND NOT ONE WORD MORE.
         //
@@ -808,21 +835,29 @@ public extension DispatchStatus {
         // announcing a region it has nothing to put in, and the simpler rule is
         // the one a reader can act on: a reply with no fence has no clock in it
         // and every byte of it is comparable.
+        //
+        // A REGION rather than three more fields, in the structure as well as on
+        // the wire, and for the same reason: a reader that wants "did anything
+        // change?" compares everything outside it. In an object the boundary is
+        // a key, so the same comparison is a key nobody has to parse for.
         if let liveness {
-            lines.append("--- liveness ---")
-            lines.append("worker-output: " + (liveness.isSilent
-                ? "no output yet: nothing written on either channel"
-                : "stdout \(liveness.stdoutBytesRead) B stderr \(liveness.stderrBytesRead) B"))
-            lines.append("mirror-published-ago: \(Self.seconds(liveness.publishedAgo))s")
-            // A FROZEN BEAT WINS and nothing is said about the worker. The
-            // account is the only evidence there is, and a mirror that has
-            // stopped publishing is reporting nothing about anybody — calling a
-            // wedged flusher a silent worker is the exact confusion this
-            // vocabulary exists to end.
-            lines.append("mirror: " + (liveness.isStale
-                ? "stale: the mirror account did not advance; "
-                    + "nothing is known about the worker"
-                : "live"))
+            lines.append(.region("liveness", banner: "liveness", Answer([
+                .field("worker-output", .exact(liveness.isSilent
+                    ? "no output yet: nothing written on either channel"
+                    : "stdout \(liveness.stdoutBytesRead) B "
+                        + "stderr \(liveness.stderrBytesRead) B")),
+                .field("mirror-published-ago",
+                       .exact("\(Self.seconds(liveness.publishedAgo))s")),
+                // A FROZEN BEAT WINS and nothing is said about the worker. The
+                // account is the only evidence there is, and a mirror that has
+                // stopped publishing is reporting nothing about anybody —
+                // calling a wedged flusher a silent worker is the exact
+                // confusion this vocabulary exists to end.
+                .field("mirror", .exact(liveness.isStale
+                    ? "stale: the mirror account did not advance; "
+                        + "nothing is known about the worker"
+                    : "live")),
+            ])))
         }
         // THE EXACT TASK, GENUINELY LAST — after every field cowork writes and
         // after the worker's own channels, and only when a caller asked for it
@@ -838,10 +873,112 @@ public extension DispatchStatus {
         // exact text; it does not take the counts away, or a caller would have to
         // make two calls to learn both.
         if includingExactTask {
-            lines.append("--- task ---")
-            lines.append(task)
+            lines.append(.fenced("task", task))
         }
-        return lines.joined(separator: "\n")
+        return Answer(lines)
+    }
+
+    /// WHAT A STATUS REPLY LOOKS LIKE AS DATA — declared here, beside the
+    /// function that renders it.
+    ///
+    /// **`required` is thirteen keys out of seventy, and that is honest rather
+    /// than lazy.** Almost everything cowork reports about a dispatch is
+    /// conditional: no verdict while it runs, no `origin-*` on a record written
+    /// before origins existed, no transcript until the capture settles, no
+    /// liveness once it has ended. A schema promising any of those would teach a
+    /// client to read a key that will not be there.
+    ///
+    /// Shared by `dispatch_status`, `dispatch_wait`, `dispatch_cancel` and
+    /// `dispatch_finish`, because they share the renderer. A second list for the
+    /// other three would be three more places to forget a field.
+    static var schema: AnswerSchema {
+        AnswerSchema([
+            // The control region.
+            .init("next", .string),
+            .init("monitor", .string),
+            .init("monitor-bound", .string),
+            .init("id", .string, required: true),
+            .init("next-for", .string, required: true),
+            .init("state", .string, required: true),
+            .init("backend", .string, required: true),
+            .init("model", .string),
+            .init("effort", .string),
+            .init("configuration-snapshot-revision", .string),
+        ]
+        + DispatchOrigin.schemaProperties
+        + [
+            .init("role", .string),
+            .init("role-origin", .string),
+            .init("role-digest", .string),
+            .init("workspace", .string, required: true),
+            .init("workspace-semantics", .string),
+            .init("wait-expired-after", .string),
+            .init("waits-expired", .number),
+            .init("awaiting-input", .string),
+            // The worker's own account of stopping, under the key its ending
+            // names. Two keys and never both.
+            .init("needs-input", .string),
+            .init("blocked", .string),
+            .init("intent-display", .string, required: true),
+            .init("task-display", .string, required: true),
+            .init("task-characters", .number, required: true),
+            .init("task-elided-characters", .number, required: true),
+            .init("task-bound-by", .string, required: true),
+            .init("task-info", .string, required: true),
+            .init("session-driver", .string),
+            .init("session-driver-version", .string),
+            .init("session-driver-fingerprint", .string),
+            .init("current-turn", .number),
+            .init("last-successful-turn", .number),
+            .init("input-transfer", .string),
+            .init("awaiting-reply-to-turn", .number),
+            .init("verdict", .string),
+            .init("timeout-limit", .string),
+            .init("timeout-phase", .string),
+            .init("cancellation-cause", .string),
+            .init("diagnostic", .strings),
+            .init("standing.requested", .number),
+            .init("standing.written", .string),
+            .init("standing.offered", .string),
+            .init("standing.load", .string),
+            .init("standing.cleanup", .string),
+            .init("endpoint.standing-in-request", .boolean),
+            .init("containment", .string, required: true),
+            .init("output", .string, required: true),
+            .init("served", .string),
+        ]
+        + UsageEvidence.schemaProperties
+        + [
+            .init("teardown", .string),
+            // An ARRAY even when one word was stated: `teardown-hook` is said
+            // at two places the text keeps apart.
+            .init("teardown-hook", .strings),
+            .init("teardown-hook-exit", .number),
+            .init("teardown-hook-diagnostics", .string),
+            .init("teardown-reclaim", .string),
+            .init("teardown-held-by", .string),
+            .init("attempt-of", .string),
+            .init("predecessor-fingerprint", .string),
+            .init("current-fingerprint", .string),
+            .init("continuation-handle-sent", .string),
+            .init("continuation-handle-returned", .string),
+            .init("continuation", .string),
+            .init("continuation-handle", .string),
+            .init("continuation-witness", .string),
+            .init("output-dropped-bytes", .number),
+            .init("output-not-text", .string),
+            .init("output-redactions", .number),
+            // The fenced regions: somebody else's bytes, whole.
+            .init("stdout", .string),
+            .init("stderr", .string),
+            .init("standing", .string),
+            .init("task", .string),
+            .init("liveness", .object(AnswerSchema([
+                .init("worker-output", .string, required: true),
+                .init("mirror-published-ago", .string, required: true),
+                .init("mirror", .string, required: true),
+            ]))),
+        ])
     }
 
     /// One duration, to a tenth of a second, in the one spelling this surface
@@ -859,7 +996,7 @@ public extension DispatchStatus {
     /// having DECLARED a teardown, so an ordinary record renders
     /// byte-identical to a build that never heard of one.
 //: @use-case:dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
-    private var teardownLines: [String] {
+    private var teardownLines: [Answer.Entry] {
         guard let teardown else { return [] }
         if let fact = teardownFact {
             // Stage zero on its own: the run began and neither stage has
@@ -871,25 +1008,36 @@ public extension DispatchStatus {
             // is NO resume, so the second is said rather than the gap left for
             // a caller to read as a teardown that never happened.
             if fact.hook == nil, fact.reclaim == nil {
-                return [ownedByTheReadingRun ? "teardown: running"
-                                             : "teardown: started-not-resumed"]
+                return [.field("teardown",
+                               .exact(ownedByTheReadingRun ? "running"
+                                                           : "started-not-resumed"))]
             }
             // The two stages as their own lines, never folded: how the hook
             // exited explains nothing about the reclaim, and neither explains
             // the worker's outcome (ADR 027 clause 8).
-            var lines: [String] = []
+            var lines: [Answer.Entry] = []
             if let hook = fact.hook {
                 // The fault FIRST, and it is the whole of what stage one has to
                 // say: a hook that never started or that something else killed
                 // produced no exit and is not the deadline's, and a stage that
                 // renders nothing is read as one that ran (ADR 027 clause 8).
+                // `teardown-hook` is stated more than once — a fault here, the
+                // deadline two lines below with the exit status between them —
+                // so it collects into one array rather than a key a JSON object
+                // could not hold twice.
                 switch hook.fault {
-                case .notStarted: lines.append("teardown-hook: not-started")
-                case .signalled: lines.append("teardown-hook: signalled")
+                case .notStarted:
+                    lines.append(.recurring("teardown-hook", .exact("not-started")))
+                case .signalled:
+                    lines.append(.recurring("teardown-hook", .exact("signalled")))
                 case .none: break
                 }
-                if let exit = hook.exit { lines.append("teardown-hook-exit: \(exit)") }
-                if hook.deadlineExpired { lines.append("teardown-hook: deadline-expired") }
+                if let exit = hook.exit {
+                    lines.append(.field("teardown-hook-exit", .count(Int(exit))))
+                }
+                if hook.deadlineExpired {
+                    lines.append(.recurring("teardown-hook", .exact("deadline-expired")))
+                }
                 // What the hook SAID, wherever the stage did not end cleanly.
                 // The bytes were captured, bounded and made durable and nothing
                 // rendered them, which handed a caller a number and left them
@@ -901,11 +1049,12 @@ public extension DispatchStatus {
                 // be a value that can forge a field of cowork's.
                 if !hook.diagnostics.isEmpty, hook.fault != nil || hook.deadlineExpired
                     || hook.exit != 0 {
-                    lines.append("teardown-hook-diagnostics: \(Self.oneLine(hook.diagnostics))")
+                    lines.append(.field("teardown-hook-diagnostics",
+                                        .folded(hook.diagnostics)))
                 }
             }
             if let reclaim = fact.reclaim {
-                lines.append("teardown-reclaim: \(reclaim.rawValue)")
+                lines.append(.field("teardown-reclaim", .exact(reclaim.rawValue)))
             }
             return lines
         }
@@ -914,11 +1063,11 @@ public extension DispatchStatus {
         guard provisioned, state.isTerminal else { return [] }
         if !teardown.endings.contains(state) {
             // The recorded set is on the record, so the hold is derivable.
-            return ["teardown-held-by: ending_not_in_set"]
+            return [.field("teardown-held-by", .exact("ending_not_in_set"))]
         }
         switch containment {
-        case .fault: return ["teardown-held-by: containment_fault"]
-        case .unchecked: return ["teardown-held-by: containment_unchecked"]
+        case .fault: return [.field("teardown-held-by", .exact("containment_fault"))]
+        case .unchecked: return [.field("teardown-held-by", .exact("containment_unchecked"))]
         case .pending, .clean:
             // The gates released and nothing ran: the crash window, made
             // visible. There is NO resume — a follow-up may legitimately
@@ -927,7 +1076,7 @@ public extension DispatchStatus {
             // hidden: decided, not run, and it will not be run.
             // (`evidence_pending` is folded out here on the plan's ruling —
             // near-unobservable, and not worth a vocabulary word.)
-            return ["teardown: decided-not-run"]
+            return [.field("teardown", .exact("decided-not-run"))]
         }
     }
 //: @use-case:end dispatch.workspace.teardown_after_a_run_waits_for_containment_and_says_so
@@ -947,9 +1096,9 @@ public extension DispatchStatus {
     /// transcript that already settled, and the verdict from comparing it with
     /// what was sent. A record that could be amended after its ending to say it
     /// continued would be an ending revised by evidence (ADR 018 clause 5).
-    private var continuationLines: [String] {
+    private var continuationLines: [Answer.Entry] {
         guard let continuation else { return [] }
-        var lines: [String] = []
+        var lines: [Answer.Entry] = []
         // The handle that came back to THIS dispatch, whoever it was for.
         //
         // Read here and rendered NOWHERE. A handle is a capability — whoever
@@ -962,19 +1111,26 @@ public extension DispatchStatus {
                                                stored: continuationHandle, from: output)
 
         if let attempt = continuation.attempt {
-            lines.append("attempt-of: \(attempt.predecessor)")
+            // `.exact`, exactly as it shipped: these are values cowork minted or
+            // derived, and this refactor changes no byte of any reply. Widening
+            // the escaping here would be a separate fix, and a separate fix
+            // smuggled into a refactor is one nobody reviewed.
+            lines.append(.field("attempt-of", .exact(attempt.predecessor)))
             // The whole acknowledgement, so a later reader sees WHICH transition
             // was approved rather than merely that something was.
             if let acknowledged = attempt.acknowledged {
-                lines.append("predecessor-fingerprint: \(acknowledged.predecessorFingerprint)")
-                lines.append("current-fingerprint: \(acknowledged.currentFingerprint)")
+                lines.append(.field("predecessor-fingerprint",
+                                    .exact(acknowledged.predecessorFingerprint)))
+                lines.append(.field("current-fingerprint",
+                                    .exact(acknowledged.currentFingerprint)))
             }
             // That a handle went out, and never which one. An attempt exists
             // exactly when cowork sent the predecessor's handle back, so the
             // fact is `present` whenever this line is stated at all — and it is
             // stated only on a follow-up, because a dispatch that continued
             // nothing sent nothing.
-            lines.append("continuation-handle-sent: \(HandlePresence.present)")
+            lines.append(.field("continuation-handle-sent",
+                                .exact(HandlePresence.present)))
             // "A handle came back" and "no handle came back at all" are
             // different facts and a caller acts differently on them, so the
             // absence is SAID rather than left out. WHICH handle came back is
@@ -982,9 +1138,10 @@ public extension DispatchStatus {
             // `continued` is the one that went out, `present` beside
             // `unwitnessed` is a different one — so every distinction the bytes
             // carried survives without the bytes.
-            lines.append("continuation-handle-returned: \(HandlePresence.of(returned))")
+            lines.append(.field("continuation-handle-returned",
+                                .exact(HandlePresence.of(returned))))
             if let verdict = continuation.verdict(handleReturned: returned) {
-                lines.append("continuation: \(verdict.rawValue)")
+                lines.append(.field("continuation", .exact(verdict.rawValue)))
             }
         }
         // What this dispatch itself issued, for a successor to use — and whether
@@ -998,8 +1155,9 @@ public extension DispatchStatus {
         // guard above returns — so `absent` is never said about a run that
         // could never have continued.
         if returned != nil {
-            lines.append("continuation-handle: \(HandlePresence.present)")
-            lines.append("continuation-witness: \(continuation.witness.rawValue)")
+            lines.append(.field("continuation-handle", .exact(HandlePresence.present)))
+            lines.append(.field("continuation-witness",
+                                .exact(continuation.witness.rawValue)))
         }
         return lines
     }
@@ -1168,25 +1326,12 @@ public extension DispatchStatus {
     /// to write. Ordinary prose passes through byte-identical, so what a caller
     /// reads back is what the worker declared.
     ///
-    /// The grammar is injective — the backslash is escaped first — so exactly
-    /// one source text decodes from every rendered value. This is the field this
-    /// slice adds and it is well-formed by construction; the general unescaped
-    /// rendering of tasks and diagnostics is a pre-existing defect tracked on its
-    /// own, and deliberately not swept in here.
+    /// The grammar itself now lives on `Answer.Scalar.folded`, where the two
+    /// views of one value are decided together: the text is folded, and the
+    /// structure carries the sentence whole, because a structured member cannot
+    /// become a field and has nothing to be defended from.
     fileprivate static func oneLine(_ text: String) -> String {
-        var folded = ""
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            // First, and that is what keeps the grammar injective: a worker that
-            // writes the two characters `\n` itself gets `\\n` back, which does
-            // not decode to a newline.
-            case "\\": folded += #"\\"#
-            case "\n": folded += #"\n"#
-            case "\r": folded += #"\r"#
-            case let other: folded.unicodeScalars.append(other)
-            }
-        }
-        return folded
+        Answer.Scalar.folding(text)
     }
 }
 

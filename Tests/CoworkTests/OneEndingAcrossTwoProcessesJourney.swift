@@ -70,7 +70,7 @@ struct OneEndingAcrossTwoProcessesJourney {
             + stage.backend("free", running: try stage.script(
                 "free", loiteringWorker(recording: freePids))))
 
-        let cowork = try PostedSession(environment: environment)
+        let cowork = try PostedClient(environment: environment)
         defer {
             cowork.stop()
             stopSurvivors(processesRecorded(in: heldPids, within: 1)
@@ -320,99 +320,4 @@ private func waitForFile(_ path: String, within seconds: TimeInterval = 20) -> B
         usleep(5000)
     }
     return FileManager.default.fileExists(atPath: path)
-}
-
-/// A cowork process a journey can ask something and then LEAVE, while the answer
-/// is still outstanding.
-///
-/// `converse` and `ask` cannot do this. Both wait for each reply before the next
-/// line of the test runs, so a call that is SUPPOSED to be stuck has nowhere to
-/// be observed from — the harness would sit on it for thirty seconds and then
-/// hand back a result with a hole in it, indistinguishable from a cowork that
-/// answered nothing for any other reason. Here the request is posted and the
-/// test carries on, which is the only way to ask whether an answer has arrived
-/// YET and to change the world while it has not.
-private final class PostedSession {
-    private let cowork = Process()
-    private let input = Pipe()
-    private let answers = Answers()
-
-    init(environment: [String: String]) throws {
-        cowork.executableURL = try coworkBinary()
-        cowork.environment = ProcessInfo.processInfo.environment
-            .merging(environment) { _, new in new }
-        let output = Pipe()
-        cowork.standardInput = input
-        cowork.standardOutput = output
-        cowork.standardError = FileHandle.nullDevice
-        try cowork.run()
-
-        // Read on its own thread, for the reason the rest of the harness gives:
-        // `availableData` blocks, so a deadline checked around it could never
-        // fire — and a deadline that cannot fire is exactly what this journey
-        // needs to work.
-        let answers = self.answers
-        let handle = output.fileHandleForReading
-        Thread {
-            var buffer = Data()
-            while true {
-                let chunk = handle.availableData
-                if chunk.isEmpty { return }
-                buffer.append(chunk)
-                while let newline = buffer.firstIndex(of: 0x0A) {
-                    let line = buffer[buffer.startIndex..<newline]
-                    buffer.removeSubrange(buffer.startIndex...newline)
-                    guard !line.isEmpty,
-                          let object = try? JSONSerialization.jsonObject(with: line)
-                              as? [String: Any],
-                          let id = object["id"] as? Int
-                    else { continue }
-                    answers.record(id, object["result"] as? [String: Any]
-                        ?? object["error"] as? [String: Any] ?? [:])
-                }
-            }
-        }.start()
-    }
-
-    func post(_ message: Message) {
-        guard var line = try? JSONSerialization.data(withJSONObject: message.line)
-        else { return }
-        line.append(0x0A)
-        // The throwing write: a cowork that has already gone must fail this
-        // call rather than raise SIGPIPE and take the whole bundle with it.
-        try? input.fileHandleForWriting.write(contentsOf: line)
-    }
-
-    /// The answer to `id` once it arrives, or `nil` for one that has not arrived
-    /// inside `patience`.
-    ///
-    /// `nil` is an OBSERVATION here rather than a failure. It is how a caller
-    /// sees that cowork is still waiting for something, which is the fact this
-    /// journey exists to establish.
-    func reply(to id: Int, within patience: TimeInterval) -> [String: Any]? {
-        let deadline = Date().addingTimeInterval(patience)
-        while Date() < deadline {
-            if let answer = answers.answer(to: id) { return answer }
-            usleep(5000)
-        }
-        return answers.answer(to: id)
-    }
-
-    func stop() {
-        if cowork.isRunning { cowork.terminate() }
-        cowork.waitUntilExit()
-    }
-}
-
-/// What the reader thread has taken off the pipe. A class behind a lock because
-/// the test asks about it from a different thread than the one filling it.
-private final class Answers: @unchecked Sendable {
-    private let lock = NSLock()
-    private var replies: [Int: [String: Any]] = [:]
-
-    func record(_ id: Int, _ reply: [String: Any]) {
-        lock.withLock { replies[id] = reply }
-    }
-
-    func answer(to id: Int) -> [String: Any]? { lock.withLock { replies[id] } }
 }

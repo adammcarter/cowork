@@ -1,0 +1,167 @@
+schema_version: 1
+# WHAT THE TRANSPORT ITSELF OFFERS A CLIENT.
+#
+# Three things the protocol has had all along and cowork wired none of: a
+# server that can say what it is doing, a client that can abandon a call it
+# made, and a tool list a person can pick out of by eye. None of them changes
+# what a worker does; all three change what the other side of the pipe can see
+# and control.
+#
+# The rows are grouped here rather than spread across `dispatch.*` because they
+# share one subject — the surface between a client and cowork — and one rule:
+# each is best-effort and advisory in the specification's own words, so none of
+# them may become something a caller has to do, or something whose absence
+# breaks a call.
+feature:
+  id: protocol
+  name: What the transport offers a client
+  summary: >-
+    A client sets how much it wants to hear and receives cowork's own events; a
+    client that no longer wants an answer stops cowork waiting for it without
+    touching the work; and every tool cowork serves carries the same visual
+    grouping its name does.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: protocol.cowork_says_its_own_events_and_carries_nobody_elses_words
+    title: Cowork sends its own events at the level the client asked for, and no credential, caller task or worker output is ever in one
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, protocol, logging, disclosure]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 7 — a resolved credential may not enter a sink cowork writes"}
+          - {kind: design, ref: "MCP logging: the client sets a minimum level and the server sends notifications/message"}
+    actor: A client watching a cowork session it started
+    intent: See what cowork itself is doing without reading a record, and control how much of it arrives.
+    preconditions:
+      - The client completed the handshake with a server that declares the logging capability.
+    trigger: The client sends `logging/setLevel`, or sends nothing and takes the default.
+    scenarios:
+      - id: protocol.cowork_says_its_own_events_and_carries_nobody_elses_words.main
+        kind: steps
+        steps:
+          - Start cowork against a row that declares a credential, with a fake value in the launch environment.
+          - Dispatch a task whose prose is a planted sentinel, to a worker that prints another.
+          - Read every `notifications/message` the server sent.
+      - id: protocol.cowork_says_its_own_events_and_carries_nobody_elses_words.level
+        kind: steps
+        steps:
+          - Set the level to `warning`, then dispatch a worker that outlives its row's ceiling.
+          - Read every notification and check which levels arrived.
+    observable_outcomes:
+      - A worker being spawned and a dispatch reaching its ending are each sent as an event.
+      - The configuration cowork is serving from is said as counts once the handshake is over.
+      - A bound running out is sent at `warning` and names which bound.
+      - No notification contains the resolved credential, the caller's task, or a byte the worker printed.
+      - A client that asked for `warning` is sent no `debug`, `info` or `notice` event.
+      - The level changes only what cowork says; every tool answers exactly as before.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: protocol.a_client_abandoning_a_call_stops_coworks_wait_and_nothing_else
+    title: A client that abandons a `dispatch_wait` stops cowork waiting, and the dispatch, its record and its worker are exactly as they were
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, adr-019, protocol, cancellation, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 7 — a wait's limit bounds the CALL and never the dispatch"}
+          - {kind: design, ref: "MCP cancellation: advisory, best-effort, and no response is sent for a cancelled request"}
+    actor: An orchestrator that changed its mind about a wait it started
+    intent: Stop waiting for an answer without stopping, altering or endangering the work.
+    preconditions:
+      - A dispatch is live and a `dispatch_wait` on it is outstanding.
+    trigger: The client sends `notifications/cancelled` naming that request.
+    scenarios:
+      - id: protocol.a_client_abandoning_a_call_stops_coworks_wait_and_nothing_else.main
+        kind: steps
+        steps:
+          - Start a worker that loiters, and post a `dispatch_wait` with a long limit without waiting for the answer.
+          - Cancel that request by id.
+          - Ask cowork something else, read the record's bytes, and look for the worker's process.
+      - id: protocol.a_client_abandoning_a_call_stops_coworks_wait_and_nothing_else.harmless
+        kind: steps
+        steps:
+          - Cancel a request id nobody issued, and cancel one that has already been answered.
+          - Send another request.
+    observable_outcomes:
+      - No response is ever sent for the cancelled request.
+      - The dispatch's record is byte-for-byte what it was before the cancellation.
+      - The worker is still running and the dispatch is still in the state it was in.
+      - Cowork goes on answering other calls, including another wait on the same dispatch.
+      - A cancellation naming an unknown or already-answered request changes nothing and is not an error.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: protocol.every_tool_carries_an_icon_or_none_does
+    title: Every tool cowork serves carries an icon, and the icon says which family the tool belongs to
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [invented, judgement, adr-013, protocol, discovery]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: existing-row, ref: "the tool families are the discovery mechanism — CoworkTool"}
+          - {kind: design, ref: "MCP Tool.icons: a URI and an optional MIME type, never a character"}
+    actor: A person scanning a client's tool list
+    intent: Tell cowork's two families apart at a glance, the way the names already do.
+    preconditions:
+      - A cowork server is serving its core tools, and a role template is installed so the list is not only core tools.
+    trigger: The client sends `tools/list`.
+    scenarios:
+      - id: protocol.every_tool_carries_an_icon_or_none_does.main
+        kind: steps
+        steps:
+          - Install a role template and start cowork.
+          - Read `tools/list` and look at every entry's icons.
+    observable_outcomes:
+      - Every tool in the list carries exactly one icon — a half-populated list is worse than an empty one.
+      - Every `dispatch_*` tool and every role tool carries the same icon.
+      - Every `backend_*` tool carries the same icon, and it is not the other one.
+      - The icon is served inline as a data URI with its MIME type, so no image file ships with cowork.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -117,6 +117,29 @@ public struct Hands: Sendable {
         self.maxAttempts = maxAttempts
     }
 
+    /// WHAT `backend_prove` ANSWERS WITH, as data.
+    ///
+    /// `backend` is OPTIONAL because a configuration that names nothing answers
+    /// with the revision alone — the same absence the text has, kept rather than
+    /// filled in with an empty object.
+    ///
+    /// The attempts are a numbered FAMILY rather than an array, because that is
+    /// what the wire calls them: `hands-attempt-1`, `hands-attempt-2`. A caller
+    /// reads `hands-attempts` for how many there are.
+    public static var schema: AnswerSchema {
+        AnswerSchema([
+            .init("configuration-snapshot-revision", .string, required: true),
+            .init("backend", .object(AnswerSchema([
+                .init("backend-display", .string, required: true),
+                .init("backend-id", .string, required: true),
+                .init("transport", .string, required: true),
+                .init("hands", .string, required: true),
+                .init("hands-basis", .string, required: true),
+                .init("hands-attempts", .number, required: true),
+            ], patterned: [.init("^hands-attempt-[0-9]+$", .string)]))),
+        ])
+    }
+
     /// Probe one named backend and render the answer.
     ///
     /// Accepts the same spelling `dispatch` accepts: bare row name, or
@@ -125,6 +148,17 @@ public struct Hands: Sendable {
     /// configuration-rejected checks use the row; dispatch and `backend-id`
     /// keep the full asked-for name.
     public func rendered(for name: String) async throws(Refused) -> String {
+        try await answer(for: name).text
+    }
+
+    /// The same probe as the ONE VALUE both views come off.
+    ///
+    /// The row is a REGION and not a list, because there is at most one of it:
+    /// a probe of one named backend answers about that backend, and a
+    /// configuration that names nothing answers with the revision alone. An
+    /// empty object standing in for the second would be cowork reporting a look
+    /// it never made.
+    public func answer(for name: String) async throws(Refused) -> Answer {
         // Profile filtering BEFORE the vocabulary check (ADR 011 clause 10).
         // Same funnel as `Dispatcher`; unrunnable keys are included because a
         // rejected row is still inside the maskable vocabulary. A masked name
@@ -151,7 +185,7 @@ public struct Hands: Sendable {
         // other two tools — so the answer carries no backend at all.
         if configured.isEmpty {
             let revision = Capabilities.snapshotRevision(of: configuration)
-            return "configuration-snapshot-revision: \(revision)"
+            return Answer([.field("configuration-snapshot-revision", .exact(revision))])
         }
 
         // Same split as dispatch (`ModelBackend`): first slash separates the
@@ -321,20 +355,24 @@ public struct Hands: Sendable {
         hands: String,
         basis: String,
         attempts: [Attempt]
-    ) -> String {
-        var lines: [String] = [
-            RenderedField(name, within: Bound.backendBytes).displayLine("backend"),
-            "backend-id: \(name)",
-            "transport: \(transport)",
-            "hands: \(hands)",
-            "hands-basis: \(basis)",
-            "hands-attempts: \(attempts.count)",
+    ) -> Answer {
+        var lines: [Answer.Entry] = [
+            RenderedField(name, within: Bound.backendBytes).displayEntry("backend"),
+            .field("backend-id", .exact(name)),
+            .field("transport", .exact(transport)),
+            .field("hands", .exact(hands)),
+            .field("hands-basis", .exact(basis)),
+            .field("hands-attempts", .count(attempts.count)),
         ]
+        // NUMBERED BY COWORK, and kept that way in both views. An array under
+        // one key would be a name the text does not use, and the two views may
+        // not disagree about what a key is called — so the schema declares the
+        // family as a pattern instead.
         for (index, attempt) in attempts.enumerated() {
-            lines.append("hands-attempt-\(index + 1): \(attempt.line)")
+            lines.append(.field("hands-attempt-\(index + 1)", .exact(attempt.line)))
         }
         let revision = Capabilities.snapshotRevision(of: configuration)
-        return (["configuration-snapshot-revision: \(revision)"] + [lines.joined(separator: "\n")])
-            .joined(separator: "\n\n")
+        return Answer([.field("configuration-snapshot-revision", .exact(revision)),
+                       .region("backend", Answer(lines), spacing: .block)])
     }
 }

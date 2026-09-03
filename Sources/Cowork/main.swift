@@ -1,4 +1,6 @@
 import CoworkKit
+// For `fcntl` and `F_SETNOSIGPIPE` on cowork's own stdout — see the call site.
+import Darwin
 import Foundation
 import MCP
 
@@ -263,6 +265,10 @@ let listing = Listing(records: records, owner: ownership.epoch)
 /// The bytes live under the same root the records do — one records root is one
 /// trust domain, ownership- and symlink-checked before a single tool is served.
 let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath))
+/// The same bytes, at an address. It is handed the SAME `pages` rather than
+/// building its own, which is what makes "the two doors agree" structural: one
+/// slicer, two renderings, and nowhere to put a second copy of the arithmetic.
+let transcripts = TranscriptResources(records: records, pages: pages)
 /// Built from the same snapshot every other tool is served from (ADR 005 clause
 /// 2), which is what entitles a capability row to report the reader's verdict
 /// verbatim: a second read here could contradict the configuration this server
@@ -328,11 +334,130 @@ for rejection in roles.rejected {
 
 let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
+/// WHAT THIS SERVER OFFERS, and what it deliberately does not.
+///
+/// `resources` is declared with BOTH notification flags explicitly false rather
+/// than absent, because each is a decision somebody made:
+///
+/// ```
+///   subscribe    there is nothing to report. a transcript is not readable
+///                until it seals, and a sealed generation never changes again
+///                — so a subscription could only ever fire once, saying a
+///                thing the read already says.
+///   listChanged  one notification per worker ending AND per reclaim. on a
+///                machine running six lanes that is a firehose, and it buys a
+///                client a re-listing it did not ask for — while an address it
+///                already holds goes on working and one it does not it can
+///                build from the template.
+/// ```
 let server = Server(
     name: "cowork",
     version: coworkReleaseVersion,
-    capabilities: .init(tools: .init())
+    // `logging` because cowork now says what it is doing. Declaring it is what
+    // entitles a client to send `logging/setLevel`; without the declaration the
+    // level is a request cowork answers to nobody's expectation. `resources`
+    // because a worker's transcript now has an address a client can read.
+    capabilities: .init(logging: .init(),
+                        resources: .init(subscribe: false, listChanged: false),
+                        tools: .init())
 )
+
+/// THE CLIENT'S FLOOR, and the queue between cowork's own turns and the wire.
+///
+/// Two halves, and the split is the whole design:
+///
+/// ```
+///   say()      synchronous, called from inside the registry's turn,
+///              gated, and does not wait for anybody
+///   the task   the only thing that awaits the transport
+/// ```
+///
+/// `Registry.claim` and `Registry.registerSpawn` both read, check and install
+/// as one step and say in as many words that nothing there may suspend. A sink
+/// that awaited `server.log` would put a client's stdout reader between a
+/// worker's ending and the record of it — a dispatch delayed by something that
+/// has nothing to do with the dispatch.
+///
+/// **Bounded, and it drops rather than grows.** A client that stops reading is
+/// a client whose log lines have nowhere to go, and an unbounded queue there
+/// grows for as long as the session lasts. What is dropped is a log line and
+/// never a record: everything a diagnostic reports is already durable, and the
+/// diagnostic is the pointer rather than the fact.
+let diagnosticGate = DiagnosticGate()
+let diagnosticQueue = AsyncStream.makeStream(of: DiagnosticEvent.self,
+                                             bufferingPolicy: .bufferingNewest(1024))
+
+final class DiagnosticRelay: DiagnosticSink {
+    let gate: DiagnosticGate
+    let queue: AsyncStream<DiagnosticEvent>.Continuation
+
+    init(gate: DiagnosticGate, queue: AsyncStream<DiagnosticEvent>.Continuation) {
+        self.gate = gate
+        self.queue = queue
+    }
+
+    /// Gated HERE, on the way in, against the level the client holds right now.
+    /// A gate applied at the far end would have cowork queue every debug line a
+    /// client asked never to see, and then throw them away one at a time.
+    func say(_ event: DiagnosticEvent) {
+        guard gate.admits(event) else { return }
+        queue.yield(event)
+    }
+}
+
+let diagnosticRelay = DiagnosticRelay(gate: diagnosticGate,
+                                      queue: diagnosticQueue.continuation)
+
+/// One event, as the protocol carries it: a closed event name and fields whose
+/// values cowork minted or chose from a vocabulary of its own.
+func loggable(_ event: DiagnosticEvent) -> Value {
+    var object: [String: Value] = ["event": .string(event.name)]
+    for (key, field) in event.fields {
+        object[key] = switch field {
+        case let .word(word): .string(word)
+        case let .count(count): .int(count)
+        }
+    }
+    return .object(object)
+}
+
+await server.withMethodHandler(SetLoggingLevel.self) { parameters in
+    // The transport's level and cowork's are the same eight words, and the
+    // mapping is their spelling. A level cowork does not know cannot arrive —
+    // the transport refuses it while decoding — and `info` is what an
+    // impossible value would land on, because a client that asked to hear
+    // something must not be answered with silence.
+    diagnosticGate.set(DiagnosticLevel(rawValue: parameters.level.rawValue) ?? .info)
+    // WHAT THIS SERVER IS SERVING FROM, said as the first thing a client hears.
+    //
+    // Here rather than on `initialized`, because until this call there is
+    // nobody to tell: the gate is silent until a client asks, so a
+    // configuration line emitted at the handshake would be dropped by every
+    // client and delivered to none. Asking to hear is the moment it becomes
+    // worth saying.
+    //
+    // The counts and nothing else. "Why can I not see my backend" is answered
+    // by three numbers — how many rows loaded, how many were refused, how many
+    // roles are served — and the names would be configuration text on a channel
+    // that carries cowork's own facts.
+    diagnosticRelay.say(.configurationLoaded(
+        backends: configuration.backends.count,
+        unrunnable: configuration.unrunnableBackends.count,
+        roles: roles.roles.count))
+    return Empty()
+}
+
+await registry.diagnose(with: diagnosticRelay)
+
+/// One of cowork's two family pictures, as the transport carries an icon.
+///
+/// The translation and nothing else, which is this file's whole job: the
+/// drawing, the MIME type and the sizes are CoworkKit's, beside the names and
+/// the hints they belong to, because a picture written here would be a second
+/// place for a tool's family to be decided.
+func drawn(_ icon: ToolIcon) -> Icon {
+    Icon(src: icon.source, mimeType: icon.mimeType, sizes: icon.sizes)
+}
 
 /// The four schema fragments a role tool shares with `dispatch`, written ONCE.
 ///
@@ -633,14 +758,28 @@ struct ToolVocabulary {
     }
 
     func serving(_ description: String) -> Tool {
-        // The title and the hints come from `CoworkTool`, never from here: a
-        // second place to write them is a second place for them to disagree
-        // with the name they belong to.
+        // The title, the hints, the picture and the OUTPUT SCHEMA all come
+        // from `CoworkTool`, never from here: a second place to write any of
+        // them is a second place for them to disagree with the name they belong
+        // to.
         guard let known = CoworkTool(rawValue: tool) else {
             // A role tool, which has no entry in the core registry. It keeps
             // the name as its own title rather than gaining a sentence cowork
-            // would have to invent from a template somebody else wrote.
-            return Tool(name: tool, description: description, inputSchema: inputSchema)
+            // would have to invent from a template somebody else wrote — but
+            // it ANSWERS in the shape every role tool answers in, which is one
+            // dispatch's mint plus the template that composed it, so it
+            // declares that.
+            //
+            // It is DRAWN, too, and drawn as a dispatch: a role is one
+            // ordinary dispatch from a named template (ADR 013 clause 3), and a
+            // tool list where some entries carry a picture and some do not is
+            // worse than one where none does — a client renders what it is
+            // given, so the undrawn tool reads as the odd one out rather than
+            // as the one nobody drew.
+            return Tool(name: tool, description: description,
+                        inputSchema: inputSchema,
+                        outputSchema: schema(CoworkTool.roleSchema),
+                        icons: [drawn(CoworkTool.Family.dispatch.icon)])
         }
         return Tool(name: tool, title: known.title, description: description,
                     inputSchema: inputSchema,
@@ -648,7 +787,9 @@ struct ToolVocabulary {
                                        readOnlyHint: known.isReadOnly,
                                        destructiveHint: known.isDestructive,
                                        idempotentHint: known.isIdempotent,
-                                       openWorldHint: known.isOpenWorld))
+                                       openWorldHint: known.isOpenWorld),
+                    outputSchema: schema(known.outputSchema),
+                    icons: [drawn(known.family.icon)])
     }
 
     /// The refusal, or nil when every key is one this tool declares.
@@ -1401,13 +1542,53 @@ await server.withMethodHandler(ListTools.self) { _ in
 /// on the difference the ADRs draw without parsing English. The protocol has
 /// only "this is an error"; the tag is what carries the rest.
 func failed(_ kind: String, _ message: String) -> CallTool.Result {
+    // NO STRUCTURED CONTENT, deliberately. A refusal is not an instance of the
+    // tool's output schema — a client validating one against it would reject
+    // cowork's own message — and the two words a caller branches on, `refused`
+    // and `fault`, are already carried where they always were.
     CallTool.Result(content: [.text(text: "\(kind): \(message)",
                                     annotations: nil, _meta: nil)], isError: true)
 }
 
-func succeeded(_ message: String) -> CallTool.Result {
-    CallTool.Result(content: [.text(text: message, annotations: nil, _meta: nil)], isError: false)
+/// One answer, both ways: the text a person reads, and the same value as data.
+///
+/// The two cannot come apart, because they are two views of ONE `Answer` that
+/// CoworkKit built. Nothing here re-derives anything — this file joins and
+/// converts, exactly as it always has.
+func succeeded(_ answer: Answer) -> CallTool.Result {
+    // The optional is spelled out because the SDK carries two initialisers here
+    // — one taking a `Value?` and one taking anything `Codable` and encoding it
+    // — and a bare `Value` picks the throwing generic. This is the one that
+    // hands the value across as it stands.
+    let structured: Value? = value(answer.structured)
+    return CallTool.Result(content: [.text(text: answer.text,
+                                           annotations: nil, _meta: nil)],
+                           structuredContent: structured,
+                           isError: false)
 }
+
+/// CoworkKit's value tree as the SDK's.
+///
+/// Total and mechanical, which is what makes it safe to have at all: there is
+/// no branch here that could decide anything, so nothing in this conversion can
+/// disagree with the answer it converts. `CoworkKit` cannot import MCP — what
+/// the tools mean lives there and the transport lives here — so the crossing
+/// happens once, in five lines.
+func value(_ answer: AnswerValue) -> Value {
+    switch answer {
+    case let .string(text): .string(text)
+    case let .number(number): .int(number)
+    case let .boolean(state): .bool(state)
+    case let .list(values): .array(values.map(value))
+    case let .object(members):
+        .object(Dictionary(members.map { ($0.key, value($0.value)) },
+                           uniquingKeysWith: { _, last in last }))
+    }
+}
+
+/// A schema as the SDK carries one. The same conversion, so a tool's declared
+/// shape and its answers are serialised by one function.
+func schema(_ schema: AnswerSchema) -> Value { value(schema.document) }
 
 /// The lines every tool that can return while its dispatch is still live puts
 /// FIRST — the directive, and the dispatch it is about.
@@ -1422,7 +1603,7 @@ func succeeded(_ message: String) -> CallTool.Result {
 /// A dispatch that had already ended by the time its identifier came back is a
 /// dispatch nothing advances, and telling its caller to wait would be cowork
 /// stating something it had not established.
-func directing(_ id: DispatchID) -> [String] {
+func directing(_ id: DispatchID) -> [Answer.Entry] {
     // The record cannot be read? Then cowork has established nothing about what
     // advances this and says nothing about it. Never a directive derived from a
     // guess, which is the same class of defect as calling an unreadable key a
@@ -1436,10 +1617,9 @@ func directing(_ id: DispatchID) -> [String] {
     // command itself will search, which is the same root this file computes at
     // the top with byte-identical logic. Mint and command therefore cannot
     // disagree about whether there is anything to watch.
-    let directive = MonitorDirective.rendered(for: id)
-    return (next.map { ["next: \($0)"] } ?? [])
-        + (directive.map { [$0] } ?? [])
-        + ["next-for: \(id.value)"]
+    return (next.map { [Answer.Entry.field("next", .exact($0))] } ?? [])
+        + MonitorDirective.entries(for: id)
+        + [.field("next-for", .exact(id.value))]
 }
 
 /// What `dispatch` and `follow_up` answer with: the directive, the identifier,
@@ -1450,11 +1630,11 @@ func directing(_ id: DispatchID) -> [String] {
 /// that looked anywhere else for a directive would accept a forged one. It moves
 /// into a field of its own. The cost is real, was named in advance, and is paid
 /// by every caller that used to read a mint reply whole.
-func minted(_ id: DispatchID) -> String {
+func minted(_ id: DispatchID) -> Answer {
     let lines = directing(id)
-    return (lines.prefix(lines.count - 1)
-        + ["id: \(id.value)"]
-        + lines.suffix(1)).joined(separator: "\n")
+    return Answer(Array(lines.prefix(lines.count - 1))
+        + [.field("id", .exact(id.value))]
+        + Array(lines.suffix(1)))
 }
 
 /// What a role tool answers with: everything `dispatch` says, plus which
@@ -1475,16 +1655,16 @@ func minted(_ id: DispatchID) -> String {
 /// Ordered BEFORE the task and after every field cowork writes, for the same
 /// reason the task is last: both sections carry text cowork did not author.
 func mintedRole(_ id: DispatchID, _ role: Role, task: String,
-                standing: String?) -> String {
+                standing: String?) -> Answer {
     let lines = directing(id)
-    return (lines.prefix(lines.count - 1)
-        + ["id: \(id.value)",
-           "role: \(role.name)",
-           "role-origin: \(role.origin.rawValue)",
-           "role-digest: \(role.digest)"]
-        + lines.suffix(1)
-        + (standing.map { ["--- standing ---", $0] } ?? [])
-        + ["--- task ---", task]).joined(separator: "\n")
+    return Answer(Array(lines.prefix(lines.count - 1))
+        + [.field("id", .exact(id.value)),
+           .field("role", .exact(role.name)),
+           .field("role-origin", .exact(role.origin.rawValue)),
+           .field("role-digest", .exact(role.digest))]
+        + Array(lines.suffix(1))
+        + (standing.map { [Answer.Entry.fenced("standing", $0)] } ?? [])
+        + [.fenced("task", task)])
 }
 
 /// How long `wait` holds when the caller named no limit.
@@ -2072,12 +2252,12 @@ func replied(_ arguments: [String: Value]) async -> CallTool.Result {
         // `awaiting_input` and then left it out of the carriers, which is the
         // original bug one step later: obey the directive and you are stranded,
         // worker live and nothing telling you what advances it.
-        return succeeded((directing(id) + ["""
-        reply-admission: committed
-        in-response-to-turn: \(admission.inResponseTo)
-        turn-id: \(admission.turnID)
-        input-transfer: pending
-        """]).joined(separator: "\n"))
+        return succeeded(Answer(directing(id) + [
+            .field("reply-admission", .exact("committed")),
+            .field("in-response-to-turn", .count(admission.inResponseTo)),
+            .field("turn-id", .count(admission.turnID)),
+            .field("input-transfer", .exact("pending")),
+        ]))
     case let .failure(refusal):
         return failed("refused", refusal.message)
     }
@@ -2175,7 +2355,7 @@ func reported(_ arguments: [String: Value],
         // exact task goes when one was asked for: this file passes the decision
         // along and does not make it.
         return succeeded(try status.of(value)
-            .rendered(after: expiry, includingExactTask: detail == .withFullTask))
+            .answer(after: expiry, includingExactTask: detail == .withFullTask))
     } catch let refusal as Status.Refused {
         switch refusal {
         case let .noSuchDispatch(id): return failed("refused", "no such dispatch: \(id.value)")
@@ -2307,23 +2487,24 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
             // progress, then the continuation when more remain. The progress
             // line appears on FILTERED pages only — an unfiltered page below
             // stays byte-identical to what shipped.
-            var pieces = page.rows.map(\.rendered)
-            pieces.append("advanced-this-page: \(page.advancedThisPage)")
+            var pieces: [Answer.Entry] = [.list("dispatches", page.rows.map(\.answer))]
+            pieces.append(.field("advanced-this-page", .count(page.advancedThisPage),
+                                 spacing: .block))
             if let next = page.nextCursor {
-                pieces.append("cursor: \(next)")
+                pieces.append(.field("cursor", .exact(next), spacing: .block))
             }
-            return succeeded(pieces.joined(separator: "\n\n"))
+            return succeeded(Answer(pieces))
         }
         let page = try listing.page(after: cursor, maxRows: maxRows)
         // Rows apart by a blank line; one `cursor` line at the end, and ONLY
-        // when more remain — its absence is how a traversal ends. The line
-        // spelling is CoworkKit's (`DispatchRow.rendered`); this layer only
-        // joins pieces, so nothing here decides anything.
-        var text = page.rows.map(\.rendered).joined(separator: "\n\n")
+        // when more remain — its absence is how a traversal ends. The row
+        // spelling is CoworkKit's (`DispatchRow.answer`); this layer only joins
+        // pieces, so nothing here decides anything.
+        var pieces: [Answer.Entry] = [.list("dispatches", page.rows.map(\.answer))]
         if let next = page.nextCursor {
-            text += (text.isEmpty ? "" : "\n\n") + "cursor: \(next)"
+            pieces.append(.field("cursor", .exact(next), spacing: .block))
         }
-        return succeeded(text)
+        return succeeded(Answer(pieces))
     } catch let refusal as ListFilter.Refusal {
         // A declared argument whose VALUE cowork cannot answer — a different
         // contract from the stray-key refusal above, and the message keeps
@@ -2371,11 +2552,11 @@ func listedTags(_ arguments: [String: Value]) -> CallTool.Result {
 
     do {
         let page = try listing.currentTags(sessionRoot: sessionRoot, after: cursor, maxRows: maxRows)
-        var text = page.rows.map(\.rendered).joined(separator: "\n\n")
+        var pieces: [Answer.Entry] = [.list("tags", page.rows.map(\.answer))]
         if let next = page.nextCursor {
-            text += (text.isEmpty ? "" : "\n\n") + "cursor: \(next)"
+            pieces.append(.field("cursor", .exact(next), spacing: .block))
         }
-        return succeeded(text)
+        return succeeded(Answer(pieces))
     } catch let refusal as Listing.Refused {
         switch refusal {
         case let .cursorInvalid(reason):
@@ -2407,8 +2588,8 @@ func enumerated(_ arguments: [String: Value]) async -> CallTool.Result {
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try await capabilities.rendered(narrowedTo: backend,
-                                                         credentials: providerCredentials))
+        return succeeded(try await capabilities.answer(narrowedTo: backend,
+                                                       credentials: providerCredentials))
     } catch {
         return failed("refused", error.message)
     }
@@ -2429,8 +2610,8 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await catalogue.rendered(narrowedTo: backend,
-                                                      credentials: providerCredentials))
+        return succeeded(try await catalogue.answer(narrowedTo: backend,
+                                                    credentials: providerCredentials))
     } catch {
         return failed("refused", error.text)
     }
@@ -2450,7 +2631,7 @@ func proven(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await hands.rendered(for: backend))
+        return succeeded(try await hands.answer(for: backend))
     } catch {
         return failed("refused", error.message)
     }
@@ -2485,7 +2666,39 @@ func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
-func waited(_ arguments: [String: Value]) async -> CallTool.Result {
+/// **The one tool that can be abandoned mid-call**, so the one that throws.
+///
+/// A client that sends `notifications/cancelled` for a request has said it no
+/// longer wants the answer. The transport cancels this handler's task; the
+/// registry gives the waiter back; and then this function has a perfectly good
+/// reply in its hands for a caller that has gone. Returning it would put a
+/// response on the wire for a request the specification says gets none —
+/// advisory cancellation honoured everywhere except the one place it is
+/// observable. So the answer is thrown away rather than sent, here, where the
+/// fact that the caller left is still known.
+///
+/// **It is `dispatch_wait` and nothing else, and the other long calls were
+/// looked at rather than assumed away.** Three of them can run for more than an
+/// instant:
+///
+/// ```
+///   backend_prove     up to 60s per attempt, two attempts
+///   backend_list      a bounded probe per row: a program run, or one GET
+///   backend_models    the same, for one row
+/// ```
+///
+/// None of them is made cancellable, and for one reason each time: each is
+/// already running something — a real worker, a program, a request — whose own
+/// bound is what stops it, and cowork abandoning its wait would leave that
+/// running with nobody holding the result. What a caller would gain is a reply
+/// suppressed; what it would cost is a probe nothing accounts for. `dispatch_wait`
+/// is different because it holds NOTHING: it is pure waiting, so stopping it
+/// costs exactly nothing and frees a slot that had no reader.
+///
+/// Every remaining tool answers in about ten milliseconds, so a cancellation for
+/// one has almost certainly been overtaken by its own reply — and cancellation
+/// is best-effort in the specification's own words, which covers exactly that.
+func waited(_ arguments: [String: Value]) async throws -> CallTool.Result {
     let tool = CoworkTool.wait.name
     // A key nobody declared is a key nobody reads, and on THIS tool the silence
     // is at its most expensive. A caller that spells the limit `seconds` and is
@@ -2507,6 +2720,10 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "\(tool) needs timeout_seconds as a number of seconds")
     }
     let held = await registry.held(DispatchID(value: value), for: limit)
+    // Nothing is undone here and nothing needs to be: the wait touched no
+    // record, started nothing and stopped nothing, so throwing away the answer
+    // is the whole of what abandoning it costs.
+    try Task.checkCancellation()
     // Rendered from the store rather than from the record the wait returned, so
     // one reader decides what a dispatch looks like. A second rendering here
     // would be this file deciding something.
@@ -2573,7 +2790,7 @@ func paged(_ arguments: [String: Value]) -> CallTool.Result {
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try pages.page(OutputPages.Request(
+        return succeeded(try pages.answer(OutputPages.Request(
             id: DispatchID(value: value), source: source, cursor: cursor,
             maxBytes: maxBytes, asText: asText)))
     } catch {
@@ -2598,7 +2815,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case CoworkTool.models.name: await catalogued(request.arguments ?? [:])
     case CoworkTool.prove.name: await proven(request.arguments ?? [:])
     case CoworkTool.cancel.name: await cancelled(request.arguments ?? [:])
-    case CoworkTool.wait.name: await waited(request.arguments ?? [:])
+    case CoworkTool.wait.name: try await waited(request.arguments ?? [:])
     case CoworkTool.reply.name: await replied(request.arguments ?? [:])
     case CoworkTool.finish.name: await finished(request.arguments ?? [:])
     case CoworkTool.output.name: paged(request.arguments ?? [:])
@@ -2627,6 +2844,77 @@ await server.withMethodHandler(CallTool.self) { request in
     }
 }
 
+// MARK: What a worker produced, at an address
+//
+// Translation and nothing else, exactly like every tool above it: the address
+// grammar, the bound, the four answers and the listing walk all live in
+// `TranscriptResources`, where a test can reach them without a transport.
+
+await server.withMethodHandler(ListResources.self) { request in
+    let page: TranscriptResources.Page
+    do {
+        page = try transcripts.page(after: request.cursor)
+    } catch let refusal as TranscriptResources.Refused {
+        throw MCPError.serverError(code: refusal.code, message: refusal.message)
+    }
+    return ListResources.Result(
+        resources: page.resources.map {
+            Resource(name: $0.name, uri: $0.uri, title: $0.title,
+                     description: $0.description, mimeType: $0.mimeType)
+        },
+        nextCursor: page.nextCursor)
+}
+
+await server.withMethodHandler(ListResourceTemplates.self) { _ in
+    let template = TranscriptResources.template
+    return ListResourceTemplates.Result(templates: [
+        Resource.Template(uriTemplate: template.uriTemplate, name: template.name,
+                          title: template.title, description: template.description,
+                          mimeType: template.mimeType),
+    ])
+}
+
+await server.withMethodHandler(ReadResource.self) { request in
+    let read: TranscriptResources.Read
+    do {
+        read = try transcripts.read(request.uri)
+    } catch let refusal as TranscriptResources.Refused {
+        // The CODE carries the distinction, not only the English: a client
+        // branches on -32002 (there is no such transcript) differently from
+        // -32602 (that is not an address), and a build that answered both the
+        // same would send a caller back to check its URI grammar over a
+        // dispatch that had simply been forgotten.
+        throw MCPError.serverError(code: refusal.code, message: refusal.message)
+    }
+    // COWORK'S OWN ACCOUNT FIRST, ALWAYS, AND THE BYTES SECOND.
+    //
+    // Two content items rather than one with the facts in `_meta`, because a
+    // client is free to ignore `_meta` and a model reading this will not see
+    // it — and the fact most worth not missing is `whole: false`. A truncated
+    // transcript a reader takes for the whole one is the silent loss this
+    // surface exists to refuse.
+    var contents: [Resource.Content] = [
+        .text(read.header, uri: read.uri, mimeType: TranscriptResources.textMimeType,
+              _meta: .init(additionalFields: ["cowork.dev/part": .string("header")])),
+    ]
+    switch read.payload {
+    case let .text(text):
+        contents.append(.text(text, uri: read.uri, mimeType: TranscriptResources.textMimeType,
+                              _meta: .init(additionalFields:
+                                  ["cowork.dev/part": .string("payload")])))
+    case let .bytes(bytes):
+        contents.append(.binary(bytes, uri: read.uri, mimeType: TranscriptResources.byteMimeType,
+                                _meta: .init(additionalFields:
+                                    ["cowork.dev/part": .string("payload")])))
+    case .none:
+        // Deliberately nothing. An empty payload beside `state: purged` invites
+        // a reader to treat the emptiness as the answer, and "the bytes were
+        // taken away" is not "the worker said nothing".
+        break
+    }
+    return ReadResource.Result(contents: contents)
+}
+
 /// The never-spawned pass (risk R3), BEFORE a single tool is served.
 ///
 /// A crash between provisioning and the spawn strands a directory at the ROOT,
@@ -2646,6 +2934,35 @@ await server.withMethodHandler(CallTool.self) { request in
 _ = teardownRunner.sweepNeverSpawned(records: records)
 
 try await server.start(transport: StdioTransport())
+
+/// **Cowork may not die of a client that left.**
+///
+/// Until diagnostics, cowork wrote to stdout only in answer to a request, so a
+/// write always had a reader by construction. A log line does not: it is sent
+/// when something happens, and what happens may be the client exiting. A write
+/// to a pipe with no reader raises SIGPIPE, whose default action terminates the
+/// process — so a session ending in the ordinary way could take cowork down by
+/// signal while it was still draining its workers.
+///
+/// `F_SETNOSIGPIPE` turns that into `EPIPE` on this descriptor, which the send
+/// path already treats as an ordinary error. The same call the guardian's own
+/// writer makes, for the same reason, one descriptor over.
+_ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+
+/// The one thing that awaits the transport on a diagnostic's behalf.
+///
+/// Started AFTER the transport is serving, because `server.log` on a server
+/// with no connection is an error rather than a wait — and one reader rather
+/// than a task per event, so the order cowork said things in is the order a
+/// client reads them.
+let diagnostics = Task {
+    for await event in diagnosticQueue.stream {
+        // A log line that could not be sent is not an incident. The client may
+        // have gone, and the fact the line pointed at is already in the record.
+        try? await server.log(level: LogLevel(rawValue: event.level.rawValue) ?? .info,
+                              logger: "cowork", data: loggable(event))
+    }
+}
 
 /// The age sweep, on the way up but behind the handshake.
 ///
@@ -2670,6 +2987,17 @@ let expiry = Task.detached(priority: .background) {
 
 await server.waitUntilCompleted()
 
+// COWORK STOPS TALKING WHEN THE CLIENT STOPS LISTENING, and it stops here
+// rather than at the end. The transport is finished, so the only thing left to
+// hear a diagnostic is a pipe whose other end has usually gone — and the drain
+// below commits an ending for every live dispatch, which is a burst of events
+// with nobody to read them. The reader is STOPPED rather than drained: a
+// diagnostic is for somebody who is listening, the endings it would describe
+// are in the records either way, and this is what keeps cowork's departure the
+// silent one it has always been.
+diagnostics.cancel()
+diagnosticQueue.continuation.finish()
+
 // The barrier, and the reason `main` does not simply return. Cowork's workers
 // are its own children: leaving without ending them would hand every live
 // dispatch to nobody, and a record left `running` with its owner gone is work
@@ -2683,3 +3011,7 @@ await registry.shutdown()
 // age rule would otherwise only run on the roots whose sessions happened to
 // live long enough, which is not a rule at all.
 await expiry.value
+
+// And the reader, which was stopped above and is joined here so nothing is
+// left running when `main` returns.
+await diagnostics.value

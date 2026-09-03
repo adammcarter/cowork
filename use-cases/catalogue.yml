@@ -1,29 +1,11 @@
 schema_version: 1
-# WHAT AN ENDPOINT SAYS IT OFFERS — AND THE THING IT REFUSES TO SAY.
-#
-# The eleventh tool, and the first that was allowed to CONTACT the hosts it
-# names. `capabilities` now makes the same read-only GET to observe whether an
-# endpoint answers and discards the body; this tool reads and validates the
-# listing itself — the distinct, stronger claim a caller asks for by name.
-#
-# Every row here is about the same discipline the rest of cowork is about: a
-# listing is what a service OFFERS and never what this machine can RUN. Measured
-# 2026-08-09 by dispatching for real — a model the gateway catalogues still fails
-# if the login is not entitled to it, if the account has no credit, or if no key
-# for it exists here.
 feature:
   id: catalogue
   name: Asking each configured endpoint what models it offers
-  summary: >-
-    A caller choosing a model has no way to know what a configured endpoint holds
-    without asking it. `catalogue` asks — one plain GET each, live, no cache — and
-    renders what came back in cowork's own words. It never upgrades a listing into
-    a claim about runnability, because entitlement, billing and whether a key
-    exists are invisible to a model list and surface only by dispatching.
+  summary: A caller choosing a model has no way to know what a configured endpoint holds without asking it. `catalogue` asks — one plain GET each, live, no cache — and renders what came back in cowork's own words. It never upgrades a listing into a claim about runnability, because entitlement, billing and whether a key exists are invisible to a model list and surface only by dispatching.
 metadata:
   owner: cowork
   lifecycle: active
-
 use_cases:
   - id: catalogue.an_endpoints_own_listing_comes_back_whole
     title: A caller sees every model an endpoint listed, counted, in the order it listed them
@@ -31,14 +13,19 @@ use_cases:
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, catalogue]
+    tags:
+      - traced
+      - decided
+      - catalogue
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: measurement, ref: "2026-08-09: five configured providers answered 342 models in one call, 0.12s to 1.27s each"}
-          - {kind: defect, ref: "the first build rendered every model TWICE — the row already carried its lines and the bounding pass appended them again"}
+          - kind: measurement
+            ref: "2026-08-09: five configured providers answered 342 models in one call, 0.12s to 1.27s each"
+          - kind: defect
+            ref: the first build rendered every model TWICE — the row already carried its lines and the bounding pass appended them again
     actor: A caller — a person or an orchestrating model — choosing which model to dispatch to
     intent: Find out what a configured endpoint actually holds, rather than guessing a name.
     preconditions:
@@ -65,25 +52,30 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_listing_is_never_a_claim_about_running
     title: A CLI row says cowork did not ask, and never that the program has nothing to offer
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, catalogue]
+    tags:
+      - traced
+      - decided
+      - catalogue
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: measurement, ref: "2026-08-09 by dispatching for real: zen/claude-opus-4-8 failed unentitled, opencode-go/claude-opus-4-8 failed 401 CreditsError, omlx failed for a key that was not on the machine — none of it visible to /v1/models"}
-          - {kind: measurement, ref: "`opencode models` exists and lists 8 models where its gateway catalogues 61, so borrowing one list for the other row would be an inference"}
+          - kind: measurement
+            ref: "2026-08-09 by dispatching for real: zen/claude-opus-4-8 failed unentitled, opencode-go/claude-opus-4-8 failed 401 CreditsError, omlx failed for a key that was not on the machine — none of it visible to /v1/models"
+          - kind: measurement
+            ref: "`opencode models` exists and lists 8 models where its gateway catalogues 61, so borrowing one list for the other row would be an inference"
     actor: A caller reading a catalogue that contains rows it cannot use
     intent: Tell a backend cowork did not ask about from one that answered nothing.
     preconditions:
@@ -106,41 +98,33 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
-  # Written 2026-08-13 to record behaviour cowork ALREADY HAS and already tests.
-  # The four arms at ACatalogueIsWhatAnEndpointOffersJourney.swift:158-292 passed
-  # with no row declaring any of them, and no pagination row existed at all.
-  # They were NOT folded into `an_endpoints_own_listing_comes_back_whole`: that
-  # row asserts what a WHOLE listing renders, and stretching its span over arms
-  # about listings that are NOT whole would read as proof for a behaviour it
-  # never states.
-  #
-  # NOTE, on the fourth arm only: `an_endpoints_own_listing_comes_back_whole`
-  # separately states the count rule ("The `model-count` equals the number of
-  # `model-id` lines beneath it"), and `counts what it rendered when the listing
-  # does not fit in one answer` is the only arm in the tree that can FALSIFY it —
-  # every other arm serves three models, far inside the bound, where the offered
-  # and rendered counts are necessarily equal. Spans cannot overlap, so that arm
-  # is anchored here, and that row keeps the claim without this proof of it.
   - id: catalogue.a_listing_that_is_not_whole_is_never_rendered_as_a_catalogue
     title: A listing cowork cannot vouch for as whole is never given the word `catalogue`, and a bounded answer counts only what it showed
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, catalogue, truthfulness]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: measurement, ref: "2026-08-13: the four arms at Tests/CoworkTests/ACatalogueIsWhatAnEndpointOffersJourney.swift:158-292 pass, and were declared by no row in this file until this one"}
-          - {kind: defect, ref: "Foundation keeps the LAST of a repeated JSON key, so a decode alone reads `has_more: false` from a body that opens by saying it is not whole; the scan that refuses the duplicate has to run BEFORE the object exists, and nothing that sends a well-formed body can tell whether it is there"}
-          - {kind: defect, ref: "the failure this row is named to prevent: a build rendering the readable subset of an unwhole body under the word `catalogue` is indistinguishable, to a caller, from an endpoint that genuinely offers only that subset"}
+          - kind: measurement
+            ref: "2026-08-13: the four arms at Tests/CoworkTests/ACatalogueIsWhatAnEndpointOffersJourney.swift:158-292 pass, and were declared by no row in this file until this one"
+          - kind: defect
+            ref: "Foundation keeps the LAST of a repeated JSON key, so a decode alone reads `has_more: false` from a body that opens by saying it is not whole; the scan that refuses the duplicate has to run BEFORE the object exists, and nothing that sends a well-formed body can tell whether it is there"
+          - kind: defect
+            ref: "the failure this row is named to prevent: a build rendering the readable subset of an unwhole body under the word `catalogue` is indistinguishable, to a caller, from an endpoint that genuinely offers only that subset"
     actor: A caller who will stop asking once it believes it has the whole list
     intent: Never mistake a partial listing for everything an endpoint offers.
     preconditions:
@@ -166,25 +150,31 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_listing_that_did_not_happen_says_which_stop_it_reached
     title: A listing that did not happen names its own reason, in cowork's closed vocabulary
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-032, catalogue]
+    tags:
+      - traced
+      - decided
+      - adr-032
+      - catalogue
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never an absent credential"}
-          - {kind: defect, ref: "an adversarial round found the first design labelling a row `asked_the_endpoint` for a credential that failed before a socket was opened"}
+          - kind: adr
+            ref: ADR 032 clause 14 — a source fault is never an absent credential
+          - kind: defect
+            ref: an adversarial round found the first design labelling a row `asked_the_endpoint` for a credential that failed before a socket was opened
     actor: A caller whose endpoint did not answer
     intent: Know which of several different fixes applies.
     preconditions:
@@ -210,25 +200,31 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_model_identifier_cannot_forge_a_line
     title: A model id is rendered exactly or its whole backend fails, and can never manufacture a field
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: rare
-    tags: [traced, decided, catalogue, security]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "an adversarial round found that rendering ids exactly — the fix for an earlier truncation complaint — let `{\"id\":\"safe\\nbackend-id: forged\"}` manufacture a field"}
-          - {kind: measurement, ref: "a configured model on this machine has ordinary spaces in its name, so refusing the whole space category would refuse the machine"}
+          - kind: defect
+            ref: 'an adversarial round found that rendering ids exactly — the fix for an earlier truncation complaint — let `{"id":"safe\nbackend-id: forged"}` manufacture a field'
+          - kind: measurement
+            ref: a configured model on this machine has ordinary spaces in its name, so refusing the whole space category would refuse the machine
     actor: A caller feeding a model id straight back into `dispatch`
     intent: Hold the exact bytes that name the model, and never read a field an endpoint invented.
     preconditions:
@@ -253,24 +249,29 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.narrowing_narrows_the_contact_and_not_just_the_answer
     title: Asking about one backend contacts one backend
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, catalogue, security]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "`Capabilities.rendered` builds every row and then filters — harmless while the work is local, and a way for an unrelated endpoint to observe and delay a call about a different backend once it is networked"}
+          - kind: defect
+            ref: "`Capabilities.rendered` builds every row and then filters — harmless while the work is local, and a way for an unrelated endpoint to observe and delay a call about a different backend once it is networked"
     actor: A caller asking about one endpoint while others are configured
     intent: Ask one host without every other configured host learning that the question was asked.
     preconditions:
@@ -294,24 +295,29 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.the_snapshot_revision_identifies_the_row_it_answered_about
     title: Two configurations that would send different requests never claim to be one snapshot
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
-    tags: [traced, decided, adr-005, catalogue]
+    tags:
+      - traced
+      - decided
+      - adr-005
+      - catalogue
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "REPRODUCED against the installed binary 2026-08-09: two configurations differing only in `credential = env:KEY_ONE` vs `env:KEY_TWO` rendered the same configuration-snapshot-revision, and so did two differing only in chat_path"}
+          - kind: defect
+            ref: "REPRODUCED against the installed binary 2026-08-09: two configurations differing only in `credential = env:KEY_ONE` vs `env:KEY_TWO` rendered the same configuration-snapshot-revision, and so did two differing only in chat_path"
     actor: A caller checking whether the facts it holds are still current
     intent: Detect that the configuration behind an answer has changed.
     preconditions:
@@ -335,26 +341,36 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_masked_backend_is_neither_listed_nor_offered
     title: A backend the selected profiles mask gets no listing row, is never asked, and is never offered as an alternative
     lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-011, adr-012, catalogue, profiles, security]
+    tags:
+      - traced
+      - decided
+      - adr-011
+      - adr-012
+      - catalogue
+      - profiles
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 011 clause 10 — profile filtering is applied before enumeration; a masked backend does not appear as an alternative in that project"}
-          - {kind: defect, ref: "measured 2026-08-13: Catalogue.rendered(narrowedTo:credentials:) reads backends.keys, unrunnableBackends.keys and providers and applies no visibility funnel at all"}
-          - {kind: defect, ref: "catalogue is the heavier leak of the two enumerating tools: it does not merely observe that a host answered, it sends this project's credential and reads a whole model listing back from an endpoint the project may not name"}
+          - kind: adr
+            ref: ADR 011 clause 10 — profile filtering is applied before enumeration; a masked backend does not appear as an alternative in that project
+          - kind: defect
+            ref: "measured 2026-08-13: Catalogue.rendered(narrowedTo:credentials:) reads backends.keys, unrunnableBackends.keys and providers and applies no visibility funnel at all"
+          - kind: defect
+            ref: "catalogue is the heavier leak of the two enumerating tools: it does not merely observe that a host answered, it sends this project's credential and reads a whole model listing back from an endpoint the project may not name"
     actor: A project that selected a profile narrower than the machine's whole configuration
     intent: See what the endpoints this project may use are serving, without a masked endpoint being contacted on its behalf.
     preconditions:
@@ -380,46 +396,52 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_cli_rows_models_are_listed
     title: A caller sees which models a CLI row's own program offers, not just which endpoints exist
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, catalogue, cli]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - cli
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "the per-model CLI rows collapsed on 2026-09-02: the model moved into the backend id and the effort became its own dispatch argument, leaving a caller two free strings and nothing saying which strings exist"}
-          - {kind: measurement, ref: "2026-09-03, four configured programs on this machine: one answers a structured listing of 7 models over stdio JSON-RPC in 0.13s; two print listings of 7 and 221 lines in 1.22s and 0.97s; the fourth has no models subcommand at all"}
+          - kind: defect
+            ref: "the per-model CLI rows collapsed on 2026-09-02: the model moved into the backend id and the effort became its own dispatch argument, leaving a caller two free strings and nothing saying which strings exist"
+          - kind: measurement
+            ref: "2026-09-03, four configured programs on this machine: one answers a structured listing of 7 models over stdio JSON-RPC in 0.13s; two print listings of 7 and 221 lines in 1.22s and 0.97s; the fourth has no models subcommand at all"
     actor: A caller — a person or an orchestrating model — choosing which backend to dispatch to
     intent: Find out what a configured CLI row can actually run, rather than guessing a model name.
     preconditions:
-      - "A configuration holds a `[cli.*]` row whose `[cli.*.models]` table selects a reviewed source."
+      - A configuration holds a `[cli.*]` row whose `[cli.*.models]` table selects a reviewed source.
     trigger: A caller asks what each configured backend offers.
     scenarios:
       - id: catalogue.a_cli_rows_models_are_listed.main
         kind: steps
         steps:
-          - "Ask for the catalogue against a snapshot holding a row whose program answers a structured listing."
-          - "Read the row's `model-count` and the `model-id` lines beneath it."
-          - "Ask again against a row whose program only PRINTS its listing, and read what the row is called."
-          - "Ask against a configuration holding both a program row and an endpoint row."
+          - Ask for the catalogue against a snapshot holding a row whose program answers a structured listing.
+          - Read the row's `model-count` and the `model-id` lines beneath it.
+          - Ask again against a row whose program only PRINTS its listing, and read what the row is called.
+          - Ask against a configuration holding both a program row and an endpoint row.
     observable_outcomes:
       - "A row whose source structurally identifies models renders `listing: catalogue` with one `model-id` per model, in the order the source gave them."
-      - "Every `model-id` is exact bytes a caller pastes into `dispatch` as `<backend>/<model-id>`; an identifier cowork cannot render exactly fails the whole backend rather than being escaped or dropped."
-      - "The `model-count` equals the number of `model-id` lines beneath it."
+      - Every `model-id` is exact bytes a caller pastes into `dispatch` as `<backend>/<model-id>`; an identifier cowork cannot render exactly fails the whole backend rather than being escaped or dropped.
+      - The `model-count` equals the number of `model-id` lines beneath it.
       - "A row whose program only prints renders `listing: transcribed` with `printed-line` values — the program's own words, under a key that says so, never `model-id`."
-      - "A `default-model-id` names which model a bare dispatch to the row runs, where the source says so and never otherwise."
-      - "One call answers about programs and endpoints together, and the endpoint path is unchanged."
-      - "Narrowing to one backend runs that row's program and starts no other."
+      - A `default-model-id` names which model a bare dispatch to the row runs, where the source says so and never otherwise.
+      - One call answers about programs and endpoints together, and the endpoint path is unchanged.
+      - Narrowing to one backend runs that row's program and starts no other.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -427,42 +449,48 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_models_accepted_efforts_are_listed_where_the_source_says
     title: A caller sees which efforts each model accepts, so a dispatch does not invent one
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, catalogue, cli]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - cli
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: measurement, ref: "2026-09-03: a real program reports six efforts for its default model — low, medium, high, xhigh, max, ultra — and four for an older one, so a set that fits one model is wrong for its neighbour"}
-          - {kind: defect, ref: "`effort` became a free dispatch argument with no vocabulary attached to it, and an agent has no way to tell `xhigh` from `max` for a given model without being told"}
+          - kind: measurement
+            ref: "2026-09-03: a real program reports six efforts for its default model — low, medium, high, xhigh, max, ultra — and four for an older one, so a set that fits one model is wrong for its neighbour"
+          - kind: defect
+            ref: "`effort` became a free dispatch argument with no vocabulary attached to it, and an agent has no way to tell `xhigh` from `max` for a given model without being told"
     actor: A caller deciding how hard to ask a model to think
     intent: Name an effort the model actually accepts.
     preconditions:
-      - "A configuration holds a row whose source reports per-model efforts."
+      - A configuration holds a row whose source reports per-model efforts.
     trigger: A caller asks what a backend offers before dispatching with an effort.
     scenarios:
       - id: catalogue.a_models_accepted_efforts_are_listed_where_the_source_says.main
         kind: steps
         steps:
-          - "Ask for the catalogue against a row whose source declares efforts for one model and none for another."
-          - "Read the `model-effort` and `model-default-effort` lines beneath each `model-id`."
-          - "Ask against a row whose source is a printed listing, which names no efforts at all."
+          - Ask for the catalogue against a row whose source declares efforts for one model and none for another.
+          - Read the `model-effort` and `model-default-effort` lines beneath each `model-id`.
+          - Ask against a row whose source is a printed listing, which names no efforts at all.
     observable_outcomes:
-      - "Each model carries one `model-effort` line per effort its source declared, in the order declared, each on its own line as exact bytes."
-      - "A `model-default-effort` names what runs when a dispatch names none, where the source says."
-      - "A model whose source said nothing about efforts carries none, because absent means the source said nothing and never that the answer is no."
-      - "An effort cowork cannot render exactly fails the whole backend, on the same rule an identifier keeps, because an effort is a value a caller pastes back into `dispatch`."
+      - Each model carries one `model-effort` line per effort its source declared, in the order declared, each on its own line as exact bytes.
+      - A `model-default-effort` names what runs when a dispatch names none, where the source says.
+      - A model whose source said nothing about efforts carries none, because absent means the source said nothing and never that the answer is no.
+      - An effort cowork cannot render exactly fails the whole backend, on the same rule an identifier keeps, because an effort is a value a caller pastes back into `dispatch`.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -470,42 +498,48 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_row_declaring_no_models_source_says_not_queried
     title: A row that names no models source still says only that cowork did not ask
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, catalogue, cli]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - cli
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 007 clause 5 — configuration selects a reviewed identifier and authors nothing; a row that selects none is a row cowork has no way to ask"}
-          - {kind: defect, ref: "`not_queried` has always meant `cowork did not ask` and never `this program has nothing to offer`; a build that quietly reused the word for a program that failed would erase the distinction the word exists for"}
+          - kind: adr
+            ref: ADR 007 clause 5 — configuration selects a reviewed identifier and authors nothing; a row that selects none is a row cowork has no way to ask
+          - kind: defect
+            ref: "`not_queried` has always meant `cowork did not ask` and never `this program has nothing to offer`; a build that quietly reused the word for a program that failed would erase the distinction the word exists for"
     actor: Anyone reading a catalogue for a configuration that predates the models table
     intent: Tell a row nobody has configured a source for from a row whose source failed.
     preconditions:
-      - "A configuration holds a `[cli.*]` row with no `[cli.*.models]` table."
+      - A configuration holds a `[cli.*]` row with no `[cli.*.models]` table.
     trigger: A caller asks what each configured backend offers.
     scenarios:
       - id: catalogue.a_row_declaring_no_models_source_says_not_queried.main
         kind: steps
         steps:
-          - "Ask for the catalogue against a row that declares no models table, and read its listing word."
-          - "Confirm the row carries no count of any kind and no lines beneath it."
-          - "Ask against a row the configuration reader refused, which has no program to run."
+          - Ask for the catalogue against a row that declares no models table, and read its listing word.
+          - Confirm the row carries no count of any kind and no lines beneath it.
+          - Ask against a row the configuration reader refused, which has no program to run.
     observable_outcomes:
       - "A row declaring no models source renders `listing: not_queried` and nothing beneath it."
-      - "No program is started for such a row."
-      - "A row the reader refused says the same thing, because there is no program for cowork to ask."
-      - "Every configuration written before the models table existed keeps loading and keeps answering exactly as it did."
+      - No program is started for such a row.
+      - A row the reader refused says the same thing, because there is no program for cowork to ask.
+      - Every configuration written before the models table existed keeps loading and keeps answering exactly as it did.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -513,46 +547,54 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: catalogue.a_models_source_that_fails_names_the_stop
     title: A models source that fails says which stop it reached, in cowork's own word
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, catalogue, cli, security]
+    tags:
+      - traced
+      - decided
+      - catalogue
+      - cli
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 4 — a refusal a caller cannot branch on without parsing English is not a refusal"}
-          - {kind: measurement, ref: "2026-09-03: a real row whose credential resolved to a stale exported value came back `command_failed` with `exit:1`, and the same row with no credential anywhere came back `credential_missing` in 0.01s with no process started"}
-          - {kind: defect, ref: "a program is free to print the credential it was handed; without replacement at the read boundary a transcript is a route for a resolved secret back out of cowork"}
+          - kind: adr
+            ref: ADR 016 clause 4 — a refusal a caller cannot branch on without parsing English is not a refusal
+          - kind: measurement
+            ref: "2026-09-03: a real row whose credential resolved to a stale exported value came back `command_failed` with `exit:1`, and the same row with no credential anywhere came back `credential_missing` in 0.01s with no process started"
+          - kind: defect
+            ref: a program is free to print the credential it was handed; without replacement at the read boundary a transcript is a route for a resolved secret back out of cowork
     actor: Anyone whose configured program cannot answer
     intent: Know which fix to apply, without reading English and without being shown anything the program wrote as though it were cowork's own words.
     preconditions:
-      - "A configuration holds rows whose programs fail in different ways."
+      - A configuration holds rows whose programs fail in different ways.
     trigger: A caller asks what each configured backend offers.
     scenarios:
       - id: catalogue.a_models_source_that_fails_names_the_stop.main
         kind: steps
         steps:
-          - "Ask against a program that prints a plausible listing and then exits non-zero."
-          - "Ask against a program that never ends, and time how long the answer takes."
-          - "Ask against a program that says more than the byte bound allows."
-          - "Ask against a row whose declared credential resolves to nothing."
+          - Ask against a program that prints a plausible listing and then exits non-zero.
+          - Ask against a program that never ends, and time how long the answer takes.
+          - Ask against a program that says more than the byte bound allows.
+          - Ask against a row whose declared credential resolves to nothing.
     observable_outcomes:
-      - "A program that ends without succeeding renders `command_failed` with its ending as the value, and nothing it printed is rendered — cowork does not overrule a program about its own success."
-      - "A program that hangs is stopped by cowork's own bound and renders `timeout`; the whole process group goes, so a helper it started does not outlive the question."
-      - "A program past the byte bound renders `response_too_large` rather than a shortened listing, because a listing cut in the middle is a caller told a model does not exist."
-      - "A credential that resolves to nothing renders `credential_missing` with the reference cowork was given, and no program is started at all."
-      - "The resolved credential appears nowhere in the answer, including inside a transcript of what the program itself printed."
-      - "Every fault word is from cowork's own closed vocabulary; no fault carries text a program chose."
+      - A program that ends without succeeding renders `command_failed` with its ending as the value, and nothing it printed is rendered — cowork does not overrule a program about its own success.
+      - A program that hangs is stopped by cowork's own bound and renders `timeout`; the whole process group goes, so a helper it started does not outlive the question.
+      - A program past the byte bound renders `response_too_large` rather than a shortened listing, because a listing cut in the middle is a caller told a model does not exist.
+      - A credential that resolves to nothing renders `credential_missing` with the reference cowork was given, and no program is started at all.
+      - The resolved credential appears nowhere in the answer, including inside a transcript of what the program itself printed.
+      - Every fault word is from cowork's own closed vocabulary; no fault carries text a program chose.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -560,7 +602,99 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: catalogue.a_backends_models_are_a_list_and_each_models_efforts_stay_under_it
+    title: A backend's models are a list, and each model's efforts stay under the model they belong to
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - judgement
+      - catalogue
+      - answers
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - kind: defect
+            ref: an effort read at the backend rather than at the model has a caller sending `max` at a model that wants `low`
+    actor: An agent choosing a model and an effort for a dispatch
+    intent: Name one model and an effort that model actually takes.
+    preconditions:
+      - A CLI row declares a models source whose program identifies models structurally.
+    trigger: The agent asks `backend_models`.
+    scenarios:
+      - id: catalogue.a_backends_models_are_a_list_and_each_models_efforts_stay_under_it.main
+        kind: steps
+        steps:
+          - Ask a row whose program offers two models, one declaring two efforts and one declaring none.
+          - Read the structured answer.
+    observable_outcomes:
+      - Each configured backend is one element of a list rather than a block a caller has to split on blank lines.
+      - Each model is one element, and its efforts are its own — never flattened to the backend.
+      - A model the source said nothing about states no efforts at all, rather than an empty set.
+      - The identifiers are the exact bytes a caller pastes back as `<row>/<model-id>`.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: catalogue.a_transcribed_line_is_escaped_on_the_wire_and_whole_in_the_data
+    title: A transcribed line keeps its escaping on the wire and arrives whole as data
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - judgement
+      - catalogue
+      - answers
+      - escaping
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - kind: adr
+            ref: ADR 020 clause 5 — evidence cowork altered is known to be altered before it is read
+    actor: An agent reading a listing cowork did not parse
+    intent: Read a program's own words without a terminal escape reaching a display, and without the data being a rendering.
+    preconditions:
+      - A CLI row's models source only prints, so the listing is transcribed rather than catalogued.
+    trigger: The agent asks `backend_models`.
+    scenarios:
+      - id: catalogue.a_transcribed_line_is_escaped_on_the_wire_and_whole_in_the_data.main
+        kind: steps
+        steps:
+          - Ask a row whose program prints a line carrying an ANSI escape.
+          - Read both the text and the structured content.
+    observable_outcomes:
+      - The wire shows the escape as a visible token and carries no raw escape at all.
+      - The data carries the program's own bytes, whole.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none

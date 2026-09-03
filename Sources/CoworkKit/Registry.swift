@@ -146,6 +146,10 @@ public actor Registry {
     /// counts a worker nobody can command.
     private var live: [DispatchID: LaunchToken] = [:]
 
+    /// Where this registry says what it is doing, or `nil` for a registry
+    /// nobody asked to speak. See `diagnose(with:)`.
+    private var diagnostics: (any DiagnosticSink)?
+
     /// The guardian carrying out each dispatch's endings.
     ///
     /// Held here because an ending has to be CAUSED as well as decided, and the
@@ -606,12 +610,14 @@ public actor Registry {
         do {
             switch try records.spawned(id, owner: owner) {
             case let .committed(generation):
+                say(.workerSpawned(dispatch: id))
                 return .`continue`(generation, durability: .committed)
             case let .installedButNotFlushed(generation, _):
                 // A worker exists and every reader can see that it does. The
                 // uncertainty is only whether the record survives a power cut,
                 // and containing a live worker over that would throw away work
                 // that is going perfectly well (ADR 018 clause 17).
+                say(.workerSpawned(dispatch: id))
                 return .`continue`(generation, durability: .uncertain)
             case let .notCommitted(because):
                 // A process exists that cowork could not write down. Leaving it
@@ -1107,6 +1113,7 @@ public actor Registry {
         do {
             switch try records.settle(id, as: verdict, with: nil, owner: owner) {
             case let .committed(generation):
+                sayIfABoundRanOut(id, verdict)
                 return .won(generation, durability: .committed)
             case let .installedButNotFlushed(generation, _):
                 // A win, and deliberately — the asymmetry with `authorizeLaunch`,
@@ -1119,6 +1126,7 @@ public actor Registry {
                 // is only whether the ending survives a power cut, and that
                 // travels with the answer instead of deciding it
                 // (ADR 018 clause 17).
+                sayIfABoundRanOut(id, verdict)
                 return .won(generation, durability: .uncertain)
             case let .notCommitted(because):
                 return .persistenceFault(because)
@@ -1140,6 +1148,22 @@ public actor Registry {
             // must not be dressed up as either a win or a refusal.
             return .persistenceFault("\(error)")
         }
+    }
+
+    /// A bound running out, said out loud — and ONLY from the ending that
+    /// actually stood.
+    ///
+    /// `claim` is the single funnel every ending goes through, which is what
+    /// makes one call site here enough: the ceiling, the three session bounds
+    /// and the endpoint deadline all reach a caller as a `timed_out` verdict
+    /// claimed here. Emitting at each of those sites instead would be five
+    /// places for the next bound to be added and forgotten.
+    ///
+    /// A LOST claim says nothing. Another ending won, and the bound this call
+    /// measured did not decide anything.
+    private func sayIfABoundRanOut(_ id: DispatchID, _ verdict: Verdict) {
+        guard case let .timedOut(limit, _) = verdict.cause else { return }
+        say(.boundExpired(dispatch: id, limit: limit))
     }
 
     /// Write down the evidence that arrives after the ending has been
@@ -1189,6 +1213,12 @@ public actor Registry {
                 usage: usage, continuationHandle: continuationHandle)
             switch durability {
             case .committed:
+                // The dispatch is genuinely over: the ending is committed and
+                // the evidence for it is written down. Said here rather than at
+                // the claim because a record whose verdict has won and whose
+                // transcript has not arrived is not finished with — it is the
+                // state `wait` deliberately does not return on.
+                say(.workerReaped(dispatch: id, state: current.state))
                 // The teardown trigger, and ONLY here: the gate reads the
                 // durability of the install this call just made, so an
                 // evidence write the device never promised — one a power cut
@@ -1196,8 +1226,10 @@ public actor Registry {
                 triggerTeardown(for: current, containment: containment)
             case .installedButNotFlushed:
                 // Visible and unproven: not a settlement fault, and not a
-                // committed settle either — the directory is held.
-                break
+                // committed settle either — the directory is held. Every reader
+                // can see the evidence, so it is said: what is uncertain is
+                // whether it survives a power cut, not whether it happened.
+                say(.workerReaped(dispatch: id, state: current.state))
             case let .notCommitted(because):
                 noteSettlementFault(id, because: because)
             }
@@ -1403,8 +1435,30 @@ public actor Registry {
         // `withCheckedContinuation` runs on this actor before the suspension
         // takes effect, so the read and the registration are one turn and
         // nothing can settle inside it.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiting[id, default: [:]][ticket] = continuation
+        //
+        // **AND THE CALLER MAY LEAVE.** A client that abandons the request this
+        // wait is answering used to leave cowork holding the wait until its own
+        // limit ran out — nothing lost, because a wait touches nothing, but a
+        // slot occupied for a reader that will never read it. The cancellation
+        // handler gives the waiter back the moment its caller has gone, and it
+        // does so by exactly the route the timeout uses: remove this ONE
+        // continuation and resume it. Nothing is written, no ending is
+        // invented, and no other waiter is disturbed.
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                // Already gone before the registration, which the handler below
+                // cannot catch: it runs on this actor and this body is running
+                // on it now, so an `abandon` it enqueued could not have
+                // interleaved. Answering here rather than registering is what
+                // keeps that case from waiting out the whole limit.
+                guard !Task.isCancelled else { return continuation.resume() }
+                waiting[id, default: [:]][ticket] = continuation
+            }
+        } onCancel: {
+            // An ordinary turn on this actor, for the reason the expiry gives:
+            // a release running concurrently with a settlement would be two
+            // claims on one continuation, and resuming one twice traps.
+            Task { await self.abandon(ticket, of: id) }
         }
         expiry.cancel()
         // Whether this call's OWN ceiling is what released it, taken from the
@@ -1458,6 +1512,30 @@ public actor Registry {
     /// this one does. Set once, by the composition root.
     public func serveTurnsWith(_ launcher: any SessionTurnLauncher) {
         turnLauncher = launcher
+    }
+
+    /// Say what this registry is doing, from here on.
+    ///
+    /// Attached the same way and for the same reason as the turn launcher: the
+    /// thing that carries a diagnostic to a client is the transport, and the
+    /// transport is built after this actor. A registry nobody attaches one to
+    /// says nothing and behaves exactly as it always did — silence is the
+    /// default, so no test, no tool and no second process acquires a channel
+    /// merely by existing.
+    public func diagnose(with sink: any DiagnosticSink) {
+        diagnostics = sink
+    }
+
+    /// One event, if anybody is listening.
+    ///
+    /// **Synchronous, by contract.** It is called from `claim` and
+    /// `registerSpawn`, whose comments say in as many words that nothing there
+    /// may suspend: an `await` between reading a record and committing over it
+    /// would let a second claim run in the gap. `DiagnosticSink.say` is
+    /// therefore non-suspending, and the sink's own job is to hand the event on
+    /// without waiting for a reader.
+    private func say(_ event: DiagnosticEvent) {
+        diagnostics?.say(event)
     }
 
     /// Watch this session: its turns, its declarations and its three bounds.
@@ -2571,6 +2649,12 @@ public actor Registry {
     /// replace one silence with another — the waiters are released by the
     /// caller regardless.
     private func noteSettlementFault(_ id: DispatchID, because reason: String) {
+        // Said whether or not the note itself lands. The fault happened; a
+        // reader watching this session should not have to find it later in a
+        // status they had no reason to read. The REASON stays behind: it is the
+        // store's free text — a path, a system error — and a diagnostic carries
+        // cowork's own facts and nothing anybody else wrote.
+        say(.settlementFaulted(dispatch: id))
         guard let current = try? records.record(id) else { return }
         _ = try? records.failSettlement(id, expecting: current.generation,
                                         because: reason, owner: owner)
@@ -2584,6 +2668,26 @@ public actor Registry {
     private func release(_ id: DispatchID) {
         guard let pending = waiting.removeValue(forKey: id) else { return }
         for continuation in pending.values { continuation.resume() }
+    }
+
+    /// One waiter's CALLER has gone.
+    ///
+    /// The expiry's twin, and everything it deliberately does NOT do is the
+    /// point. It marks no `ranOut`, because no limit ran out — a wait released
+    /// this way learned that its caller left, which is a different thing from a
+    /// ceiling and must not be reported as one. It counts nothing towards
+    /// `waitsRunOut`, because nothing about this dispatch has run out. It writes
+    /// nothing at all: the record, the worker and every other waiter are exactly
+    /// as they were.
+    ///
+    /// A ticket with no continuation is a wait that has already been answered,
+    /// and this is a no-op for it. Cancellation is advisory in the specification
+    /// and best-effort here: arriving too late is the ordinary case, not a
+    /// failure.
+    private func abandon(_ ticket: Ticket, of id: DispatchID) {
+        guard let continuation = waiting[id]?.removeValue(forKey: ticket) else { return }
+        if waiting[id]?.isEmpty == true { waiting[id] = nil }
+        continuation.resume()
     }
 
     /// One waiter's limit ran out.

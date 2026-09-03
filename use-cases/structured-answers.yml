@@ -1,0 +1,103 @@
+schema_version: 1
+# WHAT AN AGENT READS. Every tool cowork serves answers in `key: value` text —
+# good for a person, and a regular expression for everybody else. These rows are
+# about the other half of the same answer: the SAME facts as data, beside the
+# text rather than instead of it, and a declared shape a client can check.
+feature:
+  id: answers
+  name: Answers an agent can read without parsing
+  summary: >-
+    Every tool answers with structured content alongside its text, and declares
+    an output schema describing it. The text is unchanged and stays: it is what
+    a person reads and what some clients show. What is new is that a caller
+    wanting a model id, a cursor or a worker's bytes reads a key instead of
+    cutting a value out of a line.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: answers.every_tool_answers_with_structured_content
+    title: Every tool answers with structured content beside its text, and the two say the same thing
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, answers, mcp, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "an agent parsed `key: value` replies with regular expressions all night and misread a field"}
+          - {kind: design, ref: "MCP structuredContent — the same answer as data, beside the text rather than instead of it"}
+    actor: An orchestrating agent reading a tool's answer
+    intent: Read a field off the answer instead of cutting it out of a line with a regular expression.
+    preconditions:
+      - Cowork is serving its tools over MCP.
+    trigger: The agent calls any tool cowork serves.
+    scenarios:
+      - id: answers.every_tool_answers_with_structured_content.main
+        kind: steps
+        steps:
+          - Ask `tools/list` for every served name.
+          - Call each of them once, including a role tool, so nothing is covered by a hand-written list.
+          - Compare every statement the text makes against the structured content, and the reverse.
+    observable_outcomes:
+      - Every successful reply carries structured content as well as its text.
+      - "Every `key: value` the text states, the data states — and nothing the data states is absent from the text."
+      - A value the text escapes arrives in the data unescaped, so a caller can hand it straight back.
+      - A bounded `-display` value is the same in both views, because that surface does not serve the exact value at all.
+      - A refusal carries no structured content, because a refusal is not an instance of the tool's output.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: answers.every_tool_declares_an_output_schema
+    title: Every tool declares an output schema, and its own answers satisfy it
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, judgement, answers, mcp, contract]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - {kind: design, ref: "output schemas are declared beside the code that renders them and reached through CoworkTool"}
+    actor: A client deciding what it may read off a tool's answer
+    intent: Know before calling what the answer will look like, and which fields are only sometimes there.
+    preconditions:
+      - Cowork is serving its tools over MCP.
+    trigger: The client reads `tools/list`.
+    scenarios:
+      - id: answers.every_tool_declares_an_output_schema.main
+        kind: steps
+        steps:
+          - Read the `outputSchema` each served tool declares.
+          - Call the tool and validate its structured content against that document.
+    observable_outcomes:
+      - Every served tool declares an output schema.
+      - A tool's structured answer validates against its own declared schema.
+      - A field that is present only sometimes is declared optional, never required.
+      - A key a renderer states and the schema does not declare fails the suite rather than reaching a client.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,25 +1,11 @@
 schema_version: 1
-# CHOOSING A BACKEND BEFORE ANY WORK IS SENT.
-#
-# The sixth of ADR 016's ten tools, and the first that answers a question asked
-# BEFORE a dispatch. It LOOKS and it does not RUN: read the configuration
-# snapshot, ask the filesystem about frozen CLI pathnames, and make one bounded
-# GET to each endpoint's models path. Every observation is reported separately;
-# no row is upgraded into a verdict.
 feature:
   id: capabilities
   name: Seeing what can be dispatched to, before dispatching
-  summary: >-
-    A caller holding no identifier and no configuration file still has to choose
-    a backend. `capabilities` enumerates the ones the running server's snapshot
-    holds, with the provenance of every claim attached — what the configuration
-    reader decided, what a filesystem look could establish for a CLI row, and
-    what one live HTTP probe observed for an endpoint. It never states a verdict,
-    because there is only evidence.
+  summary: A caller holding no identifier and no configuration file still has to choose a backend. `capabilities` enumerates the ones the running server's snapshot holds, with the provenance of every claim attached — what the configuration reader decided, what a filesystem look could establish for a CLI row, and what one live HTTP probe observed for an endpoint. It never states a verdict, because there is only evidence.
 metadata:
   owner: cowork
   lifecycle: active
-
 use_cases:
   - id: capabilities.a_caller_can_see_every_configured_backend_before_dispatching
     title: A caller can see every backend the running snapshot holds, without anything being run
@@ -27,15 +13,23 @@ use_cases:
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-016, adr-007, capabilities]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - adr-007
+      - capabilities
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 2 — capabilities(backend?) enumerates visible backends and capability provenance"}
-          - {kind: adr, ref: "ADR 007 clause 8 — declared session support is reported as configured_unverified unless a reviewed handshake was performed"}
-          - {kind: defect, ref: "measured in a spike: seven runnability checks in 6.3 ms, and a bare executable name resolved to a Homebrew path the CHILD's reviewed PATH does not contain"}
+          - kind: adr
+            ref: ADR 016 clause 2 — capabilities(backend?) enumerates visible backends and capability provenance
+          - kind: adr
+            ref: ADR 007 clause 8 — declared session support is reported as configured_unverified unless a reviewed handshake was performed
+          - kind: defect
+            ref: "measured in a spike: seven runnability checks in 6.3 ms, and a bare executable name resolved to a Homebrew path the CHILD's reviewed PATH does not contain"
     actor: A caller — a person or an orchestrating model — that has to pick a backend
     intent: Find out where work can be sent, and what is actually known about each option.
     preconditions:
@@ -61,26 +55,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_row_states_evidence_and_never_a_verdict
     title: A row states each evidence layer separately and never recombines them into a verdict
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-007, capabilities, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-007
+      - capabilities
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 007 clause 8 — session and follow-up support stay configured_unverified without a reviewed handshake"}
-          - {kind: defect, ref: "the design's own first draft said `runnable`, which a stat cannot establish: a no-exec mount, a malformed image, a missing interpreter or Gatekeeper quarantine are all invisible to a look"}
-          - {kind: defect, ref: "`context_dependent` was deleted after review — this build cannot reach it, and an unreachable case is an untested public promise"}
+          - kind: adr
+            ref: ADR 007 clause 8 — session and follow-up support stay configured_unverified without a reviewed handshake
+          - kind: defect
+            ref: "the design's own first draft said `runnable`, which a stat cannot establish: a no-exec mount, a malformed image, a missing interpreter or Gatekeeper quarantine are all invisible to a look"
+          - kind: defect
+            ref: "`context_dependent` was deleted after review — this build cannot reach it, and an unreachable case is an untested public promise"
     actor: An orchestrating model reading tool output and deciding where to send work
     intent: Understand exactly how much is known before committing work to a backend.
     preconditions:
@@ -106,26 +108,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_row_never_contradicts_the_configuration_that_is_loaded
     title: A row reports the reader's own verdict verbatim, and a file changing underneath never re-decides admission
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-005, capabilities, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-005
+      - capabilities
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 005 clause 2 — configuration is read once, before any tool is served"}
-          - {kind: existing-row, ref: "Configuration.unrunnableBackends already carries the reader's refusals with their reasons"}
-          - {kind: defect, ref: "a second opinion computed here could contradict the configuration the running server is actually serving from"}
+          - kind: adr
+            ref: ADR 005 clause 2 — configuration is read once, before any tool is served
+          - kind: existing-row
+            ref: Configuration.unrunnableBackends already carries the reader's refusals with their reasons
+          - kind: defect
+            ref: a second opinion computed here could contradict the configuration the running server is actually serving from
     actor: A user whose configuration has a row this build cannot run, and whose files change while cowork is up
     intent: Be told why a backend cannot be used, in the words of whatever actually refused it.
     preconditions:
@@ -151,26 +161,33 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.narrowing_to_one_backend_is_a_closed_vocabulary
     title: Narrowing to a name outside the snapshot is refused, and a rejected name still gets its row
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-016, capabilities]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - capabilities
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 2 — capabilities(backend?) may be narrowed to one identifier"}
-          - {kind: existing-row, ref: "the list slice settled the analogous question the other way, because history is an open vocabulary and configuration is a closed one"}
-          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — CLI and unknown narrowing perform no endpoint work"}
+          - kind: adr
+            ref: ADR 016 clause 2 — capabilities(backend?) may be narrowed to one identifier
+          - kind: existing-row
+            ref: the list slice settled the analogous question the other way, because history is an open vocabulary and configuration is a closed one
+          - kind: existing-row
+            ref: ACapabilityProbeBecomesReachabilityTests — CLI and unknown narrowing perform no endpoint work
     actor: A caller narrowing to one backend, or mistyping one
     intent: Ask about one backend and find out immediately when the name is not one.
     preconditions:
@@ -195,27 +212,36 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.an_endpoint_row_discloses_only_observed_facts
     title: An endpoint row carries cowork's observation and nothing the endpoint wrote
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-006, capabilities, security]
+    tags:
+      - traced
+      - decided
+      - adr-006
+      - capabilities
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 006 clause 4 — diagnostics are a sink a secret may not enter"}
-          - {kind: adr, ref: "ADR 005 clause 4 — a provider being unreachable is a fact about right now, not a mistake in a file"}
-          - {kind: defect, ref: "base_url is a free string, so a row could carry https://user:token@host/ or an API key in a query"}
-          - {kind: defect, ref: "a redirect or reflected credential could turn a live probe into a secret-disclosure path"}
+          - kind: adr
+            ref: ADR 006 clause 4 — diagnostics are a sink a secret may not enter
+          - kind: adr
+            ref: ADR 005 clause 4 — a provider being unreachable is a fact about right now, not a mistake in a file
+          - kind: defect
+            ref: base_url is a free string, so a row could carry https://user:token@host/ or an API key in a query
+          - kind: defect
+            ref: a redirect or reflected credential could turn a live probe into a secret-disclosure path
     actor: A user probing an endpoint outside cowork's trust boundary
     intent: See the live observation without receiving remote-controlled text or secrets.
     preconditions:
@@ -240,26 +266,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.an_endpoint_row_carries_a_live_reachability_observation
     title: An endpoint row carries one fresh HTTP reachability observation with its provenance
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-011, capabilities, reachability]
+    tags:
+      - traced
+      - decided
+      - adr-011
+      - capabilities
+      - reachability
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 011 clauses 3 and 9 — endpoint availability is a live observation with a timestamp, performed for each call"}
-          - {kind: measurement, ref: "2026-08-11 spike — a loopback 401 returned a status in 1 ms and proved the auth stop is observable"}
-          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — an HTTP status outranks a later receive cancellation"}
+          - kind: adr
+            ref: ADR 011 clauses 3 and 9 — endpoint availability is a live observation with a timestamp, performed for each call
+          - kind: measurement
+            ref: 2026-08-11 spike — a loopback 401 returned a status in 1 ms and proved the auth stop is observable
+          - kind: existing-row
+            ref: ACapabilityProbeBecomesReachabilityTests — an HTTP status outranks a later receive cancellation
     actor: A caller choosing between configured endpoint backends
     intent: Tell a host that answered now from one that did not, without reading that as a dispatch verdict.
     preconditions:
@@ -273,9 +307,7 @@ use_cases:
           - Inspect the request bytes and each rendered row.
     observable_outcomes:
       - Any HTTP response means `reachable`; 200, 401 and 3xx are carried verbatim under `reachability-http` and never judged.
-      - >-
-        A row reached on the wire carries `reachability-basis: live_probe` and a
-        parseable UTC `reachability-observed-at`.
+      - "A row reached on the wire carries `reachability-basis: live_probe` and a parseable UTC `reachability-observed-at`."
       - The probe is one GET to the models path with no body, carrying a Bearer header only where the row declares a credential.
     host_applicability:
       - host_surface: claude.cli
@@ -284,25 +316,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.an_unreachable_endpoint_says_which_stop_it_reached
     title: An endpoint that did not answer names the transport stop and remains bounded
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, capabilities, reachability, bounded]
+    tags:
+      - traced
+      - decided
+      - capabilities
+      - reachability
+      - bounded
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: measurement, ref: "2026-08-11 spike — refused, timeout and connection-lost are distinct loopback observations; concurrent hangs cost max rather than sum"}
-          - {kind: existing-row, ref: "Catalogue.Fault transport vocabulary"}
+          - kind: measurement
+            ref: 2026-08-11 spike — refused, timeout and connection-lost are distinct loopback observations; concurrent hangs cost max rather than sum
+          - kind: existing-row
+            ref: Catalogue.Fault transport vocabulary
     actor: A caller diagnosing why an endpoint did not answer
     intent: Apply the fix for the stop cowork actually observed and keep one slow host from serialising all rows.
     preconditions:
@@ -326,26 +365,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_row_that_was_not_probed_says_so
     title: A row that produced no defensible wire observation says why it was not probed
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-032, capabilities, reachability]
+    tags:
+      - traced
+      - decided
+      - adr-032
+      - capabilities
+      - reachability
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 032 clause 14 — a source fault is never an absent credential"}
-          - {kind: defect, ref: "calling a credential gate or path gate unreachable would state a wire fact nobody established"}
-          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — credential_unusable remains distinct and pre-transport gates never consult the probe seam"}
+          - kind: adr
+            ref: ADR 032 clause 14 — a source fault is never an absent credential
+          - kind: defect
+            ref: calling a credential gate or path gate unreachable would state a wire fact nobody established
+          - kind: existing-row
+            ref: ACapabilityProbeBecomesReachabilityTests — credential_unusable remains distinct and pre-transport gates never consult the probe seam
     actor: A caller whose endpoint was never asked
     intent: Know which local gate prevented the probe without blaming the host.
     preconditions:
@@ -370,26 +417,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_probe_is_an_observation_and_never_re_decides_configuration
     title: A fresh probe may change while configuration admission and snapshot identity do not
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-005, adr-011, capabilities, reachability]
+    tags:
+      - traced
+      - decided
+      - adr-005
+      - adr-011
+      - capabilities
+      - reachability
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 005 — configuration facts come from the immutable server snapshot"}
-          - {kind: adr, ref: "ADR 011 clause 9 — V1 performs the endpoint probe for each call"}
-          - {kind: existing-row, ref: "ACapabilityProbeBecomesReachabilityTests — CLI rows remain not_applicable and never consult the endpoint probe seam"}
+          - kind: adr
+            ref: ADR 005 — configuration facts come from the immutable server snapshot
+          - kind: adr
+            ref: ADR 011 clause 9 — V1 performs the endpoint probe for each call
+          - kind: existing-row
+            ref: ACapabilityProbeBecomesReachabilityTests — CLI rows remain not_applicable and never consult the endpoint probe seam
     actor: A caller comparing two capability observations from one resident server
     intent: Distinguish a changing network observation from an unchanged configuration contract.
     preconditions:
@@ -412,25 +468,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.every_row_string_is_rendered_and_bounded
     title: Every configured string in a row is escaped, bounded and framed by the shipped renderer
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, capabilities, security, escaping]
+    tags:
+      - traced
+      - decided
+      - capabilities
+      - security
+      - escaping
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: existing-row, ref: "the 2026-08-05 list-escaping design, v5 — RenderedField is the whole of the double-escaping defence"}
-          - {kind: defect, ref: "ordinary Hebrew or Arabic reorders neighbouring ASCII through the bidi algorithm itself, no control character required"}
+          - kind: existing-row
+            ref: the 2026-08-05 list-escaping design, v5 — RenderedField is the whole of the double-escaping defence
+          - kind: defect
+            ref: ordinary Hebrew or Arabic reorders neighbouring ASCII through the bidi algorithm itself, no control character required
     actor: An orchestrating model reading tool output, and a terminal drawing it
     intent: Read a capability row without a configured value being able to forge, colour or reorder it.
     preconditions:
@@ -456,27 +519,38 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_masked_backend_is_neither_enumerated_nor_offered
     title: A backend the selected profiles mask is left out of the enumeration and is never offered as an alternative
     lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-011, adr-012, capabilities, profiles, security]
+    tags:
+      - traced
+      - decided
+      - adr-011
+      - adr-012
+      - capabilities
+      - profiles
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 011 clause 10 — profile filtering is applied before enumeration; a masked backend is not dispatchable and does not appear as an alternative in that project, even if globally configured"}
-          - {kind: adr, ref: "ADR 012 clause 4 — an absent selection means everything the user authorised and an explicitly empty one means nothing"}
-          - {kind: defect, ref: "measured 2026-08-13: Capabilities.rendered(narrowedTo:credentials:) builds its whole vocabulary from backends.keys, unrunnableBackends.keys and providers, and calls neither visibleCLIBackends() nor visibleModels() — a masked row is enumerated, is narrowable, and is handed to a mistyping caller in the unknownBackend alternatives"}
-          - {kind: existing-row, ref: "Dispatcher already resolves the same two funnels before it resolves a name and refuses a masked one as maskedBackend rather than noSuchBackend"}
+          - kind: adr
+            ref: ADR 011 clause 10 — profile filtering is applied before enumeration; a masked backend is not dispatchable and does not appear as an alternative in that project, even if globally configured
+          - kind: adr
+            ref: ADR 012 clause 4 — an absent selection means everything the user authorised and an explicitly empty one means nothing
+          - kind: defect
+            ref: "measured 2026-08-13: Capabilities.rendered(narrowedTo:credentials:) builds its whole vocabulary from backends.keys, unrunnableBackends.keys and providers, and calls neither visibleCLIBackends() nor visibleModels() — a masked row is enumerated, is narrowable, and is handed to a mistyping caller in the unknownBackend alternatives"
+          - kind: existing-row
+            ref: Dispatcher already resolves the same two funnels before it resolves a name and refuses a masked one as maskedBackend rather than noSuchBackend
     actor: A project that selected a profile narrower than the machine's whole configuration
     intent: See exactly the backends this project may dispatch to, and never learn the names of the ones it may not.
     preconditions:
@@ -507,27 +581,37 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: capabilities.a_key_this_build_does_not_act_on_is_named_in_the_answer
     title: A key the user configured and this build does not act on is named in what cowork answers, and the count is stated even when it is zero
     lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-005, adr-016, capabilities, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-005
+      - adr-016
+      - capabilities
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 005 clause 3 — the schema is closed: a key is acted on, reported as not-yet-built, or refused as a misspelling, and the difference between the last two is the whole of the clause"}
-          - {kind: adr, ref: "ADR 016 clause 4 — silent degradation is forbidden: a caller must never be served something narrower than it asked for without being told"}
-          - {kind: defect, ref: "measured 2026-08-13 on worktree cowork-v2-product-fixes at f5d6bf4: Configuration.Unimplemented is read only inside Sources/CoworkKit/Configuration.swift and nowhere in Sources/Cowork, so no product surface reports it. Driving the built binary with a config holding declare_args, an isolate table and a lonely standing_file, the whole capabilities answer names none of the three"}
-          - {kind: existing-row, ref: "capabilities.a_row_never_contradicts_the_configuration_that_is_loaded — the reader's verdict is reported verbatim, and what it recorded about unbuilt keys is part of that verdict"}
+          - kind: adr
+            ref: "ADR 005 clause 3 — the schema is closed: a key is acted on, reported as not-yet-built, or refused as a misspelling, and the difference between the last two is the whole of the clause"
+          - kind: adr
+            ref: "ADR 016 clause 4 — silent degradation is forbidden: a caller must never be served something narrower than it asked for without being told"
+          - kind: defect
+            ref: "measured 2026-08-13 on worktree cowork-v2-product-fixes at f5d6bf4: Configuration.Unimplemented is read only inside Sources/CoworkKit/Configuration.swift and nowhere in Sources/Cowork, so no product surface reports it. Driving the built binary with a config holding declare_args, an isolate table and a lonely standing_file, the whole capabilities answer names none of the three"
+          - kind: existing-row
+            ref: capabilities.a_row_never_contradicts_the_configuration_that_is_loaded — the reader's verdict is reported verbatim, and what it recorded about unbuilt keys is part of that verdict
     actor: A user reading their own configuration, and an orchestrating model choosing a backend from it
     intent: Find out which of the keys I wrote this build actually acts on, before I rely on one that does nothing.
     preconditions:
@@ -557,7 +641,52 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: capabilities.every_configured_row_is_an_element_of_a_list
+    title: Every configured row is one element of a list, and the snapshot facts sit beside them
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - judgement
+      - capabilities
+      - answers
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - kind: design
+            ref: a blank line between blocks IS a list, and an object is where a list has to have a key
+    actor: An agent choosing which backend to dispatch to
+    intent: Enumerate the backends without splitting an answer on blank lines.
+    preconditions:
+      - A configuration holding several CLI rows and an endpoint.
+    trigger: The agent asks `backend_list`.
+    scenarios:
+      - id: capabilities.every_configured_row_is_an_element_of_a_list.main
+        kind: steps
+        steps:
+          - Ask for every row.
+          - Read the structured answer.
+    observable_outcomes:
+      - The rows are a list, in the order the wire renders them.
+      - The snapshot revision and the unimplemented account are facts about the FILE and sit beside the rows rather than inside each of them.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
