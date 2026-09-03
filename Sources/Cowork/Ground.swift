@@ -211,13 +211,15 @@ struct Ground: Sendable {
     /// drain, and it holds the worker exactly as long as it lives, which is what
     /// a session-scoped cowork has always meant.
     func adopt(_ adoptable: [Ownership.Adoptable],
+               credentials: (any Credentials)? = nil,
                attachedTo attachments: Attachments? = nil) async {
         guard !adoptable.isEmpty else { return }
         let observer = DetachedObserver(registry: adopted, records: records,
                                         control: RealProcessControl(),
                                         events: { RealProcessEventSource() },
                                         discovery: RealProcessDiscovery(),
-                                        root: expiryRoot)
+                                        root: expiryRoot,
+                                        credentials: credentials)
         let stillRunning = await observer.settlingWhatIsOver(adoptable)
         guard !stillRunning.isEmpty else { return }
         /// ATTACHED BEFORE THE WATCH STARTS, so there is no window in which the

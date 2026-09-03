@@ -291,6 +291,17 @@ public struct DispatchRecord: Equatable, Sendable {
     /// record already owns the store outright.
     public private(set) var declarationToken: String?
 
+    /// The NAME of the credential a detached run was launched with, as the
+    /// row spells it — `env:NAME` — and never its value.
+    ///
+    /// Frozen for a detached run alone, beside `verdictRule`, and for the same
+    /// reason: the cowork that seals the run is usually not the one that
+    /// launched it, and a sealer that resolved nothing has nothing to redact
+    /// with. The next cowork resolves this reference through its own
+    /// credential file and environment and redacts what it finds. A record
+    /// that names no credential seals unredacted, which is what it ran under.
+    public private(set) var credentialReference: String?
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -367,7 +378,8 @@ public struct DispatchRecord: Equatable, Sendable {
                 /// through the guardian that holds it.
                 verdictRule: Descriptor.VerdictRule? = nil,
                 outputKind: Descriptor.Output? = nil,
-                declarationToken: String? = nil) {
+                declarationToken: String? = nil,
+                credentialReference: String? = nil) {
         self.attachment = attachment
         // Nothing has been spawned, so there is no worker to name and no
         // ceiling anchored to one. Both arrive with the spawn, from the process
@@ -378,6 +390,7 @@ public struct DispatchRecord: Equatable, Sendable {
         self.verdictRule = verdictRule
         self.outputKind = outputKind
         self.declarationToken = declarationToken
+        self.credentialReference = credentialReference
         self.origin = origin
         self.tags = tags
         self.intent = intent
@@ -520,7 +533,8 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(attachment: WorkerAttachment, worker: RecordedWorker?,
                   deadline: Int?, verdictRule: Descriptor.VerdictRule?,
                   outputKind: Descriptor.Output?,
-                  declarationToken: String?) -> DispatchRecord {
+                  declarationToken: String?,
+                  credentialReference: String? = nil) -> DispatchRecord {
         var carrying = self
         carrying.attachment = attachment
         carrying.worker = worker
@@ -528,6 +542,7 @@ public struct DispatchRecord: Equatable, Sendable {
         carrying.verdictRule = verdictRule
         carrying.outputKind = outputKind
         carrying.declarationToken = declarationToken
+        carrying.credentialReference = credentialReference
         return carrying
     }
 

@@ -638,6 +638,15 @@ public actor Guardian {
             try? handles.input.fileHandleForReading.close()
         }
         stdio = handles
+        // THE WORKER'S IDENTITY, taken the instant the pid exists, for an
+        // attached run exactly as for a detached one. It was taken only for a
+        // detached run until 2026-09-03, on the belief that an attached
+        // worker's identity had a better home than a file. Three attached
+        // workers then outlived a replaced cowork for an hour, and the sweep
+        // built to stop such a worker found records naming nobody.
+        if let discovery, let observed = discovery.identity(of: pid) {
+            recorded = RecordedWorker(pid: pid, started: observed.started, group: pid)
+        }
 
         let identity = Identity(pid: pid, group: pid)
         phase = .live(identity)
@@ -1394,7 +1403,11 @@ public actor Guardian {
         // disk here — at the same moment, and into the same value, so everything
         // downstream reads one shape. See `DetachedTranscript.frozen`.
         if let detached, frozen == nil {
-            frozen = DetachedTranscript.frozen(detached, keeping: ringBytes)
+            // Through the same redactor the ring would have run them through,
+            // which is what makes a detached run's sealed generation
+            // indistinguishable from an attached one's — and what lets a row
+            // carrying a credential detach at all.
+            frozen = DetachedTranscript.frozen(detached, keeping: ringBytes, redacting: redacting)
         }
     }
 

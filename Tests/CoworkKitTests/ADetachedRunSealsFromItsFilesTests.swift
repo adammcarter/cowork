@@ -56,6 +56,36 @@ struct ADetachedRunSealsFromItsFilesTests {
         #expect(completed.standardOutput.text == "the answer")
     }
 
+    /// **The property that lets a credentialled row detach.** A value the
+    /// worker echoes is replaced in the sealed generation exactly as the ring
+    /// would have replaced it, on both channels, straddling a chunk boundary,
+    /// and counted. The raw file is not what is served.
+    @Test func `a credential a detached worker echoes is redacted in what is sealed`() async throws {
+        let secret = "sk-fake-detached-fixture-value-9f3a"
+        let id = DispatchID()
+        let sinks = DetachedSinks.of(id, under: root, task: false)
+        // Long enough that the value crosses the redactor's 64 KiB read chunk.
+        let padding = String(repeating: "x", count: 70_000)
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/sh", arguments: [
+                "-c", "printf '%s%s%s' '\(padding)' '\(secret)' 'tail'; printf '%s' '\(secret)' >&2"]),
+            workspace: nil, bound: .unbounded, mark: id, channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            redacting: .resolved(secret), detached: sinks)
+        try await guardian.start()
+        let completed = await guardian.settled()
+
+        #expect(!completed.standardOutput.text.contains(secret), """
+            the credential reached the sealed transcript. The ring replaces on the way in and \
+            a detached worker bypasses the ring, so the file has to be redacted on the way out.
+            """)
+        #expect(completed.standardOutput.text.hasSuffix(
+            String(decoding: CredentialRedaction.marker, as: UTF8.self) + "tail"))
+        #expect(!completed.standardError.text.contains(secret), "stderr was not redacted")
+        #expect(completed.standardOutput.redactions == 1)
+        #expect(completed.standardError.redactions == 1)
+    }
+
     @Test func `both channels are kept apart`() async throws {
         let (completed, _, _) = try await run(
             ["-c", "printf 'on stdout'; printf 'on stderr' >&2"])

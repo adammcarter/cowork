@@ -150,6 +150,109 @@ struct AWorkerCanOutliveTheSessionThatStartedItJourney {
                 "the attached worker finished its work after its session died")
     }
 
+    // MARK: A credentialled row, detached
+
+    /// **The refusal that made the detached default useless.** Until
+    /// 2026-09-03 any row carrying a credential was refused detachment, on the
+    /// ground that a detached worker writes to a file nothing redacts. On the
+    /// owner's machine that was every row that mattered. The boundary moved to
+    /// the seal: the worker outlives its cowork like any other, and the value it
+    /// echoed is replaced in what the next cowork serves.
+    @Test func `a credentialled row detaches, survives, and what is served is redacted`() throws {
+        let pids = marker("credited-pids")
+        let trail = marker("credited-trail")
+        let secret = "sk-fake-detached-journey-value-4c1d"
+        var environment = try stage.configured(stage.creditedBackend(
+            "credited", running: try stage.script("credited", """
+            printf '%s\\n' "$$" > '\(pids)'
+            printf 'before %s after\\n' "$\(RedactedCredential.destination)"
+            printf 'THE WORKER FINISHED\\n'
+            printf 'THE WORKER FINISHED\\n' >> '\(trail)'
+            """)))
+        environment[RedactedCredential.reference] = secret
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a credited detached dispatch", "task": "echo", "backend": "credited",
+             "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+        let worker = try #require(processesRecorded(in: pids).first)
+        defer { stopSurvivors([worker]) }
+        #expect(saying("THE WORKER FINISHED", in: trail, within: 20),
+                "the credentialled detached worker did not finish: \(text(trail))")
+        #expect(allGone([worker], within: 10))
+
+        let settled = try settling(started.id, environment: environment)
+        #expect(settled.contains("state: succeeded"), "\(settled)")
+
+        let output = try ask([.initialize, .initialized,
+                              .call(id: 2, "dispatch_output",
+                                    ["id": started.id, "source": "stdout"])],
+                             environment: environment)
+        let served = bytesServed(in: try #require(output[2]).text)
+        #expect(!served.contains(secret), """
+            the credential the worker echoed reached the sealed transcript through the \
+            detached path. The ring never saw these bytes; the seal has to redact them.
+            """)
+        #expect(served.contains("before "), "the transcript around the value was lost")
+        #expect(served.contains("THE WORKER FINISHED"))
+    }
+
+    /// The same claim through the DAEMON, which is what the owner actually
+    /// runs. The direct cowork above resolves the credential from the source it
+    /// holds; the daemon adopts before any session has attached and resolves
+    /// from the configuration it established at start-up. A different line of
+    /// code, so it gets its own proof.
+    @Test func `the daemon that adopts a credentialled run redacts what it seals`() throws {
+        let pids = marker("daemon-credited-pids")
+        let trail = marker("daemon-credited-trail")
+        let secret = "sk-fake-detached-daemon-value-9e2b"
+        var environment = try stage.configured(stage.creditedBackend(
+            "credited", running: try stage.script("credited", """
+            printf '%s\\n' "$$" > '\(pids)'
+            printf 'before %s after\\n' "$\(RedactedCredential.destination)"
+            printf 'THE WORKER FINISHED\\n'
+            printf 'THE WORKER FINISHED\\n' >> '\(trail)'
+            """)))
+        environment[RedactedCredential.reference] = secret
+        defer { stopTheDaemon(servingIn: environment) }
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a credited detached dispatch the daemon adopts", "task": "echo",
+             "backend": "credited", "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+        let worker = try #require(processesRecorded(in: pids).first)
+        defer { stopSurvivors([worker]) }
+        #expect(saying("THE WORKER FINISHED", in: trail, within: 20),
+                "the credentialled detached worker did not finish: \(text(trail))")
+        #expect(allGone([worker], within: 10))
+
+        // A SHIM, which starts the daemon; the daemon adopts and seals the run.
+        let session = try PostedClient(environment: environment, mode: "connect")
+        defer { session.stop() }
+        var status = ""
+        let deadline = Date().addingTimeInterval(30)
+        var call = 1
+        while Date() < deadline {
+            session.post(Message.call(id: call, "dispatch_status", ["id": started.id]))
+            status = try #require(session.reply(to: call, within: 20)).text
+            call += 1
+            if !status.contains("state: running"), !status.contains("state: launching") { break }
+            usleep(300_000)
+        }
+        #expect(status.contains("state: succeeded"), "\(status)")
+
+        session.post(Message.call(id: call, "dispatch_output",
+                                  ["id": started.id, "source": "stdout"]))
+        let served = bytesServed(in: try #require(session.reply(to: call, within: 20)).text)
+        #expect(!served.contains(secret), """
+            the daemon sealed a credentialled detached run without redacting it. It adopts \
+            before any session attaches, so the credential has to come from the \
+            configuration it established at start-up.
+            """)
+        #expect(served.contains("before "), "the transcript around the value was lost")
+        #expect(served.contains("THE WORKER FINISHED"))
+    }
+
     // MARK: The adoption
 
     @Test func `the next cowork settles the detached run and serves its transcript`() throws {

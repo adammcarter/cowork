@@ -1104,12 +1104,12 @@ public struct Dispatcher: Sendable {
         // the one that actually holds what cowork resolved for this launch.
         let attachment = configuration.attachment(of: name, asked: workers)
         if attachment == .detached {
-            // A detached worker writes into a file nothing redacts on the way
-            // in, so a resolved credential it echoed would reach the records
-            // store — see `detachedWithCredential`.
-            guard backend.resolvedCredential == nil else {
-                throw .refused(.detachedWithCredential(named: name))
-            }
+            // A credentialled row detaches like any other now. Its worker
+            // writes into a file the ring never sees, and the sealed generation
+            // is produced by running that file through the ring's own redactor
+            // — see `DetachedTranscript`. The refusal that stood here until
+            // 2026-09-03 made every credentialled row unable to detach, which
+            // on the owner's machine was every row that mattered.
             // A conversation is one open pipe, and a detached worker has none
             // for anybody to inherit — see `detachedConversation`.
             guard driver == nil else {
@@ -1497,7 +1497,14 @@ public struct Dispatcher: Sendable {
                                verdictRule: attachment == .detached
                                    ? backend.verdict : nil,
                                outputKind: attachment == .detached
-                                   ? backend.output : nil),
+                                   ? backend.output : nil,
+                               // And the NAME of its credential, so the cowork
+                               // that seals it — usually not this one — can
+                               // resolve the same value and redact it. The
+                               // reference, never the value: the record is
+                               // read by every later cowork on this root.
+                               credentialReference: attachment == .detached
+                                   ? backend.credential?.configValue : nil),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind

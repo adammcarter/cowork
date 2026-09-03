@@ -115,16 +115,28 @@ public struct RecordedWorker: Equatable, Sendable {
 /// worker is gone, so the file holds the whole channel — there is no unknown
 /// suffix the way a pipe cowork stopped listening to has one.
 ///
-/// **What it does NOT do is redact**, and that is why a detached dispatch that
-/// resolved a credential is refused before it starts. The ring replaces on the
-/// way IN, so nothing unredacted is ever stored; bytes written straight to a
-/// file by the worker have gone past no such door, and a redactor bolted on here
-/// would be reading a value out of a file it had already been written to.
+/// **It redacts on the way OUT, with the ring's own redactor**, and that is
+/// what lets a detached dispatch carry a credential at all. Until 2026-09-03
+/// such a dispatch was refused before it started: the ring replaces on the way
+/// IN, so nothing unredacted is ever stored, and bytes a worker writes straight
+/// to a file have gone past no such door. The refusal made every credentialled
+/// row — on the owner's machine, every row that matters — unable to detach, and
+/// the owner's reading was right: a detached worker and an attached one should
+/// differ only in whether they outlive their parent.
+///
+/// So the boundary moved one step later rather than being dropped. The sink
+/// file is 0600 inside cowork's own records store, beside sealed transcripts of
+/// the same sensitivity, and it goes with the live artefacts once sealed. The
+/// SEALED generation — the only thing any tool or resource ever serves — is
+/// produced by running the whole file through the same `CredentialRedactor` the
+/// ring runs bytes through, and its `redactions` count is the channel's true
+/// count, as it is for an attached run. The raw file is served by nothing.
 public enum DetachedTranscript {
     /// Both channels, frozen, from the files the worker wrote them to.
-    static func frozen(_ sinks: DetachedSinks, keeping bound: Int) -> CapturedOutput {
-        CapturedOutput(standardOutput: source(sinks.output, keeping: bound),
-                       standardError: source(sinks.errors, keeping: bound))
+    static func frozen(_ sinks: DetachedSinks, keeping bound: Int,
+                       redacting: CredentialRedaction = .none) -> CapturedOutput {
+        CapturedOutput(standardOutput: source(sinks.output, keeping: bound, redacting: redacting),
+                       standardError: source(sinks.errors, keeping: bound, redacting: redacting))
     }
 
     /// One channel's tail and the account of what it cost.
@@ -132,25 +144,37 @@ public enum DetachedTranscript {
     /// A file that is not there is a channel of no bytes, and it says so: a
     /// worker that never wrote to a descriptor leaves no file, which is exactly
     /// "it said nothing" and not "the bytes were lost".
-    static func source(_ file: URL, keeping bound: Int) -> CapturedSource {
+    static func source(_ file: URL, keeping bound: Int,
+                       redacting: CredentialRedaction = .none) -> CapturedSource {
         guard let handle = try? FileHandle(forReadingFrom: file) else {
             return CapturedSource(bytes: Data(), bytesRead: 0, bytesEvicted: 0, ending: .eof)
         }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
-        // THE TAIL, by seeking rather than by reading the file and dropping the
-        // front of it. A worker can write fifty megabytes, and a transcript
-        // whose retention bound is a megabyte must not cost fifty to apply.
-        let keep = min(UInt64(max(0, bound)), size)
-        try? handle.seek(toOffset: size - keep)
-        let bytes = (try? handle.read(upToCount: Int(keep))) ?? Data()
-        return CapturedSource(bytes: bytes, bytesRead: size,
-                              bytesEvicted: size - UInt64(bytes.count),
-                              // Nothing was replaced, and that is a statement
-                              // rather than a silence: a detached dispatch that
-                              // resolved a credential is refused before it
-                              // starts, so this path never holds one.
-                              redactions: 0, ending: .eof)
+        guard let redactor = CredentialRedactor(redacting) else {
+            // Nothing to redact: the tail is read straight, as it always was.
+            let keep = min(UInt64(max(0, bound)), size)
+            try? handle.seek(toOffset: size - keep)
+            let bytes = (try? handle.read(upToCount: Int(keep))) ?? Data()
+            return CapturedSource(bytes: bytes, bytesRead: size,
+                                  bytesEvicted: size - UInt64(bytes.count),
+                                  redactions: 0, ending: .eof)
+        }
+        // THE WHOLE FILE goes through the redactor, never only the tail: a
+        // value straddling the tail's cut would slip a redactor that saw only
+        // the tail, and the count must be the channel's count exactly as the
+        // ring's is. The bound is applied to the REDACTED bytes afterwards, so
+        // what is kept is what the ring would have kept.
+        try? handle.seek(toOffset: 0)
+        var redacted = Data()
+        while let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            redacted.append(redactor.consume(chunk))
+        }
+        redacted.append(redactor.flush())
+        let keep = min(max(0, bound), redacted.count)
+        return CapturedSource(bytes: Data(redacted.suffix(keep)), bytesRead: size,
+                              bytesEvicted: UInt64(redacted.count - keep),
+                              redactions: redactor.count, ending: .eof)
     }
 }
 

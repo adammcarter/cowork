@@ -1183,6 +1183,9 @@ private struct Stored: Codable {
     /// `DispatchRecord.declarationToken`. Absent on every attached record and
     /// on every record written before this existed.
     let declarationToken: String?
+    /// The NAME of the credential a detached run was launched with — see
+    /// `DispatchRecord.credentialReference`. A reference, never a value.
+    let credentialReference: String?
     /// The digest of the configuration snapshot that admitted this dispatch
     /// (ADR 005 clause 8), birth-frozen. One flat field, on this file's own
     /// habit: a person reading `record.json` sees which snapshot authorised the
@@ -1352,6 +1355,7 @@ private struct Stored: Codable {
         verdictRule = record.verdictRule?.rawValue
         outputKind = record.outputKind?.rawValue
         declarationToken = record.declarationToken
+        credentialReference = record.credentialReference
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1495,6 +1499,7 @@ private struct Stored: Codable {
         verdictRule = try stored.decodeIfPresent(String.self, forKey: .verdictRule)
         outputKind = try stored.decodeIfPresent(String.self, forKey: .outputKind)
         declarationToken = try stored.decodeIfPresent(String.self, forKey: .declarationToken)
+        credentialReference = try stored.decodeIfPresent(String.self, forKey: .credentialReference)
         // **The version gates the DEMAND and never the contradiction**, the one
         // rule this decoder exists for.
         //
@@ -1733,7 +1738,8 @@ private struct Stored: Codable {
                       // would judge a worker by a contract nobody wrote.
                       verdictRule: verdictRule.flatMap(Descriptor.VerdictRule.init(rawValue:)),
                       outputKind: outputKind.flatMap(Descriptor.Output.init(rawValue:)),
-                      declarationToken: declarationToken)
+                      declarationToken: declarationToken,
+                      credentialReference: credentialReference)
             // Put back what was written, and NOTHING for a record that carries
             // no usage keys at all. A rebuild that supplied `not_reported` here
             // would hand every pre-feature record an observation nobody made.

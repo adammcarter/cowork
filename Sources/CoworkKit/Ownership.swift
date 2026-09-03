@@ -172,6 +172,18 @@ public final class Ownership: Sendable {
         /// adopter can read what the worker said about its own ending rather
         /// than judging it by an exit code.
         public let declarationToken: String?
+        /// The name of the credential the run was launched with, `env:NAME`,
+        /// for the adopter to resolve and redact with. Never the value.
+        public let credentialReference: String?
+
+        public init(id: DispatchID, worker: RecordedWorker, deadline: Int?,
+                    declarationToken: String?, credentialReference: String? = nil) {
+            self.id = id
+            self.worker = worker
+            self.deadline = deadline
+            self.declarationToken = declarationToken
+            self.credentialReference = credentialReference
+        }
     }
 
     /// The sweep, and the detached records it did NOT settle.
@@ -315,7 +327,8 @@ public final class Ownership: Sendable {
         _ = try? store.noteWorker(id, worker, deadline: record.deadline,
                                   declarationToken: record.declarationToken, owner: epoch)
         return Adoptable(id: id, worker: worker, deadline: record.deadline,
-                         declarationToken: record.declarationToken)
+                         declarationToken: record.declarationToken,
+                         credentialReference: record.credentialReference)
     }
 
     /// Take away every standing carrier whose dispatch nobody is answerable for

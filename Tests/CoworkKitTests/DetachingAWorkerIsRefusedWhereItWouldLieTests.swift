@@ -102,17 +102,22 @@ struct DetachingAWorkerIsRefusedWhereItWouldLieTests {
 
     // MARK: A credential the transcript would carry
 
-    @Test func `a detached dispatch to a credentialled row is refused by name`() async {
-        guard case let .refused(.detachedWithCredential(named)) =
-            await detaching(credentialled) else {
-            Issue.record("a credentialled row was detached, or refused for something else")
-            return
+    /// It is ADMITTED now. Until 2026-09-03 this was a refusal, on the ground
+    /// that a detached worker writes to a file nothing redacts on the way in.
+    /// The sealed generation is now produced by running that file through the
+    /// ring's own redactor, so the ground is gone — and with it a rule that
+    /// made every credentialled row unable to detach, which on the owner's
+    /// machine was every row that mattered.
+    @Test func `a detached dispatch to a credentialled row is admitted`() async {
+        if case let .refused(refusal) = await detaching(credentialled) {
+            Issue.record("a credentialled row was refused detachment: \(refusal)")
         }
-        #expect(named == "helper")
+        #expect(await control.detachedSpawns.count == 1,
+                "the credentialled row was admitted and then not spawned detached")
     }
 
     @Test func `nothing is spawned for a refused detachment`() async {
-        _ = await detaching(credentialled)
+        _ = await detaching(conversational)
         // AHEAD OF EVERY SIDE EFFECT. For a row carrying its task in argv the
         // spawn IS the disclosure, so a refusal that arrived after one would
         // have run the user's agent on work it then declined to record.

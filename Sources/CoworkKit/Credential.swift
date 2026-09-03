@@ -45,6 +45,12 @@ public struct CredentialReference: Equatable, Sendable {
         self.name = name
     }
 
+    /// The reference as configuration writes it, `env:NAME` — the one spelling
+    /// that can be written down and read back by `init(configValue:)`. It is
+    /// what a detached record carries, so a later cowork can resolve the same
+    /// credential it never saw and redact it. A name, never a value.
+    public var configValue: String { "\(form.rawValue):\(name)" }
+
     /// The ONE validator, asked by the configuration reader and by the
     /// credential file's parser (ADR 032 clause 16).
     ///

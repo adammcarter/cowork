@@ -120,6 +120,7 @@ use_cases:
       - "Its transcript comes back through the ordinary transcript tool, complete, with `end: eof` — a caller cannot tell it from an attached run's."
       - "`dispatch_status` says which mode the run was under, on every dispatch."
       - A worker this daemon adopted counts toward the drain, so a daemon retiring for a new build waits for it rather than exiting under work that had just survived one death.
+      - "A row that hands its worker a credential detaches like any other: the worker outlives its cowork, and the value it echoed appears nowhere in what the next cowork serves: the record names the credential (`env:NAME`, never the value), the adopting cowork resolves it through its own credential file and environment, and the seal runs the whole file through that redactor."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -133,7 +134,7 @@ use_cases:
       mode: none
 
   - id: dispatch.detach.detaching_is_refused_where_it_would_lie
-    title: A row whose worker holds a secret, and a conversation, are refused detachment by name
+    title: A conversation is refused detachment by name; a row whose worker holds a secret detaches, and what is sealed is redacted
     lifecycle: active
     value_tier: critical
     journey_role: edge
@@ -148,23 +149,33 @@ use_cases:
             ref: >-
               ADR 006 clause 7 — cowork replaces the values it resolved at its
               own output boundaries. The capture ring does it on the way IN; a
-              detached worker writes straight to a file that has gone past no
-              such door.
+              detached worker writes straight to a file, so its boundary is the
+              SEAL, where the same redactor runs over the whole file — in the
+              cowork that seals it, which resolves the credential the record
+              names rather than inheriting a value the launcher never wrote.
+          - kind: defect
+            ref: >-
+              2026-09-03 — detachment was refused on any credentialled row,
+              which on the owner's machine was every row that mattered, so the
+              detached default could apply to nothing he used. The owner's
+              reading was right: a detached worker and an attached one should
+              differ only in whether they outlive their parent.
     actor: Someone detaching a dispatch that cannot honestly be detached
     intent: Find out immediately, rather than after a transcript carries a secret or a reply has nowhere to go.
     preconditions:
-      - A row that hands its worker a credential cowork resolved, or one that holds a conversation.
+      - A row that holds a conversation; and, separately, a row that hands its worker a credential cowork resolved.
     trigger: A dispatch to it asks to be detached.
     scenarios:
       - id: dispatch.detach.detaching_is_refused_where_it_would_lie.main
         kind: steps
         steps:
-          - Detach a dispatch to a row that declares a credential.
           - Detach an interactive dispatch.
+          - Detach a dispatch to a row that declares a credential, whose worker echoes the value on both channels across a chunk boundary.
           - Dispatch the same credentialled row attached.
     observable_outcomes:
-      - Both are refused by name, naming the row, before anything is spawned — for a row carrying its task in argv the spawn is the disclosure, and no later refusal takes it back.
-      - The same credentialled row runs perfectly well attached, so the refusal is about detachment and not about credentials.
+      - The conversation is refused by name, naming the row, before anything is spawned — for a row carrying its task in argv the spawn is the disclosure, and no later refusal takes it back.
+      - The credentialled row is admitted and spawned detached, and the value it echoed appears nowhere in the sealed generation on either channel, with the channel's redaction count reported as it is for an attached run.
+      - The same credentialled row runs perfectly well attached, so detachment changes nothing about credentials.
       - A one-shot dispatch to a row that merely CAN hold a conversation is not refused.
     host_applicability:
       - host_surface: claude.cli
