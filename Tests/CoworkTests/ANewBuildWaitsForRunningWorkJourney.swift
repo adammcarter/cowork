@@ -26,7 +26,7 @@ import Testing
             "slow", running: try stage.script("slow", """
             #!/bin/sh
             echo $$ >> \(heldPids)
-            sleep 30
+            sleep 8
             """)))
         defer { stopTheDaemon(servingIn: environment) }
 
@@ -61,9 +61,26 @@ import Testing
                                            environment: environment))
         #expect(during.contains("retiring"))
 
-        // The session holding the work hangs up; its worker goes with it, and
-        // the daemon has nothing left to finish.
+        // **THE SESSION HANGS UP AND ITS WORKER DOES NOT GO WITH IT.**
+        //
+        // This used to be how the drain ended: the hangup killed the worker, so
+        // the daemon had nothing left to finish a moment later. That was the
+        // defect — a `/mcp reconnect` is a hangup too, and it cost three lanes
+        // their work. Now a hung-up session's worker runs to its own end, and
+        // the daemon waits for it. That makes this a STRONGER proof of the row
+        // than it was: the daemon is observed still standing over work nobody
+        // is attached to, and leaving only once that work is genuinely over.
         session.stop()
+        let worker = try #require(processesRecorded(in: heldPids).first)
+        defer { stopSurvivors([worker]) }
+        usleep(1_500_000)
+        #expect(stillRunning(worker),
+                "the hung-up session's worker was killed, so the drain below proves nothing")
+        #expect(kill(daemon, 0) == 0, """
+            the daemon left while a hung-up session's worker was still running — an orphaned \
+            worker must hold the drain exactly as an attached one does
+            """)
+
         var gone = false
         for _ in 0..<80 where !gone {
             usleep(250_000)

@@ -628,7 +628,11 @@ use_cases:
     intent: Stop cowork and have the work it started stop with it, rather than discovering it later.
     preconditions:
       - Several dispatches are live, at least one of them still inside its launch window.
-    trigger: Cowork's transport reaches its end and it begins to leave.
+    trigger: >-
+      The cowork PROCESS leaves — a direct stdio session whose transport reached
+      its end, or a daemon stopped by hand. Never merely a session hanging up on
+      a daemon, which is a different event and covered by
+      `infra.daemon.a_session_hanging_up_keeps_the_workers_it_started`.
     scenarios:
       - id: dispatch.lifecycle.cowork_leaving_takes_every_worker_with_it.main
         kind: steps
@@ -643,7 +647,7 @@ use_cases:
       - Nothing cowork started is still running once it has gone.
       - A dispatch offered after the departure has begun is refused rather than accepted into a process that is leaving — accepting it would hand a live worker to nobody.
       - A dispatch caught between authorisation and hand-over is ended too, and the launch that follows contains its worker on the way out rather than being walked past.
-      - "Not covered in this build, and stated rather than implied: a dispatch does NOT survive its client exiting. A clean departure drains every worker on purpose, and there is no detach — ADR 022 clause 2's surviving dispatch is deliberately unbuilt, not quietly satisfied."
+      - "What a departure IS, now that a cowork process is not a session: a dispatch survives its SESSION leaving and does not survive the DAEMON leaving. A session hanging up — a `/mcp reconnect`, a client restart — keeps its workers, because the process holding them is still there; the daemon's own departure still drains every one of them on purpose. Until the daemon landed the two were one event, and treating them as one killed three lanes' work on 2026-09-03."
       - "Not covered either: a cowork killed outright runs none of this. What a later process can put right is the RECORDS, not the processes, which are already out of reach."
     host_applicability:
       - host_surface: claude.cli

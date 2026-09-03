@@ -19,9 +19,16 @@ import Testing
 ///
 /// The two claims that cannot be tested from inside one process are the ones
 /// below that use two: a session is a LINEAGE root and not a process, so two
-/// coworks sharing `COWORK_ROOT_ID` share a session, and a replacement cowork
-/// that minted its own root sees its predecessor's work under `global` and not
-/// under `session`.
+/// coworks sharing a session share its work; and a cowork serving a DIFFERENT
+/// agent session sees its neighbour's work under `global` and not under
+/// `session`.
+///
+/// **What a session means changed when the daemon landed.** It was once "this
+/// server process", because a server WAS a session — so a replacement cowork
+/// minted a root and could not see its predecessor's work at all. That is
+/// backwards under a daemon, where the same user reconnects to a process that
+/// never went away: a session is the AGENT session now, and its work survives
+/// the cowork that happened to be serving it.
 @Suite
 struct AListingMustSayWhichScopeJourney {
     private let stage: JourneyStage
@@ -158,13 +165,38 @@ struct AListingMustSayWhichScopeJourney {
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 
-    @Test func `a dead cowork's work is invisible to a session and found by global`() throws {
+    /// **A DEAD COWORK'S WORK STAYS WITH ITS SESSION, and is another session's
+    /// only under `global`.**
+    ///
+    /// This row used to say a replacement cowork could not see its predecessor's
+    /// work under `session` at all, and that was true for as long as a cowork
+    /// server WAS a session: a replacement minted a root of its own, so its
+    /// predecessor's work belonged to somebody else. Under a daemon that is
+    /// backwards — the same user, in the same terminal, after a `/mcp
+    /// reconnect` or a crash, is the SAME session, and being told none of their
+    /// own work exists is what this change exists to stop.
+    ///
+    /// So the claim is inverted on the half that changed and kept on the half
+    /// that did not, which is a stronger property than the one it replaces:
+    ///
+    /// ```
+    ///   the same agent session    sees its predecessor's work under `session`
+    ///   a different agent session does not, and finds it under `global`
+    /// ```
+    ///
+    /// The second half is why `global` exists, and it is unchanged.
+    @Test func `a dead cowork's work stays with its session and is found by global`() throws {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
-        let environment = try stagedEnvironment()
+        var environment = try stagedEnvironment()
+        // NAMED rather than inherited from whoever is running the suite, so
+        // "the same session" and "a different session" below are facts this
+        // test set rather than accidents of the runner's environment.
+        environment["COWORK_ROOT_ID"] = nil
+        environment["CLAUDE_CODE_SESSION_ID"] = "5c0ced31-0000-4000-8000-00000000dead"
 
-        // One process, which ends when `converse` finishes with it. It mints its
-        // own lineage root, exactly as a cowork started by a host session that
-        // set no `COWORK_ROOT_ID` does.
+        // One process, which ends when `converse` finishes with it. It derives
+        // its root from the agent session above, exactly as a cowork started by
+        // a host session that set no `COWORK_ROOT_ID` does.
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
@@ -178,21 +210,32 @@ struct AListingMustSayWhichScopeJourney {
         #expect(try #require(ran[3]).text.contains("state: succeeded"),
                 "the first process really did record an ending, so there is something to find")
 
-        // A replacement, which mints a root of its own because nothing handed it
-        // one — the crash-recovery arrangement.
+        // A REPLACEMENT COWORK FOR THE SAME AGENT SESSION — the crash-recovery
+        // and reconnect arrangement. Same user, same terminal, new process.
         let mine = try listing(["scope": "session"], from: environment)
-        let everything = try listing(["scope": "global"], from: environment)
+
+        // AND A GENUINELY DIFFERENT SESSION, over the same records root.
+        var stranger = environment
+        stranger["CLAUDE_CODE_SESSION_ID"] = "00000000-0000-4000-8000-0000000ffffe"
+        let theirs = try listing(["scope": "session"], from: stranger)
+        let everything = try listing(["scope": "global"], from: stranger)
 
         #expect(!mine.isError, "the session listing was refused: \(mine.raw)")
-        #expect(mine.row(id) == nil,
+        #expect(mine.row(id) != nil,
                 """
-                    a replacement cowork claimed its predecessor's work as its own session: \
-                    \(mine.raw)
+                    a session was told none of its own work existed after the cowork serving it \
+                    died. That is what a `/mcp reconnect` looks like, and it is the whole reason \
+                    this behaviour changed: \(mine.raw)
+                    """)
+        #expect(theirs.row(id) == nil,
+                """
+                    a different agent session claimed somebody else's work as its own, so \
+                    `scope: session` has stopped separating anybody: \(theirs.raw)
                     """)
         #expect(everything.row(id) != nil,
                 """
-                    a replacement cowork could not see its predecessor's work under `global`, \
-                    which is the only reason this tool exists: \(everything.raw)
+                    a stranger could not see another session's work under `global`, which is the \
+                    only reason this tool exists: \(everything.raw)
                     """)
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }

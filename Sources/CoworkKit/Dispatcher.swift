@@ -807,62 +807,13 @@ public struct Dispatcher: Sendable {
                               agentSession: observedAgentSession())
     }
 
-    /// The session id belongs to the agent that launched this MCP server, not
-    /// to a client that asks it to dispatch. Sidecar and cowork must keep this
-    /// normalization in step: a disagreement makes one session look randomly
-    /// different to the two ends of the same filter.
+    /// This session's agent identity, observed once at admission.
     ///
-    /// `CODEX_THREAD_ID` is deliberately absent. It happens to equal
-    /// `CODEX_SESSION_ID` today, but they are distinct concepts; accepting both
-    /// would turn a coincidence into an alias and hide a future divergence.
+    /// The normalization itself lives on `AgentSessionIdentity`, because the
+    /// lineage root now asks the same question of the same environment and the
+    /// two answers must be the same answer.
     private func observedAgentSession() -> AgentSessionIdentity? {
-        if let session = normalizedAgentSession(
-            providerID: originEnvironment["SIDECAR_AGENT_CLIENT"],
-            nativeSessionID: originEnvironment["SIDECAR_AGENT_SESSION_ID"]
-        ) {
-            return session
-        }
-        if let session = normalizedAgentSession(
-            providerID: "codex", nativeSessionID: originEnvironment["CODEX_SESSION_ID"]
-        ) {
-            return session
-        }
-        if let session = normalizedAgentSession(
-            providerID: "claude", nativeSessionID: originEnvironment["CLAUDE_CODE_SESSION_ID"]
-        ) {
-            return session
-        }
-        return normalizedAgentSession(
-            providerID: "copilot", nativeSessionID: originEnvironment["COPILOT_AGENT_SESSION_ID"])
-    }
-
-    private func normalizedAgentSession(
-        providerID rawProviderID: String?, nativeSessionID rawNativeSessionID: String?
-    ) -> AgentSessionIdentity? {
-        guard let providerID = trimmed(rawProviderID),
-              let nativeSessionID = normalizedNativeSessionID(rawNativeSessionID) else {
-            return nil
-        }
-        return AgentSessionIdentity(providerID: providerID, nativeSessionID: nativeSessionID)
-    }
-
-    private func trimmed(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
-    }
-
-    private func normalizedNativeSessionID(_ value: String?) -> String? {
-        guard let trimmed = trimmed(value) else { return nil }
-        let normalized = trimmed.precomposedStringWithCanonicalMapping
-            .lowercased(with: Locale(identifier: "en_US_POSIX"))
-        guard normalized.count <= 64,
-              !normalized.contains(":"),
-              normalized.unicodeScalars.allSatisfy({
-                  !CharacterSet.controlCharacters.contains($0)
-              }) else {
-            return nil
-        }
-        return normalized
+        AgentSessionIdentity.observed(in: originEnvironment)
     }
 
 //: @use-case:dispatch.start.identifier_returns_while_the_work_runs_elsewhere

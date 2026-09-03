@@ -319,3 +319,70 @@ use_cases:
     approval_policy:
       mode: none
 
+
+  - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started
+    title: A session that hangs up keeps its workers, and finds them again when it reconnects
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, measured, daemon, lifecycle, identity]
+    actor: A session that reconnects to the cowork serving it
+    intent: >-
+      Reconnect without killing the work already running, and pick that work back
+      up — list it, watch it, answer it, stop it.
+    preconditions:
+      - A daemon is serving, and a session attached to it has a worker running.
+    trigger: >-
+      The session hangs up — a `/mcp reconnect`, a client restart — and a new
+      connection arrives from the same agent session.
+    scenarios:
+      - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started.survives
+        kind: steps
+        steps:
+          - Attach a session and dispatch a quiet, long-running worker.
+          - Close the session's input, which is what a reconnect does to the shim.
+          - Look for the worker process, and read the dispatch's status.
+      - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started.reconnects
+        kind: steps
+        steps:
+          - Reconnect from the same agent session.
+          - 'List `scope: session`, read the dispatch''s status, wait on it, and cancel it.'
+      - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started.apart
+        kind: steps
+        steps:
+          - Two agent sessions each dispatch through one daemon.
+          - One of them hangs up.
+      - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started.departure
+        kind: steps
+        steps:
+          - A session hangs up with its worker still running.
+          - Stop the daemon.
+      - id: infra.daemon.a_session_hanging_up_keeps_the_workers_it_started.conversation
+        kind: steps
+        steps:
+          - Dispatch an interactive conversation and let it reach awaiting_input.
+          - Hang up, then reconnect and answer the waiting turn.
+          - Separately, let a conversation with an `input_wait` bound go unanswered.
+    observable_outcomes:
+      - A worker whose session hung up is still running afterwards, and its record still says `running`.
+      - Nothing settles that record as the daemon's own shutdown because a session left.
+      - 'The reconnected session sees the dispatch under `scope: session`, and reads its status.'
+      - A wait placed after the reconnect is woken by the work settling rather than released by its own ceiling.
+      - The reconnected session can cancel the work it started before hanging up, and the worker stops.
+      - One session hanging up leaves another session's worker running and its work unlisted by the first.
+      - A hung-up session's live worker still holds the drain, so a retiring daemon waits for it.
+      - Stopping the daemon ends even a hung-up session's worker, and the record says the shutdown did it.
+      - A conversation waiting for its caller survives the hangup and is answered after the reconnect.
+      - A conversation nobody comes back to ends against its own `input_wait` bound rather than the turn's.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

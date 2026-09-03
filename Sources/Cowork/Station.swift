@@ -1,4 +1,5 @@
 import CoworkKit
+import CoworkWire
 import Foundation
 import MCP
 
@@ -49,15 +50,19 @@ struct SessionIdentity: Sendable, Codable, Equatable {
 ///                   next session without anybody restarting a daemon
 ///   identity        the SHIM's pid, cwd and environment, so a record says
 ///                   which session made it
-///   registry        this connection's live dispatches. its `shutdown` ends
-///                   this session's workers and nobody else's — exactly what
-///                   a server dying with its session has always meant
+///   registry        this SESSION'S live dispatches, and the one part of a
+///                   station that outlives the connection. a hangup is not an
+///                   ending under a daemon — the process is still here — so
+///                   the registry is found by lineage root and handed back to
+///                   the same session when it reconnects. see
+///                   `SessionRegistries`
 ///   roles           read under this session's project root
 /// ```
 ///
-/// The registry being per-connection is what keeps `serveTurnsWith` and
-/// `diagnose` honest: each takes one launcher and one sink, and each connection
-/// has exactly one of both.
+/// A reused registry is RE-POINTED rather than rebuilt: `serveTurnsWith` takes
+/// this connection's dispatcher and `diagnose` this connection's relay, both of
+/// which are per-connection and must be, because the diagnostic level a client
+/// set is that client's and its turns launch under its own snapshot.
 struct Station: Sendable {
     let ground: Ground
     let identity: SessionIdentity
@@ -93,8 +98,15 @@ struct Station: Sendable {
     /// **A refusal is thrown, never exited.** A direct stdio cowork turns it
     /// straight back into the exit status it always had; a daemon says it on the
     /// connection that caused it and goes on serving every other session.
+    /// `sessions` is the daemon's per-session registry store, or `nil` for a
+    /// process that IS one session — a direct `cowork stdio`, which holds its
+    /// registry for exactly as long as it lives and shuts it down when it goes.
+    /// Nothing about that path changes: the process really does die with its
+    /// client, so its workers really do have to go with it.
     static func make(ground: Ground, identity: SessionIdentity,
-                     source: ConfigurationSource) async throws(Ground.Refused) -> Station {
+                     source: ConfigurationSource,
+                     sessions: SessionRegistries? = nil,
+                     attachments: Attachments? = nil) async throws(Ground.Refused) -> Station {
         var complaints: [String] = []
 
         /// The PROJECT this session was started in, and its own `cowork.toml`.
@@ -150,11 +162,28 @@ struct Station: Sendable {
         /// is served from (ADR 005 clause 2) — this connection's snapshot, so a
         /// session that connected after a configuration edit runs under the
         /// bounds it was told about.
-        let registry = Registry(records: ground.records, owner: ground.ownership.epoch,
-                                outputRoot: ground.expiryRoot,
-                                sealedCeiling: configuration.retention.sealedBytesTotal,
-                                sealedAge: configuration.retention.ttlSeconds,
-                                teardown: ground.teardownRunner)
+        ///
+        /// **Under a daemon it is the SESSION'S registry rather than this
+        /// connection's**, found by the lineage root above. A session that hung
+        /// up and came back finds the registry holding its own live guardians,
+        /// its own waiters and its own live slots — which is what lets it list,
+        /// wait on and cancel the work it started before the reconnect. See
+        /// `SessionRegistries`. A direct stdio cowork passes no store and gets
+        /// one of its own, exactly as it always has.
+        let building = {
+            Registry(records: ground.records, owner: ground.ownership.epoch,
+                     outputRoot: ground.expiryRoot,
+                     sealedCeiling: configuration.retention.sealedBytesTotal,
+                     sealedAge: configuration.retention.ttlSeconds,
+                     teardown: ground.teardownRunner)
+        }
+        let registry: Registry
+        if let sessions, let attachments {
+            registry = await sessions.take(lineage.root, attachedTo: attachments,
+                                           making: building)
+        } else {
+            registry = building()
+        }
         /// THE ORIGIN SEAM, and the whole reason it was already injectable.
         ///
         /// `originProcessID` is the SHIM'S pid: the existing launcher walk runs
