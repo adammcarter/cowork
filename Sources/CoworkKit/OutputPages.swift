@@ -104,8 +104,65 @@ public struct OutputPages: Sendable {
     /// The most a caller may ask for in one page.
     public static let largestPage = 1 << 20
 
+    /// WHAT ONE READ OF ONE CHANNEL CAME TO, before anybody renders it.
+    ///
+    /// **The whole reason this type exists is that there are now two doors onto
+    /// one transcript.** `dispatch_output` renders `key: value` lines with the
+    /// payload base64'd inside them; the resource surface renders MCP contents
+    /// with the payload as text or as a blob. Two doors that computed their own
+    /// slice would be two implementations of the same arithmetic, and the first
+    /// time they disagreed a caller comparing them would have nothing to tell
+    /// design from defect.
+    ///
+    /// So the SLICE is decided once, here, and a renderer only ever chooses
+    /// words for it.
+    public enum Reading: Sendable {
+        /// There is no sealed generation to serve, and this is which of the
+        /// five answers it is. `reason` is absent only for `not_ready`, which
+        /// has nothing to add to itself.
+        case unreadable(state: String, reason: String?)
+        case served(Served)
+    }
+
+    /// One slice of one sealed channel, and everything true about it.
+    public struct Served: Sendable {
+        public let generation: String
+        public let source: OutputSource
+        public let extent: OutputGeneration.SourceExtent
+        /// The bytes this read carries — a TAIL of the channel, cut at exact
+        /// byte offsets and never walked to a character boundary. A tail of a
+        /// perfectly valid channel can therefore begin mid-scalar, and that is
+        /// correct: agreement between the doors is worth more than a slice that
+        /// looks tidy, and both renderers say what they had to do to carry it.
+        public let bytes: Data
+        /// Where the slice begins in the channel. Zero is the head, which is
+        /// also what makes it the whole of what remained.
+        public let start: Int
+        /// The continuation reaching what sits BEFORE this slice, or `nil` when
+        /// the slice reached the head. Its absence is how a traversal ends.
+        public let cursor: String?
+
+        /// Whether this slice is the whole of what the generation retained.
+        public var isWhole: Bool { start == 0 }
+        /// Retained bytes this read did not carry — the head, which is what a
+        /// caller has to walk backwards for.
+        public var withheldBytes: Int { start }
+    }
+
     /// One page of one channel of one dispatch.
     public func page(_ request: Request) throws(Refused) -> String {
+        switch try read(request) {
+        case let .unreadable(state, reason):
+            var fields = ["state": state]
+            if let reason { fields["reason"] = reason }
+            return Self.rendered(fields)
+        case let .served(served):
+            return rendered(served, asText: request.asText)
+        }
+    }
+
+    /// The same read, unrendered. The one place a slice is decided.
+    public func read(_ request: Request) throws(Refused) -> Reading {
         // Three answers and never two. "This never happened" and "cowork cannot
         // tell you what happened" are different statements and only one of them
         // is true — and neither is "the worker said nothing", which is what a
@@ -144,23 +201,23 @@ public struct OutputPages: Sendable {
             // No capture field at all: a record written by a build that
             // captured nothing. Reading it as empty would invent an
             // end-of-file and a zero byte count for a channel nobody watched.
-            return Self.rendered(["state": "legacy_not_captured"])
+            return .unreadable(state: "legacy_not_captured", reason: nil)
         case .active:
             // Both facts, never one. A worker can close both its channels in
             // its first second and then compute for an hour, so end-of-file
             // alone would publish a running dispatch's output — which is the
             // boundary the sealed-only shape exists to hold.
             guard record.state.isTerminal else {
-                return Self.rendered(["state": "not_ready"])
+                return .unreadable(state: "not_ready", reason: nil)
             }
-            return Self.rendered(["state": "unavailable", "reason": "not_sealed"])
+            return .unreadable(state: "unavailable", reason: "not_sealed")
         case let .disabled(reason):
-            return Self.rendered(["state": "capture_disabled", "reason": reason])
+            return .unreadable(state: "capture_disabled", reason: reason)
         case let .unavailable(reason):
-            return Self.rendered(["state": "unavailable", "reason": reason])
+            return .unreadable(state: "unavailable", reason: reason)
         case let .sealed(generation):
             if let cursor = resuming, cursor.generation != generation {
-                return Self.rendered(["state": "purged", "reason": "generation_deleted"])
+                return .unreadable(state: "purged", reason: "generation_deleted")
             }
             guard let manifest = OutputGeneration.manifest(generation, of: request.id,
                                                            under: root),
@@ -169,56 +226,72 @@ public struct OutputPages: Sendable {
                 // It was there and it is not. An administrative loss, in those
                 // words: answering like the end of a traversal would tell a
                 // caller they had read everything.
-                return Self.rendered(["state": "purged", "reason": "generation_deleted"])
+                return .unreadable(state: "purged", reason: "generation_deleted")
             }
-            return served(request, generation: generation,
-                          extent: manifest.extent(of: request.source), bytes: bytes,
-                          from: resuming)
+            return .served(Self.slicing(request, generation: generation,
+                                        extent: manifest.extent(of: request.source),
+                                        bytes: bytes, from: resuming))
         }
     }
 
-    /// The page itself, sliced tail-first out of an immutable extent.
-    private func served(_ request: Request, generation: String,
-                        extent: OutputGeneration.SourceExtent, bytes: Data,
-                        from resuming: OutputCursor?) -> String {
-        // Tail-first, for the reason the retention scar records: a worker that
-        // echoes its own prompt puts the caller's own words at the head, and
-        // the failure is at the END essentially by definition. So the cursor
-        // counts DOWN — it names where the page already served began, and the
-        // next page is what sits before it.
+    /// The slice itself, taken tail-first out of an immutable extent.
+    ///
+    /// Tail-first, for the reason the retention scar records: a worker that
+    /// echoes its own prompt puts the caller's own words at the head, and the
+    /// failure is at the END essentially by definition. So the cursor counts
+    /// DOWN — it names where the slice already served began, and the next one is
+    /// what sits before it.
+    private static func slicing(_ request: Request, generation: String,
+                                extent: OutputGeneration.SourceExtent, bytes: Data,
+                                from resuming: OutputCursor?) -> Served {
         let end = resuming.map { min($0.position, bytes.count) } ?? bytes.count
         let size = request.maxBytes ?? Self.standardPage
         let start = max(0, end - size)
         let slice = bytes[bytes.startIndex.advanced(by: start)..<bytes.startIndex.advanced(by: end)]
+        // A continuation ONLY while something remains before this slice: its
+        // absence is how a traversal ends.
+        let cursor = start > 0
+            ? OutputCursor(dispatch: request.id.value, generation: generation,
+                           source: request.source.rawValue, position: start).token
+            : nil
+        return Served(generation: generation, source: request.source, extent: extent,
+                      bytes: Data(slice), start: start, cursor: cursor)
+    }
 
+    /// The first eleven fields of both doors' answers, in one order.
+    ///
+    /// Shared rather than written twice, because they are the same eleven facts
+    /// about the same slice — and a second copy is how two surfaces start
+    /// telling callers subtly different things about one transcript.
+    static func account(of served: Served) -> [(String, String)] {
         var fields: [(String, String)] = [
             ("state", "available"),
-            ("generation", generation),
-            ("source", request.source.rawValue),
-            ("end", extent.end),
+            ("generation", served.generation),
+            ("source", served.source.rawValue),
+            ("end", served.extent.end),
         ]
-        if let number = extent.errno { fields.append(("errno", "\(number)")) }
-        fields.append(("suffix", extent.ending.suffixIsComplete ? "complete" : "unknown"))
-        fields.append(("bytes-read", "\(extent.bytesRead)"))
-        fields.append(("bytes-retained", "\(extent.length)"))
-        fields.append(("bytes-evicted", "\(extent.bytesEvicted)"))
-        // ADR 006 clause 7's second half, in BOTH views: the bytes served are
-        // redacted whichever view served them, so a caller reading either is
-        // owed the same fact. A count and never a sample — nothing about the
+        if let number = served.extent.errno { fields.append(("errno", "\(number)")) }
+        fields.append(("suffix", served.extent.ending.suffixIsComplete ? "complete" : "unknown"))
+        fields.append(("bytes-read", "\(served.extent.bytesRead)"))
+        fields.append(("bytes-retained", "\(served.extent.length)"))
+        fields.append(("bytes-evicted", "\(served.extent.bytesEvicted)"))
+        // ADR 006 clause 7's second half, in EVERY view: the bytes served are
+        // redacted whichever door served them, so a caller reading any of them
+        // is owed the same fact. A count and never a sample — nothing about the
         // value's bytes, its head or its length travels beside it, because
         // logging the value to prove the redaction is what the clause ends by
         // forbidding.
         //
-        // The CHANNEL's count rather than this page's. The replacement happened
-        // before these bytes were sealed, so a page cannot tell which of them
-        // fell in its own slice — and a number that shrank as a caller paged
-        // backwards would be a different claim on every page.
-        fields.append(("redactions", "\(extent.redactions ?? 0)"))
+        // The CHANNEL's count rather than this slice's. The replacement happened
+        // before these bytes were sealed, so a slice cannot tell which of them
+        // fell inside it — and a number that shrank as a caller paged backwards
+        // would be a different claim on every page.
+        fields.append(("redactions", "\(served.extent.redactions ?? 0)"))
         // WHICH ANSWER THIS SURFACE IS SERVING, in the same word `status` uses
         // for the same question.
         //
-        // ALWAYS `transcript`, and that is a fact about this tool rather than a
-        // constant nobody thought about: a page serves the SEALED GENERATION,
+        // ALWAYS `transcript`, and that is a fact about these doors rather than
+        // a constant nobody thought about: both serve the SEALED GENERATION,
         // which is the guardian's raw capture as the worker wrote it. No
         // extractor reaches it. `status` renders the RETAINED output, which an
         // extractor may have replaced, and it says `extracted_answer` when one
@@ -229,9 +302,17 @@ public struct OutputPages: Sendable {
         // `stream_json_result` dispatch this surface served 258 bytes and
         // `status` served 48, and nothing on either named the difference.
         fields.append(("served", "transcript"))
+        return fields
+    }
+
+    /// The page itself: the shared account, then the payload as this door
+    /// carries it.
+    private func rendered(_ served: Served, asText: Bool) -> String {
+        var fields = Self.account(of: served)
+        let slice = served.bytes
 
         var text: String?
-        if request.asText {
+        if asText {
             // The derived view is allowed to be lossy. It is not allowed to be
             // QUIETLY lossy: ADR 020 clause 9 forbids replacement without a
             // marker, not the replacement itself.
@@ -244,16 +325,11 @@ public struct OutputPages: Sendable {
             // arbitrary bytes as a string and a per-page decode would emit
             // replacement characters wherever a scalar spans two pages.
             fields.append(("content-encoding", "base64"))
-            fields.append(("content", Data(slice).base64EncodedString()))
+            fields.append(("content", slice.base64EncodedString()))
         }
         // One `cursor` line, at the end, and ONLY when more remains: its
         // absence is how a traversal ends.
-        if start > 0 {
-            fields.append(("cursor", OutputCursor(dispatch: request.id.value,
-                                                  generation: generation,
-                                                  source: request.source.rawValue,
-                                                  position: start).token))
-        }
+        if let cursor = served.cursor { fields.append(("cursor", cursor)) }
 
         var page = fields.map { "\($0.0): \($0.1)" }.joined(separator: "\n")
         if let text { page += "\n--- text ---\n" + text }
