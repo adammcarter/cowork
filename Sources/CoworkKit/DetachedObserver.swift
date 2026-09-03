@@ -7,10 +7,10 @@ import Foundation
 /// **It exists because a detached worker has no exit notice to subscribe to.**
 /// `kqueue`'s process filter and every other arrival mechanism in this codebase
 /// watch a CHILD; an adopted worker is somebody else's child — its parent is
-/// gone, so the kernel has reparented it to `launchd` — and the only thing left
-/// to ask is whether the process is still there. So this polls, and it polls
-/// through `identity(of:)` rather than `kill(pid, 0)`, which is the codebase's
-/// own liveness contract and the reason a corpse is not mistaken for a worker.
+/// gone, so the kernel has reparented it — and the only thing left to ask is
+/// whether the process is still there. So this polls, and it polls through
+/// `identity(of:)` rather than `kill(pid, 0)`, which is the codebase's own
+/// liveness contract and the reason a corpse is not mistaken for a worker.
 ///
 /// **The reused-pid guard runs on every pass and not once.** Adoption checked
 /// the start time to decide the worker was this dispatch's; a poll that then
@@ -55,28 +55,40 @@ public struct DetachedObserver: Sendable {
         self.beat = beat
     }
 
-    /// Settle every adopted run that is ALREADY OVER, and hand back the ones
-    /// still running.
+    /// Settle everything that can be settled NOW, and hand back what still has
+    /// to be watched.
     ///
-    /// **The split is the difference between a record that settles and one that
-    /// never does.** A worker that finished while nobody was watching has left
-    /// everything behind it — the transcript in its files, the ending in the one
-    /// its wrapper wrote — so there is nothing to wait for and no reason to
-    /// defer: settling it is a bounded read and a write, and it belongs in the
-    /// startup beside the owner-loss sweep that settles every other abandoned
-    /// record. Deferred to a background task instead, it settles only if this
-    /// process happens to live long enough afterwards — and a cowork answering
-    /// one question and leaving does not. Measured: the record stayed `running`
-    /// through server after server, each adopting it and exiting before its own
-    /// task ran.
+    /// **Two cases end here rather than in a background task, and both for one
+    /// reason: what this does has already happened by the time the process can
+    /// exit.** A cowork that answers one question and leaves does not outlive
+    /// its own detached tasks — measured, a record settled `timed_out` inside
+    /// one nobody waited for, and the worker it claimed to have stopped went on
+    /// running.
     ///
-    /// A worker still RUNNING is the opposite case and gets the opposite
-    /// treatment: it may have hours left, and nothing about serving the first
-    /// tool should wait for it.
+    /// ```
+    ///   the worker has ENDED     everything is on the disk already: the
+    ///                            transcript in its files, the ending in the one
+    ///                            its wrapper wrote. Nothing to wait for, so it
+    ///                            settles beside the owner-loss sweep.
+    ///   it is PAST ITS BOUND     the ending is claimed and the worker stopped,
+    ///                            here, because a worker cowork has said it
+    ///                            stopped is one cowork stops.
+    /// ```
+    ///
+    /// A worker still inside its bound and still going is the opposite case and
+    /// gets the opposite treatment: it may have hours left, and nothing about
+    /// serving the first tool should wait for it.
     public func settlingWhatIsOver(_ adoptable: [Ownership.Adoptable]) async
         -> [Ownership.Adoptable] {
         var running: [Ownership.Adoptable] = []
+        let now = Int(Date().timeIntervalSince1970)
         for taken in adoptable {
+            if taken.worker.isPast(deadline: taken.deadline, at: now) {
+                guard let guardian = await adopting(taken) else { continue }
+                await registry.attach(guardian, to: taken.id)
+                await registry.overranWhileNobodyWatched(taken.id)
+                continue
+            }
             // Asked of the kernel once, here. A worker that ends between this
             // question and the observer below is not lost — the observer's own
             // first poll finds it gone and settles it exactly the same way.
@@ -103,15 +115,20 @@ public struct DetachedObserver: Sendable {
         }
     }
 
-    /// One adopted record, from taking it on to its settled ending.
-    public func observe(_ taken: Ownership.Adoptable) async {
-        guard let record = try? records.record(taken.id) else { return }
-        let sinks = DetachedSinks.of(taken.id, under: root,
-                                     task: false)
+    /// A guardian holding this adopted worker, or `nil` when the record cannot
+    /// be read or the adoption is refused.
+    ///
+    /// Factored out because BOTH paths need one and neither may build its own: a
+    /// run already past its bound is stopped in the startup and one still going
+    /// is watched afterwards, and a second construction would be a second place
+    /// the row's frozen rules could be read differently.
+    private func adopting(_ taken: Ownership.Adoptable) async -> Guardian? {
+        guard let record = try? records.record(taken.id) else { return nil }
+        let sinks = DetachedSinks.of(taken.id, under: root, task: false)
         let guardian = Guardian(
             // The invocation is not used — nothing is spawned — but a guardian
-            // is built around one, and this names the row honestly rather than
-            // inventing a command that was never run.
+            // is built around one, and this names nothing rather than inventing
+            // a command that was never run.
             invocation: Invocation(executable: "/nonexistent", arguments: []),
             workspace: nil,
             // NO bound here, and the absence is deliberate. The ceiling this run
@@ -119,20 +136,20 @@ public struct DetachedObserver: Sendable {
             // fresh `ExecutionBound` would start counting again from now —
             // granting the worker a whole new ceiling, which is the exact defect
             // measuring from the spawn exists to prevent. Whether it has already
-            // passed is asked of the wall clock, below, once.
+            // passed is asked of the wall clock instead.
             bound: .unbounded,
             mark: taken.id,
-            // THE WORKER'S OWN STATEMENT, reopened from where it was written.
-            // A worker that declares it is BLOCKED and then exits zero is
+            // THE WORKER'S OWN STATEMENT, reopened from where it was written. A
+            // worker that declares it is BLOCKED and then exits zero is
             // `blocked`, not `succeeded` — absent a declaration a clean exit is
             // a success, so an adopter passing no channel here would publish
-            // one, and the caller would never learn the work stopped for want
-            // of a grant.
+            // one, and the caller would never learn the work stopped for want of
+            // a grant.
             //
             // It is readable at all only because a detached run's channel lives
-            // under the records store rather than in a temporary directory
-            // named after a pid that no longer exists, and because the secret it
-            // is sealed with was written into the record. `nil` for a record
+            // under the records store rather than in a temporary directory named
+            // after a pid that no longer exists, and because the secret it is
+            // sealed with was written into the record. `nil` for a record
             // carrying no token, which is every run whose channel could not be
             // made.
             channel: taken.declarationToken.map {
@@ -141,34 +158,31 @@ public struct DetachedObserver: Sendable {
             },
             control: control, events: events(),
             discovery: discovery,
-            // The row's rules, off the RECORD. What admitted this launch is
-            // what judges its ending — this process's configuration may have
-            // moved since, or may not hold the row at all. A record that names
-            // none is judged by its exit code, which is what it ran under.
+            // The row's rules, off the RECORD. What admitted this launch is what
+            // judges its ending — this process's configuration may have moved
+            // since, or may not hold the row at all. A record that names none is
+            // judged by its exit code, which is what it ran under.
             verdictRule: record.verdictRule ?? .exitCode,
             outputKind: record.outputKind ?? .raw,
             detached: sinks)
         do {
             try await guardian.adopt(taken.worker, deadline: taken.deadline)
         } catch {
-            return
+            return nil
         }
-        await registry.attach(guardian, to: taken.id)
+        return guardian
+    }
 
-        // THE BOUND, RETROACTIVELY. A worker whose ceiling passed while nobody
-        // was watching is stopped now rather than granted the time its
-        // supervisor's death happened to buy it — and it is stopped BEFORE the
-        // wait, so the wait is not the thing that outlives the bound.
-        if await guardian.adoptedRunIsPastItsBound() {
-            await registry.overranWhileNobodyWatched(taken.id)
-            return
-        }
+    /// One adopted record, watched to its ending and settled.
+    public func observe(_ taken: Ownership.Adoptable) async {
+        guard let guardian = await adopting(taken) else { return }
+        await registry.attach(guardian, to: taken.id)
 
         while await guardian.adoptedWorkerIsStillThere() {
             try? await Task.sleep(for: beat)
             // The ceiling is re-asked on every pass, so a worker that runs past
-            // it while THIS cowork is watching is stopped by this cowork, not
-            // left until some later one adopts it again.
+            // it while THIS cowork is watching is stopped by this cowork rather
+            // than left until some later one adopts it again.
             if await guardian.adoptedRunIsPastItsBound() {
                 await registry.overranWhileNobodyWatched(taken.id)
                 return
@@ -178,7 +192,7 @@ public struct DetachedObserver: Sendable {
         // The worker is gone. What it ended as is read off the file its own
         // wrapper wrote, its transcript off the files it wrote, and the verdict
         // is settled by the same path every other dispatch takes.
-        await registry.observed(taken.id, exit: await guardian.endingIfAlreadyOver()
-            ?? .unreported)
+        await registry.observed(taken.id,
+                                exit: await guardian.endingIfAlreadyOver() ?? .unreported)
     }
 }
