@@ -331,8 +331,95 @@ let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: c
 let server = Server(
     name: "cowork",
     version: coworkReleaseVersion,
-    capabilities: .init(tools: .init())
+    // `logging` because cowork now says what it is doing. Declaring it is what
+    // entitles a client to send `logging/setLevel`; without the declaration the
+    // level is a request cowork answers to nobody's expectation.
+    capabilities: .init(logging: .init(), tools: .init())
 )
+
+/// THE CLIENT'S FLOOR, and the queue between cowork's own turns and the wire.
+///
+/// Two halves, and the split is the whole design:
+///
+/// ```
+///   say()      synchronous, called from inside the registry's turn,
+///              gated, and does not wait for anybody
+///   the task   the only thing that awaits the transport
+/// ```
+///
+/// `Registry.claim` and `Registry.registerSpawn` both read, check and install
+/// as one step and say in as many words that nothing there may suspend. A sink
+/// that awaited `server.log` would put a client's stdout reader between a
+/// worker's ending and the record of it — a dispatch delayed by something that
+/// has nothing to do with the dispatch.
+///
+/// **Bounded, and it drops rather than grows.** A client that stops reading is
+/// a client whose log lines have nowhere to go, and an unbounded queue there
+/// grows for as long as the session lasts. What is dropped is a log line and
+/// never a record: everything a diagnostic reports is already durable, and the
+/// diagnostic is the pointer rather than the fact.
+let diagnosticGate = DiagnosticGate()
+let diagnosticQueue = AsyncStream.makeStream(of: DiagnosticEvent.self,
+                                             bufferingPolicy: .bufferingNewest(1024))
+
+final class DiagnosticRelay: DiagnosticSink {
+    let gate: DiagnosticGate
+    let queue: AsyncStream<DiagnosticEvent>.Continuation
+
+    init(gate: DiagnosticGate, queue: AsyncStream<DiagnosticEvent>.Continuation) {
+        self.gate = gate
+        self.queue = queue
+    }
+
+    /// Gated HERE, on the way in, against the level the client holds right now.
+    /// A gate applied at the far end would have cowork queue every debug line a
+    /// client asked never to see, and then throw them away one at a time.
+    func say(_ event: DiagnosticEvent) {
+        guard gate.admits(event) else { return }
+        queue.yield(event)
+    }
+}
+
+let diagnosticRelay = DiagnosticRelay(gate: diagnosticGate,
+                                      queue: diagnosticQueue.continuation)
+
+/// One event, as the protocol carries it: a closed event name and fields whose
+/// values cowork minted or chose from a vocabulary of its own.
+func loggable(_ event: DiagnosticEvent) -> Value {
+    var object: [String: Value] = ["event": .string(event.name)]
+    for (key, field) in event.fields {
+        object[key] = switch field {
+        case let .word(word): .string(word)
+        case let .count(count): .int(count)
+        }
+    }
+    return .object(object)
+}
+
+await server.withMethodHandler(SetLoggingLevel.self) { parameters in
+    // The transport's level and cowork's are the same eight words, and the
+    // mapping is their spelling. A level cowork does not know cannot arrive —
+    // the transport refuses it while decoding — and `info` is the floor this
+    // build starts at, so an impossible value lands on the default rather than
+    // on silence.
+    diagnosticGate.set(DiagnosticLevel(rawValue: parameters.level.rawValue) ?? .info)
+    return Empty()
+}
+
+/// What this server is serving from, said once the handshake is over.
+///
+/// The counts and nothing else. "Why can I not see my backend" is answered by
+/// three numbers — how many rows loaded, how many were refused, how many roles
+/// are being served — and the names would be configuration text on a channel
+/// that carries cowork's own facts.
+await server.onNotification(InitializedNotification.self) { _ in
+    diagnosticRelay.say(.configurationLoaded(
+        backends: configuration.backends.count,
+        unrunnable: configuration.unrunnableBackends.count,
+        roles: roles.roles.count))
+}
+
+await registry.diagnose(with: diagnosticRelay)
 
 /// The four schema fragments a role tool shares with `dispatch`, written ONCE.
 ///
@@ -2647,6 +2734,21 @@ _ = teardownRunner.sweepNeverSpawned(records: records)
 
 try await server.start(transport: StdioTransport())
 
+/// The one thing that awaits the transport on a diagnostic's behalf.
+///
+/// Started AFTER the transport is serving, because `server.log` on a server
+/// with no connection is an error rather than a wait — and one reader rather
+/// than a task per event, so the order cowork said things in is the order a
+/// client reads them.
+let diagnostics = Task {
+    for await event in diagnosticQueue.stream {
+        // A log line that could not be sent is not an incident. The client may
+        // have gone, and the fact the line pointed at is already in the record.
+        try? await server.log(level: LogLevel(rawValue: event.level.rawValue) ?? .info,
+                              logger: "cowork", data: loggable(event))
+    }
+}
+
 /// The age sweep, on the way up but behind the handshake.
 ///
 /// The other moment is a seal, and a seal is not enough on its own: nothing in
@@ -2683,3 +2785,9 @@ await registry.shutdown()
 // age rule would otherwise only run on the roots whose sessions happened to
 // live long enough, which is not a rule at all.
 await expiry.value
+
+// Last, so the endings the drain committed have somewhere to go. Finishing the
+// queue is what ends the reader; without it the process would wait on a stream
+// nobody will ever add to again.
+diagnosticQueue.continuation.finish()
+await diagnostics.value

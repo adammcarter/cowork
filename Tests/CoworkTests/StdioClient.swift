@@ -4,7 +4,11 @@ import Foundation
 /// One JSON-RPC message to send.
 enum Message {
     case request(id: Int, method: String, params: [String: Any] = [:])
-    case notification(method: String)
+    /// A notification CARRIES PARAMETERS. `notifications/initialized` has none,
+    /// which is why this went years without them; `notifications/cancelled`
+    /// names the request it abandons, and a notification type that could not
+    /// say which one would make the whole of cancellation untestable.
+    case notification(method: String, params: [String: Any] = [:])
 
     /// The handshake every session opens with.
     static var initialize: Message { .request(
@@ -26,8 +30,10 @@ enum Message {
         switch self {
         case let .request(id, method, params):
             ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
-        case let .notification(method):
-            ["jsonrpc": "2.0", "method": method]
+        case let .notification(method, params):
+            params.isEmpty
+                ? ["jsonrpc": "2.0", "method": method]
+                : ["jsonrpc": "2.0", "method": method, "params": params]
         }
     }
 }
@@ -242,6 +248,29 @@ func converse(
                 thenClosingInput: false).replies
 }
 
+/// The same conversation, keeping what cowork said to NOBODY IN PARTICULAR.
+///
+/// `converse` throws the notifications away, and for most journeys that is
+/// right: a server-to-client notification answers no request and belongs to no
+/// step. A journey about cowork's own diagnostics has nothing else to read —
+/// the whole feature is messages with no id.
+///
+/// `draining` is the other half. The read loop only parses bytes while it is
+/// waiting for a reply, so a notification cowork sends a moment AFTER the last
+/// answer is never taken off the pipe at all. A settling pass at the end is
+/// what makes "cowork said this" a question about cowork rather than about
+/// which of two writes happened to win. It defaults to nothing, so no existing
+/// journey pays for it.
+func conversing(
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String] = [:],
+    draining settling: TimeInterval = 0
+) throws -> Outcome {
+    try session(steps, environment: environment, inheriting: true,
+                currentDirectory: nil, capturingStandardError: false,
+                thenClosingInput: false, draining: settling)
+}
+
 /// The same conversation, from a named WORKING DIRECTORY, keeping whatever
 /// cowork said on its way out.
 ///
@@ -287,7 +316,8 @@ private func session(
     inheriting: Bool,
     currentDirectory: String?,
     capturingStandardError: Bool,
-    thenClosingInput: Bool
+    thenClosingInput: Bool,
+    draining settling: TimeInterval = 0
 ) throws -> Outcome {
     let cowork = Process()
     cowork.executableURL = try coworkBinary()
@@ -330,6 +360,35 @@ private func session(
     /// journey, and a harness that threw them away could not see it.
     var notifications: [[String: Any]] = []
     var buffer = Data()
+    /// Everything complete in `chunk`, filed as an answer or as a notification.
+    ///
+    /// A closure rather than the same twelve lines twice, because the settling
+    /// pass below has to read exactly the way the waiting loop does: two
+    /// spellings of "what came off the pipe" is a harness that can disagree
+    /// with itself about what cowork said.
+    func absorb(_ chunk: Data) throws {
+        buffer.append(chunk)
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            let reply = buffer[buffer.startIndex..<newline]
+            buffer.removeSubrange(buffer.startIndex...newline)
+            guard !reply.isEmpty else { continue }
+            guard let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any]
+            else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
+            // A server-to-client NOTIFICATION: a method and no id. It is not
+            // an answer to anything, so it cannot be filed as one — and
+            // throwing on it would make every journey that sends a
+            // progressToken fail for a reason about the harness rather than
+            // about cowork.
+            if object["id"] == nil, object["method"] is String {
+                notifications.append(object)
+                continue
+            }
+            guard let answered = object["id"] as? Int
+            else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
+            replies[answered] = object["result"] as? [String: Any]
+                ?? object["error"] as? [String: Any]
+        }
+    }
     for step in steps {
         let message = step(replies)
         var line = try JSONSerialization.data(withJSONObject: message.line)
@@ -353,27 +412,23 @@ private func session(
                 usleep(2000)
                 continue
             }
-            buffer.append(chunk)
-            while let newline = buffer.firstIndex(of: 0x0A) {
-                let reply = buffer[buffer.startIndex..<newline]
-                buffer.removeSubrange(buffer.startIndex...newline)
-                guard !reply.isEmpty else { continue }
-                guard let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any]
-                else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
-                // A server-to-client NOTIFICATION: a method and no id. It is not
-                // an answer to anything, so it cannot be filed as one — and
-                // throwing on it would make every journey that sends a
-                // progressToken fail for a reason about the harness rather than
-                // about cowork.
-                if object["id"] == nil, object["method"] is String {
-                    notifications.append(object)
-                    continue
-                }
-                guard let answered = object["id"] as? Int
-                else { throw ClientError.badReply(String(decoding: reply, as: UTF8.self)) }
-                replies[answered] = object["result"] as? [String: Any]
-                    ?? object["error"] as? [String: Any]
+            try absorb(chunk)
+        }
+    }
+
+    // The settling pass: everything cowork said after the last answer, for a
+    // journey that asked for it. Nothing waits on a reply here, so the deadline
+    // is spent rather than raced — which is why it is opt-in.
+    if settling > 0 {
+        let settled = Date().addingTimeInterval(settling)
+        while Date() < settled {
+            let (chunk, ended) = received.take()
+            if chunk.isEmpty {
+                if ended { break }
+                usleep(5000)
+                continue
             }
+            try absorb(chunk)
         }
     }
 
