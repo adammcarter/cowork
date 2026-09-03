@@ -633,7 +633,22 @@ struct ToolVocabulary {
     }
 
     func serving(_ description: String) -> Tool {
-        Tool(name: tool, description: description, inputSchema: inputSchema)
+        // The title and the hints come from `CoworkTool`, never from here: a
+        // second place to write them is a second place for them to disagree
+        // with the name they belong to.
+        guard let known = CoworkTool(rawValue: tool) else {
+            // A role tool, which has no entry in the core registry. It keeps
+            // the name as its own title rather than gaining a sentence cowork
+            // would have to invent from a template somebody else wrote.
+            return Tool(name: tool, description: description, inputSchema: inputSchema)
+        }
+        return Tool(name: tool, title: known.title, description: description,
+                    inputSchema: inputSchema,
+                    annotations: .init(title: known.title,
+                                       readOnlyHint: known.isReadOnly,
+                                       destructiveHint: known.isDestructive,
+                                       idempotentHint: known.isIdempotent,
+                                       openWorldHint: known.isOpenWorld))
     }
 
     /// The refusal, or nil when every key is one this tool declares.
