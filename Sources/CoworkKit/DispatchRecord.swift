@@ -226,11 +226,14 @@ public struct DispatchRecord: Equatable, Sendable {
     /// The worker this record is answerable for, or `nil` when nobody has
     /// written one down.
     ///
-    /// Only a DETACHED dispatch records one, and the asymmetry is deliberate.
-    /// An attached worker is held by a live guardian in the process that owns
-    /// the record, so its identity has somewhere better to live than a file; a
-    /// detached one has no such holder the moment its parent goes, and a later
-    /// cowork holding only the record needs the pair to find it safely.
+    /// Every dispatch that spawned records one, attached or detached. Until
+    /// 2026-09-03 only a detached one did, on the belief that an attached
+    /// worker's identity had a better home than a file: the live guardian
+    /// holding it. The guardian dies with its process; a quiet worker does not,
+    /// and three ran on for an hour under launchd with records that named
+    /// nobody, so no cowork could stop them. The pair — pid and start time —
+    /// is what a later cowork needs to find a worker safely, whichever way it
+    /// was started.
     public private(set) var worker: RecordedWorker?
 
     /// The absolute second this run's ceiling passes, or `nil` for a run that

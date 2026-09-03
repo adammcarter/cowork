@@ -1694,15 +1694,19 @@ public struct Dispatcher: Sendable {
 
         switch await registry.registerSpawn(id, token: token) {
         case .continue:
-            // WHICH WORKER, written the instant the registration commits and
-            // only for a detached run. This is the fact the next cowork has
-            // nothing else to learn: the record already says the worker outlives
-            // this process, and without the pid and its start time beside it
-            // that record is one nobody can ever settle.
+            // WHICH WORKER, written the instant the registration commits, for
+            // EVERY run. Until 2026-09-03 this was written only for a detached
+            // run, on the belief that an attached worker's identity had a
+            // better home than a file — the live guardian holding it. The
+            // guardian dies with its process and the worker does not: three
+            // attached workers outlived a replaced cowork for an hour, and the
+            // sweep that exists to stop such a worker found records naming
+            // nobody. The pair is written for both, so a later cowork can find
+            // and stop an attached orphan exactly as it adopts a detached one.
             //
             // A record whose spawn was witnessed too late to read a start time
             // records nothing rather than half a pair, and `noteWorker` says so.
-            if sinks != nil {
+            do {
                 await registry.noteWorker(id, await guardian.recordedWorker,
                                           deadline: await guardian.deadlineUnixSeconds,
                                           // The secret the run's own statement

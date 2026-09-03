@@ -33,6 +33,7 @@ use_cases:
         origin: traced
         strength: decided
         sources:
+          - {kind: defect, ref: "2026-09-03, second finding — the stop landed at 23:12 and could not have stopped those three: an attached record named no worker, because only a detached run recorded its pid and start time. A fix for a case that never arose"}
           - {kind: defect, ref: "2026-09-03 — three cursor workers spawned by a cowork replaced at 22:39 were still running at 22:54, reparented to launchd and committing to their branches, while their records said cancelled and dispatch_list running returned nothing. An attached worker dies with its parent only if it writes: it dies of SIGPIPE at its next write, and one quiet for an hour lives an hour"}
     actor: The next cowork to start after one died holding attached workers
     intent: Make every record's word true — a worker whose record says cancelled is not still working.
@@ -51,6 +52,7 @@ use_cases:
       - The worker the record names receives SIGTERM to its group, so the word cancelled is true rather than a hope.
       - A pid whose start time no longer matches is a stranger and is not signalled.
       - A pid that is gone leaves nothing to stop and nothing is signalled.
+      - "Every run that spawned records its worker's pid and start time, attached or detached. Until 2026-09-03 only a detached run did, so the sweep found attached records naming nobody and the stop above had nothing to stop. Proven end to end: a real cowork starts a quiet attached worker and is killed; the next real cowork's sweep stops the worker, and signals nothing else."
     host_applicability:
       - host_surface: claude.cli
         supported: true

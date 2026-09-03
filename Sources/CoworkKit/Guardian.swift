@@ -864,12 +864,16 @@ public actor Guardian {
     /// The worker this guardian started, as a later process would have to find
     /// it — or `nil` when this run has no such worker to record.
     ///
-    /// `nil` for every ATTACHED run, and that asymmetry is the point: an
-    /// attached worker's identity dies with the process holding it, so a file is
-    /// the wrong place for it. `nil` too for a detached worker already gone
+    /// Recorded for EVERY run, attached or detached. It was `nil` for an
+    /// attached run until 2026-09-03, on the belief that an attached worker
+    /// dies with the process holding it, so a file was the wrong place for its
+    /// identity. The belief is only true of a worker that writes: a quiet one
+    /// survives its parent, and three did — running under launchd for an hour
+    /// with records that said `cancelled`, and no cowork able to find them
+    /// because no record named them. `nil` only for a worker already gone
     /// before its start time could be read at the spawn, because half a pair is
-    /// not an identity — the mark and the group still cover it, and a pid
-    /// recorded alone is the reuse kill waiting to happen.
+    /// not an identity and a pid recorded alone is the reuse kill waiting to
+    /// happen.
     public var recordedWorker: RecordedWorker? { recorded }
 
     /// The absolute second this run's ceiling passes, or `nil` for a run with

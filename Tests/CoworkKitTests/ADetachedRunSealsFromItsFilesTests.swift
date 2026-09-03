@@ -110,7 +110,10 @@ struct ADetachedRunSealsFromItsFilesTests {
         #expect(spawned.group == spawned.pid)
     }
 
-    @Test func `an attached run records no worker for anybody to adopt`() async throws {
+    /// It records one now. Not for adoption — an attached run is never
+    /// adopted — but so a later cowork can STOP it if it outlives its parent,
+    /// which a quiet worker does.
+    @Test func `an attached run records its worker so a later cowork can stop it`() async throws {
         let guardian = Guardian(
             invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "exit 0"]),
             workspace: nil, bound: .unbounded, mark: DispatchID(), channel: nil,
@@ -118,7 +121,10 @@ struct ADetachedRunSealsFromItsFilesTests {
             discovery: RealProcessDiscovery())
         try await guardian.start()
         _ = await guardian.settled()
-        #expect(await guardian.recordedWorker == nil)
+        #expect(await guardian.recordedWorker != nil, """
+            an attached worker recorded no identity, so a cowork that replaces this one \
+            cannot find it to stop it, and it runs for as long as it stays quiet
+            """)
     }
 
     @Test func `a detached worker that succeeds says so`() async throws {
