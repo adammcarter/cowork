@@ -67,13 +67,21 @@ public final class Ownership: Sendable {
     /// its workers are still running.
     private let lease: RecordLock.Held
 
+    /// The eyes the reused-pid guard looks through. `RealProcessDiscovery` for
+    /// a real server; injectable so a test can spoof a number's new owner, which
+    /// is the one hazard that cannot be staged any other way — waiting for the
+    /// kernel to recycle a pid is not a test.
+    private let discovery: any ProcessDiscovery
+
     /// Take this process's lease and keep it.
     ///
     /// `root` is the record root the store writes to; the lease sits beside the
     /// dispatch directories under it. Construction fails rather than proceeds
     /// unleased: a process that wrote records under an epoch it does not hold
     /// would advertise every one of them as reconcilable by anybody.
-    public init(root: URL, epoch: Epoch) throws {
+    public init(root: URL, epoch: Epoch,
+                discovery: any ProcessDiscovery = RealProcessDiscovery()) throws {
+        self.discovery = discovery
         guard EpochLease.isNameable(epoch) else {
             throw DispatchRecordFault.cannotWrite(
                 "epoch \(epoch.value) cannot name a lease file")
@@ -136,6 +144,44 @@ public final class Ownership: Sendable {
     /// An owner still holding its lease is skipped rather than reported. A sweep
     /// asks which records are unclaimed; a live owner is the ordinary answer.
     public func sweep(_ store: FileSystemDispatchRecords) throws {
+        _ = try sweeping(store)
+    }
+
+    /// One record whose worker outlived the process that started it, handed to
+    /// whoever will observe it now.
+    ///
+    /// The sweep hands these BACK rather than acting on them, and the split is
+    /// the design: settling a record is a store operation this type performs
+    /// under a lease, and observing a live process for minutes or hours is not.
+    /// A sweep that waited on a worker would be the thing that stops cowork
+    /// serving — which is exactly what "bounded means one pass" exists to
+    /// prevent.
+    public struct Adoptable: Equatable, Sendable {
+        public let id: DispatchID
+        public let worker: RecordedWorker
+        /// The absolute second its ceiling passes, from the record. A bound set
+        /// by a process that has since died is still the bound.
+        public let deadline: Int?
+    }
+
+    /// The sweep, and the detached records it did NOT settle.
+    ///
+    /// **A detached worker is not owner loss, and settling it as such is the
+    /// whole defect this diverts around.** The owner is genuinely gone, so every
+    /// signal `settleOwnerLoss` reads is true — and its conclusion is false: no
+    /// worker outcome was lost, because the worker is still there, still
+    /// writing into the records store, and its transcript and its ending are on
+    /// the disk waiting for somebody to read them. A record cancelled here
+    /// would be a finished piece of work reported as abandoned.
+    ///
+    /// Diverting is not the same as claiming. What comes back is a record this
+    /// process has TAKEN OWNERSHIP OF — the owner is rewritten to this epoch
+    /// under the dead owner's lease, in the same indivisible step — which is
+    /// what makes adoption exclusive on a machine running several coworks over
+    /// one records root. Without the rewrite, two servers starting at once
+    /// would both find the same unclaimed record and both go to settle it.
+    public func sweeping(_ store: FileSystemDispatchRecords) throws -> [Adoptable] {
+        var adoptable: [Adoptable] = []
         var lost: [(owner: Epoch, records: [DispatchID])] = []
         for id in try store.identifiers() {
             // A record this store cannot read is not one this process can take
@@ -160,10 +206,68 @@ public final class Ownership: Sendable {
             _ = try RecordLock(leasing: store.leaseFile(of: owner)).withExclusionIfFree {
                 store.note(.lease(owner))
                 for id in records {
+                    // The divert, INSIDE the dead owner's lease. Both halves of
+                    // it — deciding this record is adoptable and taking it — are
+                    // one indivisible step for the reason the settle beside it
+                    // is: two coworks starting at once must not both find the
+                    // same unclaimed record.
+                    if let taken = try adopting(id, ownedBy: owner, in: store) {
+                        adoptable.append(taken)
+                        continue
+                    }
                     try settleOwnerLoss(id, ownedBy: owner, in: store)
                 }
             }
         }
+        return adoptable
+    }
+
+    /// Take a detached record over instead of settling it, or answer `nil` for
+    /// every record this does not apply to.
+    ///
+    /// `nil` — and therefore the ordinary owner-loss settlement — for four
+    /// different records, and each of them is a decision rather than a gap:
+    ///
+    /// ```
+    ///   an ATTACHED record          its worker died with its parent, exactly as
+    ///                               it always has. Nothing to adopt, and the
+    ///                               durability rules settle it unchanged.
+    ///   a TERMINAL record           the run is over; what is missing is its
+    ///                               evidence, which is `settleOwnerLoss`'s job
+    ///   a record naming NO WORKER   half a pair is not an identity and there is
+    ///                               no pair at all here. Nothing may be adopted
+    ///                               on a record that cannot say what to adopt.
+    ///   a REUSED pid                the number now belongs to a different
+    ///                               process — its start time says so — and
+    ///                               adopting it would be taking a stranger for
+    ///                               this dispatch's worker. Settled as owner
+    ///                               loss, which is the truth: the worker cannot
+    ///                               be found.
+    /// ```
+    private func adopting(_ id: DispatchID, ownedBy owner: Epoch,
+                          in store: FileSystemDispatchRecords) throws -> Adoptable? {
+        guard let record = try? store.record(id),
+              record.attachment == .detached, !record.state.isTerminal,
+              let worker = record.worker else { return nil }
+        // THE REUSED-PID GUARD, and it is asked before anything is claimed. A
+        // process that is gone leaves no identity, and one whose start time
+        // differs is a stranger wearing a freed number; neither is this
+        // dispatch's worker, and neither may be signalled, waited on, or
+        // adopted on the strength of the number.
+        //
+        // A worker that has ALREADY FINISHED is also gone by this test, and that
+        // is deliberate: its transcript and its ending are on the disk, so it is
+        // adopted anyway and settled from them. What must never be adopted is a
+        // record whose pid belongs to somebody else.
+        if let identity = discovery.identity(of: worker.pid), !worker.isStill(identity) {
+            return nil
+        }
+        // TAKEN, under the dead owner's lease, before this returns. From here
+        // the record carries THIS process's epoch, which this process holds for
+        // its whole life — so no other cowork will find it unclaimed, and the
+        // ordinary owner-loss rules cover it again the moment this one dies.
+        _ = try? store.noteWorker(id, worker, deadline: record.deadline, owner: epoch)
+        return Adoptable(id: id, worker: worker, deadline: record.deadline)
     }
 
     /// Take away every standing carrier whose dispatch nobody is answerable for

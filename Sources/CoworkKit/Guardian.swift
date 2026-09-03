@@ -364,6 +364,14 @@ public actor Guardian {
     /// re-read — see `recordedWorker`.
     private var recorded: RecordedWorker?
 
+    /// Whether this guardian took over a worker it did not start.
+    ///
+    /// It changes exactly two things and nothing else: the ending is read off
+    /// the disk rather than reaped, and the liveness is polled rather than
+    /// noticed. Both because the worker is not this process's child — see
+    /// `adopt`.
+    private var adopted = false
+
     /// The worker's three handles, held for the whole run.
     ///
     /// Held rather than dropped: releasing a `Pipe` closes the read ends, and
@@ -778,6 +786,81 @@ public actor Guardian {
         }
     }
 
+    /// Take over a detached worker this process did NOT start.
+    ///
+    /// **The whole difference from `start()` is that there is no spawn and no
+    /// child.** The worker belongs to a cowork that is gone, so:
+    ///
+    /// ```
+    ///   liveness      polled through `identity(of:)`, because there is no exit
+    ///                 notice to subscribe to for a process that is not ours —
+    ///                 and the START TIME is re-checked on EVERY poll, so the
+    ///                 reuse guard runs continuously rather than once
+    ///   the ending    read off the file the worker's own wrapper wrote, because
+    ///                 `wait(2)` refuses a process that is not this process's
+    ///                 child and there is no status left in the kernel to take
+    ///   the ceiling   the absolute second off the record, so a bound set by a
+    ///                 process that has died is still the bound
+    /// ```
+    ///
+    /// Everything after that is the ordinary run: the phase machine, `terminate`,
+    /// the survey, the transcript off the files, and the same settlement path
+    /// every other dispatch takes. That is the point of doing it here rather
+    /// than in a second component — an adopted run must not be a second kind of
+    /// run with a second answer for what a verdict means.
+    ///
+    /// Refuses if this guardian has already been started or adopted, on the same
+    /// rule `start()` keeps.
+    public func adopt(_ worker: RecordedWorker, deadline: Int?) async throws {
+        switch phase {
+        case let .preventedBefore(cause): throw Refusal.launchPrevented(cause)
+        case .notSpawned: break
+        case .live, .exitObserved, .terminating, .verifying, .reaped:
+            throw Refusal.alreadyStarted
+        }
+        recorded = worker
+        wallDeadline = deadline
+        ledger.append(SpawnLedgerEntry(pid: worker.pid, started: worker.started))
+        phase = .live(Identity(pid: worker.pid, group: worker.group))
+        // No `ContinuousClock` deadline at all, even where the record names one.
+        // The bound this run is under was measured from a spawn in another
+        // process, and anchoring a fresh instant here would grant the worker a
+        // whole new ceiling — the exact defect measuring from the spawn exists
+        // to prevent. Whether it has already passed is asked of the WALL CLOCK,
+        // once, by the observer that adopted it.
+        adopted = true
+    }
+
+    /// Whether the worker this guardian holds is still the one that was
+    /// recorded, asked of the kernel right now.
+    ///
+    /// **The reused-pid guard, and it runs on every ask rather than once.** A
+    /// pid whose start time no longer matches is not this dispatch's worker: the
+    /// number was freed and reissued while nobody was watching, and everything
+    /// that follows — waiting on it, signalling it, calling its output this
+    /// dispatch's — would be about a stranger.
+    ///
+    /// `false` also for a worker that is simply gone, which is the ordinary way
+    /// an adopted run ends. The two are told apart by the caller, because they
+    /// mean different things: one is a finished run to settle, and the other is
+    /// a record whose worker cannot be found at all.
+    public func adoptedWorkerIsStillThere() -> Bool {
+        guard adopted, let recorded, let discovery,
+              let identity = discovery.identity(of: recorded.pid) else { return false }
+        return recorded.isStill(identity)
+    }
+
+    /// Whether this adopted run's ceiling passed before anybody was watching.
+    ///
+    /// Asked of the WALL CLOCK, because the bound was set by a process that has
+    /// since died and a monotonic instant does not cross that boundary. A run
+    /// whose row declared no ceiling is never past one.
+    public func adoptedRunIsPastItsBound(at now: Int = Int(Date().timeIntervalSince1970))
+        -> Bool {
+        guard adopted, let recorded else { return false }
+        return recorded.isPast(deadline: wallDeadline, at: now)
+    }
+
     /// The worker this guardian started, as a later process would have to find
     /// it — or `nil` when this run has no such worker to record.
     ///
@@ -1121,14 +1204,31 @@ public actor Guardian {
             containment = await verifier.survey()
         }
 
+        // AN ADOPTED RUN IS NEVER REAPED, because it is not this process's
+        // child: `wait(2)` answers ECHILD, and there is no status left in the
+        // kernel to take. What the worker's own wrapper wrote down is the whole
+        // of what anybody can know about how it ended.
+        //
+        // A run whose wrapper never got to write — one cowork itself SIGKILLed,
+        // most plainly — comes back `unreported`, which is the case that
+        // already exists for an ending nobody could describe and whose code is
+        // negative so it can never be read as a success. Absent evidence is not
+        // filled in (ADR 001 clause 7).
         var exit = ExitStatus.unreported
-        do {
-            exit = ExitStatus(waitStatus: try control.reap(identity.pid))
-        } catch {
-            // A reap that failed means cowork cannot say the leader is gone.
-            // Whatever the survey earned, reporting it would vouch for
-            // containment nobody established — the fault outranks it.
-            containment = .fault
+        if adopted {
+            exit = detached.flatMap { DetachedEnding.read(from: $0.exit) }?.status ?? .unreported
+            // Nothing else happens here. The survey above already ran, the
+            // transcript below is taken off the files, and every remaining line
+            // of this method is the same for an adopted run as for any other.
+        } else {
+            do {
+                exit = ExitStatus(waitStatus: try control.reap(identity.pid))
+            } catch {
+                // A reap that failed means cowork cannot say the leader is
+                // gone. Whatever the survey earned, reporting it would vouch
+                // for containment nobody established — the fault outranks it.
+                containment = .fault
+            }
         }
 
         // The hand-over, collected AFTER the reap on purpose. The read end
