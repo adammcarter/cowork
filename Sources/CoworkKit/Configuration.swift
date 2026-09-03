@@ -63,6 +63,13 @@ public struct Configuration: Equatable, Sendable {
         case unknownTaskDelivery(table: String, named: String)
         case unknownOutput(table: String, named: String)
         case unknownVerdictRule(table: String, named: String)
+        /// A `[cli.*.models]` table naming a format this build has not
+        /// reviewed. Its own case beside `unknownOutput` and
+        /// `unknownVerdictRule`, and refused for the reason those are: the
+        /// registry is CLOSED, and a plausible-looking identifier is not a
+        /// reviewed one. Refusing by name lets the message enumerate what was
+        /// actually on offer.
+        case unknownModelsSource(table: String, named: String)
         case unknownDialect(table: String, named: String)
         case credentialNotAReference(table: String)
         /// A `[provider.*]` URL carried userinfo or a credential-shaped query
@@ -360,6 +367,22 @@ public struct Configuration: Equatable, Sendable {
     private static let sessionKeys: Set<String> = [
         "driver", "turn_seconds", "input_wait_seconds", "total_seconds",
     ]
+
+    /// What a `[cli.<name>.models]` sub-table may hold, and it is the session
+    /// table's line drawn again: a SELECTED FORMAT and the arguments that make
+    /// the program speak it.
+    ///
+    /// `separator`, `strip`, `field`, `pattern`, `column` and every other way
+    /// of describing the shape of an answer are absent for the reason the
+    /// session table's grammar keys are absent — a file that can describe how
+    /// an answer is read can describe an answer. They fall out of the closed
+    /// set rather than being listed as forbidden, because a list of bad keys
+    /// has to be kept up to date with everybody's imagination.
+    ///
+    /// There is no `executable` and no ceiling either. The program is the row's
+    /// own, and the bounds are cowork's: a row that could name its own timeout
+    /// could name one that never expires.
+    private static let modelsKeys: Set<String> = ["source", "args"]
 
     private static let providerKeys: Set<String> = ["base_url", "kind", "chat_path",
                                                     "models_path", "credential"]
@@ -679,7 +702,7 @@ public struct Configuration: Equatable, Sendable {
 
         for key in table.keys where !cliKeys.contains(key) {
             // A sub-table is a row of its own, handled below or not at all.
-            if key == "env" || key == "isolate" { continue }
+            if key == "env" || key == "isolate" || key == "models" { continue }
             // A session sub-table that SELECTS A DRIVER is the live-session
             // shape and is read below. Everything else called `session` — the
             // legacy sub-table the format has always had, and the bare
@@ -1025,6 +1048,47 @@ public struct Configuration: Equatable, Sendable {
                                       total: measured.total))
         }
 
+        // Which format this row's program speaks when asked what it offers, if
+        // the row says at all. Read BEFORE the executable is frozen, exactly as
+        // the session selection is and for the same reason: a file that would
+        // author the reading of an answer is refused as a FILE (ADR 005 clause
+        // 2), rather than merely leaving the row out of `backends` and letting
+        // the server come up serving a quietly different contract.
+        //
+        // A row saying nothing is UNCHANGED — `nil`, and `catalogue` says
+        // `not_queried` for it. That is what keeps every configuration already
+        // on a user's disk loading exactly as it did.
+        var models: ModelsSelection?
+        if let declared = table["models"] {
+            let modelsSource = "\(source).models"
+            guard let entries = declared.table else {
+                throw .wrongType(table: source, key: "models", wanted: "a table")
+            }
+            for key in entries.keys where !modelsKeys.contains(key) {
+                throw .unknownKey(table: modelsSource, key: key)
+            }
+            guard let named = entries["source"] else {
+                throw .missingKey(table: modelsSource, key: "source")
+            }
+            guard let identifier = named.string else {
+                throw .wrongType(table: modelsSource, key: "source", wanted: "a string")
+            }
+            guard let reviewed = ModelsSource.named(identifier) else {
+                throw .unknownModelsSource(table: source, named: identifier)
+            }
+            // REQUIRED, and allowed to be empty. Present-and-empty is a row
+            // whose program lists its models on a bare invocation; absent is a
+            // row somebody did not finish, and the two get different answers
+            // rather than one guess covering both.
+            guard let declaredArguments = entries["args"] else {
+                throw .missingKey(table: modelsSource, key: "args")
+            }
+            guard let argv = declaredArguments.strings else {
+                throw .wrongType(table: modelsSource, key: "args", wanted: "a list of strings")
+            }
+            models = ModelsSelection(source: reviewed, arguments: argv)
+        }
+
         // LAYER ONE of the cross-layer invariant, last of all the row's checks
         // so that a file which is genuinely malformed is still refused as a
         // file: what a row NAMES is only worth deciding once everything it says
@@ -1062,6 +1126,7 @@ public struct Configuration: Equatable, Sendable {
                            resumeArguments: resumeArguments,
                            modelArguments: modelArguments,
                            effortArguments: effortArguments,
+                           models: models,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey),
                 path,

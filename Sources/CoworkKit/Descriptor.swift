@@ -169,6 +169,16 @@ public struct Descriptor: Equatable, Sendable {
     /// than dropped. Separate from `modelArguments` because the two choices are
     /// independent, and a row that had to bake either was a row per pair.
     public let effortArguments: [String]
+    /// Which reviewed format this row's program speaks when asked what models
+    /// it offers, and the arguments that make it speak — or `nil` for a row
+    /// that declares no `[cli.<name>.models]` table.
+    ///
+    /// A SELECTION and never an authored grammar, exactly as `session` is: the
+    /// identifier picks a reviewed unit that owns the whole reading of an
+    /// answer, and the only other thing the row may carry is the argument
+    /// array. `nil` is what makes `catalogue` say `not_queried` for the row —
+    /// "cowork did not ask" — rather than inventing a way to ask.
+    public let models: ModelsSelection?
     /// Where cowork READS the secret for this CLI row (`credential = "env:NAME"`).
     ///
     /// BUILDER: surface only — red tests of ADR 006 clause 9 need the field so
@@ -222,9 +232,11 @@ public struct Descriptor: Equatable, Sendable {
         resumeArguments: [String] = [],
         modelArguments: [String] = [],
         effortArguments: [String] = [],
+        models: ModelsSelection? = nil,
         credential: CredentialReference? = nil,
         credentialEnvironmentKey: String? = nil
     ) {
+        self.models = models
         self.continuationField = continuationField
         self.resumeArguments = resumeArguments
         self.modelArguments = modelArguments
