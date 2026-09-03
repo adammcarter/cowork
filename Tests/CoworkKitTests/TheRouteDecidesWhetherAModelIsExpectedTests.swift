@@ -101,39 +101,39 @@ struct TheRouteDecidesWhetherAModelIsExpectedTests {
     task_delivery = "argv"
     """
 
-    // MARK: Refusal 1 — a model-aware row, dispatched bare
+    // MARK: A model-aware row, dispatched bare
 
-    @Test func `refuses a bare dispatch to a row that takes a dispatch time model`() async throws {
+    /// It RUNS, on the harness's own default.
+    ///
+    /// This was a refusal until 2026-09-03. The refusal is what made rows
+    /// model-specific: declaring `model_args` cost a row its bare dispatch, so
+    /// a row that wanted a model had to be baked to one, which is the
+    /// duplication `model_args` exists to remove.
+    ///
+    /// **The measured bug it was written against is pinned here still, and it
+    /// is the load-bearing half.** A model-aware row dispatched bare must not
+    /// hand a worker `-m opencode/{model}` with the token still in it. What
+    /// prevents that is the invocation rather than the refusal: the model
+    /// arguments are appended only when there IS a model, so the argv is what
+    /// the row declared and nothing else.
+    @Test func `a bare dispatch to a model aware row runs on the harness default`() async throws {
         let file = try configured(Self.everyShape)
 
-        let failure = await #expect(throws: Dispatcher.Failure.self) {
-            try await self.dispatcher(file).dispatch(task: "summarise the release notes",
-                                                     backend: "zen", workspace: .unconfined)
-        }
-        let refusal = try #require(failure)
+        let id = try await dispatcher(file).dispatch(task: "summarise the release notes",
+                                                    backend: "zen", workspace: .unconfined)
+        let spawn = try #require(control.spawns.first, "the row was not launched at all")
 
-        #expect(control.calls.isEmpty, """
-            THE MEASURED BUG. A model-aware row dispatched bare reached the process seam, which \
-            means a worker was handed `-m opencode/{model}` with the token still in it. Every \
-            other assertion in this test is about wording; this one is about whether the user's \
-            agent ran on a model nobody named. Calls: \(control.calls)
+        #expect(spawn.invocation.arguments == ["run", "summarise the release notes"], """
+            THE MEASURED BUG. The argv gained something for a dispatch that named no model, \
+            which means the worker was told to use one nobody chose — and if the token itself \
+            survived, a model literally called `{model}`: \(spawn.invocation.arguments)
             """)
-        #expect(refusal.kind == "refused", """
-            a row that needs a model and was given none is the caller's to correct, not cowork \
-            failing at its own job: \(refusal.message)
+        #expect(!spawn.invocation.arguments.contains("-m"), """
+            a flag arrived with nothing behind it, so the harness reads the next argument as \
+            its model: \(spawn.invocation.arguments)
             """)
-        #expect(refusal.message.contains("zen"), """
-            the refusal does not name what was asked for, so a caller cannot tell which of \
-            several backends it got wrong: \(refusal.message)
-            """)
-        #expect(refusal.message.lowercased().contains("model"), """
-            and it does not say that a MODEL is the thing that is missing — which is the whole \
-            of what the caller has to do differently: \(refusal.message)
-            """)
-        #expect(!refusal.message.contains("no such backend"), """
-            a row sitting in the user's own file came back as one that does not exist. Cowork \
-            does not deny things the user can see in their configuration: \(refusal.message)
-            """)
+        #expect(!id.value.isEmpty)
+        await endEveryWorker([id])
     }
 
     @Test func `still dispatches a bare name to a row that takes no model`() async throws {
@@ -235,13 +235,19 @@ struct TheRouteDecidesWhetherAModelIsExpectedTests {
         await endEveryWorker([id])
     }
 
-    @Test func `refuses an exact row named with a slash that declares a model mechanism`() async
+    /// A row whose NAME contains a slash is still one row, and dispatching it
+    /// by that name names no model.
+    ///
+    /// This expected a refusal until 2026-09-03, when declaring `model_args`
+    /// stopped costing a row its bare dispatch. What the route decides has not
+    /// changed and is what this still pins: `a/b` here is the exactCLI route,
+    /// so the model is nil — and the danger the original test was written
+    /// against is the one that matters and is asserted below. `b` must not be
+    /// inferred from the row's own name and handed to a worker as a model
+    /// nobody chose.
+    @Test func `an exact row named with a slash infers no model from its own name`() async
         throws
     {
-        // The mirror the design names in its own acceptance list. The route is
-        // exactCLI, so the model is nil, so refusal 1 fires — and it fires
-        // BECAUSE OF THE ROUTE rather than because of the string, which is the
-        // whole reason the route is a value and not a re-reading of the name.
         let file = try configured("""
         [cli."a/b"]
         executable = "/bin/sh"
@@ -250,21 +256,20 @@ struct TheRouteDecidesWhetherAModelIsExpectedTests {
         model_args = ["-m", "{model}"]
         """)
 
-        let failure = await #expect(throws: Dispatcher.Failure.self) {
-            try await self.dispatcher(file).dispatch(task: "summarise the release notes",
+        let id = try await dispatcher(file).dispatch(task: "summarise the release notes",
                                                      backend: "a/b", workspace: .unconfined)
-        }
-        let refusal = try #require(failure)
 
-        #expect(control.calls.isEmpty, """
-            an exact row that needs a model launched without one — or worse, launched with `b` \
-            inferred from its own name: \(control.calls)
+        let spawn = try #require(control.spawns.first, "the row was not launched at all")
+        let argv = spawn.invocation.arguments
+        #expect(!argv.contains("-m"), """
+            a flag arrived with nothing behind it, or with `b` inferred from the row's own \
+            name — either way a worker was told to use a model nobody named: \(argv)
             """)
-        #expect(refusal.message.lowercased().contains("model"),
-                "and the refusal does not say a model is what is missing: \(refusal.message)")
+        #expect(!argv.contains { $0.contains("{model}") },
+                "the token itself reached the worker: \(argv)")
+        #expect(!id.value.isEmpty)
+        await endEveryWorker([id])
     }
-
-    // MARK: A provider sharing a prefix with a plain CLI row
 
     @Test func `still admits an endpoint dispatch that shares a prefix with a plain CLI row`()
         async throws
