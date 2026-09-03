@@ -325,16 +325,17 @@ final class AModelListIsAskedInOrderOverStdioTests {
     }
 
     @Test func `a channel that closes mid-reply is not waited out to the bound`() async throws {
-        let clock = ContinuousClock()
-        let started = clock.now
+        // THE WORD IS THE PROOF, not a stopwatch. Reaching the bound produces
+        // `timeout`; observing the close produces `no_answer` with the ending
+        // beside it. A build that sat out its twenty seconds could not answer
+        // with this word, and a clock here would only measure the machine.
         let answer = try await asked("""
             \(Self.handshake)
             IFS= read -r second || exit 6
             printf '%s' '{"id":1,"result":{"data":[{"id":"pine'
             """, within: .seconds(20))
-        #expect(answer == .fault(.noAnswer, detail: "closed:exit:0"), "\(answer)")
-        #expect(clock.now < started.advanced(by: .seconds(10)), """
-        cowork knew the channel had closed and waited out its bound anyway
+        #expect(answer == .fault(.noAnswer, detail: "closed:exit:0"), """
+        cowork knew the channel had closed and reported its bound instead: \(answer)
         """)
     }
 

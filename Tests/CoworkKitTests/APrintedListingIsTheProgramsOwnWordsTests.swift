@@ -152,27 +152,33 @@ struct APrintedListingIsTheProgramsOwnWordsTests {
 
     @Test func `a helper the program left running goes with it`() async throws {
         // The whole GROUP, so a child the program backgrounded cannot outlive
-        // the question (ADR 022 clause 4). The marker file is written only by a
-        // survivor.
+        // the question (ADR 022 clause 4).
+        //
+        // NOT A RACE. The helper waits for a file this test creates AFTER the
+        // answer comes back, so a survivor has all the time it needs to write
+        // the marker and a killed one can never see the trigger at all. A
+        // version of this that raced a `sleep` against cowork's kill failed on
+        // a loaded machine and was reporting the machine rather than the
+        // containment.
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("cowork-models-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
+        let trigger = directory.appendingPathComponent("go").path
         let marker = directory.appendingPathComponent("survivor").path
 
-        // THREE seconds before the helper writes, against a 300ms bound. The
-        // gap is deliberate slack rather than precision: on a machine running
-        // the rest of this suite the kill can be late by a lot, and a test that
-        // failed for that reason would be reporting the machine's load as a
-        // containment defect.
         let answer = await asked(
-            printing("(sleep 3; printf 'x' > \(marker)) & sleep 30"),
+            printing("(while [ ! -f \(trigger) ]; do sleep 0.05; done; printf 'x' > \(marker)) "
+                + "& sleep 30"),
             within: .milliseconds(300))
         #expect(answer == .fault(.timeout, detail: nil), "\(answer)")
 
-        try? await Task.sleep(for: .seconds(5))
+        // Only now, once cowork has finished and killed what it started.
+        try "go".write(toFile: trigger, atomically: true, encoding: .utf8)
+        try? await Task.sleep(for: .seconds(2))
         #expect(!FileManager.default.fileExists(atPath: marker), """
-        a helper the program started outlived the bound that stopped the program
+        a helper the program started outlived the bound that stopped the program: it was \
+        still watching for a file two seconds after cowork said it had ended the group
         """)
     }
 
