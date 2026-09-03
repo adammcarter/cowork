@@ -1,4 +1,5 @@
 import CoworkKit
+import Darwin
 import Foundation
 import Testing
 
@@ -90,7 +91,7 @@ import Testing
     /// Every root this suite makes, removed when it is done with them. A test
     /// that leaves a records root behind leaves one per case per run, and the
     /// next run then meets a directory it did not make.
-    private static let litter = Litter()
+    private static let litter = Litter(prefix: "cw-drain-")
 
     private func registry() throws -> Registry {
         let root = URL(fileURLWithPath: "/tmp/cw-drain-\(getpid())-\(Self.litter.next())")
@@ -115,11 +116,28 @@ import Testing
     }
 }
 
-/// The roots one suite made, swept when the process that made them goes.
+/// The roots one suite made, and the ones earlier runs left behind.
+///
+/// **Swept on the way IN, not only on the way out.** A suite's own store is a
+/// `static let` and a `static let` is never deallocated, so a deinit here runs
+/// on no run that matters — and the roots then accumulate one per case per run
+/// until a truncated name collides with one and a test fails on a permission.
+/// Every root carries the pid that made it, so a root whose process is gone is
+/// litter this run may remove and one whose process is alive is another run's.
 final class Litter: @unchecked Sendable {
     private let lock = NSLock()
     private var made = 0
     private var roots: [URL] = []
+
+    init(prefix: String) {
+        let files = FileManager.default
+        for name in (try? files.contentsOfDirectory(atPath: "/tmp")) ?? []
+        where name.hasPrefix(prefix) {
+            let owner = name.dropFirst(prefix.count).prefix { $0.isNumber }
+            guard let pid = pid_t(owner), kill(pid, 0) != 0, errno == ESRCH else { continue }
+            try? files.removeItem(atPath: "/tmp/" + name)
+        }
+    }
 
     func next() -> Int {
         lock.lock()
