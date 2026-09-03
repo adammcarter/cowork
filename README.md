@@ -108,10 +108,12 @@ unrelated words: `dispatch_*` is one piece of work, `backend_*` is what can do i
 The bare spellings — `dispatch`, `status`, `hands` and the rest — are **removed,
 not aliased**: calling one is refused with the name that replaced it.
 
-**A model is named inside `backend`, never beside it.** A CLI agent is its bare
-row name (`claude`, `codex`); an endpoint model is `provider/model`, exactly as
-`backend_models` prints it. There is no `model` argument, and sending one is
-refused by name with the id it should have been part of. How hard the worker
+**A model is named inside `backend`, never beside it.** `row` is a configured row
+as it stands (`claude`, `codex`); `row/model` names the model inside one
+(`omlx/Ornith-1.0-9B-4bit`, or `claude/opus` for a CLI row that declares
+`model_args`), spelled exactly as `backend_models` prints it. `backend_list` says
+`model: required` or `model: not_declared` per row. There is no `model` argument,
+and sending one is refused by name with the id it should have been part of. How hard the worker
 thinks is the separate `effort` argument, in whatever words the underlying agent
 accepts — cowork carries it and reads none of it.
 

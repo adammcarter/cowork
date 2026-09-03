@@ -177,8 +177,9 @@ struct AnAgentCanTellTheToolsApartFromTheirNamesJourney {
         let properties = schema["properties"] as? [String: Any] ?? [:]
         let backend = (properties["backend"] as? [String: Any])?["description"] as? String ?? ""
 
-        #expect(backend.contains("provider/model"), """
-        the shape of an endpoint backend id is the fact an agent could not find: \(backend)
+        #expect(backend.contains("row/model"), """
+        the shape of a backend id that carries a model is the fact an agent could not \
+        find: \(backend)
         """)
         #expect(backend.contains("backend_models"), """
         and it has to say which tool prints the model half exactly: \(backend)

@@ -371,15 +371,19 @@ func backendArgument(_ preamble: String = "") -> Value {
     "type": .string("string"),
     "description": .string(
         preamble
-        + "A configured backend, BY ID — and the model is part of the id. There is "
-        + "no `model` argument on this tool, and one is refused by name.\n\n"
-        + "A CLI agent is its bare row name, as the configuration spells it: "
-        + "`claude`, `codex`. An endpoint model is `provider/model` — the "
-        + "provider's row name, a slash, and the model exactly as the service "
-        + "spells it. `backend_list` is every id this project may name; "
-        + "`backend_models` prints the model half for each endpoint, byte for "
-        + "byte, so it can be pasted back here; `backend_prove` establishes that "
-        + "a row can do work rather than merely be configured.\n\n"
+        + "A configured backend, BY ID — and THE MODEL IS PART OF THE ID. There "
+        + "is no `model` argument on this tool, and one is refused by name.\n\n"
+        + "`row` is a configured row as it stands: `claude`, `codex`. "
+        + "`row/model` names the model inside one — `omlx/Ornith-1.0-9B-4bit` "
+        + "for an endpoint provider, `claude/opus` for a CLI agent whose row "
+        + "declares `model_args`. Everything after the FIRST slash is the "
+        + "model's own name, slashes and all.\n\n"
+        + "`backend_list` is every id this project may name, and each row says "
+        + "`model: required` when it takes one and `model: not_declared` when "
+        + "it does not. `backend_models` prints the model half exactly as it "
+        + "must be spelled, so it can be pasted back here. `backend_prove` "
+        + "establishes that a row can do the work rather than merely be "
+        + "configured.\n\n"
         + "How hard the worker thinks is the separate `effort` argument and never "
         + "part of the id."),
     ])
@@ -1210,7 +1214,9 @@ await server.withMethodHandler(ListTools.self) { _ in
              the reader's own verdict on the row, reported word for word, and \
              `launch-preflight` is what a filesystem look at the frozen \
              pathname could establish at that instant — never a promise that a \
-             dispatch will succeed. `interactive` says whether the row selects \
+             dispatch will succeed. `model:` says whether the row takes a model \
+             inside its id — `required`, and the id is then `row/model`, or \
+             `not_declared`. `interactive` says whether the row selects \
              a reviewed session driver and stays `declared_unverified`, because \
              a look is not a handshake; the row's own `resume:` is a separate \
              fact and one never implies the other. Every `*-display` field is a rendering of \
@@ -1592,7 +1598,7 @@ func misplacedModelRefusal(_ arguments: [String: Value], for tool: String)
     return failed("refused",
                   "dispatch.model_is_part_of_the_backend: \(tool) declares no `model` "
                   + "argument, because a model is not chosen separately from the worker "
-                  + "that runs it. Name it inside `backend`, as `provider/model`.\(spelling) "
+                  + "that runs it. Name it inside `backend`, as `row/model`.\(spelling) "
                   + "`\(CoworkTool.models.name)` prints every endpoint's model ids exactly "
                   + "as they must be spelled, and `\(CoworkTool.backends.name)` lists every "
                   + "backend id this project may name")
