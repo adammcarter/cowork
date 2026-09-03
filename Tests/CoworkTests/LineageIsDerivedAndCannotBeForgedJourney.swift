@@ -104,15 +104,30 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
                 "and the worker was handed a different root from the one recorded: \(run.spoken)")
     }
 
+    /// **UNRELATED means a different AGENT SESSION, not a different process.**
+    ///
+    /// It used to mean the same thing, because a cowork server WAS a session:
+    /// two processes with no marks were two sessions, and each minted a root.
+    /// Under a daemon that is no longer true — one agent session starts and
+    /// restarts cowork, and a `/mcp reconnect` is one of those restarts — so a
+    /// root now falls back to the agent session before it falls back to minting.
+    /// Two invocations that name the same agent are two connections of ONE
+    /// session and share its root, which is what stops a reconnect walking away
+    /// from its own work.
+    ///
+    /// What this row still pins is the thing that must never change: two
+    /// genuinely unrelated servers are never grouped together. So each side
+    /// names an agent session of its own, and the roots must still differ.
     @Test func `unrelated server processes never share one unknown root`() throws {
-        // DRIVER — the real composition root. Two invocations with empty marks
-        // are two accepting server instances, so each must mint once and the
-        // roots must differ.
+        // DRIVER — the real composition root. Two invocations from two
+        // different agent sessions, so each derives its own root.
         let first = try station("unknown-one", host: [
             "COWORK_DISPATCH_ID": "", "COWORK_ROOT_ID": "",
+            "CLAUDE_CODE_SESSION_ID": "11111111-1111-1111-1111-111111111111",
         ])
         let second = try station("unknown-two", host: [
             "COWORK_DISPATCH_ID": "", "COWORK_ROOT_ID": "",
+            "CLAUDE_CODE_SESSION_ID": "22222222-2222-2222-2222-222222222222",
         ])
 
         #expect(first.root.hasPrefix("s_") && first.root.count > 2
