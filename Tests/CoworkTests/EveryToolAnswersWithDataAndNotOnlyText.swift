@@ -310,6 +310,7 @@ extension EveryToolAnswersWithDataAndNotOnlyText {
     /// The two must name the same set, and that is the guard against a
     /// fourteenth tool arriving with no coverage: it is served, it is not in the
     /// table, and this fails.
+    //: @use-case:answers.every_tool_answers_with_structured_content
     @Test func `every served tool answers with data that agrees with its text`() throws {
         #expect(canaryIsAbsent)
         let (_, environment) = try Self.staged()
@@ -429,6 +430,7 @@ extension EveryToolAnswersWithDataAndNotOnlyText {
     /// The same replies, checked against the document `tools/list` served for
     /// that tool — so a key a renderer states and the schema does not declare
     /// fails here rather than reaching a client that closed on the schema.
+    //: @use-case:answers.every_tool_declares_an_output_schema
     @Test func `every served tool declares an output schema its answer satisfies`() throws {
         #expect(canaryIsAbsent)
         let (_, environment) = try Self.staged()

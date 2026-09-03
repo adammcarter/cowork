@@ -1,26 +1,11 @@
 schema_version: 1
-# ENUMERATION — finding dispatches without already holding their identifiers.
-#
-# The rows are the `list` tool, as settled by five adversarial rounds
-# (docs/superpowers/specs/2026-08-04-list-tool-design.md, v6). Every row is
-# `planned` until a performed journey against the built executable verifies it.
-#
-# Four earlier versions of that design died on ONE question — whether a page
-# budget in front of an unbounded row is a budget at all — so the bounds row
-# below is the load-bearing one and is written first on purpose.
 feature:
   id: dispatch.enumeration
   name: Finding dispatches you do not hold an identifier for
-  summary: >-
-    A caller that lost a response, or a process that replaced one which died,
-    needs to see what is in the records root without already knowing what to
-    ask for. `list` offers recognisable candidates, bounded row by row and
-    paged by a cursor that is a value rather than a memory address — and it is
-    honest that best-effort discovery is all it is.
+  summary: A caller that lost a response, or a process that replaced one which died, needs to see what is in the records root without already knowing what to ask for. `list` offers recognisable candidates, bounded row by row and paged by a cursor that is a value rather than a memory address — and it is honest that best-effort discovery is all it is.
 metadata:
   owner: cowork
   lifecycle: active
-
 use_cases:
   - id: dispatch.enumeration.every_dispatch_in_the_records_root_is_listed
     title: Every dispatch in the records root is listed, including one written by a cowork that has since died
@@ -28,17 +13,27 @@ use_cases:
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-016, enumeration, recovery]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - recovery
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 2 — list(scope?) returns records for the authenticated client context, or the explicit station-wide scope"}
-          - {kind: adr, ref: "ADR 016 clause 9 — a caller that lost a write inspects `list` for the current lineage"}
-          - {kind: adr, ref: "ADR 021 clause 1 — the store exists so a record outlives the process that wrote it"}
-          - {kind: defect, ref: "three design rounds scoped list to the current process's own dispatches, which is not the tool ADR 016 accepted and would have left a dead server's records invisible to its replacement — the whole crash-recovery value of the tool"}
-          - {kind: adr, ref: "ADR 034 clause 1 — the whole-root view is `scope=global`, named on every call, because there is no default. This row is that view, and its steps say the word now"}
+          - kind: adr
+            ref: ADR 016 clause 2 — list(scope?) returns records for the authenticated client context, or the explicit station-wide scope
+          - kind: adr
+            ref: ADR 016 clause 9 — a caller that lost a write inspects `list` for the current lineage
+          - kind: adr
+            ref: ADR 021 clause 1 — the store exists so a record outlives the process that wrote it
+          - kind: defect
+            ref: three design rounds scoped list to the current process's own dispatches, which is not the tool ADR 016 accepted and would have left a dead server's records invisible to its replacement — the whole crash-recovery value of the tool
+          - kind: adr
+            ref: ADR 034 clause 1 — the whole-root view is `scope=global`, named on every call, because there is no default. This row is that view, and its steps say the word now
     actor: An orchestrating agent whose cowork was restarted under it
     intent: See what work exists at all, holding no identifier for any of it.
     preconditions:
@@ -65,26 +60,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.no_row_can_be_hidden_by_its_own_size
     title: No row can be hidden by its own size — an enormous task, a long backend name, a platform-limit path, or a damaged record with a huge underlying error
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, adr-016, enumeration, bounds]
+    tags:
+      - traced
+      - scar
+      - adr-016
+      - enumeration
+      - bounds
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "round 4 — a page budget in front of an unbounded row is not a budget: put a 20 MB task before a 1 MB page and every move breaks a promise. Return it and the budget is a lie; skip and advance and a dispatch is hidden; skip without advancing and the cursor stalls; fault the page and everything after it is unreachable. There is no fifth move"}
-          - {kind: defect, ref: "round 5 — bounding only the task proves nothing, because a damaged row carrying a raw decoder description recreates the same dead end. A record whose stored state is a 2 MB invalid enum value produces a 2 MB `localizedDescription`"}
-          - {kind: adr, ref: "ADR 001 clause 7 — what cowork has not established is said out loud rather than filled in"}
+          - kind: defect
+            ref: "round 4 — a page budget in front of an unbounded row is not a budget: put a 20 MB task before a 1 MB page and every move breaks a promise. Return it and the budget is a lie; skip and advance and a dispatch is hidden; skip without advancing and the cursor stalls; fault the page and everything after it is unreachable. There is no fifth move"
+          - kind: defect
+            ref: round 5 — bounding only the task proves nothing, because a damaged row carrying a raw decoder description recreates the same dead end. A record whose stored state is a 2 MB invalid enum value produces a 2 MB `localizedDescription`
+          - kind: adr
+            ref: ADR 001 clause 7 — what cowork has not established is said out loud rather than filled in
     actor: A caller paging a records root somebody else has written to
     intent: Read every dispatch that is there, whatever any one of them contains.
     preconditions:
@@ -116,26 +119,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.paging_is_stateless_and_survives_a_restart
     title: Paging re-enumerates from a cursor that is a value, so it survives a restart and is honest about what concurrent mutation costs
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, adr-016, enumeration, consistency]
+    tags:
+      - traced
+      - scar
+      - adr-016
+      - enumeration
+      - consistency
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "round 5 — the v5 promise that every record present when a traversal started would be returned was impossible as specified: a record can be removed before its page is read, and a token holding only the last identifier cannot preserve a set that was supposedly enumerated once"}
-          - {kind: adr, ref: "ADR 016 clause 9 — retry after a lost write is ambiguous; the caller inspects rather than assumes"}
-          - {kind: adr, ref: "ADR 021 clause 3 — a dispatch directory is reserved before its record is installed"}
+          - kind: defect
+            ref: "round 5 — the v5 promise that every record present when a traversal started would be returned was impossible as specified: a record can be removed before its page is read, and a token holding only the last identifier cannot preserve a set that was supposedly enumerated once"
+          - kind: adr
+            ref: ADR 016 clause 9 — retry after a lost write is ambiguous; the caller inspects rather than assumes
+          - kind: adr
+            ref: ADR 021 clause 3 — a dispatch directory is reserved before its record is installed
     actor: A caller paging a root that other processes are still writing to
     intent: Get through the whole traversal without being lied to about what it covered.
     preconditions:
@@ -169,25 +180,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name
     title: A cursor from another root, another version, or no cursor at all is refused by name rather than silently restarted
     lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, enumeration, cursor]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - cursor
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 4 — cursor validity across restart and configuration change was unspecified; on mismatch the tool must fail by name rather than restart or narrow"}
-          - {kind: defect, ref: "round 5 — the token cannot be called integrity-protected while no secret exists to protect it; it is a strictly validated continuation token and every field is independently checked"}
+          - kind: defect
+            ref: round 4 — cursor validity across restart and configuration change was unspecified; on mismatch the tool must fail by name rather than restart or narrow
+          - kind: defect
+            ref: round 5 — the token cannot be called integrity-protected while no secret exists to protect it; it is a strictly validated continuation token and every field is independently checked
     actor: A caller that kept a cursor longer than it should have
     intent: Find out that the cursor is no good, instead of quietly reading the wrong thing.
     preconditions:
@@ -211,25 +229,31 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_records_root_cowork_cannot_trust_is_refused_at_startup
     title: A records root owned by another account, or reached through a symlink, is refused before any tool is served
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
-    tags: [traced, decided, enumeration, security]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 5 — writing down `one records root is one trust domain` does not make it true. Root-wide enumeration of every task, path and outcome is intended only inside one trust domain, and until the boundary is enforced the policy is aspirational"}
-          - {kind: adr, ref: "ADR 021 — the store is private to its owner: directories 0700, records 0600"}
+          - kind: defect
+            ref: round 5 — writing down `one records root is one trust domain` does not make it true. Root-wide enumeration of every task, path and outcome is intended only inside one trust domain, and until the boundary is enforced the policy is aspirational
+          - kind: adr
+            ref: "ADR 021 — the store is private to its owner: directories 0700, records 0600"
     actor: A user whose records root was misconfigured or substituted
     intent: Never have another account's tasks, paths and outcomes enumerated for a principal that is not theirs.
     preconditions:
@@ -252,27 +276,36 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_row_keeps_separate_facts_separate
     title: Containment, settlement, persistence and generation are four facts in a row, and no two of them can be collapsed into one
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-018, enumeration, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-018
+      - enumeration
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
-          - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
-          - {kind: defect, ref: "round 2 — a fixture carrying containment `unchecked` together with settlement `complete` is what proves the two fields cannot be collapsed; without it a reader can believe one word answers both questions"}
-          - {kind: defect, ref: "written while nothing in the build performed survivor discovery, so `clean` was unearnable and this row said the word could never appear. `ProcessDiscovery` now performs it and returns `.clean` on an empty survivor set, and the journey asserts a real dispatch reaches the row carrying it. The outcomes below were corrected to match the verifier on 2026-08-13; clause 17 still defines settlement with a vocabulary of its own, so ADR 018 conformance is not claimed for that field"}
+          - kind: adr
+            ref: ADR 001 clause 6 — independent facts stay independent
+          - kind: adr
+            ref: ADR 018 clause 17 — durability and settlement are separate visible facts
+          - kind: defect
+            ref: round 2 — a fixture carrying containment `unchecked` together with settlement `complete` is what proves the two fields cannot be collapsed; without it a reader can believe one word answers both questions
+          - kind: defect
+            ref: written while nothing in the build performed survivor discovery, so `clean` was unearnable and this row said the word could never appear. `ProcessDiscovery` now performs it and returns `.clean` on an empty survivor set, and the journey asserts a real dispatch reaches the row carrying it. The outcomes below were corrected to match the verifier on 2026-08-13; clause 17 still defines settlement with a vocabulary of its own, so ADR 018 conformance is not claimed for that field
     actor: An orchestrating agent reading a list of candidates
     intent: Know what was established and what was not, without inferring either.
     preconditions:
@@ -302,26 +335,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned
     title: Two dispatches that read identically are both returned and neither is picked
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, enumeration, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 5 — two tasks sharing a whole preview AND a byte length are indistinguishable in the row. `list` returns recognisable candidates; it does not establish which dispatch a lost response belonged to"}
-          - {kind: adr, ref: "ADR 016 clause 9 — retry after a lost response is ambiguous and must not be resolved by guessing"}
-          - {kind: defect, ref: "round 5 declined a task hash: a stable hash becomes a new correlator and discloses equality across sensitive tasks, and it still would not distinguish duplicate invocations"}
+          - kind: defect
+            ref: round 5 — two tasks sharing a whole preview AND a byte length are indistinguishable in the row. `list` returns recognisable candidates; it does not establish which dispatch a lost response belonged to
+          - kind: adr
+            ref: ADR 016 clause 9 — retry after a lost response is ambiguous and must not be resolved by guessing
+          - kind: defect
+            ref: "round 5 declined a task hash: a stable hash becomes a new correlator and discloses equality across sensitive tasks, and it still would not distinguish duplicate invocations"
     actor: An agent that lost a `dispatch` response
     intent: See the candidates, and be told plainly that recognising one is not proving it.
     preconditions:
@@ -345,26 +386,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.listing_a_live_owners_work_disturbs_nothing
     title: Listing while another cowork is alive over the same root reads its live work and changes nothing
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-016, adr-018, enumeration, ownership]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - adr-018
+      - enumeration
+      - ownership
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
-          - {kind: adr, ref: "ADR 018 clause 15 — a record whose owner is alive is read-only to everyone else; acquiring the owner's lease is the liveness proof, and a name written on a record is not"}
-          - {kind: defect, ref: "coverage review of the red round — every enumeration journey terminated the writer before listing, and every planted fixture left `owner` unwritten so the startup sweep stepped over it. Nothing had ever run `list` while a second cowork was alive over the same root, which is the only arrangement in which either clause can fail"}
+          - kind: adr
+            ref: ADR 016 clause 7 — status, output, wait and list remain read-only
+          - kind: adr
+            ref: ADR 018 clause 15 — a record whose owner is alive is read-only to everyone else; acquiring the owner's lease is the liveness proof, and a name written on a record is not
+          - kind: defect
+            ref: coverage review of the red round — every enumeration journey terminated the writer before listing, and every planted fixture left `owner` unwritten so the startup sweep stepped over it. Nothing had ever run `list` while a second cowork was alive over the same root, which is the only arrangement in which either clause can fail
     actor: An orchestrating agent whose cowork shares a records root with another live one
     intent: See everything in the root without touching work that is not this process's to touch.
     preconditions:
@@ -389,26 +439,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_task_cannot_forge_a_row
     title: A task carrying line endings and control characters cannot invent a row of its own
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
-    tags: [traced, decided, adr-016, enumeration, security]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "coverage review of the red round — the design defers ESCAPING to a later slice, but the rendering is line-oriented and `id` is one of the keys a row is made of, so a task containing a newline and `id:` invents a phantom row in output an orchestrating model reads and acts on"}
-          - {kind: adr, ref: "ADR 016 clause 2 — list returns records; the rows are cowork's answer and not the caller's"}
-          - {kind: adr, ref: "ADR 002 — the task is another caller's data, and data is never an instruction"}
+          - kind: defect
+            ref: coverage review of the red round — the design defers ESCAPING to a later slice, but the rendering is line-oriented and `id` is one of the keys a row is made of, so a task containing a newline and `id:` invents a phantom row in output an orchestrating model reads and acts on
+          - kind: adr
+            ref: ADR 016 clause 2 — list returns records; the rows are cowork's answer and not the caller's
+          - kind: adr
+            ref: ADR 002 — the task is another caller's data, and data is never an instruction
     actor: An orchestrating model reading a listing
     intent: Trust that the rows in a listing are dispatches cowork wrote down.
     preconditions:
@@ -432,27 +490,36 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.every_recorded_lifecycle_state_reaches_a_row
     title: Every lifecycle state a record can hold reaches the row in its own word, including launching
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-018, enumeration, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-018
+      - enumeration
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 018 clause 14 — `launching` means launch UNCERTAINTY rather than progress, and recovery preserves that uncertainty instead of resolving it by guessing, because a guess decides whether a live process is left unmanaged"}
-          - {kind: adr, ref: "ADR 018 clause 1 — the lifecycle states, and the six terminal ones"}
-          - {kind: adr, ref: "ADR 018 clause 12 — needs_input and blocked are reached only by a structured worker declaration; no natural-language inference adds states"}
-          - {kind: defect, ref: "coverage review of the red round — only running, succeeded, failed and cancelled appear in any row, so a build answering queued, launching, timed_out, needs_input and blocked with the nearest word it did handle would pass the whole deliverable"}
+          - kind: adr
+            ref: ADR 018 clause 14 — `launching` means launch UNCERTAINTY rather than progress, and recovery preserves that uncertainty instead of resolving it by guessing, because a guess decides whether a live process is left unmanaged
+          - kind: adr
+            ref: ADR 018 clause 1 — the lifecycle states, and the six terminal ones
+          - kind: adr
+            ref: ADR 018 clause 12 — needs_input and blocked are reached only by a structured worker declaration; no natural-language inference adds states
+          - kind: defect
+            ref: coverage review of the red round — only running, succeeded, failed and cancelled appear in any row, so a build answering queued, launching, timed_out, needs_input and blocked with the nearest word it did handle would pass the whole deliverable
     actor: An orchestrating agent reading a listing of work it did not start
     intent: Know where each dispatch actually is, including the ones cowork cannot resolve.
     preconditions:
@@ -477,26 +544,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_row_is_metadata_and_never_a_transcript
     title: A list row carries no transcript and no verdict diagnostics — those belong to reading one dispatch on purpose
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, adr-016, adr-020, enumeration, bounds]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - adr-020
+      - enumeration
+      - bounds
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 5 — `verdict.diagnostics` is an unbounded array of unbounded strings and belongs to `status`, where one record is being read on purpose"}
-          - {kind: adr, ref: "ADR 016 clause 2 — status returns the full outcome evidence for one dispatch; output returns its text"}
-          - {kind: defect, ref: "round 4 — bulk disclosure across a root-wide enumeration is a different exposure from looking one record up by an opaque full-strength identifier, and the row is minimised accordingly"}
+          - kind: defect
+            ref: round 5 — `verdict.diagnostics` is an unbounded array of unbounded strings and belongs to `status`, where one record is being read on purpose
+          - kind: adr
+            ref: ADR 016 clause 2 — status returns the full outcome evidence for one dispatch; output returns its text
+          - kind: defect
+            ref: round 4 — bulk disclosure across a root-wide enumeration is a different exposure from looking one record up by an opaque full-strength identifier, and the row is minimised accordingly
     actor: An orchestrating model reading tool output
     intent: Get candidates, not everybody's transcripts.
     preconditions:
@@ -521,32 +597,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
-  # ---------------------------------------------------------------------------
-  # FILTERING — the 2026-08-05 list-filtering design (v4, BUILDABLE after
-  # three adversarial rounds). Every row below is `planned`: written at RED,
-  # before the behaviour exists, and audited against the round-3 report's
-  # 70-item matrix by number.
-
   - id: dispatch.enumeration.a_filter_narrows_the_listing_to_what_matches
     title: A filter narrows the listing by any column a row carries, several AND together, and no match is an honest empty page
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-016, enumeration, filtering]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - filtering
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: spec, ref: "2026-08-05 list-filtering design v4 — the frozen operator table: id exact; state exact closed; backend exact open; task canonical caseless contains; workspace exact with explicit null"}
-          - {kind: review, ref: "round 3 obligations 5, 15, 53, 64, 70 — the operator table, untagged ordinary matches, the honest final empty page, AND conjunctions, and unfiltered listing unchanged"}
-          - {kind: defect, ref: "round 1 finding 4 — 'filter by any column' was not an implementable operator contract until the per-field table was frozen"}
+          - kind: spec
+            ref: "2026-08-05 list-filtering design v4 — the frozen operator table: id exact; state exact closed; backend exact open; task canonical caseless contains; workspace exact with explicit null"
+          - kind: review
+            ref: round 3 obligations 5, 15, 53, 64, 70 — the operator table, untagged ordinary matches, the honest final empty page, AND conjunctions, and unfiltered listing unchanged
+          - kind: defect
+            ref: round 1 finding 4 — 'filter by any column' was not an implementable operator contract until the per-field table was frozen
     actor: An orchestrating agent hunting specific work in a large records root
     intent: Get back only the rows that answer the question, without paging everything through the model's attention.
     preconditions:
@@ -572,26 +650,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_filter_cowork_cannot_answer_is_refused
     title: A state outside the closed vocabulary, an empty task needle, or an over-bound input is refused by value — and a backend is never refused for being absent from today's config
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, enumeration, filtering, validation]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - filtering
+      - validation
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 4 — cowork never silently degrades an operation; answering a malformed question with a well-formed empty answer is exactly that"}
-          - {kind: review, ref: "round 3 obligations 16–22 — closed state validation, open backend semantics, backend syntax bound, id syntax, empty and transformation-empty task refusal, raw input bounds"}
-          - {kind: defect, ref: "round 1 finding 5 — state and backend cannot share one invalid-value rule: a state typo conceals itself behind an empty page, while refusing an unconfigured backend makes retired backends' work permanently unfindable"}
+          - kind: adr
+            ref: ADR 016 clause 4 — cowork never silently degrades an operation; answering a malformed question with a well-formed empty answer is exactly that
+          - kind: review
+            ref: round 3 obligations 16–22 — closed state validation, open backend semantics, backend syntax bound, id syntax, empty and transformation-empty task refusal, raw input bounds
+          - kind: defect
+            ref: "round 1 finding 5 — state and backend cannot share one invalid-value rule: a state typo conceals itself behind an empty page, while refusing an unconfigured backend makes retired backends' work permanently unfindable"
     actor: A caller whose filter carries a typo, an empty needle, or an oversized value
     intent: Find out the question was malformed, instead of quietly reading a well-formed wrong answer.
     preconditions:
@@ -618,25 +705,33 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_workspace_filter_distinguishes_absent_null_and_path
     title: A workspace filter has three shapes — omitted restricts nothing, null means an established absent workspace, and a path is exact — and the literal words `none applied` are never a sentinel
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, enumeration, filtering, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - enumeration
+      - filtering
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — the Swift `String?` collapsing 'missing' into 'explicitly null' is a named hazard; the discrimination proven at main.swift:262-268 is the shape the filter uses"}
-          - {kind: review, ref: "round 3 obligations 2, 3, 4, 66 — presence-preserving input, the null journey, the unknown journey, and null conjunctions"}
+          - kind: spec
+            ref: 2026-08-05 list-filtering design v3 — the Swift `String?` collapsing 'missing' into 'explicitly null' is a named hazard; the discrimination proven at main.swift:262-268 is the shape the filter uses
+          - kind: review
+            ref: round 3 obligations 2, 3, 4, 66 — presence-preserving input, the null journey, the unknown journey, and null conjunctions
     actor: An agent looking specifically for work that was, or was not, put anywhere
     intent: Ask about workspace absence as a value, without absence of the question being read as the question.
     preconditions:
@@ -661,26 +756,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.task_matching_is_canonical_caseless_over_the_raw_task
     title: Task matching is canonical caseless contains under a pinned locale-independent profile, over the raw task and never the rendering
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, enumeration, filtering, unicode]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - filtering
+      - unicode
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 3 obligations 25–29 — the canonical-caseless fixtures (sharp S, sigma, composed/decomposed, Cherokee, Turkic I), no ambient locale, raw-task matching, matches beyond the preview, casefold-only visible mismatches"}
-          - {kind: defect, ref: "round 1 finding 6 — ASCII lowercasing is wrong for every non-ASCII task; the process locale would make the same filter mean different things on two hosts"}
-          - {kind: spec, ref: "2026-08-05 list-filtering design — matching runs against the RAW task; searching the rendering would make the filter an artefact of how the row is drawn"}
+          - kind: review
+            ref: round 3 obligations 25–29 — the canonical-caseless fixtures (sharp S, sigma, composed/decomposed, Cherokee, Turkic I), no ambient locale, raw-task matching, matches beyond the preview, casefold-only visible mismatches
+          - kind: defect
+            ref: round 1 finding 6 — ASCII lowercasing is wrong for every non-ASCII task; the process locale would make the same filter mean different things on two hosts
+          - kind: spec
+            ref: 2026-08-05 list-filtering design — matching runs against the RAW task; searching the rendering would make the filter an artefact of how the row is drawn
     actor: A caller searching for their own words in any language
     intent: Search the words that were written, predictably, on every host.
     preconditions:
@@ -707,25 +810,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.exact_filters_compare_exact_bytes
     title: id, state, backend and workspace filters compare the persisted value's exact bytes — no case folding, no normalisation, no filesystem identity
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, enumeration, filtering, truthfulness]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - filtering
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 3 obligations 30–32 — the exact comparator is byte equality, exact Unicode forms stay distinct, and path comparison is lexical rather than filesystem identity"}
-          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — folding backend Claude and claude to one fingerprint would let a cursor minted under one resume under the other and silently skip valid earlier matches"}
+          - kind: review
+            ref: round 3 obligations 30–32 — the exact comparator is byte equality, exact Unicode forms stay distinct, and path comparison is lexical rather than filesystem identity
+          - kind: spec
+            ref: 2026-08-05 list-filtering design v3 — folding backend Claude and claude to one fingerprint would let a cursor minted under one resume under the other and silently skip valid earlier matches
     actor: A caller whose records carry values differing only in case, Unicode form, or path spelling
     intent: Ask exact questions and get exact answers.
     preconditions:
@@ -749,25 +859,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_retired_backends_work_is_ordinary_history
     title: A dispatch recorded under a backend today's configuration no longer names is found by an exact backend filter, as ordinary history
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: rare
-    tags: [traced, decided, enumeration, filtering, recovery]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - filtering
+      - recovery
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 3 obligations 17 and 67 — open backend semantics, proven with a record created under a config the serving process does not hold"}
-          - {kind: spec, ref: "2026-08-05 list-filtering design v2 — `list` covers the WHOLE ROOT, including records written by a cowork running a different config; refusing an absent backend would make retired backends' work permanently unfindable"}
+          - kind: review
+            ref: round 3 obligations 17 and 67 — open backend semantics, proven with a record created under a config the serving process does not hold
+          - kind: spec
+            ref: 2026-08-05 list-filtering design v2 — `list` covers the WHOLE ROOT, including records written by a cowork running a different config; refusing an absent backend would make retired backends' work permanently unfindable
     actor: An operator hunting work an old configuration's backend carried
     intent: Find yesterday's work under yesterday's backend name, from today's cowork.
     preconditions:
@@ -790,25 +907,33 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_damaged_record_answers_a_filter_with_unknown
     title: A damaged record's filter membership is unknown, not false — included, tagged, naming exactly the requested predicates it could not answer — and its id is always decidable
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, adr-001, enumeration, filtering, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-001
+      - enumeration
+      - filtering
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 1 finding 1 — filtering introduced a binary decision over records with no answer: dropping a damaged row states it does not match, returning it plainly states it does, and either violates 'cowork never states what it has not established'"}
-          - {kind: review, ref: "round 3 obligations 6–15, 55, 65 — three-valued AND, false dominates unknown, the bounded deterministic unknown-field set, id decidability, id-only damaged matches, error and membership coexisting, and the all-damaged root"}
+          - kind: defect
+            ref: "round 1 finding 1 — filtering introduced a binary decision over records with no answer: dropping a damaged row states it does not match, returning it plainly states it does, and either violates 'cowork never states what it has not established'"
+          - kind: review
+            ref: round 3 obligations 6–15, 55, 65 — three-valued AND, false dominates unknown, the bounded deterministic unknown-field set, id decidability, id-only damaged matches, error and membership coexisting, and the all-damaged root
     actor: An agent recovering lost work whose record may be the damaged one
     intent: See every candidate the filter could not rule out, told apart from the ones it confirmed.
     preconditions:
@@ -835,25 +960,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.a_filtered_cursor_resumes_only_its_own_question
     title: A cursor is bound to a canonical filter fingerprint — the same question resumes across processes, any changed question is cursorInvalid, and the token never carries the question in readable form
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: occasional
-    tags: [traced, decided, enumeration, filtering, cursor]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - filtering
+      - cursor
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "round 1 finding 3 — a cursor resumed under another filter silently skips valid matches; the traversal's meaning changes mid-flight and nothing says so"}
-          - {kind: review, ref: "round 3 obligations 35–37, 40, 44–46 — task-only transformation in the fingerprint, equivalent task filters sharing meaning, exact filters staying distinct, a stable non-process-randomised fingerprint, mismatch refusal by name, and no raw query disclosure"}
+          - kind: defect
+            ref: round 1 finding 3 — a cursor resumed under another filter silently skips valid matches; the traversal's meaning changes mid-flight and nothing says so
+          - kind: review
+            ref: round 3 obligations 35–37, 40, 44–46 — task-only transformation in the fingerprint, equivalent task filters sharing meaning, exact filters staying distinct, a stable non-process-randomised fingerprint, mismatch refusal by name, and no raw query disclosure
     actor: A caller carrying a continuation while adjusting its search
     intent: Be told the cursor no longer names this question, instead of silently losing matches behind the position.
     preconditions:
@@ -880,26 +1012,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.filtered_paging_proves_its_own_progress
     title: A filtered page proves its progress — advanced-this-page counts candidates the cursor crossed, an empty page with a cursor is provable progress, and an examined-but-unfitted row is not counted
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, enumeration, filtering, bounds]
+    tags:
+      - traced
+      - scar
+      - enumeration
+      - filtering
+      - bounds
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "the filtering spike — both shipped budgets advance only when a row is APPENDED, so a filter matching nothing over 100,000 records does 100,000 decodes and returns []; the scan behind the bounded page was never bounded"}
-          - {kind: review, ref: "round 3 obligations 47–58, 63, 69 — charging, advancement versus examination, unfitted rows, append-before-crossing, the positive-progress invariant, empty continuations, the final page, termination, mixed budget stops, the maximum row first, the no-match ceiling, page-locality, and the wire vocabulary"}
-          - {kind: spec, ref: "2026-08-05 list-filtering design v3 — advanced-this-page, not examined: a candidate evaluated but left before the cursor is not progress, and a count including it would assert progress that had not happened"}
+          - kind: defect
+            ref: the filtering spike — both shipped budgets advance only when a row is APPENDED, so a filter matching nothing over 100,000 records does 100,000 decodes and returns []; the scan behind the bounded page was never bounded
+          - kind: review
+            ref: round 3 obligations 47–58, 63, 69 — charging, advancement versus examination, unfitted rows, append-before-crossing, the positive-progress invariant, empty continuations, the final page, termination, mixed budget stops, the maximum row first, the no-match ceiling, page-locality, and the wire vocabulary
+          - kind: spec
+            ref: "2026-08-05 list-filtering design v3 — advanced-this-page, not examined: a candidate evaluated but left before the cursor is not progress, and a count including it would assert progress that had not happened"
     actor: A caller walking a filtered traversal over a root mostly full of other work
     intent: Distinguish a scan that is advancing through non-matching ground from the stall the previous design forbade.
     preconditions:
@@ -927,26 +1067,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.hostile_scalars_arrive_visibly_escaped
     title: Every hostile scalar in a row arrives as a visible canonical escape, and clean text arrives byte-identical
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
-    tags: [traced, decided, enumeration, security, escaping]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - security
+      - escaping
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — the escape profile is a property set: Cc, Cf, Zl, Zp, Default_Ignorable_Code_Point, noncharacters, and literal backslash; everything else passes through untouched"}
-          - {kind: defect, ref: "escaping round 1 — the hand-written repertoire missed U+2028/U+2029 and every property-family sibling; and a real ESC rendered identically to the six literal characters \\u{1B}, so the grammar was non-injective until backslash escaped itself"}
-          - {kind: defect, ref: "escaping spike — ANSI clear+rewrite, bidi override, zero-width and C0/C1 payloads all arrived raw in rows an orchestrating model reads"}
+          - kind: spec
+            ref: "2026-08-05 list-escaping design v5 — the escape profile is a property set: Cc, Cf, Zl, Zp, Default_Ignorable_Code_Point, noncharacters, and literal backslash; everything else passes through untouched"
+          - kind: defect
+            ref: escaping round 1 — the hand-written repertoire missed U+2028/U+2029 and every property-family sibling; and a real ESC rendered identically to the six literal characters \u{1B}, so the grammar was non-injective until backslash escaped itself
+          - kind: defect
+            ref: escaping spike — ANSI clear+rewrite, bidi override, zero-width and C0/C1 payloads all arrived raw in rows an orchestrating model reads
     actor: An orchestrating model reading a listing that another caller's words arrive inside
     intent: Read every row as honest visible text, with nothing invisible, nothing reordered, and nothing executed by a terminal.
     preconditions:
@@ -973,26 +1121,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.display_fields_are_structurally_display_only
     title: Transformed caller values live behind `-display` keys; the old keys are removed, and the exact values stay behind `status`
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: common
-    tags: [traced, decided, enumeration, truthfulness, escaping]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - truthfulness
+      - escaping
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "escaping round 3 — a real path containing one backslash renders with two, and the rendered string can name a DIFFERENT valid path; an operational-looking field is a working trap for any machine consumer that copies it into dispatch(workspace:)"}
-          - {kind: defect, ref: "escaping round 4 — the task carve-out fell to the same argument: a transformed task under the exact name of an operational parameter with task-truncated: false beside it invites copying different words into dispatch(task:)"}
-          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — the final grammar: task-display, workspace-display, backend-display; old keys removed, never aliased"}
+          - kind: defect
+            ref: escaping round 3 — a real path containing one backslash renders with two, and the rendered string can name a DIFFERENT valid path; an operational-looking field is a working trap for any machine consumer that copies it into dispatch(workspace:)
+          - kind: defect
+            ref: "escaping round 4 — the task carve-out fell to the same argument: a transformed task under the exact name of an operational parameter with task-truncated: false beside it invites copying different words into dispatch(task:)"
+          - kind: spec
+            ref: "2026-08-05 list-escaping design v5 — the final grammar: task-display, workspace-display, backend-display; old keys removed, never aliased"
     actor: A machine consumer that copies values out of rows into new calls
     intent: Never mistake a rendering of a value for the value.
     preconditions:
@@ -1017,25 +1173,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.bidi_text_cannot_reorder_a_row
     title: Ordinary right-to-left text is isolated inside renderer-owned bidi frames, and caller-supplied bidi controls cannot reach or alter them
     lifecycle: active
     value_tier: critical
     journey_role: negative
     usage_frequency: rare
-    tags: [traced, decided, enumeration, security, escaping]
+    tags:
+      - traced
+      - decided
+      - enumeration
+      - security
+      - escaping
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "escaping round 2 — ordinary Hebrew or Arabic letters reorder neighbouring ASCII through the bidi algorithm itself, no control character required (UTS #55); escaping controls was never enough"}
-          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — every untrusted field is wrapped in renderer-owned FSI…PDI after escaping and bounding; framing bytes sit outside the content budget; the containment guarantee is stated only for isolate-conforming renderers"}
+          - kind: defect
+            ref: "escaping round 2 — ordinary Hebrew or Arabic letters reorder neighbouring ASCII through the bidi algorithm itself, no control character required (UTS #55); escaping controls was never enough"
+          - kind: spec
+            ref: 2026-08-05 list-escaping design v5 — every untrusted field is wrapped in renderer-owned FSI…PDI after escaping and bounding; framing bytes sit outside the content budget; the containment guarantee is stated only for isolate-conforming renderers
     actor: A person or model reading rows whose fields carry right-to-left text
     intent: Read RTL tasks and paths as readable text that cannot visually rewrite the row's fixed syntax or its neighbours.
     preconditions:
@@ -1059,26 +1222,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.enumeration.the_bound_applies_to_the_escaped_text
     title: The bound is enforced on escaped tokens, truncation reports raw scalars honestly, and the maximum row is measured on the final encoded wire
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, enumeration, bounds, escaping]
+    tags:
+      - traced
+      - scar
+      - enumeration
+      - bounds
+      - escaping
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "escaping spike — escaping inflates: 2048 ESC characters render as 12288 bytes, six times the preview bound; bounding the raw task and escaping afterwards reopens the oversized-row dead end through the escape path"}
-          - {kind: defect, ref: "escaping round 1 — a Character-boundary cut of already-escaped text can split \\u{1B} into \\u{1, manufacturing the malformation the escape exists to prevent; and one grapheme can carry ten thousand combining marks, so a Character is not a bounded unit"}
-          - {kind: spec, ref: "2026-08-05 list-escaping design v5 — indivisible tokens, no post-render cut, a checked ≥10-byte field budget floor, and a ceiling computed from the FINAL MCP-encoded row"}
+          - kind: defect
+            ref: "escaping spike — escaping inflates: 2048 ESC characters render as 12288 bytes, six times the preview bound; bounding the raw task and escaping afterwards reopens the oversized-row dead end through the escape path"
+          - kind: defect
+            ref: escaping round 1 — a Character-boundary cut of already-escaped text can split \u{1B} into \u{1, manufacturing the malformation the escape exists to prevent; and one grapheme can carry ten thousand combining marks, so a Character is not a bounded unit
+          - kind: spec
+            ref: 2026-08-05 list-escaping design v5 — indivisible tokens, no post-render cut, a checked ≥10-byte field budget floor, and a ceiling computed from the FINAL MCP-encoded row
     actor: A caller paging a records root whose fields expand under escaping
     intent: Get bounded pages whose truncation flags tell the truth about the raw values.
     preconditions:
@@ -1103,35 +1274,42 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
-  # ---------------------------------------------------------------------------
-  # SCOPE — ADR 034. The view `list` answers is a required argument of two
-  # words, and neither is a default, because neither is safe to pick for a
-  # caller: `session` hides a dead cowork's records from its replacement, and
-  # `global` is noise to a caller hunting its own work.
-
   - id: dispatch.enumeration.a_listing_must_say_which_scope_it_wants
     title: A listing names its scope — session or global, required, refused when absent or misspelt
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-034, adr-015, enumeration, scope, recovery]
+    tags:
+      - traced
+      - decided
+      - adr-034
+      - adr-015
+      - enumeration
+      - scope
+      - recovery
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 034 clause 1 — `scope` is required, of exactly `session` and `global`, with no default and no third word"}
-          - {kind: adr, ref: "ADR 034 clause 2 — an absent scope, a word outside the two, and a non-string are each refused before anything is scanned, on ADR 016 clause 4's rule"}
-          - {kind: adr, ref: "ADR 034 clause 3 — `all` is not a scope; ADR 015 clause 7's word for the wide view is superseded rather than aliased"}
-          - {kind: adr, ref: "ADR 034 clause 4 — `session` is the ADR 015 lineage root, so two coworks under one COWORK_ROOT_ID are one session and a replacement that minted its own root is not"}
-          - {kind: adr, ref: "ADR 034 clause 6 — a record whose lineage cowork cannot establish is tagged unknown naming `scope`, on ADR 001 clause 7"}
-          - {kind: defect, ref: "ADR 015 clause 7 decided a DEFAULT of the current root with an explicit `scope=all`. It assumed the resident station of ADR 029, where a stable admitted client context makes `the current root` durable. Without that station a cowork handed no host session mints a fresh root, so the default would have answered a replacement's first call with an empty page and said nothing about why"}
+          - kind: adr
+            ref: ADR 034 clause 1 — `scope` is required, of exactly `session` and `global`, with no default and no third word
+          - kind: adr
+            ref: ADR 034 clause 2 — an absent scope, a word outside the two, and a non-string are each refused before anything is scanned, on ADR 016 clause 4's rule
+          - kind: adr
+            ref: ADR 034 clause 3 — `all` is not a scope; ADR 015 clause 7's word for the wide view is superseded rather than aliased
+          - kind: adr
+            ref: ADR 034 clause 4 — `session` is the ADR 015 lineage root, so two coworks under one COWORK_ROOT_ID are one session and a replacement that minted its own root is not
+          - kind: adr
+            ref: ADR 034 clause 6 — a record whose lineage cowork cannot establish is tagged unknown naming `scope`, on ADR 001 clause 7
+          - kind: defect
+            ref: ADR 015 clause 7 decided a DEFAULT of the current root with an explicit `scope=all`. It assumed the resident station of ADR 029, where a stable admitted client context makes `the current root` durable. Without that station a cowork handed no host session mints a fresh root, so the default would have answered a replacement's first call with an empty page and said nothing about why
     actor: An orchestrating agent that must choose between its own work and everything on the machine
     intent: Get the view it actually wants, and be refused rather than guessed at when it has not said which.
     preconditions:
@@ -1163,7 +1341,53 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: dispatch.enumeration.a_rows_tags_are_a_list_in_the_data
+    title: A listed row carries its labels as a list, not as a key stated twice
+    lifecycle: planned
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - judgement
+      - enumeration
+      - answers
+      - tags
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - kind: design
+            ref: a JSON object cannot hold one key twice, so a repeated key is an array
+    actor: An agent grouping workers by label
+    intent: Read a worker's labels without counting repeated lines.
+    preconditions:
+      - A dispatch was started carrying two tags.
+    trigger: The agent asks `dispatch_list`.
+    scenarios:
+      - id: dispatch.enumeration.a_rows_tags_are_a_list_in_the_data.main
+        kind: steps
+        steps:
+          - Start a worker with two labels.
+          - List the dispatches and read the structured row.
+    observable_outcomes:
+      - The labels arrive as one array, in the order they were given.
+      - The values are the bounded display form, because the exact values live behind `dispatch_status`.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none

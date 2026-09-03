@@ -1,20 +1,11 @@
 schema_version: 1
-# READING A DISPATCH BACK — what cowork will say about work it accepted.
-#
-# The rows mirror StatusTests. Every row is `planned` until a performed journey
-# against the built executable verifies it.
 feature:
   id: dispatch.observe
   name: Reading a dispatch back
-  summary: >-
-    A caller holding an identifier asks what became of the work. Cowork answers
-    with what it recorded — and marks what it has not looked at as unlooked-at,
-    because filling absent evidence with success is the one thing this product
-    exists not to do.
+  summary: A caller holding an identifier asks what became of the work. Cowork answers with what it recorded — and marks what it has not looked at as unlooked-at, because filling absent evidence with success is the one thing this product exists not to do.
 metadata:
   owner: cowork
   lifecycle: planned
-
 use_cases:
   - id: dispatch.observe.accepting_agent_session_is_durable_and_exact
     title: A dispatch records the accepting agent session exactly, when the launched cowork can observe a complete identity pair
@@ -22,14 +13,22 @@ use_cases:
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, observe, provenance, durability, sidecar]
+    tags:
+      - traced
+      - decided
+      - observe
+      - provenance
+      - durability
+      - sidecar
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "agent-session capture contract — process identity is not agent session identity"}
-          - {kind: defect, ref: "process id, launcher, terminal and tmux pane cannot safely identify the accepting agent session"}
+          - kind: design
+            ref: agent-session capture contract — process identity is not agent session identity
+          - kind: defect
+            ref: process id, launcher, terminal and tmux pane cannot safely identify the accepting agent session
     actor: A downstream consumer filtering work by an agent session
     intent: Match only work accepted by one exact agent session, even after cowork exits.
     preconditions:
@@ -54,28 +53,39 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.status_reports_what_was_recorded
     title: Status answers every question from the record — state, verdict, backend, containment, output settlement, and where the worker was put
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, scar, adr-016, adr-018, observe, truthfulness]
+    tags:
+      - traced
+      - scar
+      - adr-016
+      - adr-018
+      - observe
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace"}
-          - {kind: adr, ref: "ADR 001 clause 6 — independent facts stay independent"}
-          - {kind: adr, ref: "ADR 018 clause 17 — durability and settlement are separate visible facts"}
-          - {kind: defect, ref: "containment was the literal `unchecked` in every state, so a recorded `fault` — the one value meaning a worker MAY STILL BE RUNNING — could not reach a caller at all"}
-          - {kind: defect, ref: "output settlement was derived from `output == nil`, so an owner-lost dispatch settled with no transcript told every caller its transcript was still arriving; it never arrives and a polling client waits for ever"}
+          - kind: adr
+            ref: ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace
+          - kind: adr
+            ref: ADR 001 clause 6 — independent facts stay independent
+          - kind: adr
+            ref: ADR 018 clause 17 — durability and settlement are separate visible facts
+          - kind: defect
+            ref: containment was the literal `unchecked` in every state, so a recorded `fault` — the one value meaning a worker MAY STILL BE RUNNING — could not reach a caller at all
+          - kind: defect
+            ref: output settlement was derived from `output == nil`, so an owner-lost dispatch settled with no transcript told every caller its transcript was still arriving; it never arrives and a polling client waits for ever
     actor: An orchestrating agent holding an identifier
     intent: Find out what happened without having to have watched it happen.
     preconditions:
@@ -109,28 +119,39 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.what_cowork_has_not_looked_at_says_so
     title: Facts cowork never established are reported as unestablished, never as success
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-001, adr-018, observe, truthfulness]
+    tags:
+      - traced
+      - decided
+      - adr-001
+      - adr-018
+      - observe
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown: unchecked not clean, pending not complete"}
-          - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
-          - {kind: adr, ref: "ADR 018 clause 10 — containment is orthogonal to terminal state"}
-          - {kind: adr, ref: "ADR 022 clauses 10 and 11 — `clean` is intentionally narrow, and an incomplete check must produce `unchecked`, never `clean`"}
-          - {kind: defect, ref: "a first draft of the launch-window tests read `containment` as the field saying whether cowork watched a worker; it is not, and the correction is recorded in the test"}
+          - kind: adr
+            ref: "ADR 001 clause 7 — unknown is reported as unknown: unchecked not clean, pending not complete"
+          - kind: adr
+            ref: ADR 001 clause 10 — a final claim identifies its source
+          - kind: adr
+            ref: ADR 018 clause 10 — containment is orthogonal to terminal state
+          - kind: adr
+            ref: ADR 022 clauses 10 and 11 — `clean` is intentionally narrow, and an incomplete check must produce `unchecked`, never `clean`
+          - kind: defect
+            ref: a first draft of the launch-window tests read `containment` as the field saying whether cowork watched a worker; it is not, and the correction is recorded in the test
     actor: A user deciding how much to trust a reported success
     intent: Tell what cowork observed apart from what it merely did not check.
     preconditions:
@@ -145,13 +166,13 @@ use_cases:
           - Read whether the worker's streams were seen to end, on a dispatch cowork watched and on one it did not.
     observable_outcomes:
       - Containment on a dispatch settled without a check reads as unchecked, because nobody looked — `clean` would be a claim cowork cannot make.
-      - "There is no `clean` in this build's containment vocabulary at all, in the record OR in what a caller is shown. It is `pending`, `unchecked` or `fault`, because nothing here performs the discovery a clean result would have to rest on, and a value that can never be earned is a value waiting to be misread."
+      - There is no `clean` in this build's containment vocabulary at all, in the record OR in what a caller is shown. It is `pending`, `unchecked` or `fault`, because nothing here performs the discovery a clean result would have to rest on, and a value that can never be earned is a value waiting to be misread.
       - "The two vocabularies are the same vocabulary, case for case: what a caller reads is switched over the record's own cases, so a case added to the record stops the build rather than reaching a caller as whatever the mapping fell back to."
       - Whether the worker's streams were seen to end is its own field, with its own third answer — and IT, not containment, is what says whether cowork watched this worker or nobody looked.
       - A record written before anything watched for the end of a stream reads as unknown, never as a stream seen to stop short; those are different observations and only one of them was made.
       - Output settlement reads as pending while nothing has settled, because a terminal dispatch does not mean its output has drained — and never as pending merely because no transcript is present, which is a finished answer rather than a promise of one.
       - The verdict carries its own provenance, so a caller reads how much it is worth rather than inferring confidence from prose.
-      - "Closed on 2026-08-04, and recorded because the exclusion stood here — a containment FAULT recorded against a dispatch now reaches what a caller is shown, unchanged. ADR 018 clause 10's visibly orthogonal fault is built. What is still unbuilt is the DISCOVERY a clean containment would rest on, so `fault` is reachable and `clean` remains unreachable by design."
+      - Closed on 2026-08-04, and recorded because the exclusion stood here — a containment FAULT recorded against a dispatch now reaches what a caller is shown, unchanged. ADR 018 clause 10's visibly orthogonal fault is built. What is still unbuilt is the DISCOVERY a clean containment would rest on, so `fault` is reachable and `clean` remains unreachable by design.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -159,25 +180,31 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing
     title: An identifier nobody issued is refused by name, and reading never alters a dispatch
     lifecycle: active
     value_tier: core
     journey_role: negative
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, observe]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - observe
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
-          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown"}
+          - kind: adr
+            ref: ADR 016 clause 7 — status, output, wait and list remain read-only
+          - kind: adr
+            ref: ADR 001 clause 7 — unknown is reported as unknown
     actor: An orchestrating agent that lost track of an identifier
     intent: Get an honest error rather than a plausible empty answer.
     preconditions:
@@ -204,26 +231,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing
     title: A caller can hold for a dispatch to be finished with, under a limit that bounds the call and never the work
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-019, adr-018, observe]
+    tags:
+      - traced
+      - decided
+      - adr-019
+      - adr-018
+      - observe
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 019 clause 7 — `wait(id, timeout)` is not a worker limit; expiry returns the current live state and never cancels the dispatch"}
-          - {kind: adr, ref: "ADR 018 clause 17 — a waiter resumes with a settlement fault rather than hanging on a record that will never settle"}
-          - {kind: adr, ref: "ADR 020 clause 11 — terminal completeness waits for final drain and flush"}
+          - kind: adr
+            ref: ADR 019 clause 7 — `wait(id, timeout)` is not a worker limit; expiry returns the current live state and never cancels the dispatch
+          - kind: adr
+            ref: ADR 018 clause 17 — a waiter resumes with a settlement fault rather than hanging on a record that will never settle
+          - kind: adr
+            ref: ADR 020 clause 11 — terminal completeness waits for final drain and flush
     actor: An orchestrating agent that wants the answer, not a polling loop
     intent: Collect a result when it is genuinely ready, and give up on the waiting without giving up on the work.
     preconditions:
@@ -249,24 +284,6 @@ use_cases:
       - One caller's limit expiring releases only that caller, never somebody else who asked for longer.
       - A dispatch that settles in the instant before the wait is registered does not leave that caller waiting out its whole limit on work that has finished.
       - An identifier nobody issued is refused by name rather than waited on.
-    # WHAT THIS ROW DELIBERATELY DOES NOT COVER — decided 2026-08-13, recorded
-    # rather than left silent.
-    #
-    # A wait re-reads the record from the store when its waiter RESUMES rather
-    # than carrying the snapshot taken before it began. That re-read is
-    # load-bearing, and not here. The `wait` TOOL uses the record it gets back
-    # for exactly one thing — deciding whether the identifier was ever issued —
-    # and then renders its answer from the store, so a stale record cannot reach
-    # a caller of this row. The one production caller that reads the returned
-    # record's own state is the `hands` probe, which judges a backend by the
-    # ending its wait came back with, so the guard is proved under
-    # hands.a_writer_is_proven_and_silence_is_not_proven against a worker slow
-    # enough that the probe genuinely has to wait.
-    #
-    # Measured, by replacing the re-read with the pre-wait snapshot: this row's
-    # journey stays green, because every answer it reads is rendered from the
-    # store, and the hands journey goes red. Widening this row's text to cover
-    # the probe would move a number without moving a promise.
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -274,27 +291,37 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.the_task_is_a_bounded_head_with_its_exact_counts
     title: The task comes back as a bounded head with the exact counts that say how much is missing, and no task can make the reply grow
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, scar, observe, bounds, escaping, task-info]
+    tags:
+      - traced
+      - scar
+      - observe
+      - bounds
+      - escaping
+      - task-info
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "Until `7d0ec2d`, `Status.swift` rendered `lines.append(\"task: \\(task)\")` — the whole task, raw and unbounded, in every reply. Measured over 603 real records: median task 2,905 characters, p90 8,643, max 24,370; 548 of 603 exceed 280 characters. Measured against the built binary over 60 records: median reply 5,955 characters of which 3,506 (58.5%) is the task, largest 24,835 of which 24,376 (98.2%)"}
-          - {kind: defect, ref: "`Tests/CoworkKitTests/EscapedListRenderingTests.swift:439` — one grapheme can carry ten thousand and one scalars, and a Character-boundary walk hangs or overflows on it. A head bounded only in Characters is not bounded"}
-          - {kind: existing-row, ref: "dispatch.enumeration.the_bound_applies_to_the_escaped_text — the scar that escaping inflates, so a bound is enforced on escaped tokens and never on the raw text"}
-          - {kind: adr, ref: "ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace for ONE record"}
+          - kind: defect
+            ref: 'Until `7d0ec2d`, `Status.swift` rendered `lines.append("task: \(task)")` — the whole task, raw and unbounded, in every reply. Measured over 603 real records: median task 2,905 characters, p90 8,643, max 24,370; 548 of 603 exceed 280 characters. Measured against the built binary over 60 records: median reply 5,955 characters of which 3,506 (58.5%) is the task, largest 24,835 of which 24,376 (98.2%)'
+          - kind: defect
+            ref: "`Tests/CoworkKitTests/EscapedListRenderingTests.swift:439` — one grapheme can carry ten thousand and one scalars, and a Character-boundary walk hangs or overflows on it. A head bounded only in Characters is not bounded"
+          - kind: existing-row
+            ref: dispatch.enumeration.the_bound_applies_to_the_escaped_text — the scar that escaping inflates, so a bound is enforced on escaped tokens and never on the raw text
+          - kind: adr
+            ref: ADR 016 clause 2 — status returns current lifecycle, outcome evidence and workspace for ONE record
     actor: An orchestrating agent polling a dispatch it started
     intent: Recognise which dispatch this is without being handed the whole task again on every read.
     preconditions:
@@ -324,27 +351,37 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.the_exact_task_is_asked_for_by_name
     title: The exact task is still reachable, from one tool, by naming a declared value — and the reply carries the call that fetches it
     lifecycle: planned
     value_tier: critical
     journey_role: golden
     usage_frequency: occasional
-    tags: [traced, decided, adr-016, adr-033, observe, task-info]
+    tags:
+      - traced
+      - decided
+      - adr-016
+      - adr-033
+      - observe
+      - task-info
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 033 clause 6 — a core tool is earned by the QUESTION it answers; a question about a dispatch is an argument to a dispatch tool, not a thirteenth tool"}
-          - {kind: adr, ref: "ADR 016 clause 4 — cowork never silently degrades an operation; an argument it does not read is refused by name"}
-          - {kind: existing-row, ref: "dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned — a list row's bounded preview is honest only because the exact text is behind `status`"}
-          - {kind: defect, ref: "`main.swift:2045-2051` — a closed-schema check placed inside the shared renderer turned 294 tests red, because `wait` legitimately carries its own `timeout_seconds`. The boundary is the TOOL, not the renderer"}
+          - kind: adr
+            ref: ADR 033 clause 6 — a core tool is earned by the QUESTION it answers; a question about a dispatch is an argument to a dispatch tool, not a thirteenth tool
+          - kind: adr
+            ref: ADR 016 clause 4 — cowork never silently degrades an operation; an argument it does not read is refused by name
+          - kind: existing-row
+            ref: dispatch.enumeration.two_dispatches_that_read_alike_are_both_returned — a list row's bounded preview is honest only because the exact text is behind `status`
+          - kind: defect
+            ref: "`main.swift:2045-2051` — a closed-schema check placed inside the shared renderer turned 294 tests red, because `wait` legitimately carries its own `timeout_seconds`. The boundary is the TOOL, not the renderer"
     actor: An orchestrating agent that needs the task it dispatched, verbatim
     intent: Get the exact bytes back when they are wanted, and never pay for them when they are not.
     preconditions:
@@ -372,26 +409,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.a_task_cannot_forge_the_fields_below_it
     title: A task cannot write a line that reads as cowork's, and the fix arrived with the bound rather than being designed for
     lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
-    tags: [traced, scar, observe, escaping, forgery, task-info]
+    tags:
+      - traced
+      - scar
+      - observe
+      - escaping
+      - forgery
+      - task-info
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "The source admitted it, in the comment above the `task:` line `7d0ec2d` deleted: the task was interpolated raw and `a task can forge or hide the fields still rendered below it — pre-existing and tracked on its own`. The fields below it were real — `session-driver:`, `current-turn:`, `verdict:`, `containment:`, `settlement:`. Measured: the largest real record produces 204 reply lines of which 14 are cowork's"}
-          - {kind: existing-row, ref: "dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it — the same family, one field along, already closed"}
-          - {kind: adr, ref: "ADR 001 clause 10 — a final claim identifies its source"}
+          - kind: defect
+            ref: "The source admitted it, in the comment above the `task:` line `7d0ec2d` deleted: the task was interpolated raw and `a task can forge or hide the fields still rendered below it — pre-existing and tracked on its own`. The fields below it were real — `session-driver:`, `current-turn:`, `verdict:`, `containment:`, `settlement:`. Measured: the largest real record produces 204 reply lines of which 14 are cowork's"
+          - kind: existing-row
+            ref: dispatch.model.a_model_cannot_forge_a_line_on_any_surface_that_shows_it — the same family, one field along, already closed
+          - kind: adr
+            ref: ADR 001 clause 10 — a final claim identifies its source
     actor: A user reading a status about work somebody else composed the task for
     intent: Be able to tell what cowork established from what a caller typed.
     preconditions:
@@ -416,27 +462,37 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.every_reader_of_a_record_pays_the_same_bounded_price
     title: Every tool that renders a record pays the same bounded price, and each one points at the tool that can answer for the rest
     lifecycle: planned
     value_tier: core
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-019, observe, bounds, task-info]
+    tags:
+      - traced
+      - decided
+      - adr-019
+      - observe
+      - bounds
+      - task-info
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "`main.swift:1689` `reported()` is called by FOUR tools — `finish` at 1627, `status` at 1686, `cancel` at 1933, `wait` at 1984. All four render the whole task today, and `wait` is polled hardest of the four"}
-          - {kind: existing-row, ref: "dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing — `wait` is the polling surface, so it is where the cost lands"}
-          - {kind: existing-row, ref: "`LiveMirror.swift:413` — the monitor's terminal block already emits a `next:` call naming a DIFFERENT tool, so a reply naming another tool is established prior art here"}
-          - {kind: adr, ref: "ADR 016 clause 2 — one rendering of a record, so a fact corrected in one reader is corrected in all of them"}
+          - kind: defect
+            ref: "`main.swift:1689` `reported()` is called by FOUR tools — `finish` at 1627, `status` at 1686, `cancel` at 1933, `wait` at 1984. All four render the whole task today, and `wait` is polled hardest of the four"
+          - kind: existing-row
+            ref: dispatch.observe.a_caller_can_wait_for_an_ending_and_giving_up_stops_nothing — `wait` is the polling surface, so it is where the cost lands
+          - kind: existing-row
+            ref: "`LiveMirror.swift:413` — the monitor's terminal block already emits a `next:` call naming a DIFFERENT tool, so a reply naming another tool is established prior art here"
+          - kind: adr
+            ref: ADR 016 clause 2 — one rendering of a record, so a fact corrected in one reader is corrected in all of them
     actor: An orchestrating agent holding several dispatches open at once
     intent: Poll without the cost of polling growing with the size of the task.
     preconditions:
@@ -460,28 +516,38 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.status_says_what_the_mirror_published_and_no_more
     title: What a status says about a live worker is what the mirror accounted for, in the monitor's own words, and only while the dispatch is not over
     lifecycle: planned
     value_tier: core
     journey_role: golden
     usage_frequency: common
-    tags: [traced, scar, observe, truthfulness, liveness]
+    tags:
+      - traced
+      - scar
+      - observe
+      - truthfulness
+      - liveness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "Measured: the window between a terminal state appearing and `live/` vanishing is mean 37.5ms, and 11 of 12 rounds observed a PARTIALLY deleted `live/` — including one holding both `.account` files with both data files already gone. A reader there that judged by file existence would report `no output yet` about a dispatch that wrote 500 bytes and succeeded"}
-          - {kind: defect, ref: "Measured: a worker wrote 9 bytes and `live/stdout` did not exist 11.95 seconds later, because `CredentialRedactor.consume` holds back `credentialLength - 1` bytes for as long as the worker stays quiet. The account read `bytes-read: 9`, `mirror-bytes: 0`. File existence is not evidence of silence"}
-          - {kind: defect, ref: "Measured: `live/` carries Foundation's own write-then-rename debris such as `stdout.sb-eb45c177-WbqpsT`, LiveMirror's `.{channel}.account.<UUID>` temps, and `<channel>.0` rotation copies at `LiveMirror.swift:115-118`, so a reader that LISTS the directory sees files that are not channels"}
-          - {kind: defect, ref: "`Registry.swift:1117` calls `removeLiveArtifacts` at settlement, so the block exists only for a dispatch that has not ended, and may be absent even then"}
-          - {kind: adr, ref: "ADR 001 clause 7 — unknown is reported as unknown, and absent evidence is never filled in"}
+          - kind: defect
+            ref: "Measured: the window between a terminal state appearing and `live/` vanishing is mean 37.5ms, and 11 of 12 rounds observed a PARTIALLY deleted `live/` — including one holding both `.account` files with both data files already gone. A reader there that judged by file existence would report `no output yet` about a dispatch that wrote 500 bytes and succeeded"
+          - kind: defect
+            ref: "Measured: a worker wrote 9 bytes and `live/stdout` did not exist 11.95 seconds later, because `CredentialRedactor.consume` holds back `credentialLength - 1` bytes for as long as the worker stays quiet. The account read `bytes-read: 9`, `mirror-bytes: 0`. File existence is not evidence of silence"
+          - kind: defect
+            ref: "Measured: `live/` carries Foundation's own write-then-rename debris such as `stdout.sb-eb45c177-WbqpsT`, LiveMirror's `.{channel}.account.<UUID>` temps, and `<channel>.0` rotation copies at `LiveMirror.swift:115-118`, so a reader that LISTS the directory sees files that are not channels"
+          - kind: defect
+            ref: "`Registry.swift:1117` calls `removeLiveArtifacts` at settlement, so the block exists only for a dispatch that has not ended, and may be absent even then"
+          - kind: adr
+            ref: ADR 001 clause 7 — unknown is reported as unknown, and absent evidence is never filled in
     actor: A user watching a dispatch that has not answered yet
     intent: Learn whether anything has come out of the worker, from one read.
     preconditions:
@@ -511,29 +577,40 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.a_one_shot_reader_never_claims_a_silence_it_did_not_watch
     title: A single read states the one age it can establish and refuses the three it cannot — how long the worker has been quiet, how long it has held its state, and how long since it was dispatched
     lifecycle: planned
     value_tier: critical
     journey_role: negative
     usage_frequency: common
-    tags: [traced, scar, observe, truthfulness, liveness]
+    tags:
+      - traced
+      - scar
+      - observe
+      - truthfulness
+      - liveness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "Measured: `record.json` has 22 top-level keys and not one is temporal — backend, captureDetail, captureState, containment, continuation, generation, id, output, owner, route, sawEOF, settlement, state, task, verdictDiagnostics, verdictState, verdictStrength, version, workspaceDevice, workspaceInode, workspacePath. `rg 'Date|TimeInterval' Sources/CoworkKit/DispatchRecord.swift` returns nothing. Elapsed-since-dispatch and time-in-state are not durable facts on this build"}
-          - {kind: defect, ref: "The arrival clock was refuted three ways. Credential hold-back separates the last APPEND from the last ARRIVAL and is bounded in size but unbounded in time; teardown deletes `live/<channel>` before `live/<channel>.account`; and under SIGSTOP a wedged mirror's file age ran 2.99s to 11.02s while nothing whatever was knowable, indistinguishable from a quiet worker"}
-          - {kind: defect, ref: "The detector for it does not work either. `bytes-read` minus `mirror-bytes` measured -63 bytes in one run and +117 in another; the difference is redaction arithmetic, unrelated in magnitude to what is held, and its sign goes both ways. It differs permanently for every credentialed dispatch, so refusing when the two differ is a permanent refusal rather than a detector"}
-          - {kind: defect, ref: "Measured: `rename()` carries the temp file's mtime — a 2.0s-old temp renamed produced a destination mtime 2.004s in the past — so `now - mtime` can be negative with no clock being wrong at all"}
-          - {kind: defect, ref: "`LiveMirror.swift:278` `Monitor.stallAfter` is 5 seconds, and a healthy mirror measured at most 1.03 seconds of account age, so the same threshold never false-alarms and there is one vocabulary rather than two"}
-          - {kind: adr, ref: "ADR 001 clause 7 — cowork does not say what it never established"}
+          - kind: defect
+            ref: "Measured: `record.json` has 22 top-level keys and not one is temporal — backend, captureDetail, captureState, containment, continuation, generation, id, output, owner, route, sawEOF, settlement, state, task, verdictDiagnostics, verdictState, verdictStrength, version, workspaceDevice, workspaceInode, workspacePath. `rg 'Date|TimeInterval' Sources/CoworkKit/DispatchRecord.swift` returns nothing. Elapsed-since-dispatch and time-in-state are not durable facts on this build"
+          - kind: defect
+            ref: The arrival clock was refuted three ways. Credential hold-back separates the last APPEND from the last ARRIVAL and is bounded in size but unbounded in time; teardown deletes `live/<channel>` before `live/<channel>.account`; and under SIGSTOP a wedged mirror's file age ran 2.99s to 11.02s while nothing whatever was knowable, indistinguishable from a quiet worker
+          - kind: defect
+            ref: The detector for it does not work either. `bytes-read` minus `mirror-bytes` measured -63 bytes in one run and +117 in another; the difference is redaction arithmetic, unrelated in magnitude to what is held, and its sign goes both ways. It differs permanently for every credentialed dispatch, so refusing when the two differ is a permanent refusal rather than a detector
+          - kind: defect
+            ref: "Measured: `rename()` carries the temp file's mtime — a 2.0s-old temp renamed produced a destination mtime 2.004s in the past — so `now - mtime` can be negative with no clock being wrong at all"
+          - kind: defect
+            ref: "`LiveMirror.swift:278` `Monitor.stallAfter` is 5 seconds, and a healthy mirror measured at most 1.03 seconds of account age, so the same threshold never false-alarms and there is one vocabulary rather than two"
+          - kind: adr
+            ref: ADR 001 clause 7 — cowork does not say what it never established
     actor: An orchestrating agent deciding whether a worker has gone quiet
     intent: Be told what one read can prove, and told plainly that the rest is not knowable from one read.
     preconditions:
@@ -560,29 +637,41 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.a_reply_changes_only_when_its_dispatch_does
     title: A reply changes when the dispatch changes and never because somebody read it, with the one clock-driven region fenced off where a reader can step over it
     lifecycle: planned
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, scar, observe, truthfulness, liveness, idempotence]
+    tags:
+      - traced
+      - scar
+      - observe
+      - truthfulness
+      - liveness
+      - idempotence
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "Measured against the built binary: once the liveness block existed, two reads of one RUNNING dispatch differed whenever more than 20 milliseconds separated them, and `mirror-published-ago` was the only line that differed. `MirrorLiveness.swift:170` computes it as `max(0, Date().timeIntervalSince(written))` at render time, so it is a clock and not a record field"}
-          - {kind: defect, ref: "It reached a green gate. `dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing` was VERIFIED_LOCAL on a journey that failed about one run in five — it passed the full run before the run that caught it. A defect that reads as flakiness is the class that survives review"}
-          - {kind: defect, ref: "A sweep of every test comparing two renderings of one record found five that are correct for the SAME undocumented reason — the dispatch is terminal, so no liveness block exists: `StatusTests.swift:150`, `TheFirstEndingIsTheEndingJourney.swift:90`, `AFollowUpIsANewDispatchNotAnAmendmentJourney.swift:93`, `EvidenceIsSettledOnceJourney.swift:141`. Nothing stated that invariant, so a build rendering liveness for a terminal dispatch would break four tests at once, each reading as an unrelated flake"}
-          - {kind: defect, ref: "`Status.swift:545` renders standing prose VERBATIM and multi-line, so a caller can write the literal line `--- liveness ---` into it. Cowork's own fence is authoritative only by being LAST — the same property `--- task ---` already relies on"}
-          - {kind: existing-row, ref: "dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing — this row carries the half that byte-equality could no longer state"}
-          - {kind: adr, ref: "ADR 016 clause 7 — status, output, wait and list remain read-only"}
+          - kind: defect
+            ref: "Measured against the built binary: once the liveness block existed, two reads of one RUNNING dispatch differed whenever more than 20 milliseconds separated them, and `mirror-published-ago` was the only line that differed. `MirrorLiveness.swift:170` computes it as `max(0, Date().timeIntervalSince(written))` at render time, so it is a clock and not a record field"
+          - kind: defect
+            ref: It reached a green gate. `dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing` was VERIFIED_LOCAL on a journey that failed about one run in five — it passed the full run before the run that caught it. A defect that reads as flakiness is the class that survives review
+          - kind: defect
+            ref: "A sweep of every test comparing two renderings of one record found five that are correct for the SAME undocumented reason — the dispatch is terminal, so no liveness block exists: `StatusTests.swift:150`, `TheFirstEndingIsTheEndingJourney.swift:90`, `AFollowUpIsANewDispatchNotAnAmendmentJourney.swift:93`, `EvidenceIsSettledOnceJourney.swift:141`. Nothing stated that invariant, so a build rendering liveness for a terminal dispatch would break four tests at once, each reading as an unrelated flake"
+          - kind: defect
+            ref: "`Status.swift:545` renders standing prose VERBATIM and multi-line, so a caller can write the literal line `--- liveness ---` into it. Cowork's own fence is authoritative only by being LAST — the same property `--- task ---` already relies on"
+          - kind: existing-row
+            ref: dispatch.observe.an_unknown_identifier_is_refused_and_reading_changes_nothing — this row carries the half that byte-equality could no longer state
+          - kind: adr
+            ref: ADR 016 clause 7 — status, output, wait and list remain read-only
     actor: An orchestrating agent that polls, caches, or compares two readings
     intent: Trust that a difference between two readings means the work moved.
     preconditions:
@@ -610,28 +699,39 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.observe.a_key_cowork_did_not_state_reads_as_absent
     title: A key cowork did not state is absent, and never somebody else's value
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
-    tags: [traced, decided, observe, security, integrity, adr-020]
+    tags:
+      - traced
+      - decided
+      - observe
+      - security
+      - integrity
+      - adr-020
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "2026-08-16, measured against the built binary at `c1daf6b`: with a worker printing `output-redactions: 4242` and `cursor: FORGED-CURSOR-THE-WORKER-WROTE` onto its own stdout, the shared reader answered `4242` for a dispatch that redacted nothing and the worker's string for a page that was the last one. Neither key was cowork's"}
-          - {kind: review, ref: "the second forgeable reader, and it was left when `fact` was fixed. `fact` was cut back to the region cowork alone writes; `field` was not, and it has 28 call sites across the suite"}
-          - {kind: measurement, ref: "2026-08-16: position defends the keys cowork DOES state — every field cowork writes renders above every block whose bytes came from somebody else — so the exposure that survived is ABSENCE, which is the half this reader exists to answer. Its own documentation says callers branch on `nil` versus a stated zero"}
-          - {kind: review, ref: "the dangerous direction is quiet rather than loud: a test asserting a key is ABSENT fails noisily and gets looked at, and a test asserting `field(key) == expected` on a key cowork omits, against a worker printing the expected value, PASSES while proving nothing"}
-          - {kind: decided, ref: "2026-08-16: both grammars in one cut. A status ends in fenced blocks and an output page ends in `--- text ---` with the worker's raw bytes under it; a cut knowing only one would leave the other exactly as open"}
+          - kind: defect
+            ref: "2026-08-16, measured against the built binary at `c1daf6b`: with a worker printing `output-redactions: 4242` and `cursor: FORGED-CURSOR-THE-WORKER-WROTE` onto its own stdout, the shared reader answered `4242` for a dispatch that redacted nothing and the worker's string for a page that was the last one. Neither key was cowork's"
+          - kind: review
+            ref: the second forgeable reader, and it was left when `fact` was fixed. `fact` was cut back to the region cowork alone writes; `field` was not, and it has 28 call sites across the suite
+          - kind: measurement
+            ref: "2026-08-16: position defends the keys cowork DOES state — every field cowork writes renders above every block whose bytes came from somebody else — so the exposure that survived is ABSENCE, which is the half this reader exists to answer. Its own documentation says callers branch on `nil` versus a stated zero"
+          - kind: review
+            ref: "the dangerous direction is quiet rather than loud: a test asserting a key is ABSENT fails noisily and gets looked at, and a test asserting `field(key) == expected` on a key cowork omits, against a worker printing the expected value, PASSES while proving nothing"
+          - kind: decided
+            ref: "2026-08-16: both grammars in one cut. A status ends in fenced blocks and an output page ends in `--- text ---` with the worker's raw bytes under it; a cut knowing only one would leave the other exactly as open"
     actor: A caller deciding what cowork did and did not establish about a dispatch
     intent: Tell a fact cowork stated apart from one it had no reason to state.
     preconditions:
@@ -645,8 +745,8 @@ use_cases:
           - Read the settled status, and read the first output page as text.
           - Ask each surface for the key cowork omits there, the way every reader in this repository asks.
     observable_outcomes:
-      - "The status answers ABSENT for `output-redactions`, because nothing was redacted — never the worker's `4242`."
-      - "The page answers ABSENT for `cursor`, because no bytes remain beyond it — never the worker's forged token."
+      - The status answers ABSENT for `output-redactions`, because nothing was redacted — never the worker's `4242`.
+      - The page answers ABSENT for `cursor`, because no bytes remain beyond it — never the worker's forged token.
       - Exactly one line states each key in each rendering — the worker's — so the absence being measured is genuinely cowork's silence rather than a key cowork now states.
       - Every existing caller of the reader still gets the value it asserted on, because the keys cowork does state are above every block and were never in question.
     host_applicability:
@@ -656,7 +756,56 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: dispatch.observe.a_hostile_value_is_data_in_the_structure_and_escaped_in_the_text
+    title: A hostile value is carried as data unescaped while the text keeps whatever escaping it already did
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - scar
+      - observe
+      - answers
+      - escaping
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - kind: defect
+            ref: a caller's newline in a rendered value opens a line every reader takes as cowork's
+          - kind: design
+            ref: "the text keeps its escaping and the data carries the value: two rules, both holding at once"
+    actor: An agent reading back a value it chose
+    intent: Get the value back in a form the backend would accept, without a caller being able to forge a line of cowork's.
+    preconditions:
+      - A row declares `effort_args`, so an effort of the caller's reaches the record.
+    trigger: The agent dispatches with an effort carrying an ANSI escape and a newline, then reads the status.
+    scenarios:
+      - id: dispatch.observe.a_hostile_value_is_data_in_the_structure_and_escaped_in_the_text.main
+        kind: steps
+        steps:
+          - Dispatch with an effort holding an escape and a newline spelling a whole line of cowork's.
+          - Read the settled status, in both views.
+    observable_outcomes:
+      - The text renders the value through the shipped escape grammar, so the forged line cannot open.
+      - Cowork's own `state` is still the first statement of that key.
+      - The data carries the value whole, unescaped, which is what a caller can hand back.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none

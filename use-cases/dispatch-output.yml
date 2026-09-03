@@ -1,19 +1,11 @@
 schema_version: 1
-# WHAT A RUN PRODUCED — how a finished worker's ending and words reach cowork.
-#
-# The rows mirror CompletedRunTests and TranscriptTests. Every row is `planned`
-# until a performed journey against the built executable verifies it.
 feature:
   id: dispatch.output
   name: Capturing what a worker produced
-  summary: >-
-    A finished child process has an ending and something to say. Cowork keeps
-    both — the exit status, and each output channel within a budget that never
-    loses bytes silently — and judges neither.
+  summary: A finished child process has an ending and something to say. Cowork keeps both — the exit status, and each output channel within a budget that never loses bytes silently — and judges neither.
 metadata:
   owner: cowork
   lifecycle: planned
-
 use_cases:
   - id: dispatch.output.what_the_worker_said_survives_its_ending
     title: A worker's output is captured whether it succeeded or failed, and its channels stay apart
@@ -21,13 +13,18 @@ use_cases:
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-020, output]
+    tags:
+      - traced
+      - decided
+      - adr-020
+      - output
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 020 clause 2 — cowork preserves distinct evidence channels"}
+          - kind: adr
+            ref: ADR 020 clause 2 — cowork preserves distinct evidence channels
     actor: An orchestrating agent reading back what a worker did
     intent: See what the worker actually said, especially when it went wrong.
     preconditions:
@@ -50,24 +47,29 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.the_run_is_over_before_it_is_reported
     title: A run is reported only once the worker has finished, and a killed worker is not called a success
     lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, output, truthfulness]
+    tags:
+      - traced
+      - decided
+      - output
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 001 — cowork reports what it observed, not what it assumed"}
+          - kind: adr
+            ref: ADR 001 — cowork reports what it observed, not what it assumed
     actor: cowork itself, deciding what happened
     intent: Report an ending that actually happened.
     preconditions:
@@ -91,26 +93,33 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.retention_keeps_the_useful_end_and_admits_the_loss
     title: Output beyond the budget keeps its tail, never splits a character, and says how much it dropped
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: common
-    tags: [traced, scar, adr-020, output]
+    tags:
+      - traced
+      - scar
+      - adr-020
+      - output
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: adr, ref: "ADR 020 clause 5 — no retention loss is silent"}
-          - {kind: adr, ref: "ADR 020 clause 9 — binary and invalid text are not corrupted"}
-          - {kind: defect, ref: "Measured on a real failure in the build being replaced: head-truncation showed the caller 2000 characters of their own echoed prompt and none of the error"}
+          - kind: adr
+            ref: ADR 020 clause 5 — no retention loss is silent
+          - kind: adr
+            ref: ADR 020 clause 9 — binary and invalid text are not corrupted
+          - kind: defect
+            ref: "Measured on a real failure in the build being replaced: head-truncation showed the caller 2000 characters of their own echoed prompt and none of the error"
     actor: A user reading back a worker that said far too much
     intent: See the part that matters — which is the end — and know if anything is missing.
     preconditions:
@@ -134,24 +143,29 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_grandchild_holding_the_pipe_does_not_strand_the_run
     title: A run ends when its worker ends, even if a grandchild still holds the pipe open
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, output, resilience]
+    tags:
+      - traced
+      - scar
+      - output
+      - resilience
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: defect, ref: "Legacy ContainedProcess.drain: EOF may never arrive — an agent's own helper can outlive it in another process group holding the write end open, stranding the reader for the life of the supervisor"}
+          - kind: defect
+            ref: "Legacy ContainedProcess.drain: EOF may never arrive — an agent's own helper can outlive it in another process group holding the write end open, stranding the reader for the life of the supervisor"
     actor: A user whose agent spawns helpers that outlive it
     intent: Get an answer when the work is done, not when the last stray helper dies.
     preconditions:
@@ -173,26 +187,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_caller_can_read_back_what_the_worker_said
     title: What a worker said survives into the record and is handed back, not discarded once it has been judged
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, adr-020, adr-016, output]
+    tags:
+      - traced
+      - decided
+      - adr-020
+      - adr-016
+      - output
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: adr, ref: "ADR 020 clause 2 — distinct evidence channels; clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent"}
-          - {kind: adr, ref: "ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in"}
-          - {kind: defect, ref: "cowork captured a worker's output, turned it into a verdict, and threw the text away — a caller learned WHETHER a job worked and never what it produced"}
+          - kind: adr
+            ref: ADR 020 clause 2 — distinct evidence channels; clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent
+          - kind: adr
+            ref: ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in
+          - kind: defect
+            ref: cowork captured a worker's output, turned it into a verdict, and threw the text away — a caller learned WHETHER a job worked and never what it produced
     actor: An orchestrating agent that dispatched work and now needs the answer
     intent: Read what the agent it hired actually produced.
     preconditions:
@@ -219,45 +241,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
-  # -------------------------------------------------------------------------
-  # SEALED-ONLY OUTPUT — the 2026-08-06 retention design, v5 SIMPLIFY and v7
-  # BUILD, judged over five adversarial rounds.
-  #
-  # The shape every row below is written against:
-  #
-  #   DURING EXECUTION   a bounded per-source in-memory RAW BYTE ring.
-  #                      nothing public. no reads, no cursors.
-  #   AT EOF+SETTLEMENT  ONE atomically sealed generation.
-  #   AFTER              paging over an IMMUTABLE generation: by source,
-  #                      tail-first, with explicit gaps.
-  #
-  # CUT, and no row below may reintroduce them: live follow, moving cursors,
-  # continuity barriers, emergency gap publication, `since_sequence`, turn
-  # filtering, any public observed-turn field, and content search. Watching a
-  # running worker is `wait`'s job, as a progress heartbeat that promises
-  # nothing — never `output`'s.
-  # -------------------------------------------------------------------------
-
   - id: dispatch.output.the_output_tool_serves_sealed_pages_by_channel
     title: A caller can read a finished worker's whole output, one channel and one page at a time
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, output, sealed, adr-016]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - adr-016
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "output retention design v5 — AFTER: paging over an IMMUTABLE generation, by source, tail-first, with explicit gaps"}
-          - {kind: review, ref: "round 5 finding 16 — version the record/API and distinguish legacy_not_captured, capture_disabled, not_ready, available(empty|nonempty), unavailable(reason) and purged"}
-          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported or malformed request is refused by name, never silently degraded"}
+          - kind: design
+            ref: "output retention design v5 — AFTER: paging over an IMMUTABLE generation, by source, tail-first, with explicit gaps"
+          - kind: review
+            ref: round 5 finding 16 — version the record/API and distinguish legacy_not_captured, capture_disabled, not_ready, available(empty|nonempty), unavailable(reason) and purged
+          - kind: adr
+            ref: ADR 016 clause 4 — an unsupported or malformed request is refused by name, never silently degraded
     actor: An orchestrating agent that hired a worker and now needs everything it said
     intent: Read the whole answer, not the last two kilobytes of it.
     preconditions:
@@ -284,26 +295,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_sealed_page_returns_the_bytes_the_worker_wrote
     title: Retained output is raw bytes — every byte value survives, and text is a marked derived view
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, sealed, binary]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - binary
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 3 — Transcript stores a String; invalid UTF-8 is rendered with replacement characters and the original byte sequence is discarded, so it cannot be the canonical byte store"}
-          - {kind: adr, ref: "ADR 020 clause 9 — binary and invalid text are not corrupted, and lossy replacement is never silent"}
-          - {kind: design, ref: "output retention design v7 — the rings and the sealed generation hold RAW BYTES; Transcript survives only as a derived text view after sealing"}
+          - kind: review
+            ref: round 5 finding 3 — Transcript stores a String; invalid UTF-8 is rendered with replacement characters and the original byte sequence is discarded, so it cannot be the canonical byte store
+          - kind: adr
+            ref: ADR 020 clause 9 — binary and invalid text are not corrupted, and lossy replacement is never silent
+          - kind: design
+            ref: output retention design v7 — the rings and the sealed generation hold RAW BYTES; Transcript survives only as a derived text view after sealing
     actor: A user whose worker emits binary, or text cowork cannot decode
     intent: Get back exactly what the worker wrote, and never a cleaned-up version of it.
     preconditions:
@@ -329,26 +348,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.nothing_is_readable_until_the_worker_is_terminal
     title: Output is sealed once, at the end — a running dispatch has nothing to read, even after its pipes close
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, sealed, truthfulness]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 12 — both descriptors can reach EOF while the worker remains non-terminal; publishing then exposes output from a running dispatch"}
-          - {kind: design, ref: "output retention design v5 — DURING EXECUTION nothing is public: no reads, no cursors"}
-          - {kind: adr, ref: "ADR 001 clause 7 — cowork never states what it has not established"}
+          - kind: review
+            ref: round 5 finding 12 — both descriptors can reach EOF while the worker remains non-terminal; publishing then exposes output from a running dispatch
+          - kind: design
+            ref: "output retention design v5 — DURING EXECUTION nothing is public: no reads, no cursors"
+          - kind: adr
+            ref: ADR 001 clause 7 — cowork never states what it has not established
     actor: A caller polling work that is still going
     intent: Never be handed a partial answer that looks like a whole one.
     preconditions:
@@ -373,26 +400,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.the_final_accounting_keeps_its_facts_apart
     title: Truncated, incomplete, unavailable, purged and genuinely empty are five different answers
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, output, sealed, truthfulness]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 10 — capture integrity, retention truncation and generation availability are independent facts; one master label encourages false completeness or false capture-fault claims"}
-          - {kind: adr, ref: "ADR 020 clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent"}
-          - {kind: adr, ref: "ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in"}
+          - kind: review
+            ref: round 5 finding 10 — capture integrity, retention truncation and generation availability are independent facts; one master label encourages false completeness or false capture-fault claims
+          - kind: adr
+            ref: ADR 020 clause 5 — no retention loss is silent; clause 6 — outcome and output completeness are independent
+          - kind: adr
+            ref: ADR 001 clause 7 — an unchecked observation is reported as unchecked, never filled in
     actor: An agent deciding whether it has the whole answer
     intent: Know exactly which part of the answer is missing, and why.
     preconditions:
@@ -420,26 +455,35 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_crash_before_the_seal_is_unavailable_not_empty
     title: Cowork dying before it seals loses the output and says so, from the start of the channel
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: rare
-    tags: [traced, decided, output, sealed, durability, truthfulness]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - durability
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "output retention design v7 — a cowork or host crash before the seal commits yields OUTPUT UNAVAILABLE from the source start, never an empty transcript and never a complete one"}
-          - {kind: review, ref: "round 5 finding 6 — owner loss destroys the ring, the dropped count and the observation position; recovery cannot truthfully report where uncertainty begins except at the start of each source"}
-          - {kind: review, ref: "round 5 finding 5 — recovery may adopt only a fully validated generation matching the durable sealing intent; otherwise it settles output unavailable"}
+          - kind: design
+            ref: output retention design v7 — a cowork or host crash before the seal commits yields OUTPUT UNAVAILABLE from the source start, never an empty transcript and never a complete one
+          - kind: review
+            ref: round 5 finding 6 — owner loss destroys the ring, the dropped count and the observation position; recovery cannot truthfully report where uncertainty begins except at the start of each source
+          - kind: review
+            ref: round 5 finding 5 — recovery may adopt only a fully validated generation matching the durable sealing intent; otherwise it settles output unavailable
     actor: A user coming back to work whose supervisor died
     intent: Never be told a worker said nothing when the truth is that nobody kept what it said.
     preconditions:
@@ -464,26 +508,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_verdict_never_waits_on_its_output
     title: A worker's outcome is committed and readable even when its output cannot be stored at all
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, verdict, truthfulness]
+    tags:
+      - traced
+      - decided
+      - output
+      - verdict
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 8 — a transcript-free verdict proves only that bytes do not determine the value; if the lifecycle commits the terminal claim after sealing, output storage still controls when a caller learns succeeded"}
-          - {kind: adr, ref: "ADR 020 clause 6 — a worker's outcome and its output's completeness are independent facts"}
-          - {kind: design, ref: "output retention design v3 — two waits, explicitly: worker-terminal and capture-settled, with separate deadlines"}
+          - kind: review
+            ref: round 5 finding 8 — a transcript-free verdict proves only that bytes do not determine the value; if the lifecycle commits the terminal claim after sealing, output storage still controls when a caller learns succeeded
+          - kind: adr
+            ref: ADR 020 clause 6 — a worker's outcome and its output's completeness are independent facts
+          - kind: design
+            ref: "output retention design v3 — two waits, explicitly: worker-terminal and capture-settled, with separate deadlines"
     actor: An orchestrator whose disk is full and whose work still finished
     intent: Learn that the job succeeded without waiting on storage that has nothing to do with it.
     preconditions:
@@ -507,25 +559,32 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_cursor_belongs_to_one_generation
     title: A continuation names the generation it belongs to, and says so when that generation is gone
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, sealed, paging]
+    tags:
+      - traced
+      - decided
+      - output
+      - sealed
+      - paging
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 15 — an immutable generation is not an immortal one: a token bound only to dispatch and offset can resume against no data or a replacement generation"}
-          - {kind: existing-row, ref: "dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name — a continuation is a value, and one that is not ours is refused by name"}
+          - kind: review
+            ref: "round 5 finding 15 — an immutable generation is not an immortal one: a token bound only to dispatch and offset can resume against no data or a replacement generation"
+          - kind: existing-row
+            ref: dispatch.enumeration.a_cursor_that_is_not_ours_is_refused_by_name — a continuation is a value, and one that is not ours is refused by name
     actor: A caller reading a long answer across several calls
     intent: Never be handed another generation's bytes, or silence, in place of the rest of an answer.
     preconditions:
@@ -550,26 +609,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.retention_is_admitted_before_the_worker_starts
     title: Live capture memory is committed system-wide before a worker exists, or the dispatch is refused
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, resources, configuration]
+    tags:
+      - traced
+      - decided
+      - output
+      - resources
+      - configuration
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 7 — a per-source bound multiplied by an unbounded dispatch count is not a process bound; 1,000 dispatches at 8 MiB per source commits roughly 16 GiB"}
-          - {kind: review, ref: "round 5 finding 16 — bounded configuration, root-wide live-memory and sealed-disk limits, red-tested at zero, negative and overflowing budgets"}
-          - {kind: adr, ref: "ADR 005 clause 2 — a global configuration error prevents initialisation rather than narrowing what is served"}
+          - kind: review
+            ref: round 5 finding 7 — a per-source bound multiplied by an unbounded dispatch count is not a process bound; 1,000 dispatches at 8 MiB per source commits roughly 16 GiB
+          - kind: review
+            ref: round 5 finding 16 — bounded configuration, root-wide live-memory and sealed-disk limits, red-tested at zero, negative and overflowing budgets
+          - kind: adr
+            ref: ADR 005 clause 2 — a global configuration error prevents initialisation rather than narrowing what is served
     actor: An operator running many dispatches on one machine
     intent: Never have cowork killed for memory it committed to output it was only keeping in case.
     preconditions:
@@ -594,26 +661,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_flood_on_one_channel_never_costs_the_other
     title: A worker that floods stdout still gets its fatal stderr kept, and never blocks on cowork
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, output, resources, adr-020]
+    tags:
+      - traced
+      - scar
+      - output
+      - resources
+      - adr-020
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: review, ref: "round 5 finding 4 — a per-chunk enqueue recreates the unbounded live queue v5 deleted: every pending closure retains its Data, so memory before the ring grows without bound"}
-          - {kind: review, ref: "round 5 finding 13 — one serial queue does not establish round-robin service or a hard maximum latency; continuous stdout must not starve a fatal stderr burst"}
-          - {kind: defect, ref: "Measured on the build being replaced: one global tail ordered across sources evicts a fatal stderr message with the stdout noise that arrived after it"}
+          - kind: review
+            ref: "round 5 finding 4 — a per-chunk enqueue recreates the unbounded live queue v5 deleted: every pending closure retains its Data, so memory before the ring grows without bound"
+          - kind: review
+            ref: round 5 finding 13 — one serial queue does not establish round-robin service or a hard maximum latency; continuous stdout must not starve a fatal stderr burst
+          - kind: defect
+            ref: "Measured on the build being replaced: one global tail ordered across sources evicts a fatal stderr message with the stdout noise that arrived after it"
     actor: A user whose worker prints progress by the megabyte and then dies
     intent: Read the error, not the noise that buried it.
     preconditions:
@@ -638,26 +713,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_descendant_holding_the_pipe_is_a_cutoff_not_an_ending
     title: A channel cowork stopped listening to is a cutoff with an unknown suffix, never an end-of-file
     lifecycle: active
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, scar, output, sealed, truthfulness]
+    tags:
+      - traced
+      - scar
+      - output
+      - sealed
+      - truthfulness
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: scar
         sources:
-          - {kind: review, ref: "round 5 finding 2 — the source cancels silently for a hard read failure and for EOF alike, so a sealer cannot establish whether it drained everything or lost an unknown suffix"}
-          - {kind: review, ref: "round 5 finding 11 — EOF has no natural upper bound when a descendant owns a writer; after the capture deadline, one bounded drain then forced_cutoff, not EOF"}
-          - {kind: defect, ref: "Legacy ContainedProcess.drain: an agent's own helper can outlive it holding the write end open, stranding the reader for the life of the supervisor"}
+          - kind: review
+            ref: round 5 finding 2 — the source cancels silently for a hard read failure and for EOF alike, so a sealer cannot establish whether it drained everything or lost an unknown suffix
+          - kind: review
+            ref: round 5 finding 11 — EOF has no natural upper bound when a descendant owns a writer; after the capture deadline, one bounded drain then forced_cutoff, not EOF
+          - kind: defect
+            ref: "Legacy ContainedProcess.drain: an agent's own helper can outlive it holding the write end open, stranding the reader for the life of the supervisor"
     actor: A user whose agent leaves helpers running
     intent: Get the answer promptly, and be told plainly that the end of it is unproven.
     preconditions:
@@ -681,26 +764,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.a_declaration_is_read_under_a_bound_or_not_at_all
     title: The declaration channel is opened as a small regular file, or refused by name
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, security, adr-026, output]
+    tags:
+      - traced
+      - decided
+      - security
+      - adr-026
+      - output
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 9 — read() performs fileExists followed by unbounded Data(contentsOf:) before any validation; the token stops a forged declaration, not blocking I/O, memory exhaustion, symlink traversal or a check/use swap"}
-          - {kind: adr, ref: "ADR 026 clause 9 — a statement cowork cannot attribute or cannot use is refused by name, never reported as a worker that simply did not declare"}
-          - {kind: adr, ref: "ADR 016 clause 10 — a fault is never returned as an acknowledgement"}
+          - kind: review
+            ref: round 5 finding 9 — read() performs fileExists followed by unbounded Data(contentsOf:) before any validation; the token stops a forged declaration, not blocking I/O, memory exhaustion, symlink traversal or a check/use swap
+          - kind: adr
+            ref: ADR 026 clause 9 — a statement cowork cannot attribute or cannot use is refused by name, never reported as a worker that simply did not declare
+          - kind: adr
+            ref: ADR 016 clause 10 — a fault is never returned as an acknowledgement
     actor: A worker that is hostile, broken, or merely enormous
     intent: Never let the one door into cowork become the way to wedge or exhaust it.
     preconditions:
@@ -728,26 +819,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.output_bytes_can_never_become_a_verdict
     title: Nothing a worker prints can change what cowork says its ending meant
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [traced, decided, verdict, output, security]
+    tags:
+      - traced
+      - decided
+      - verdict
+      - output
+      - security
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: review, ref: "round 5 finding 1 — CompletedRun still exposes both transcripts, both Verdict.of overloads take the whole thing, and the raw Verdict initialiser is public: the claimed compile-time prohibition does not exist"}
-          - {kind: design, ref: "output retention design v7 — a transcript-free ProcessEndingEvidence, verdict construction accepting only that plus a VerifiedWorkerDeclaration, and the raw initialiser restricted to the validation boundary"}
-          - {kind: adr, ref: "ADR 026 clause 2 — no natural-language marker is recognised; absent a declaration a clean finish stays succeeded and a dirty one failed"}
+          - kind: review
+            ref: "round 5 finding 1 — CompletedRun still exposes both transcripts, both Verdict.of overloads take the whole thing, and the raw Verdict initialiser is public: the claimed compile-time prohibition does not exist"
+          - kind: design
+            ref: output retention design v7 — a transcript-free ProcessEndingEvidence, verdict construction accepting only that plus a VerifiedWorkerDeclaration, and the raw initialiser restricted to the validation boundary
+          - kind: adr
+            ref: ADR 026 clause 2 — no natural-language marker is recognised; absent a declaration a clean finish stays succeeded and a dirty one failed
     actor: A worker that would rather grade its own work
     intent: Keep the outcome decided by evidence cowork authenticated, not by anything a worker can print.
     preconditions:
@@ -772,34 +871,34 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
-    #
-    # UNBOUND — audited 2026-08-12. NOT BUILT.
-    # Measured: `progressToken`, `ProgressNotification` and `Server.notify` appear ZERO
-    # times in Sources/. The heartbeat does not exist. The test harness was pre-built for
-    # it (StdioClient.swift collects notifications) but no journey uses it.
-    # Only the third outcome — `output` refuses a running dispatch — is real, and that is
-    # already bound to NothingIsReadableUntilTerminalJourney.
-    #
   - id: dispatch.output.a_live_glimpse_belongs_to_wait_and_never_to_output
     title: Watching a running worker is a progress heartbeat on wait that promises nothing
     lifecycle: planned
     value_tier: core
     journey_role: edge
     usage_frequency: occasional
-    tags: [traced, decided, output, live, mcp]
+    tags:
+      - traced
+      - decided
+      - output
+      - live
+      - mcp
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: design, ref: "output retention design v6 — the live tail belongs on wait: a glimpse of the in-memory ring as a progress heartbeat, no cursor, no resume, no ordering or completeness claim"}
-          - {kind: design, ref: "output retention design v6 — pure visibility, and a host that ignores progress loses nothing; every critical finding in four rounds was about a CLAIM, and a heartbeat that promises nothing has no claim to break"}
-          - {kind: spike, ref: "the MCP Swift SDK v2 already depends on carries ProgressNotification, Metadata.progressToken, CallTool.Parameters._meta and Server.notify — checked, not assumed"}
+          - kind: design
+            ref: "output retention design v6 — the live tail belongs on wait: a glimpse of the in-memory ring as a progress heartbeat, no cursor, no resume, no ordering or completeness claim"
+          - kind: design
+            ref: output retention design v6 — pure visibility, and a host that ignores progress loses nothing; every critical finding in four rounds was about a CLAIM, and a heartbeat that promises nothing has no claim to break
+          - kind: spike
+            ref: the MCP Swift SDK v2 already depends on carries ProgressNotification, Metadata.progressToken, CallTool.Parameters._meta and Server.notify — checked, not assumed
     actor: A caller watching long work go by
     intent: See something happening without being given a promise cowork cannot keep.
     preconditions:
@@ -824,33 +923,45 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: dispatch.output.status_and_output_say_which_answer_they_are_serving
     title: status and output each say which answer they are serving, in one vocabulary
     lifecycle: active
     value_tier: critical
     journey_role: edge
     usage_frequency: common
-    tags: [traced, decided, output, integrity, adr-020, adr-007]
+    tags:
+      - traced
+      - decided
+      - output
+      - integrity
+      - adr-020
+      - adr-007
     extensions:
       cowork.dev/provenance:
         origin: traced
         strength: decided
         sources:
-          - {kind: defect, ref: "2026-08-16, measured against the built binary at `ba886c6`: for one settled `stream_json_result` dispatch, `status` served 48 bytes — the extracted answer plus the continuation line — and `output` served 258, the raw stream-json transcript with its progress lines. No field on either surface named the difference"}
-          - {kind: measurement, ref: "2026-08-16: `Registry.retainedOutput` replaces the retained transcript with the extractor's `result` field, and that is what `status` renders. `Registry.seal` writes the guardian's RAW capture into the sealed generation `OutputPages` pages from. Two different values from the same run, deliberately, and separately honest — `output`'s own `bytes-retained` matches what it serves"}
-          - {kind: decided, ref: "2026-08-16: they are NOT made to agree. Agreeing means one of them stops being served and both are wanted — the raw transcript is the only place the worker's progress stream survives, and the extracted answer is the only thing usable as an answer. Deleting either loses evidence"}
-          - {kind: decided, ref: "2026-08-16: ONE vocabulary across both surfaces. A second dialect would be two surfaces able to disagree about the words for their own disagreement, which is the defect wearing a hat — the same reason the liveness block borrows the monitor's words rather than inventing its own"}
-          - {kind: decided, ref: "2026-08-16: the fact is RECORDED at settlement rather than derived at read time. A configuration file can change between a dispatch settling and a caller reading it — a server holds its snapshot for life — so deriving it from today's descriptor would describe a past dispatch with a present file"}
-          - {kind: decided, ref: "2026-08-16: stated ALWAYS rather than only when an extractor ran. A line appearing only on the interesting case makes its ABSENCE the claim, and absence is the one thing a reader cannot trust — nothing renders it, so anybody else's bytes can supply it. See `dispatch.observe.a_key_cowork_did_not_state_reads_as_absent`"}
+          - kind: defect
+            ref: "2026-08-16, measured against the built binary at `ba886c6`: for one settled `stream_json_result` dispatch, `status` served 48 bytes — the extracted answer plus the continuation line — and `output` served 258, the raw stream-json transcript with its progress lines. No field on either surface named the difference"
+          - kind: measurement
+            ref: "2026-08-16: `Registry.retainedOutput` replaces the retained transcript with the extractor's `result` field, and that is what `status` renders. `Registry.seal` writes the guardian's RAW capture into the sealed generation `OutputPages` pages from. Two different values from the same run, deliberately, and separately honest — `output`'s own `bytes-retained` matches what it serves"
+          - kind: decided
+            ref: "2026-08-16: they are NOT made to agree. Agreeing means one of them stops being served and both are wanted — the raw transcript is the only place the worker's progress stream survives, and the extracted answer is the only thing usable as an answer. Deleting either loses evidence"
+          - kind: decided
+            ref: "2026-08-16: ONE vocabulary across both surfaces. A second dialect would be two surfaces able to disagree about the words for their own disagreement, which is the defect wearing a hat — the same reason the liveness block borrows the monitor's words rather than inventing its own"
+          - kind: decided
+            ref: "2026-08-16: the fact is RECORDED at settlement rather than derived at read time. A configuration file can change between a dispatch settling and a caller reading it — a server holds its snapshot for life — so deriving it from today's descriptor would describe a past dispatch with a present file"
+          - kind: decided
+            ref: "2026-08-16: stated ALWAYS rather than only when an extractor ran. A line appearing only on the interesting case makes its ABSENCE the claim, and absence is the one thing a reader cannot trust — nothing renders it, so anybody else's bytes can supply it. See `dispatch.observe.a_key_cowork_did_not_state_reads_as_absent`"
     actor: A caller reading a worker's answer from whichever tool it reached for
     intent: Know whether the bytes in front of it are the whole transcript or an extracted answer.
     preconditions:
-      - "One CLI row declaring `output = \"stream_json_result\"`, and one declaring no extractor at all."
+      - One CLI row declaring `output = "stream_json_result"`, and one declaring no extractor at all.
       - The worker prints the same two stream-json lines in both cases, so the only difference between the runs is what the configuration asks cowork to do with them.
     trigger: A caller reads one settled dispatch through `status` and through `output`.
     scenarios:
@@ -873,7 +984,54 @@ use_cases:
       mode: requirements
       requirements:
         - evidence_kind: live_demo
-          required_verifiers: [journey]
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: dispatch.output.a_pages_bytes_and_its_cursor_survive_as_data
+    title: A page's bytes and its continuation survive the structured view intact
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags:
+      - traced
+      - judgement
+      - output
+      - answers
+      - bytes
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: judgement
+        sources:
+          - kind: design
+            ref: the payload travels base64 because JSON cannot carry arbitrary bytes as a string
+    actor: An agent reading a worker's transcript back
+    intent: Decode the exact bytes a worker wrote, and page backwards through them.
+    preconditions:
+      - A dispatch has ended and its capture has sealed.
+    trigger: The agent asks `dispatch_output` for a bounded page and then continues from the cursor it was given.
+    scenarios:
+      - id: dispatch.output.a_pages_bytes_and_its_cursor_survive_as_data.main
+        kind: steps
+        steps:
+          - Read a bounded page of a channel holding a byte no UTF-8 decoder accepts.
+          - Hand the continuation the DATA published straight back and read the page before it.
+    observable_outcomes:
+      - The base64 the data carries is byte for byte the base64 the text carries.
+      - It decodes to the bytes the worker wrote, including one that is not valid UTF-8.
+      - The continuation the data published is one the server takes back, and paging stays tail-first.
+    host_applicability:
+      - host_surface: codex.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
           minimum_count: 1
     approval_policy:
       mode: none
