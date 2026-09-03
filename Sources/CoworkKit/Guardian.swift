@@ -360,6 +360,10 @@ public actor Guardian {
     /// Set once, at the spawn, beside `deadline` — see `deadlineUnixSeconds`.
     private var wallDeadline: Int?
 
+    /// The detached worker as the spawn witnessed it. Taken there and never
+    /// re-read — see `recordedWorker`.
+    private var recorded: RecordedWorker?
+
     /// The worker's three handles, held for the whole run.
     ///
     /// Held rather than dropped: releasing a `Pipe` closes the read ends, and
@@ -757,8 +761,16 @@ public actor Guardian {
             Int(Date().timeIntervalSince1970) + Int($0.components.seconds)
         }
 
+        // The ledger entry and the durable worker are ONE read, taken here, the
+        // instant the pid exists. Asking again later would be a race the record
+        // loses: a fast worker is a zombie within milliseconds, `identity(of:)`
+        // reports a corpse as gone, and the record would name no worker at all —
+        // so the next cowork would find a detached record with nothing to adopt
+        // and leave it `running` for ever, with its transcript sitting on the
+        // disk beside it.
         if let discovery, let observed = discovery.identity(of: pid) {
             ledger.append(SpawnLedgerEntry(pid: pid, started: observed.started))
+            recorded = RecordedWorker(pid: pid, started: observed.started, group: pid)
         }
 
         events.onExit(of: pid) { [weak self] in
@@ -766,21 +778,16 @@ public actor Guardian {
         }
     }
 
-    /// The worker this guardian just started, as a later process would have to
-    /// find it — or `nil` when this run has no such worker to record.
+    /// The worker this guardian started, as a later process would have to find
+    /// it — or `nil` when this run has no such worker to record.
     ///
     /// `nil` for every ATTACHED run, and that asymmetry is the point: an
     /// attached worker's identity dies with the process holding it, so a file is
     /// the wrong place for it. `nil` too for a detached worker already gone
-    /// before its start time could be read, because half a pair is not an
-    /// identity — the mark and the group still cover it, and a pid recorded
-    /// alone is the reuse kill waiting to happen.
-    public var recordedWorker: RecordedWorker? {
-        guard detached != nil, let identity, let discovery,
-              let observed = discovery.identity(of: identity.pid) else { return nil }
-        return RecordedWorker(pid: identity.pid, started: observed.started,
-                              group: identity.group)
-    }
+    /// before its start time could be read at the spawn, because half a pair is
+    /// not an identity — the mark and the group still cover it, and a pid
+    /// recorded alone is the reuse kill waiting to happen.
+    public var recordedWorker: RecordedWorker? { recorded }
 
     /// The absolute second this run's ceiling passes, or `nil` for a run with
     /// none — the wall-clock spelling of `deadline`, for a record another

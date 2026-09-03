@@ -75,6 +75,52 @@ struct ADetachedRunSealsFromItsFilesTests {
         #expect(completed.exitStatus == 3)
     }
 
+    @Test func `a detached worker stopped by a signal is reported as signalled`()
+        async throws {
+        // What the PARENT'S WAIT says, which is a different question from what
+        // the exit file says and is the one every existing verdict rule reads.
+        // The wrapper is what the parent reaps, so a wrapper that merely passed
+        // the number on would report a killed worker as one that exited 137 —
+        // and `terminatedBySignal` would be false for every detached worker
+        // anything ever stopped.
+        let (completed, _, _) = try await run(["-c", "kill -9 $$"])
+        #expect(completed.terminatedBySignal)
+        #expect(completed.exitStatus == SIGKILL)
+    }
+
+    @Test func `the worker a later process must find is recorded at the spawn`()
+        async throws {
+        let id = DispatchID()
+        let sinks = DetachedSinks.of(id, under: root, task: false)
+        let guardian = Guardian(
+            // Long enough that the assertion below is not the thing racing; the
+            // POINT is that the answer holds after the worker is gone too, which
+            // the settle beneath it proves.
+            invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "exit 0"]),
+            workspace: nil, bound: .unbounded, mark: id, channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery(), detached: sinks)
+        try await guardian.start()
+        let spawned = try #require(await guardian.recordedWorker)
+        _ = await guardian.settled()
+        // STILL THERE once the worker is a corpse and then reaped. A guardian
+        // that asked the kernel at this moment would answer `nil`, and the
+        // record would name no worker for the next cowork to adopt.
+        #expect(await guardian.recordedWorker == spawned)
+        #expect(spawned.group == spawned.pid)
+    }
+
+    @Test func `an attached run records no worker for anybody to adopt`() async throws {
+        let guardian = Guardian(
+            invocation: Invocation(executable: "/bin/sh", arguments: ["-c", "exit 0"]),
+            workspace: nil, bound: .unbounded, mark: DispatchID(), channel: nil,
+            control: RealProcessControl(), events: RealProcessEventSource(),
+            discovery: RealProcessDiscovery())
+        try await guardian.start()
+        _ = await guardian.settled()
+        #expect(await guardian.recordedWorker == nil)
+    }
+
     @Test func `a detached worker that succeeds says so`() async throws {
         let (completed, _, _) = try await run(["-c", "exit 0"])
         #expect(completed.exitStatus == 0)
