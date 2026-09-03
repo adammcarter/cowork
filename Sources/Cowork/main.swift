@@ -1240,8 +1240,8 @@ await server.withMethodHandler(ListTools.self) { _ in
              you need the exact model, or the effort, to name in \
              `dispatch_start`. Endpoints and CLI rows both: an endpoint gets \
              one plain GET, a CLI row has its own program run, live, no cache. \
-             Four words for what came back. `catalogue` means cowork read a \
-             real listing — every `model-id` beneath it is exact bytes to paste \
+             Four words for what came back. `listing: catalogue` means cowork \
+             read a real listing — every `model-id` beneath it is exact bytes to paste \
              into a `dispatch_start` backend as `<backend>/<model-id>`, with \
              `model-effort` lines naming every effort THAT model accepts and \
              `model-default-effort` the one it runs at unasked; \
