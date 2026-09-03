@@ -54,6 +54,52 @@ public struct DetachedSinks: Equatable, Sendable {
     }
 }
 
+/// The worker a record is answerable for, written down so a LATER process can
+/// find it.
+///
+/// **The pid and its start time, always together.** The pid alone is worthless
+/// by the time anybody reads this back: the kernel reuses the number, and a
+/// later cowork acting on it — waiting on it, signalling it, calling it this
+/// dispatch's — would be acting on whatever process was given it next. That is
+/// the same argument `SpawnLedgerEntry` makes at spawn time, and this is the
+/// durable half of it.
+///
+/// The group travels too, because they promise different things: the pid is
+/// what is identified, and the group is what a cancel signals. They are equal
+/// for a detached worker — a session leader leads its own group — and keeping
+/// them apart is what stops code reaching for the wrong one and still compiling.
+public struct RecordedWorker: Equatable, Sendable {
+    public let pid: pid_t
+    public let started: ProcessStartTime
+    public let group: pid_t
+
+    public init(pid: pid_t, started: ProcessStartTime, group: pid_t) {
+        self.pid = pid
+        self.started = started
+        self.group = group
+    }
+
+    /// Whether the process wearing this number NOW is the one that was recorded.
+    ///
+    /// The whole reused-pid guard, in one line and one place. Equality of the
+    /// raw kernel pair and nothing looser: a start time that differs by a
+    /// microsecond is a different process, because that is the only thing the
+    /// kernel guarantees tells two users of one number apart.
+    public func isStill(_ identity: ProcessIdentity) -> Bool {
+        identity.started == started
+    }
+
+    /// Whether this run's ceiling has passed at the given wall-clock second.
+    ///
+    /// `nil` is never past. A row that declared no `timeout_seconds` gave its
+    /// worker no ceiling at all, and a later cowork stopping it for time would
+    /// be enforcing a bound nobody wrote down.
+    public func isPast(deadline: Int?, at now: Int) -> Bool {
+        guard let deadline else { return false }
+        return now > deadline
+    }
+}
+
 /// How a detached worker ended, as the only party that could still see it wrote
 /// it down.
 ///

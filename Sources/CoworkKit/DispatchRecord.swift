@@ -209,6 +209,46 @@ public struct DispatchRecord: Equatable, Sendable {
     /// row; it is never reconstructed later.
     public let origin: DispatchOrigin?
 
+    /// Whether this dispatch's worker outlives the process that started it.
+    ///
+    /// Birth-frozen beside the driver and the route, and for their reason: the
+    /// answer was resolved once, from the three configuration layers plus what
+    /// the caller asked, and re-deriving it later would consult whatever the
+    /// file says then. A worker was detached or it was not, and only the record
+    /// can say which for a process that was not there.
+    ///
+    /// ABSENT reads as `attached` at every version, and that is history rather
+    /// than damage: every record ever written before this field existed
+    /// describes a worker that died with its parent, which is exactly what the
+    /// word says.
+    public private(set) var attachment: WorkerAttachment
+
+    /// The worker this record is answerable for, or `nil` when nobody has
+    /// written one down.
+    ///
+    /// Only a DETACHED dispatch records one, and the asymmetry is deliberate.
+    /// An attached worker is held by a live guardian in the process that owns
+    /// the record, so its identity has somewhere better to live than a file; a
+    /// detached one has no such holder the moment its parent goes, and a later
+    /// cowork holding only the record needs the pair to find it safely.
+    public private(set) var worker: RecordedWorker?
+
+    /// The absolute second this run's ceiling passes, or `nil` for a run that
+    /// has none.
+    ///
+    /// **Wall clock, and the only place in this record that is.** Every bound
+    /// inside a live process is a `ContinuousClock.Instant`, which is the right
+    /// choice there — it does not move when somebody changes the system time —
+    /// and it is meaningless in another process, because its epoch is this boot
+    /// and this process's reading of it. A ceiling a later cowork has to enforce
+    /// has to be expressed in something two processes can both read.
+    ///
+    /// The cost is stated rather than hidden: a machine whose clock steps takes
+    /// the ceiling with it. That is the same best-effort a sealed transcript's
+    /// age already runs under, and the alternative was no ceiling at all for a
+    /// worker whose parent died.
+    public private(set) var deadline: Int?
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -278,7 +318,15 @@ public struct DispatchRecord: Equatable, Sendable {
                 role: RoleProvenance? = nil,
                 intent: String? = nil,
                 tags: [String] = [],
-                origin: DispatchOrigin? = nil) {
+                origin: DispatchOrigin? = nil,
+                attachment: WorkerAttachment = .attached) {
+        self.attachment = attachment
+        // Nothing has been spawned, so there is no worker to name and no
+        // ceiling anchored to one. Both arrive with the spawn, from the process
+        // that made it, and never before — a pid written at admission would name
+        // a process that does not exist.
+        self.worker = nil
+        self.deadline = nil
         self.origin = origin
         self.tags = tags
         self.intent = intent
@@ -388,6 +436,36 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(capture: CaptureState?) -> DispatchRecord {
         var carrying = self
         carrying.capture = capture
+        return carrying
+    }
+
+    /// This record naming the worker a later process will have to find, and the
+    /// absolute second its ceiling passes.
+    ///
+    /// Written once, by the process that made the spawn, from what the spawn
+    /// itself witnessed. A worker already gone by the time its start time could
+    /// be read leaves NOTHING here rather than a pid on its own: half a pair is
+    /// not an identity, and a later cowork acting on the number alone is the
+    /// reuse kill this whole mechanism exists to prevent.
+    ///
+    /// `deadline` is absent for a row that declared no ceiling, and absent means
+    /// no ceiling — never a distant one.
+    func observing(_ worker: RecordedWorker?, deadline: Int?) -> DispatchRecord {
+        var observing = self
+        observing.worker = worker
+        observing.deadline = deadline
+        return observing
+    }
+
+    /// This record with what a store rebuilt from disk put back about how its
+    /// worker was held. Asserts nothing — a decoder putting back what was
+    /// written, and `attached` for bytes that named nothing.
+    func carrying(attachment: WorkerAttachment, worker: RecordedWorker?,
+                  deadline: Int?) -> DispatchRecord {
+        var carrying = self
+        carrying.attachment = attachment
+        carrying.worker = worker
+        carrying.deadline = deadline
         return carrying
     }
 
