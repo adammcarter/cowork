@@ -82,7 +82,7 @@ public struct Descriptor: Equatable, Sendable {
     public let executableIdentity: FileIdentity?
     public let arguments: [String]
     public let taskDelivery: TaskDelivery
-    public let environment: [String: String]
+    public private(set) var environment: [String: String]
     /// Added only when the dispatch has a workspace. A backend spawned in its
     /// workspace already needs none; one that insists on being told declares
     /// these.
@@ -306,6 +306,22 @@ public struct Descriptor: Equatable, Sendable {
     /// `takesModel` is, and refused the same way when one is named against a
     /// row that declares none.
     public var takesEffort: Bool { !effortArguments.isEmpty }
+
+    /// This row with one thing changed: the environment its worker is given.
+    ///
+    /// The ONLY way a row is rebuilt after admission, and it exists because the
+    /// alternative — a caller naming every field by hand — lost two of them for
+    /// a day: `executableIdentity` and `effortArguments` went missing from a
+    /// credential-bearing row, so its executable was never re-verified before
+    /// the spawn and every dispatch naming an effort on it was refused while
+    /// `backend_list` said `effort: accepted`. A field added to this type next
+    /// month would be lost the same way by any copy that lists fields. This one
+    /// lists none.
+    public func replacingEnvironment(with environment: [String: String]) -> Descriptor {
+        var copy = self
+        copy.environment = environment
+        return copy
+    }
 
     /// What resolving this row's credential came to, and the environment a
     /// child should be born with if it came to anything.

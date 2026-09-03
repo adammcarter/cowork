@@ -52,8 +52,9 @@ struct ALaterCoworkAdoptsAWorkerItDidNotStartTests {
     }
 
     /// This process, arriving afterwards, with eyes a test can steer.
-    private func arriving(_ discovery: any ProcessDiscovery) throws -> Ownership {
-        try Ownership(root: root, epoch: Epoch.minted(), discovery: discovery)
+    private func arriving(_ discovery: any ProcessDiscovery,
+                          control: any ProcessControl = RecordingProcessControl()) throws -> Ownership {
+        try Ownership(root: root, epoch: Epoch.minted(), discovery: discovery, control: control)
     }
 
     /// A kernel in which one pid is alive, born when the record says.
@@ -105,11 +106,12 @@ struct ALaterCoworkAdoptsAWorkerItDidNotStartTests {
         let id = try abandoned(attachment: .attached)
         let taken = try arriving(kernelHolding(5150)).sweeping(store)
 
-        #expect(taken.isEmpty, "an attached worker died with its parent; there is nothing to adopt")
+        #expect(taken.isEmpty, "an attached worker is never adopted; its record is settled")
         let settled = try #require(try store.record(id))
         #expect(settled.state == .cancelled)
         #expect(settled.verdict?.diagnostics.contains("owner-lost") == true)
     }
+
 
     @Test func `a record whose pid now belongs to somebody else is never adopted`() throws {
         // THE REUSED-PID GUARD. The number is alive and it is a stranger: its
@@ -171,7 +173,7 @@ struct ALaterCoworkAdoptsAWorkerItDidNotStartTests {
 /// It exists because the one hazard adoption defends against cannot be staged
 /// any other way: waiting for the kernel to recycle a pid is not a test, so the
 /// stranger wearing a freed number is spoofed here instead.
-private struct StagedDiscovery: ProcessDiscovery {
+struct StagedDiscovery: ProcessDiscovery {
     let identities: [pid_t: ProcessIdentity]
 
     func livePIDs() async throws -> [pid_t] { Array(identities.keys) }

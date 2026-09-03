@@ -1245,33 +1245,23 @@ public struct Dispatcher: Sendable {
         // The secret stays out of the DispatchRecord because the record never
         // sees this environment map (ADR 006 clause 4).
         //
-        // KNOWN GAP, not this lane's to close: this rebuild drops
-        // `executableIdentity` and `effortArguments`, so a credential-bearing
-        // row loses its ADR 007 clause 10 re-verification and any effort
-        // mechanism. Nothing configured today has both a credential and effort
-        // arguments, so the second half is latent; the first is real and wants
-        // its own failing test.
-        return Descriptor(
-            executable: backend.executable,
-            arguments: backend.arguments,
-            taskDelivery: backend.taskDelivery,
-            environment: environment,
-            workspaceArguments: backend.workspaceArguments,
-            standingFile: backend.standingFile,
-            standingArguments: backend.standingArguments,
-            isolation: backend.isolation,
-            output: backend.output,
-            verdict: backend.verdict,
-            bound: backend.bound,
-            session: backend.session,
-            continuationField: backend.continuationField,
-            resumeArguments: backend.resumeArguments,
-            modelArguments: backend.modelArguments,
-            models: backend.models,
-            credential: backend.credential,
-            credentialEnvironmentKey: backend.credentialEnvironmentKey
-        )
+        // EVERY FIELD, and the two that were missing were missing for a day.
+        // This rebuild used to drop `executableIdentity` and `effortArguments`,
+        // and was commented as a known gap because "nothing configured today
+        // has both a credential and effort arguments". Then a row gained both,
+        // and every dispatch naming an effort on it was refused as
+        // `effort_not_declared` while `backend_list` — which reads the row
+        // before this rebuild — said `effort: accepted`. Two tools disagreeing
+        // about one row, and the caller's only way out was to bake the effort
+        // into the row's static args, which is the pinning the whole effort
+        // mechanism exists to remove.
+        //
+        // A rebuild that lists fields by hand loses the next one too. So this
+        // copies the descriptor whole and changes the one thing it is here to
+        // change: the environment, with the secret in it.
+        return backend.replacingEnvironment(with: environment)
     }
+
 
     /// Judge a caller's teardown request, and answer with the declaration a
     /// record may be born with — or refuse it BY NAME, before any side effect.

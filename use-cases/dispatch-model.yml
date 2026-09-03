@@ -19,6 +19,46 @@ feature:
     safe are the whole of what stops a caller getting a model they did not name.
 
 use_cases:
+  - id: dispatch.model.a_credited_row_takes_an_effort
+    title: A row carrying a credential still takes the model and effort it declares
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, model, effort, credentials]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-03 — backend_list said effort accepted for a credentialled row while dispatch_start refused the effort as not declared. Admitting the credential rebuilt the descriptor field by field and dropped effort_args and executableIdentity, commented as a known gap because no row then had both. Then one did"}
+    actor: An agent naming an effort on a row that also carries a credential
+    intent: Have the two tools agree, and have the effort reach the worker.
+    preconditions:
+      - A row declaring credential, credential_env, model_args and effort_args.
+    trigger: The agent lists the backend, then dispatches it naming an effort.
+    scenarios:
+      - id: dispatch.model.a_credited_row_takes_an_effort.main
+        kind: steps
+        steps:
+          - List the backend and read its effort line.
+          - Dispatch it naming an effort, wait, and read the worker's own record of its argv.
+    observable_outcomes:
+      - The listing says effort accepted, and the dispatch is admitted rather than refused.
+      - Status records the effort, and the worker's argv carries it.
+      - Admitting a credential never drops a field — the row is copied whole and only its environment changes.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.model.a_row_is_model_aware_because_it_declares_model_args
     title: Model-awareness is DECLARED by `model_args`, and a malformed or colliding declaration is refused at LOAD
     lifecycle: planned
