@@ -279,6 +279,71 @@ struct AWorkerCanOutliveTheSessionThatStartedItJourney {
                 "the reason the worker gave did not survive the adoption: \(settled)")
     }
 
+    @Test func `a detached worker past its bound is stopped by whoever finds it`() throws {
+        // THE BOUND SURVIVES THE PROCESS THAT SET IT. A worker whose ceiling
+        // passed while nobody was watching must not be granted the time its
+        // supervisor's death happened to buy it — so the cowork that adopts it
+        // stops it then, and says the run overran rather than that it failed.
+        let pids = marker("bound-pids")
+        let trail = marker("bound-trail")
+        let environment = try stage.configured(
+            stage.backend("beater", running: try stage.script(
+                "bound-beater", beatingWorker(recording: pids, marker: trail, beats: 600)),
+                ceilingSeconds: 1))
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a bounded journey dispatch", "task": "beat", "backend": "beater",
+             "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+        let worker = try #require(processesRecorded(in: pids).first)
+        defer { stopSurvivors([worker]) }
+        // Past the ceiling, with nobody enforcing it — the state only a dead
+        // supervisor can produce.
+        Thread.sleep(forTimeInterval: 2)
+        #expect(stillRunning(worker),
+                "nothing was left running past its bound, so this proves nothing")
+
+        let settled = try settling(started.id, environment: environment)
+        #expect(settled.contains("state: timed_out"), """
+            a worker past its ceiling was not stopped by the cowork that adopted it: \(settled)
+            """)
+        #expect(allGone([worker], within: 10),
+                "the run was reported as timed out and the worker is still going")
+    }
+
+    @Test func `a detached worker can be cancelled by the cowork that adopted it`() throws {
+        // CANCEL STILL REACHES IT. The worker leads its own session, so its pid
+        // is its group and `killpg` reaches the whole tree exactly as it does
+        // for an attached worker — from a process that never started it.
+        let pids = marker("cancel-pids")
+        let trail = marker("cancel-trail")
+        let environment = try stage.configured(
+            try backend("beater", pids: pids, marker: trail))
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a cancelled journey dispatch", "task": "beat", "backend": "beater",
+             "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+        let worker = try #require(processesRecorded(in: pids).first)
+        defer { stopSurvivors([worker]) }
+        #expect(stillRunning(worker))
+
+        // ONE fresh cowork that adopts and then cancels in the same session:
+        // adoption takes the record under this process's own epoch, so it is
+        // this process that may settle it.
+        let cancelled = try conversing([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch_cancel", ["id": started.id]) },
+        ], environment: environment).replies
+        let reply = try #require(cancelled[2]).text
+        #expect(reply.contains("state: cancelled"), """
+            a detached worker could not be cancelled by the cowork that adopted it: \(reply)
+            """)
+        #expect(allGone([worker], within: 10),
+                "the run was reported as cancelled and the worker is still going")
+    }
+
     /// Ask a FRESH cowork about this dispatch until it stops saying `running`.
     ///
     /// Each ask is its own server, because that is the actor under test: the

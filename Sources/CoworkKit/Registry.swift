@@ -328,6 +328,24 @@ public actor Registry {
             ?? .notCommitted("the worker could not be recorded")
     }
 
+    /// This adopted run's ceiling passed while nobody was watching it.
+    ///
+    /// **The same two steps the live supervisor takes, in the same order and
+    /// through the same door.** The verdict is CLAIMED first and the worker
+    /// stopped afterwards (ADR 018 clause 7): the worker cowork stops is killed
+    /// by a signal of cowork's own, and a guardian reports that exit honestly —
+    /// so an exit reaching this registry before the reason did would have the
+    /// record say the worker failed, publishing cowork's own action as the
+    /// worker's fault.
+    ///
+    /// It is a separate door only because the live supervisor sleeps out the
+    /// remainder of a bound it can measure, and this bound was measured by a
+    /// process that has died. What it MEANS is decided in one place, and this
+    /// reaches it.
+    func overranWhileNobodyWatched(_ id: DispatchID) async {
+        _ = await end(id, Self.overran, causing: .timedOut)
+    }
+
     /// Where a detached dispatch's four files go, or `nil` on a registry with
     /// no durable root.
     ///

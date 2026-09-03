@@ -160,7 +160,7 @@ public struct DetachedObserver: Sendable {
         // supervisor's death happened to buy it — and it is stopped BEFORE the
         // wait, so the wait is not the thing that outlives the bound.
         if await guardian.adoptedRunIsPastItsBound() {
-            await registry.carryOutStandingEnding(taken.id, because: .timedOut)
+            await registry.overranWhileNobodyWatched(taken.id)
             return
         }
 
@@ -170,7 +170,7 @@ public struct DetachedObserver: Sendable {
             // it while THIS cowork is watching is stopped by this cowork, not
             // left until some later one adopts it again.
             if await guardian.adoptedRunIsPastItsBound() {
-                await registry.carryOutStandingEnding(taken.id, because: .timedOut)
+                await registry.overranWhileNobodyWatched(taken.id)
                 return
             }
         }
