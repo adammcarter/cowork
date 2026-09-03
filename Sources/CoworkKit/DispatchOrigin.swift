@@ -46,3 +46,59 @@ public struct DispatchOrigin: Equatable, Sendable, Codable {
         self.agentSession = agentSession
     }
 }
+
+public extension DispatchOrigin {
+    /// The birth observation as answer entries — the ONE spelling `status` and a
+    /// `list` row now share.
+    ///
+    /// They were two copies of eleven interpolated lines, byte for byte
+    /// identical and free to drift the moment either grew a field. Neither had
+    /// any reason to differ, and the duplication was invisible because both were
+    /// correct.
+    ///
+    /// **Absent is SAID, in cowork's own words.** A launcher nobody could see
+    /// renders `none observed` rather than no line at all: an absent key would
+    /// read as a build that does not report launchers, and the difference
+    /// between "nothing was there" and "nobody looked" is exactly what a reader
+    /// is entitled to. Both views keep it — the word is the value.
+    static func entries(of origin: DispatchOrigin) -> [Answer.Entry] {
+        func observed(_ text: String?) -> Answer.Scalar {
+            text.map { Answer.Scalar.escaped($0) } ?? .exact("none observed")
+        }
+        return [
+            .field("origin-process-id", .count(Int(origin.processID))),
+            .field("origin-started-at-seconds", .count(Int(origin.startedAt.seconds))),
+            .field("origin-started-at-microseconds",
+                   .count(Int(origin.startedAt.microseconds))),
+            .field("origin-launcher-process-id",
+                   origin.launcherProcessID.map { Answer.Scalar.exact("\($0)") }
+                       ?? .exact("none observed")),
+            .field("origin-launcher-command-display", observed(origin.launcherCommand)),
+            .field("origin-terminal-display", observed(origin.terminal)),
+            .field("origin-tmux-pane-display", observed(origin.tmuxPane)),
+            .field("origin-working-directory-display", .escaped(origin.workingDirectory)),
+            .field("origin-agent-provider-display", observed(origin.agentSession?.providerID)),
+            .field("origin-agent-session-display",
+                   observed(origin.agentSession?.nativeSessionID)),
+        ]
+    }
+
+    /// Every key the entries above can state, for a schema to declare.
+    ///
+    /// Read off one construction rather than written out a second time: a field
+    /// added above appears here without anybody remembering to add it, which is
+    /// the whole reason it is a function of an origin rather than a list.
+    static var schemaProperties: [AnswerSchema.Property] {
+        entries(of: DispatchOrigin(
+            processID: 0,
+            startedAt: ProcessStartTime(seconds: 0, microseconds: 0),
+            launcherProcessID: nil, launcherCommand: nil, terminal: nil,
+            tmuxPane: nil, workingDirectory: "")).map { entry in
+                guard case let .field(key, value, _, _) = entry.content else {
+                    return AnswerSchema.Property("", .string)
+                }
+                if case .count = value { return AnswerSchema.Property(key, .number) }
+                return AnswerSchema.Property(key, .string)
+            }
+    }
+}

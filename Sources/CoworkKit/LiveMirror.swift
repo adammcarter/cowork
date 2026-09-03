@@ -205,13 +205,33 @@ public enum MonitorDirective {
     /// unable to disagree: a gate of its own here could say yes to a command
     /// that then says no, which is the defect wearing different clothes.
     public static func rendered(for id: DispatchID) -> String? {
+        commands(for: id).map { "monitor: \($0.watch)\nmonitor-bound: \($0.bounded)" }
+    }
+
+    /// The same directive as answer ENTRIES, so a reply that carries it states
+    /// it once and has both views of it.
+    ///
+    /// Empty when there is nothing to watch — the same `nil` `rendered` answers
+    /// with, and for the same reason: a minted command is cowork telling an
+    /// agent to run something, and it does not instruct a caller to run what it
+    /// has established cannot work.
+    public static func entries(for id: DispatchID) -> [Answer.Entry] {
+        guard let commands = commands(for: id) else { return [] }
+        return [.field("monitor", .exact(commands.watch)),
+                .field("monitor-bound", .exact(commands.bounded))]
+    }
+
+    /// The one derivation both spellings read. Two of them would be two
+    /// commands a caller could be handed by two surfaces, and only one of them
+    /// would have been tested.
+    private static func commands(for id: DispatchID) -> (watch: String, bounded: String)? {
         let executable = ProcessInfo.processInfo.arguments.first ?? "cowork"
         let root = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cowork/dispatches").path
         let token = token(for: id)
         guard resolving(token: token, under: URL(fileURLWithPath: root)) != nil else { return nil }
         let command = "'\(executable)' monitor \(token) --records '\(root)'"
-        return "monitor: \(command)\nmonitor-bound: \(command) --for 60s"
+        return (command, command + " --for 60s")
     }
 
     /// Which dispatch a token names, or `nil` when it names none.

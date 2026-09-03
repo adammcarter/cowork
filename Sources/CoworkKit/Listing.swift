@@ -224,6 +224,10 @@ public extension RenderedField {
         /// `fileprivate`: a reader that could take the text back out could feed
         /// it through a renderer a second time.
         func displayLine(_ name: String) -> String { field.displayLine(name) }
+
+        /// The head as one answer entry. Forwarded for the same reason
+        /// `displayLine` is: the wire text never leaves the type as text.
+        func displayEntry(_ name: String) -> Answer.Entry { field.displayEntry(name) }
     }
 }
 
@@ -247,7 +251,14 @@ public extension RenderedField {
 /// rendering that announces itself as one, and the frame is exactly what it
 /// needs. What every field here shares either way is the classification, so a
 /// scalar that is hostile in a list row is hostile in a status too.
-enum HostileScalars {
+///
+/// **PUBLIC**, and only because the two views have to be checkable against each
+/// other from outside this module. The structured view of an escaped field
+/// carries the RAW bytes and the text view carries this rendering of them, so
+/// the journey that proves the two agree has to be able to spell the mapping —
+/// and a second copy of the profile in a test would be a test able to pass
+/// against a grammar cowork does not use.
+public enum HostileScalars {
     /// The v5 escape profile, as a PROPERTY SET rather than a list — `Cc`,
     /// `Cf`, `Zl`, `Zp`, `Default_Ignorable_Code_Point`, noncharacters, and the
     /// literal backslash — so U+2028, the Hangul fillers and the tag characters
@@ -285,7 +296,7 @@ enum HostileScalars {
     /// because the frame would land inside a value callers copy back. A safe
     /// string passes through byte-identical, so an ordinary backend name
     /// renders exactly as it always did.
-    static func escaping(_ text: String) -> String {
+    public static func escaping(_ text: String) -> String {
         var rendered = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
             if requiresEscape(scalar) {
@@ -309,6 +320,21 @@ extension RenderedField {
     /// rather than growing a second escape grammar. Two of those is how a
     /// character slips between them.
     func displayLine(_ name: String) -> String { "\(name)-display: \(wire)" }
+
+    /// The same field as one answer ENTRY, so a renderer can state it once and
+    /// have both views of it.
+    ///
+    /// The wire text is what travels in BOTH views, and that is a ruling. These
+    /// keys exist on surfaces that deliberately do not serve the exact value —
+    /// `list` sends a caller to `dispatch_status` for the real task — so a
+    /// structured view carrying the raw bytes would repeal in data what the text
+    /// still withholds.
+    func displayEntry(_ name: String) -> Answer.Entry {
+        .field("\(name)-display", displayScalar)
+    }
+
+    /// The wire text as a scalar, for the keys a renderer names itself.
+    var displayScalar: Answer.Scalar { .display(wire) }
 }
 
 /// One row of a `list` page: what a caller holding no identifier is shown
