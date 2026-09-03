@@ -136,6 +136,23 @@ struct ATranscriptAddressAnswersHonestlyJourney {
         `state: purged` invites a reader to treat the emptiness as the answer: \(after.summary)
         """)
         #expect(after.payload == nil, "\(after.summary)")
+
+        // AND IT IS STILL LISTED — the half of the listing decision that only a
+        // test can hold, because it is the counter-intuitive half.
+        //
+        // Nothing rewrites a record when its generation is reclaimed, and the
+        // listing reads records rather than opening a generation per candidate.
+        // So LISTED means "the record says it sealed" and READABLE means "the
+        // file is still there", and the gap between them is real. Closing it
+        // would cost an open per dispatch per listing call and buy an answer
+        // that is stale before a client can use it — the ceiling can take a
+        // generation between the listing and the read.
+        let listed = try listResources(from: environment)
+        #expect(listed.uris.contains(address), """
+        a purged transcript vanished from the listing. That is a claim the listing cannot \
+        make without opening every generation it names, and this build does not: \
+        \(listed.summary)
+        """)
     }
 
     @Test func `a channel the worker never used is an honest empty transcript`() throws {

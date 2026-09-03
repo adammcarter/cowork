@@ -30,8 +30,24 @@ import Foundation
 /// took it and how it ended — and only the transcript is subject to the ceiling
 /// and the age. So a purged address stays a real address and answers
 /// `state: purged / reason: generation_deleted`, in the same words
-/// `dispatch_output` uses. It stops being LISTED, because the listing is a list
-/// of what can be read.
+/// `dispatch_output` uses.
+///
+/// **It also stays LISTED, and that is a decision rather than an oversight.**
+/// Nothing rewrites a record when its generation is reclaimed — each one goes on
+/// naming the generation it sealed, which is what keeps both retention rules'
+/// reach to the transcript alone. So:
+///
+/// ```
+///   LISTED     the RECORD says it sealed          one decode per candidate
+///   READABLE   the generation file is still there one OPEN per candidate
+/// ```
+///
+/// Closing that gap would mean opening a generation for every candidate on every
+/// listing call, and the answer it bought would be stale before a client could
+/// use it: the ceiling and the age can take a generation between the listing and
+/// the read. So the listing is honest about being record-driven, the template
+/// says a listed address may still read `purged`, and the READ is where the
+/// question is actually answered.
 ///
 /// **This is a second door onto bytes `dispatch_output` already serves, and it
 /// is not a second implementation.** Both go through `OutputPages.read`, which
