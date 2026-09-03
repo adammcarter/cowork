@@ -14,6 +14,66 @@ public struct AgentSessionIdentity: Equatable, Sendable, Codable {
         self.providerID = providerID
         self.nativeSessionID = nativeSessionID
     }
+
+    /// The session id belongs to the agent that launched this MCP server, not
+    /// to a client that asks it to dispatch. Sidecar and cowork must keep this
+    /// normalization in step: a disagreement makes one session look randomly
+    /// different to the two ends of the same filter.
+    ///
+    /// `CODEX_THREAD_ID` is deliberately absent. It happens to equal
+    /// `CODEX_SESSION_ID` today, but they are distinct concepts; accepting both
+    /// would turn a coincidence into an alias and hide a future divergence.
+    ///
+    /// **It lives here rather than in the dispatcher because two things now ask
+    /// it**, and they must never disagree. A record's `origin-agent-session` and
+    /// the lineage root a reconnecting session is found by are the same
+    /// observation of the same environment; two spellings of it would let a
+    /// session's work be filed under one answer and looked for under the other.
+    public static func observed(in environment: [String: String]) -> AgentSessionIdentity? {
+        if let session = normalized(providerID: environment["SIDECAR_AGENT_CLIENT"],
+                                    nativeSessionID: environment["SIDECAR_AGENT_SESSION_ID"]) {
+            return session
+        }
+        if let session = normalized(providerID: "codex",
+                                    nativeSessionID: environment["CODEX_SESSION_ID"]) {
+            return session
+        }
+        if let session = normalized(providerID: "claude",
+                                    nativeSessionID: environment["CLAUDE_CODE_SESSION_ID"]) {
+            return session
+        }
+        return normalized(providerID: "copilot",
+                          nativeSessionID: environment["COPILOT_AGENT_SESSION_ID"])
+    }
+
+    private static func normalized(providerID rawProviderID: String?,
+                                   nativeSessionID rawNativeSessionID: String?)
+        -> AgentSessionIdentity? {
+        guard let providerID = trimmed(rawProviderID),
+              let nativeSessionID = normalizedNativeSessionID(rawNativeSessionID) else {
+            return nil
+        }
+        return AgentSessionIdentity(providerID: providerID, nativeSessionID: nativeSessionID)
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
+    }
+
+    private static func normalizedNativeSessionID(_ value: String?) -> String? {
+        guard let trimmed = trimmed(value) else { return nil }
+        let normalized = trimmed.precomposedStringWithCanonicalMapping
+            .lowercased(with: Locale(identifier: "en_US_POSIX"))
+        guard normalized.count <= 64,
+              !normalized.contains(":"),
+              normalized.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              }) else {
+            return nil
+        }
+        return normalized
+    }
 }
 
 /// Facts cowork observed about the process that accepted a dispatch.
