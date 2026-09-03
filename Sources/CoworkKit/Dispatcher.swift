@@ -902,13 +902,23 @@ public struct Dispatcher: Sendable {
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
             }
-            // REFUSAL 1, and it judges the ROUTE. It fires for `[cli."a/b"]`
-            // declaring `model_args` and dispatched as `a/b` for exactly the
-            // same reason it fires for a bare `zen`: the route is exactCLI, so
-            // the model is nil, whatever the name looks like.
-            guard !descriptor.takesModel else {
-                throw .refused(.modelRequired(named: row))
-            }
+            // A row that CAN take a model is dispatchable without one, and the
+            // worker runs on whatever its own CLI defaults to.
+            //
+            // This used to be a refusal, and the refusal is what made a row
+            // MODEL-SPECIFIC in practice: declaring `model_args` cost the row
+            // its bare dispatch, so every row that wanted one stayed baked to a
+            // single model — which is the duplication `model_args` exists to
+            // remove. Six codex rows differing in two values were the visible
+            // shape of it.
+            //
+            // Nothing is guessed here. `modelArguments` are appended only when
+            // there IS a model (see `Invocation.building`), so a bare dispatch
+            // launches the row's argv exactly as declared and the CLI chooses,
+            // which is the same thing that happens for a row declaring no
+            // `model_args` at all. What cowork must never do is invent a model
+            // and record it as one somebody named — and it does not: the route
+            // stays `exactCLI` and `status` shows no model line.
             (backend, route) = (descriptor, .exactCLI)
         case let .notRunnable(row, because):
             if let visible, !visible.contains(row) {
