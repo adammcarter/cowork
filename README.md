@@ -2,7 +2,7 @@
 
 **One MCP server that lets a coding agent hand work to another one.**
 
-Your agent calls `dispatch`, cowork launches a second agent — a different CLI, a
+Your agent calls `dispatch_start`, cowork launches a second agent — a different CLI, a
 different model, on a workspace you choose — and hands back what it did. The
 worker runs contained: its own throwaway config directory, and no reach back into
 the session that spawned it.
@@ -92,16 +92,31 @@ name but may not declare one, so a cloned repo cannot introduce an executable.
 
 ## The tools
 
+Two families, so a model scanning a tool list sees two jobs rather than thirteen
+unrelated words: `dispatch_*` is one piece of work, `backend_*` is what can do it.
+
 ```
-  START      dispatch · resume            launch work, or continue it
-  TALK       reply · finish               multi-turn, when the backend supports it
-  WATCH      status · wait · output · list
-  GROUP      tags                       see current worker groups before adding one
-  STOP       cancel
-  ASK        capabilities · catalogue · hands
+  START      dispatch_start · dispatch_resume     launch work, or continue it
+  TALK       dispatch_reply · dispatch_finish     multi-turn, where the backend supports it
+  WATCH      dispatch_status · dispatch_wait
+             dispatch_output · dispatch_list
+  GROUP      dispatch_tags                        worker groups already in play
+  STOP       dispatch_cancel
+  ASK        backend_list · backend_models · backend_prove
 ```
 
-**Every dispatch says what it is for.** `dispatch` and `resume` both require an
+The bare spellings — `dispatch`, `status`, `hands` and the rest — are **removed,
+not aliased**: calling one is refused with the name that replaced it.
+
+**A model is named inside `backend`, never beside it.** A CLI agent is its bare
+row name (`claude`, `codex`); an endpoint model is `provider/model`, exactly as
+`backend_models` prints it. There is no `model` argument, and sending one is
+refused by name with the id it should have been part of. How hard the worker
+thinks is the separate `effort` argument, in whatever words the underlying agent
+accepts — cowork carries it and reads none of it.
+
+**Every dispatch says what it is for.** `dispatch_start` and `dispatch_resume`
+both require an
 `intent` alongside the task: a short title, in Sentence case, naming what the
 work will have CHANGED — written for a person watching a panel rather than for
 the machine.
@@ -120,10 +135,11 @@ derived from the task would change under the reader every time something re-read
 it.
 
 **Tags group related workers without changing the work.** They are optional
-human labels on `dispatch`, `resume`, and role dispatches; `list(tag:)` filters
-by one exact label, and `tags(scope:)` shows labels that current workers already
-share. Use no tag when there is no useful group. Otherwise, look at `tags` first
-and reuse the exact spelling.
+human labels on `dispatch_start`, `dispatch_resume`, and role dispatches;
+`dispatch_list(tag:)` filters by one exact label, and `dispatch_tags(scope:)`
+shows labels that current workers already share. Use no tag when there is no
+useful group. Otherwise, look at `dispatch_tags` first and reuse the exact
+spelling.
 
 Prefer one short, plain-English Sentence Case label (capitalise each word); two is good when two shared
 dimensions help. Five is a strong ceiling, not a hard cap: add more only when a
@@ -138,12 +154,12 @@ The three ASK tools make three deliberately different claims, weakest first:
 
 | | |
 |---|---|
-| `capabilities` | this row is reachable and admitted |
-| `catalogue` | this endpoint **says** it serves these models — a listing is never proof the login is entitled to one |
-| `hands` | this backend actually **wrote a file** — cowork ran a worker and read the file back |
+| `backend_list` | this row is reachable and admitted |
+| `backend_models` | this endpoint **says** it serves these models — a listing is never proof the login is entitled to one |
+| `backend_prove` | this backend actually **wrote a file** — cowork ran a worker and read the file back |
 
-Trust `capabilities` over anything written down anywhere, including this README.
-A row can exit 0 having done nothing, which is why `hands` exists.
+Trust `backend_list` over anything written down anywhere, including this README.
+A row can exit 0 having done nothing, which is why `backend_prove` exists.
 
 **Roles** turn a prompt template into its own tool. Drop a `.role` file in
 `~/.cowork/roles` and it appears as `role_<name>` with typed slots, so the
