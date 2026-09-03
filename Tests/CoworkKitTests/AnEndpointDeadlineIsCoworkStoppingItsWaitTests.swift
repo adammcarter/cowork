@@ -6,17 +6,18 @@ import Testing
 /// reported in.
 ///
 /// `timed_out` is a whole terminal state and nothing anywhere tested it. It is
-/// tested HERE rather than as a journey for a measurable reason:
-/// `ExecutionBound.default` is an hour, so a journey cannot wait one out, and a
-/// journey that shortened the ceiling to prove the point would be proving
-/// something about a bound this design does not let a user set.
+/// tested HERE rather than as a journey for a measurable reason: an endpoint
+/// dispatch has no ceiling to wait out at all, so there is nothing for a journey
+/// to reach, and a journey that invented one would be proving something about a
+/// bound this design does not let a user set.
 ///
 /// ```
-///   THE BOUND      an endpoint dispatch gets ExecutionBound.default, exactly
-///                  as a CLI backend declaring no timeout does. There is no
-///                  new key: `timeout_seconds` is a [cli.<name>] key and
-///                  `providerKeys` closes the provider table to four names,
-///                  so a provider declaring one is refused at load.
+///   THE BOUND      NONE, exactly as a CLI backend declaring no timeout gets.
+///                  There is no key that could give one: `timeout_seconds` is
+///                  a [cli.<name>] key and `providerKeys` closes the provider
+///                  table to four names, so a provider declaring one is
+///                  refused at load. What bounds the request is the transport
+///                  and the caller — never a number cowork chose.
 ///
 ///   THE ENDING     timed_out, at the endpoint's own strength, carrying
 ///                  endpoint.remote_outcome=unknown — because cowork stopping
@@ -86,14 +87,14 @@ struct AnEndpointDeadlineIsCoworkStoppingItsWaitTests {
         let record = try #require(try records.record(id))
         #expect(record.state == .running, """
         an endpoint dispatch waiting on a provider that has said nothing is already \
-        `\(record.state.rawValue)`. Three seconds is not a deadline anybody chose: the standing \
-        ceiling is an hour, and an ending this early means the relay is running on a clock of \
-        its own: \(record.verdict.map { "\($0)" } ?? "no verdict")
+        `\(record.state.rawValue)`. Three seconds is not a deadline anybody chose, and an \
+        ending this early means the relay is running on a clock of its own: \
+        \(record.verdict.map { "\($0)" } ?? "no verdict")
         """)
-        #expect(await registry.isSupervising(id), """
-        nothing is waiting out this dispatch's ceiling, so it has no deadline at all. Every \
-        dispatch has a total ceiling — "unbounded" is not one of the options, because the \
-        caller's `wait` would go with it.
+        #expect(await registry.isSupervising(id) == false, """
+        something is waiting out a ceiling for a dispatch that has none. No provider key can \
+        declare one, so a supervisor here is sleeping against a limit cowork invented — and \
+        the `timed_out` it would eventually produce would name a bound nobody chose.
         """)
         #expect(control.calls.isEmpty, """
         a model backend reached the process seam. There is no process image in a provider row.
@@ -102,15 +103,43 @@ struct AnEndpointDeadlineIsCoworkStoppingItsWaitTests {
         await registry.shutdown()
     }
 
-    @Test func `the ceiling an endpoint gets is the standing one, which no row can change`() {
+    @Test func `the request an endpoint sends carries no ceiling cowork chose`() {
         // Not a tautology and not decoration. The design turned down a
         // per-provider deadline BY NAME — widening a closed schema for a knob
-        // nobody asked for — and the alternative it chose is this constant. A
-        // build that quietly gave endpoints a shorter ceiling of their own
-        // would be making the decision this line records as already made.
-        #expect(ExecutionBound.default.total == .seconds(3600), """
-        the standing ceiling is no longer an hour. An endpoint dispatch is given exactly this, \
-        so moving it moves a bound two designs rest on.
+        // nobody asked for — and what it leaves is no ceiling at all. A build
+        // that quietly gave endpoints one of their own would be making the
+        // decision this test records as already made.
+        //
+        // The interval on the wire is read rather than the bound, because the
+        // interval is what could silently become a limit: `URLRequest` reads
+        // anything <= 0 as sixty seconds, and sixty seconds is shorter than
+        // plenty of honest generations.
+        #expect(ExecutionBound.unbounded.total == nil, """
+        the bound a dispatch gets when nothing said otherwise has a ceiling in it again.
+        """)
+
+        let provider = Provider(baseURL: "http://127.0.0.1:1")
+        guard case let .request(built) = EndpointRelay.request(
+            to: provider, model: "qwen", task: "go", credential: nil, bound: .unbounded)
+        else {
+            Issue.record("the relay could not build a request to a plain provider row")
+            return
+        }
+        #expect(built.timeoutInterval >= EndpointRelay.transportRequiredSeconds, """
+        an unbounded endpoint request went out under \(built.timeoutInterval) seconds. \
+        `URLRequest` demands a number, so cowork gives it one far past any generation — but a \
+        SHORT one here is a ceiling nobody chose, wearing the transport's name.
+        """)
+
+        guard case let .request(bounded) = EndpointRelay.request(
+            to: provider, model: "qwen", task: "go", credential: nil,
+            bound: ExecutionBound(total: .seconds(90)))
+        else {
+            Issue.record("the relay could not build a bounded request to a plain provider row")
+            return
+        }
+        #expect(bounded.timeoutInterval == 90, """
+        a declared ceiling did not reach the wire: \(bounded.timeoutInterval)
         """)
     }
 
@@ -204,8 +233,8 @@ struct AnEndpointDeadlineIsCoworkStoppingItsWaitTests {
 /// `listen` without `accept`: the kernel completes the handshake for anything
 /// in the backlog, so a client connects successfully, sends its request, and
 /// waits — which is exactly what a provider still generating looks like from
-/// cowork's side, and the only way to observe a deadline without waiting an
-/// hour for one.
+/// cowork's side, and the only way to observe what cowork does with a dispatch
+/// nothing is answering.
 private struct SilentListener {
     let port: Int
     private let handle: Int32

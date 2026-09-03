@@ -626,3 +626,93 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.continuation.a_handle_survives_a_worker_that_keeps_talking
+    title: A handle a worker publishes once, before more output than cowork retains, is still there to resume from
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-020, adr-003, continuation, retention]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "measured 2026-09-02 on the user's own store: 0 of 187 codex-family dispatch records had ever captured a continuation handle. The handle was read only AFTER the run, from a 2000-byte tail of a 1 MiB ring; one run streamed 4.8 MB and retained 1,992 bytes. The row had declared continuation_field = \"thread_id\" the whole time and nothing consulted it at capture time"}
+          - {kind: adr, ref: "ADR 020 — the retained transcript is a bounded TAIL, so it is the wrong place to learn a fact published at the head"}
+          - {kind: adr, ref: "ADR 003 clause 6 — a handle means nothing without its issuer, so the field is the one the row froze"}
+    actor: An orchestrating agent continuing a worker that narrates while it works
+    intent: Carry on the conversation, whatever the worker chose to say in between.
+    preconditions:
+      - A CLI backend whose row declares both `continuation_field` and `resume_args`, under a retention bound its worker will exceed.
+      - A worker that publishes its handle on its first line and then prints more than the bound.
+    trigger: The agent dispatches, waits, then calls `resume`.
+    scenarios:
+      - id: dispatch.continuation.a_handle_survives_a_worker_that_keeps_talking.main
+        kind: steps
+        steps:
+          - Dispatch to a row whose worker announces its handle first and then narrates past the retention bound.
+          - Read the settled dispatch, and confirm the retained transcript no longer holds the handle.
+          - Resume it, with the worker narrating past the bound on that run too.
+          - Read the resumed dispatch's continuation verdict.
+          - Repeat against a row declaring `output = "stream_json_result"` whose stream carries no result frame at all.
+    observable_outcomes:
+      - "The handle is read off stdout as the bytes go past, so a run whose transcript dropped 25,262 bytes still leaves `continuation-handle: present`."
+      - "The field scanned is the one the row named — `thread_id` here, and not the one spelling that already worked: no frame type is recognised and no product is named anywhere in cowork."
+      - The resume is admitted rather than refused with `follow_up.no_continuation_handle` for a conversation the worker really did leave open.
+      - "`continuation: continued` — and the handle that came BACK survived the same bounded window as the one that went out, so the witness is a fact about the run rather than about the tail."
+      - A row that declares the stream-json extractor and produces no result frame behaves identically, which is the case every codex-family dispatch on the disk is.
+      - "Cowork still renders none of it: capturing the handle into the record put it somewhere new, and `status` says `present` and stops."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.continuation.a_resume_carries_the_label_its_caller_gave_it
+    title: A resumed dispatch says what the new work is for, in the words its caller chose
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, scar, adr-013, continuation, surface]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "measured 2026-09-02: resume validated the caller's intent and then never passed it to the launch, so d_FC352F2B, d_473953A0 and d_241FDD17 are all sealed intent: null despite one being supplied, and status renders `intent-display: none supplied` for work somebody had labelled"}
+    actor: A person watching a panel of workers, one of which was resumed
+    intent: Recognise the resumed work at a glance, without reading its task.
+    preconditions:
+      - A finished dispatch that can be resumed.
+    trigger: The agent calls `resume` with an intent, and somebody reads the new dispatch's status.
+    scenarios:
+      - id: dispatch.continuation.a_resume_carries_the_label_its_caller_gave_it.main
+        kind: steps
+        steps:
+          - Resume a finished dispatch, supplying an intent.
+          - Read the resumed dispatch's status.
+          - Read the predecessor's status.
+    observable_outcomes:
+      - "The resumed dispatch reports `intent-display:` with the caller's own words, rather than `none supplied`."
+      - The label is never inherited from the predecessor, which keeps its own — a resume names its own work, and carrying the old label forward would put the old job's words on the new job for as long as the record lives.
+      - "The intent is still validated exactly as `dispatch` validates it: a blank one is refused, and an oversized one is refused rather than trimmed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

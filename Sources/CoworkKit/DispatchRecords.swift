@@ -83,6 +83,21 @@ public protocol DispatchRecords: Sendable {
                         output: RetainedOutput?, containment: Containment,
                         sawEOF: SawEOF, owner: Epoch?,
                         usage: UsageEvidence?) throws -> Durability
+    /// The same settlement, carrying the continuation handle the capture read
+    /// off the worker's stdout while it was still running.
+    ///
+    /// Its own requirement on the `usage` pattern and for its reason: callers
+    /// hold this protocol, so an extension method would bind at compile time and
+    /// quietly drop the handle on the way to a store that does keep it — and a
+    /// dropped handle is a conversation nobody can continue, which is the exact
+    /// defect this capture exists to fix. `nil` means nothing was captured,
+    /// which for a row with no continuation mechanism is every dispatch.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle: String?) throws -> Durability
     /// Write down that the evidence for an ending that already stands could not
     /// be kept.
     ///
@@ -225,6 +240,29 @@ public extension DispatchRecords {
         }
         return try settleEvidence(id, expecting: generation, output: output,
                                   containment: containment, sawEOF: sawEOF, owner: owner)
+    }
+
+    /// A store that cannot retain a continuation handle may settle an ending
+    /// that captured none, and must refuse one that captured a handle rather
+    /// than silently dropping it.
+    ///
+    /// The `usage` precedent exactly, and the direction matters for the same
+    /// reason: a handle written nowhere is a `resume` that will be refused for a
+    /// conversation the worker really did leave open, and a caller told
+    /// "nothing was installed" can act on that while one told nothing cannot.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle: String?) throws -> Durability {
+        guard continuationHandle == nil else {
+            return .notCommitted("\(id.value) is held by a store that cannot retain a "
+                + "continuation handle; nothing was installed")
+        }
+        return try settleEvidence(id, expecting: generation, output: output,
+                                  containment: containment, sawEOF: sawEOF, owner: owner,
+                                  usage: usage)
     }
 
     /// See `settleEvidence(_:expecting:output:containment:sawEOF:owner:)`.

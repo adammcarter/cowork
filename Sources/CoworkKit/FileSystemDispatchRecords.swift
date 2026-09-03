@@ -297,6 +297,21 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                                output: RetainedOutput?, containment: Containment,
                                sawEOF: SawEOF, owner: Epoch? = nil,
                                usage: UsageEvidence?) throws -> Durability {
+        try settleEvidence(id, expecting: generation, output: output,
+                           containment: containment, sawEOF: sawEOF, owner: owner,
+                           usage: usage, continuationHandle: nil)
+    }
+
+    /// Settlement carrying the handle the capture read off stdout while the
+    /// worker ran. It rides the install the evidence already pays for — a
+    /// handle is a fact about the run that ended, established at the same
+    /// moment as everything else here, and a write of its own would be a second
+    /// chance for the file to have moved underneath it.
+    public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                               output: RetainedOutput?, containment: Containment,
+                               sawEOF: SawEOF, owner: Epoch? = nil,
+                               usage: UsageEvidence?,
+                               continuationHandle handle: String?) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -310,6 +325,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
             return try install(existing.settling(output, containment: containment,
                                                  sawEOF: sawEOF)
                                          .carrying(usage: usage)
+                                         .carrying(continuationHandle: handle)
                                          .owned(by: owner))
         }
     }
@@ -1038,6 +1054,24 @@ private struct Stored: Codable {
     /// commitments, so a person reading `record.json` can see WHICH entries were
     /// pinned and can recover none of them.
     let continuation: ContinuationEvidence?
+    /// The handle this dispatch's worker ISSUED, captured off its stdout while
+    /// the bytes went past. Flat and one field, on this file's own habit.
+    ///
+    /// **Added WITHOUT moving the version, deliberately, and it is the one
+    /// place this file departs from the rule stated above it.** Every
+    /// version-gated field here answers a question where absence could be
+    /// DAMAGE — a record claiming to name its snapshot and not naming it. This
+    /// one cannot: absence means "the build that sealed these bytes never
+    /// looked", which is what it means for every record on every disk, and
+    /// there is no reading of it that could be damage. And the cost of a bump
+    /// is measured rather than theoretical — six cowork servers on older builds
+    /// are reading this same store for `list` and `status` right now, and a
+    /// version they do not know is a record they refuse.
+    let continuationHandle: String?
+    /// HOW HARD this dispatch was told to think, when a caller said. Optional
+    /// at every version and decoded the same way the handle above is, so an
+    /// older reader ignores it rather than refusing the record.
+    let effort: String?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran. Three flat
     /// fields, on this file's own habit: a person reading `record.json` sees
     /// which kind of backend ran, which row, and on which model, without
@@ -1228,6 +1262,8 @@ private struct Stored: Codable {
         standingOffered = record.standing?.carriage?.rawValue
         standingCleanup = record.standing?.cleanup?.rawValue
         continuation = record.continuation
+        continuationHandle = record.continuationHandle
+        effort = record.effort
         route = record.route.storedWord
         routeRow = record.route.storedRow
         routeModel = record.route.storedModel
@@ -1336,6 +1372,15 @@ private struct Stored: Codable {
         // such a record by name rather than guessing at an issuer for it.
         continuation = try stored.decodeIfPresent(ContinuationEvidence.self,
                                                   forKey: .continuation)
+        // `decodeIfPresent`, at EVERY version, and that is the whole
+        // compatibility contract for this field. A record sealed before the
+        // capture existed has no handle and never will; demanding one of those
+        // bytes would refuse every dispatch on every disk that predates it.
+        continuationHandle = try stored.decodeIfPresent(String.self,
+                                                        forKey: .continuationHandle)
+        // Same contract, same reason: a record sealed before an effort could be
+        // named has none, and demanding one would refuse every record on disk.
+        effort = try stored.decodeIfPresent(String.self, forKey: .effort)
         // Read as STRINGS, exactly as the cause fields are, and validated in
         // `record()` — the two absences mean different things and only the
         // version can tell them apart, which is a judgement and not a decode.
@@ -1399,6 +1444,7 @@ private struct Stored: Codable {
         }
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace,
+                                     effort: effort,
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration,
                                      lineage: lineage,
@@ -1529,7 +1575,16 @@ private struct Stored: Codable {
         let driver = sessionDriverFingerprint.map {
             SessionDriver(identifier: sessionDriver, version: sessionDriverVersion,
                           fingerprint: $0)
-        } ?? SessionDriver(identifier: sessionDriver, version: sessionDriverVersion)
+        } ?? SessionDriver(
+            identifier: sessionDriver, version: sessionDriverVersion,
+            // A record that stored no fingerprint. This build can supply one
+            // only for a driver it has REVIEWED — its own protocol facts are
+            // what a fingerprint is over, and it holds none for an identifier
+            // it has never seen. Recomputing one from a grammar that belongs to
+            // a different driver is what the shared grammar used to do, and it
+            // would state one driver's wire format for another's.
+            fingerprint: SessionDriver.named(sessionDriver)?.fingerprint
+                ?? SessionDriver.fingerprintNotRecorded)
         return LiveSession(
             driver: driver,
             currentTurn: sessionCurrentTurn ?? 1,
@@ -1563,6 +1618,10 @@ private struct Stored: Codable {
             .carrying(usage: usage)
             .carrying(standing: standingEvidence)
             .carrying(continuation: continuation)
+            // And the handle the run issued, put back exactly as written —
+            // NOTHING for the records that predate the capture, which is what
+            // sends `ContinuationHandle.read` to their transcripts instead.
+            .carrying(continuationHandle: continuationHandle)
     }
 
     /// A durable lineage exists only when the writer recorded both of its

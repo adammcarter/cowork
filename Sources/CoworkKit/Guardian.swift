@@ -314,6 +314,15 @@ public actor Guardian {
     /// the configured answer (a stream-json `result` field, raw bytes, …)
     /// without consulting a configuration that may have moved.
     public nonisolated let outputKind: Descriptor.Output
+    /// WHERE this worker's continuation handle is read from, or `nil` for a row
+    /// that declares no continuation mechanism.
+    ///
+    /// Frozen here beside the verdict rule and the answer shape, and for their
+    /// reason: the row that admitted this launch is the row whose field the
+    /// capture reads, and a configuration told to read the handle from
+    /// somewhere else after the run must not change what THIS worker's stdout
+    /// was scanned for.
+    private nonisolated let continuationField: String?
 
     private var phase: Phase = .notSpawned
 
@@ -418,10 +427,12 @@ public actor Guardian {
                 conversation: Conversation? = nil,
                 verdictRule: Descriptor.VerdictRule = .exitCode,
                 outputKind: Descriptor.Output = .raw,
+                continuationField: String? = nil,
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
                 redacting: CredentialRedaction = .none,
                 handOverBound: Duration = Guardian.handOverBound) {
+        self.continuationField = continuationField
         self.handOverBound = handOverBound
         self.ringBytes = ringBytes
         self.redacting = redacting
@@ -469,12 +480,18 @@ public actor Guardian {
     }
 
     /// How long this worker has left before its total ceiling, or `nil` when
-    /// there is no ceiling left to run — nothing was started, or the run is
-    /// already over.
+    /// there is no ceiling to run at all.
+    ///
+    /// THREE things return nil and they are all the same answer to the caller —
+    /// there is nothing here to wait out. Nothing was started; the run is
+    /// already over; or the row declared no `timeout_seconds`, which is now the
+    /// ordinary case rather than an exotic one. A supervisor reads this to
+    /// decide whether to wait at all, so nil must never be filled in with a
+    /// number on the way past.
     ///
     /// Measured from the SPAWN rather than from the moment somebody asked, so
     /// a supervisor that arrives late inherits what is left of the worker's
-    /// wall time instead of granting it a fresh hour (ADR 019 clause 4).
+    /// wall time instead of granting it a fresh ceiling (ADR 019 clause 4).
     public var untilCeiling: Duration? {
         switch phase {
         case .notSpawned, .preventedBefore, .reaped: nil
@@ -587,7 +604,10 @@ public actor Guardian {
 
         let identity = Identity(pid: pid, group: pid)
         phase = .live(identity)
-        deadline = .now + bound.total
+        // Only where the row asked for one. No total is no deadline — not a
+        // distant one — so nothing here can ever produce a `timed_out` verdict
+        // off a bound nobody chose.
+        deadline = bound.total.map { .now + $0 }
 
         // The ledger entry, written the moment the pid exists (ADR 022 clause
         // 7). The start time travels with it because the pid alone is
@@ -607,7 +627,12 @@ public actor Guardian {
         // worker can echo its environment to either, and a build that redacted
         // one branch of this expression would look correct in every test that
         // used the other.
-        let collected = (output: CaptureRing(capacity: ringBytes, redacting: redacting),
+        // STDOUT ONLY carries the continuation field. A handle is something a
+        // worker publishes in its answer, and scanning stderr as well would let
+        // a progress line on the wrong channel decide what a run issued.
+        let collected = (output: CaptureRing(capacity: ringBytes,
+                                             scanningFor: continuationField,
+                                             redacting: redacting),
                          errors: CaptureRing(capacity: ringBytes, redacting: redacting))
         streams = collected
         if let liveDirectory {

@@ -241,6 +241,15 @@ let dispatcher = Dispatcher(
     // hold are real processes the discovery may truthfully identify and end.
     discovery: RealProcessDiscovery(),
     lineage: lineage)
+/// And back the other way, once: the registry is the authority over a
+/// dispatch's endings and a process-per-turn conversation needs it to be able
+/// to START the next turn — but building an invocation is the dispatcher's, so
+/// what it gets is the ability to ask. It is wired here rather than at the
+/// registry's own construction because the dispatcher is built FROM the
+/// registry and cannot exist before it. A registry nobody wires this to cannot
+/// take a turn and says so by name rather than admitting a reply and doing
+/// nothing with it.
+await registry.serveTurnsWith(dispatcher)
 /// Both readers are handed THIS RUN'S epoch, and both stay read-only: the epoch
 /// is compared against a record's owner and never written anywhere. It is what
 /// tells a teardown this run began and has not finished apart from one a run
@@ -348,6 +357,19 @@ let workspaceProperty: Value = .object([
         "Null applies no directory action; \"provisioned\" asks cowork for "
         + "a fresh directory under its own root; an absolute path starts the "
         + "worker there. None is a sandbox or a claim about later locations."),
+])
+
+let effortProperty: Value = .object([
+    "type": .string("string"),
+    "description": .string(
+        "How hard the worker should think, when its row takes one — the "
+        + "model's twin, and named the same way at dispatch rather than "
+        + "baked into a row per pair. The row decides where the value goes "
+        + "and what the words are; cowork puts it there and reads none of "
+        + "it. Refused by name against a row that declares no `effort_args`, "
+        + "never dropped, so a caller who chose an effort can never be given "
+        + "whatever the row was baked with. A resumed dispatch inherits its "
+        + "predecessor's unless it names its own."),
 ])
 
 let interactiveProperty: Value = .object([
@@ -634,6 +656,7 @@ func roleVocabulary(_ role: Role) -> ToolVocabulary {
         ("intent", intentProperty),
         ("tags", tagsProperty),
         ("interactive", interactiveProperty),
+        ("effort", effortProperty),
         ("teardown", teardownProperty),
     ]
     // OMITTED for a role that carries its own rules, so the tool list tells the
@@ -714,6 +737,7 @@ extension ToolVocabulary {
             // false by default: a one-shot dispatch is what saying nothing has
             // always meant.
             ("interactive", interactiveProperty),
+            ("effort", effortProperty),
             // DECLARED, and optional. Prose the worker sees on every turn
             // rather than only the first — durable task rules meant to survive
             // its own context compaction. Cowork carries it and never reads it.
@@ -1332,6 +1356,10 @@ struct DispatchChoices {
     let backend: String
     let workspace: Workspace
     let interactive: Bool
+    /// How hard the worker should think. Read here beside every other choice,
+    /// for the reason the comment above gives: one reader, so `dispatch` and
+    /// every role tool cannot come to differ about what an absent key means.
+    let effort: String?
     let standing: String?
     let teardown: TeardownRequest?
     /// What the caller said this dispatch is for. Read here rather than beside
@@ -1454,6 +1482,22 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
                                "\(tool) needs interactive as a boolean, or not at all"))
     }
 
+    let effort: String?
+    switch arguments["effort"] {
+    case let .string(value)?:
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .refused(failed("refused",
+                                   "\(tool) needs effort as a non-empty string, or not at all: "
+                                   + "an empty effort is a choice nobody made"))
+        }
+        effort = trimmed
+    case .none: effort = nil
+    default:
+        return .refused(failed("refused",
+                               "\(tool) needs effort as a string, or not at all"))
+    }
+
     let standing: String?
     switch standingProse(in: arguments, for: tool) {
     case let .prose(read): standing = read
@@ -1533,7 +1577,7 @@ func chosen(_ arguments: [String: Value], for tool: String) -> Chosen {
     }
 
     return .choices(DispatchChoices(backend: backend, workspace: workspace,
-                                    interactive: interactive, standing: standing,
+                                    interactive: interactive, effort: effort, standing: standing,
                                     teardown: teardown, intent: intent, tags: tags))
 }
 
@@ -1559,6 +1603,7 @@ func dispatched(_ arguments: [String: Value]) async -> CallTool.Result {
         return succeeded(minted(try await dispatcher.dispatch(task: task, backend: made.backend,
                                                               workspace: made.workspace,
                                                               interactive: made.interactive,
+                                                              effort: made.effort,
                                                               standing: made.standing,
                                                               teardown: made.teardown,
                                                               intent: made.intent,
@@ -1643,6 +1688,7 @@ func performed(_ role: Role, _ arguments: [String: Value]) async -> CallTool.Res
         let id = try await dispatcher.dispatch(task: task, backend: made.backend,
                                                workspace: made.workspace,
                                                interactive: made.interactive,
+                                               effort: made.effort,
                                                // The role's own, where it has
                                                // any — and the refusal above
                                                // guarantees these are never both

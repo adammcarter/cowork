@@ -75,6 +75,20 @@ public struct Configuration: Equatable, Sendable {
         /// relay can speak; this names a scheme it cannot speak at all, or
         /// no scheme. The table and key travel; the offending bytes never do.
         case urlIsNotAnHTTPEndpoint(table: String, key: String)
+        /// A `[cli.*.env]` entry whose KEY NAME says it carries a secret.
+        ///
+        /// The last door ADR 006 clause 1 left open, measured shut on
+        /// 2026-09-02: `credential = "sk-…"` was refused, a secret in a
+        /// provider's URL was refused, and `[cli.cursor.env] CURSOR_API_KEY =
+        /// "…"` loaded in plaintext and was handed to the worker. Nothing in
+        /// clause 1's reasoning asks which key the secret was written under.
+        ///
+        /// On the NAME and never the value, which is what makes it predictable:
+        /// a rule reading entropy or length would refuse an innocent setting on
+        /// a bad day and pass a short key on a good one. `instead` carries the
+        /// route that works, because this reader has just been told the one
+        /// they took does not. The key travels; the value never does.
+        case environmentCarriesASecret(table: String, key: String, instead: String)
         /// A `[cli.*]` or `[provider.*]` name cannot be rendered as one
         /// operational row. `capabilities` prints `backend-id` raw, so a
         /// name that `HostileScalars` would escape is refused at load.
@@ -113,6 +127,9 @@ public struct Configuration: Equatable, Sendable {
         /// configuration error a reason to refuse service rather than something
         /// to discover on the first dispatch.
         case modelArgsNameNoModel(table: String)
+        /// `effort_args` that names no `{effort}`. The model's twin, and the
+        /// same hazard: a flag whose value would be whatever came next.
+        case effortArgsNameNoEffort(table: String)
         /// A row declares both a model mechanism and a session driver.
         ///
         /// `SessionSelection` is a driver plus bounds and holds no grammar by
@@ -305,7 +322,7 @@ public struct Configuration: Equatable, Sendable {
         // The model, which belongs to the DISPATCH and not to the row. A row is
         // model-aware because it declares this and never because `{model}` was
         // sighted in `args`.
-        "model_args",
+        "model_args", "effort_args",
         // CLI credential pair: where to READ the secret, and which child-env
         // KEY to write it under. Both are acted on at dispatch (ADR 006 clause 9).
         "credential", "credential_env",
@@ -726,6 +743,16 @@ public struct Configuration: Equatable, Sendable {
                 guard !ChildEnvironment.isProtected(key) else {
                     throw .protectedEnvironmentKey(table: "\(source).env", key: key)
                 }
+                // ADR 006 clause 1, on the last route a literal secret had into
+                // a configuration file. Before the value is so much as read for
+                // its type: a secret written as a number is still a secret, and
+                // "that should be a string" is advice that gets it quoted and
+                // tried again.
+                guard !CredentialShapedName.isACredentialEnvironmentName(key) else {
+                    throw .environmentCarriesASecret(
+                        table: "\(source).env", key: key,
+                        instead: CredentialShapedName.theCredentialPair(naming: key))
+                }
                 guard let string = value.string else {
                     throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
                 }
@@ -822,9 +849,36 @@ public struct Configuration: Equatable, Sendable {
             modelArguments = arguments
         }
 
-        // Credential pair: reference + destination key. A half is refused
-        // rather than guessed; a protected destination is refused at load as
-        // the first lock (dispatch re-checks with `ChildEnvironment.isProtected`).
+        var effortArguments: [String] = []
+        if let declared = table["effort_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "effort_args",
+                                 wanted: "a list of strings")
+            }
+            // Substring, never whole-element: `["-c", "model_reasoning_effort={effort}"]`
+            // is the shape this is FOR, and a whole-element check would refuse
+            // it and be wrong.
+            //
+            // Refused at LOAD exactly as `model_args` naming no `{model}` is:
+            // such a row takes an effort at dispatch and hands the worker a
+            // flag pointing at whatever came next in the argv.
+            guard arguments.contains(where: { $0.contains(Invocation.effortToken) }) else {
+                throw .effortArgsNameNoEffort(table: source)
+            }
+            effortArguments = arguments
+        }
+
+        // Credential: a reference, and the variable the worker receives it in.
+        // A protected destination is refused at load as the first lock (dispatch
+        // re-checks with `ChildEnvironment.isProtected`).
+        //
+        // `credential_env` is OPTIONAL and defaults to the name the reference
+        // points at, because the ordinary row writes one name twice and is not
+        // making the second decision at all. It stays available, and still wins
+        // where it is written, for the CLI that wants the secret under a name of
+        // its own. The other half of the rule does not relax: `credential_env`
+        // with no `credential` names a destination for a secret nothing points
+        // at, and is refused exactly as before.
         var credential: CredentialReference?
         if let declared = table["credential"] {
             guard let value = declared.string else {
@@ -845,10 +899,18 @@ public struct Configuration: Equatable, Sendable {
             }
             credentialEnvironmentKey = key
         }
-        if (credential == nil) != (credentialEnvironmentKey == nil) {
-            throw .missingKey(
-                table: source,
-                key: credential == nil ? "credential" : "credential_env")
+        if credentialEnvironmentKey == nil, let reference = credential {
+            // Through the same lock the stated key goes through, and not
+            // around it: `credential = "env:PATH"` would otherwise hand a
+            // worker its secret as the PATH it executes from — ADR 006
+            // clause 6's write, arriving through a key nobody had to type.
+            guard !ChildEnvironment.isProtected(reference.name) else {
+                throw .protectedEnvironmentKey(table: source, key: reference.name)
+            }
+            credentialEnvironmentKey = reference.name
+        }
+        if credential == nil, credentialEnvironmentKey != nil {
+            throw .missingKey(table: source, key: "credential")
         }
 
         var isolation: Descriptor.Isolation?
@@ -912,10 +974,14 @@ public struct Configuration: Equatable, Sendable {
             unimplemented.append(.parsedButNotPerformed(table: source, named: "verdict"))
         }
 
-        // The row's own ceiling, or the standing one. Read as an integer of
+        // The row's own ceiling, and only the row's. Read as an integer of
         // seconds because that is what the format has said since the legacy,
         // and a duration is what the spawn actually needs.
-        var bound = ExecutionBound.default
+        //
+        // A row that says nothing gets NO ceiling. There is no standing one to
+        // fall back to any more: a worker runs as long as its work takes unless
+        // this key says otherwise.
+        var bound = ExecutionBound.unbounded
         if let declared = table["timeout_seconds"] {
             guard let seconds = declared.integer else {
                 throw .wrongType(table: source, key: "timeout_seconds", wanted: "a whole number of seconds")
@@ -946,13 +1012,17 @@ public struct Configuration: Equatable, Sendable {
             guard let identifier = driver.string else {
                 throw .wrongType(table: "\(source).session", key: "driver", wanted: "a string")
             }
-            let standing = SessionBounds.default
+            // Exactly what the row measured, and nothing beside it. There is no
+            // standing set to merge over any more: a row declaring
+            // `input_wait_seconds` alone is bounded on the human and on nothing
+            // else, because a number conjured next to a declared one is a limit
+            // nobody wrote down.
             let measured = try Self.measuredBounds(named: "\(source).session", from: entries)
             session = SessionSelection(
                 driver: identifier,
-                bounds: SessionBounds(turn: measured.turn ?? standing.turn,
-                                      inputWait: measured.inputWait ?? standing.inputWait,
-                                      total: measured.total ?? standing.total))
+                bounds: SessionBounds(turn: measured.turn,
+                                      inputWait: measured.inputWait,
+                                      total: measured.total))
         }
 
         // LAYER ONE of the cross-layer invariant, last of all the row's checks
@@ -991,6 +1061,7 @@ public struct Configuration: Equatable, Sendable {
                            continuationField: continuationField,
                            resumeArguments: resumeArguments,
                            modelArguments: modelArguments,
+                           effortArguments: effortArguments,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey),
                 path,
@@ -1018,19 +1089,6 @@ public struct Configuration: Equatable, Sendable {
         }
         return (read["turn_seconds"], read["input_wait_seconds"], read["total_seconds"])
     }
-
-    /// Query names that ARE a credential once lowercased and stripped of
-    /// `-`, `_` and `.`. Whole-name equality only: `max_tokens` contains
-    /// `token` and `api-version` prefixes `api-`, and both must keep loading.
-    private static let credentialShapedQueryNames: Set<String> = [
-        "key", "apikey", "xapikey", "accesskey", "secretkey", "subscriptionkey",
-        "token", "accesstoken", "refreshtoken", "idtoken", "authtoken",
-        "sastoken", "securitytoken", "xamzsecuritytoken",
-        "auth", "authorization",
-        "secret", "clientsecret", "password", "passwd", "pwd",
-        "credential", "credentials", "xamzcredential",
-        "sig", "signature", "xamzsignature",
-    ]
 
     /// ADR 008 clause 6: a URL is not a place to keep a secret. Userinfo
     /// and credential-shaped query names are refused at load; the table and
@@ -1105,17 +1163,13 @@ public struct Configuration: Equatable, Sendable {
                 return true
             }
             return (components.queryItems ?? []).contains { item in
-                credentialShapedQueryNames.contains(normalizedQueryName(item.name))
+                CredentialShapedName.isACredentialQueryName(item.name)
             }
         }
         // Fail-closed: `URLComponents` answers nil for some userinfo URLs
         // (a space in the host is one). Giving up on nil would load the secret.
         // An unparseable URL with no `@` in its authority still loads.
         return rfc3986Authority(of: value)?.contains("@") == true
-    }
-
-    private static func normalizedQueryName(_ name: String) -> String {
-        name.lowercased().filter { $0 != "-" && $0 != "_" && $0 != "." }
     }
 
     /// The text between `://` and the first `/`, `?` or `#`. Nil when the

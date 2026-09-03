@@ -251,13 +251,26 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }
 
-    @Test func `a bare dispatch to a model aware row starts nothing at all`() throws {
-        // THE MEASURED BUG, at the only place it can actually be measured.
-        // Spiked 2026-08-09 against the real binary: a `[cli.zen]` carrying
-        // `{model}`, dispatched as `zen`, SPAWNED — and the worker was handed
-        // `-m opencode/{model}` verbatim. A refusal that came after the spawn
-        // would satisfy every assertion about wording and would still have run
-        // the user's agent, so the load-bearing check here is the argv file.
+    /// A row that CAN take a model is not PINNED to one.
+    ///
+    /// This asserted a refusal until 2026-09-03, and the refusal was the reason
+    /// rows stayed model-specific: declaring `model_args` cost a row its bare
+    /// dispatch, so a row that wanted a model at dispatch time had to be baked
+    /// to a single one. Six codex rows differing in two values were what that
+    /// cost looked like in a real configuration.
+    ///
+    /// **The measured bug it was written for is still pinned here, and it is
+    /// the load-bearing half.** Spiked 2026-08-09 against the real binary: a
+    /// `[cli.zen]` carrying `{model}`, dispatched as `zen`, spawned a worker
+    /// holding `-m opencode/{model}` VERBATIM. What stops that now is not a
+    /// refusal but the invocation itself — the model arguments are appended
+    /// only when there IS a model — so the worker runs with the argv the row
+    /// declared and the harness picks its own default, exactly as it does for a
+    /// row that declares no `model_args` at all.
+    ///
+    /// A refusal after a spawn would have taken nothing back, and neither would
+    /// a token reaching a worker. So the argv file is still what this reads.
+    @Test func `a bare dispatch to a model aware row runs on the harness default`() throws {
         #expect(canaryIsAbsent, "the canary was already there before this journey ran")
         let environment = try world()
 
@@ -267,20 +280,31 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
             { _ in .call(id: 2, "dispatch",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): bare", "backend": "harness",
                           "workspace": NSNull()]) },
+            { replies in .call(id: 3, "wait",
+                               ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
+            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
         let reply = try #require(replies[2])
 
-        #expect(reply.isError, """
-            a row that takes its model at dispatch time was dispatched without one and was not \
-            refused: \(reply.text)
+        #expect(!reply.isError, """
+            a row that takes its model at dispatch time may be dispatched without one: the \
+            harness chooses, exactly as it does for a row declaring no model mechanism at \
+            all. \(reply.text)
             """)
-        #expect(argvSeen.isEmpty, """
-            a worker RAN. Whatever came back afterwards, the user's agent has been started with \
-            `opencode/{model}` in its argv — and no later refusal takes a spawn back: \(argvSeen)
+        #expect(!argvSeen.isEmpty, "the worker did not run at all: \(argvSeen)")
+        #expect(!argvSeen.contains { $0.contains("{model}") }, """
+            THE 2026-08-09 BUG. A worker was handed the token itself, so it ran under a model \
+            literally called `{model}`. Nothing downstream can take that back. \(argvSeen)
             """)
-        #expect(reply.text.lowercased().contains("model"), """
-            and the refusal does not say a MODEL is what is missing, which is the whole of what \
-            the caller has to do differently: \(reply.text)
+        #expect(!argvSeen.contains("-m"), """
+            and no flag arrived with nothing behind it, which would have the harness read the \
+            next argument as its model. \(argvSeen)
+            """)
+
+        let settled = try #require(replies[4]).text
+        #expect(fact("model", in: settled) == nil, """
+            cowork records no model where the caller named none. Inventing one here would be \
+            a record saying a caller chose something they never said. \(settled)
             """)
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }

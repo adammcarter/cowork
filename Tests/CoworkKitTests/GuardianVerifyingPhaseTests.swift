@@ -34,7 +34,7 @@ struct GuardianVerifyingPhaseTests {
     private func guardian(_ control: RecordingProcessControl,
                           _ events: RecordingProcessEventSource,
                           _ discovery: RecordingProcessDiscovery,
-                          bound: ExecutionBound = .default) -> Guardian {
+                          bound: ExecutionBound = .unbounded) -> Guardian {
         Guardian(invocation: Invocation(executable: "/bin/bash", arguments: ["-c", "exit 0"]),
                  workspace: nil, bound: bound,
                  // Minted per guardian: a literal shared id would let one

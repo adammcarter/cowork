@@ -15,6 +15,19 @@
 # the shapes its wire tests are pinned against.
 #
 # ---------------------------------------------------------------------------
+# TIME IS OPT-IN. No row below declares `timeout_seconds`, and so no dispatch to
+# one is ever stopped by the clock — a worker runs until it finishes, until you
+# `cancel` it, or until cowork stops. There is no standing ceiling behind that:
+# an agent three hours into a real piece of work is working, not running away,
+# and cowork has no way to tell those apart from the outside.
+#
+# Add `timeout_seconds = <whole seconds>` to a row where you actually want one —
+# a local model that answers in seconds, say, where a run past a minute means
+# something is wrong. Then, and only then, the dispatch ends as `timed_out` and
+# the record names the bound that expired. Zero and negative are refused where
+# they are written rather than clamped.
+#
+# ---------------------------------------------------------------------------
 # BEFORE YOU COPY A ROW: the output format you ask a CLI for decides whether
 # anything can be watched while it works.
 #
@@ -90,16 +103,14 @@ declare_args = ["--mcp-config", "{declare_config}"]
   args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "--strict-mcp-config"]
   resume_args = ["--resume", "{resume}"]
   # Optional. How long the session may spend on ONE thing: the handshake that opens it,
-  # or a single turn. Defaults to this row's `timeout_seconds` when the row declares
-  # one, and to 1800 when it does not — never a cap over the row's own choice. A
-  # deliberately long ceiling is a deliberate answer, and silently halving it would
-  # be cowork overruling a decision the user made on purpose.
+  # or a single turn. There is NO default — a session nobody bounded takes as long as
+  # its turns take, exactly as a one-shot with no `timeout_seconds` does. A deliberately
+  # long piece of work is a deliberate answer, and a number cowork invented would
+  # overrule a decision the user never got to make.
   #
   # It is separate from the row's `timeout_seconds` because they bound different things.
-  # The row's is a runaway ceiling for one whole one-shot run and defaults to a day;
-  # what catches a stopped one-shot quickly is `idle_seconds`, which a session has no
-  # equivalent of. A session on the row's ceiling would hold a dispatch for
-  # twenty-four hours on one wedged turn.
+  # The row's is a runaway ceiling for one whole one-shot run; a session on the row's
+  # ceiling would hold a dispatch for the whole of it on one wedged turn.
   # timeout_seconds = 1800
 
 # ---------------------------------------------------------------------------
@@ -321,3 +332,55 @@ credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
 # Dispatch to `provider/model` — `local/some-model`, `anthropic/some-model`.
 # Models are never declared here: what a host serves changes minute to minute and
 # a config file records intent, never truth. `capabilities` probes for it.
+
+# ===========================================================================
+# HOLDING A CONVERSATION: `reply`, `finish`, and which driver runs the turns
+# ===========================================================================
+#
+# A session table selects a REVIEWED DRIVER by identifier and authors nothing
+# else. It may carry the identifier and three bounded numbers, and no delimiter,
+# regex, completion string or frame template — grammar in a file is a file that
+# can define success. There are two drivers:
+#
+#   cowork-session-v1   ONE PROCESS for the whole conversation. The worker must
+#                       read line-delimited JSON frames on a stdin cowork holds
+#                       open, and append its per-turn result to the file named
+#                       by $COWORK_TURN_PATH sealed with $COWORK_DECLARE_TOKEN.
+#                       No shipping CLI speaks it; a purpose-built worker does.
+#
+#   resume-per-turn     ONE PROCESS PER TURN, and nothing alive between them.
+#                       Turn one is this row's ordinary launch. Cowork reads the
+#                       handle out of that run through `continuation_field`, and
+#                       a reply launches the row again with `resume_args`
+#                       substituted and the message delivered by the row's own
+#                       `task_delivery`. So ANY row that can be resumed can hold
+#                       a conversation, with no key it does not already have.
+#
+# `resume-per-turn` REQUIRES both `continuation_field` and `resume_args`. A row
+# that selects it without them is refused at dispatch, before anything is
+# launched, with `cli.session-driver-needs-continuation`.
+#
+# What it costs, said plainly: each turn is a fresh process, so it pays whatever
+# that agent's own start-up and context reload costs, and everything it
+# remembers it remembers through its own handle rather than through anything
+# cowork keeps.
+#
+# The `[cli.claude.session]`, `[cli.grok.session]` and `[cli.codex.session]`
+# blocks above are a DIFFERENT, older shape: they name `protocol` rather than
+# `driver`, and this build reads a session table only when it carries `driver`.
+# They document an intent that is not implemented and they select nothing.
+#
+# A working example, on a row that already declares the contract:
+#
+#   [cli.claude.session]
+#   driver = "resume-per-turn"
+#   # Optional bounds, all three in seconds. A worker doing work, a human being
+#   # slow, and a conversation that must not be kept alive indefinitely by
+#   # continuing to answer it — three risks, so three numbers.
+#   #
+#   # EACH ONE IS OPT-IN ON ITS OWN and there are no defaults. Declare none and
+#   # the conversation waits as long as its worker and its human take; declare
+#   # one and only that one is measured. Cowork never fills in the other two.
+#   # turn_seconds       = 1800
+#   # input_wait_seconds = 3600
+#   # total_seconds      = 86400

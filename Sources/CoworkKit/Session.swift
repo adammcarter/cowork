@@ -38,10 +38,22 @@ public struct SessionDriver: Equatable, Sendable {
     public let fingerprint: String
 
     /// A driver this build reviewed, fingerprinted from its own protocol facts.
-    public init(identifier: String, version: String) {
+    ///
+    /// The grammar is the driver's OWN and arrives with it. It was a type-wide
+    /// constant while there was one driver, which made the fingerprint a
+    /// function of identifier and version alone — and would have had a
+    /// process-per-turn driver, which has no frames and no journal, carrying
+    /// `frame=line-delimited-json;result=turn-path-sealed` as its protocol
+    /// facts. A fingerprint that states another driver's wire format proves
+    /// nothing about compatibility and misdescribes what ran.
+    ///
+    /// `coworkSessionV1` passes the same string it always had, so its
+    /// fingerprint does not move and no live record is invalidated.
+    public init(identifier: String, version: String, grammar: String) {
         self.identifier = identifier
         self.version = version
-        self.fingerprint = Self.fingerprinting(identifier: identifier, version: version)
+        self.fingerprint = Self.fingerprinting(identifier: identifier, version: version,
+                                               grammar: grammar)
     }
 
     /// A driver read back off a record, carrying the fingerprint that was
@@ -54,7 +66,8 @@ public struct SessionDriver: Equatable, Sendable {
         self.fingerprint = fingerprint
     }
 
-    private static func fingerprinting(identifier: String, version: String) -> String {
+    private static func fingerprinting(identifier: String, version: String,
+                                       grammar: String) -> String {
         "cw-session-driver-1-" + digest("\(identifier)\n\(version)\n\(grammar)\n")
     }
 
@@ -65,12 +78,40 @@ public struct SessionDriver: Equatable, Sendable {
     /// one; the turn result is appended to `COWORK_TURN_PATH` sealed with the
     /// dispatch's own `COWORK_DECLARE_TOKEN`; the pipe is closed only when the
     /// session ends, and that close is how the worker is told it is over.
-    public static let coworkSessionV1 = SessionDriver(identifier: "cowork-session-v1",
-                                                      version: "1")
+    public static let coworkSessionV1 = SessionDriver(
+        identifier: "cowork-session-v1", version: "1",
+        grammar: "frame=line-delimited-json;turn1=framed;result=turn-path-sealed;close=eof")
+
+    /// `resume-per-turn`: the conversation as ONE PROCESS PER TURN, on the keys
+    /// a resumable row already declares.
+    ///
+    /// It exists because the driver beside it was unreachable. `cowork-session-v1`
+    /// needs a worker that reads framed JSON on a held stdin and appends sealed
+    /// results to a journal, and no real CLI does that — so on every configured
+    /// backend `reply` and `finish` had nothing to talk to. Every row that can
+    /// be RESUMED already declares the whole mechanism: `resume_args`,
+    /// `continuation_field`, `task_delivery`, `args`, and a `verdict` rule.
+    ///
+    /// So this driver authors nothing and adds no configuration key. It runs
+    /// turn 1 as the row's ordinary launch, judges it by the row's own frozen
+    /// verdict rule, reads the handle out of that turn's own stdout through
+    /// `continuation_field`, and launches turn N+1 with `resume_args`
+    /// substituted and the caller's message delivered by `task_delivery`.
+    /// Cowork learns nothing about any product to do it: what it knows is the
+    /// mechanism, exactly as `resume` already knows it.
+    ///
+    /// **Nothing is alive between turns**, which is the one way it differs from
+    /// v1 in kind rather than in wire format. `finish` therefore has no process
+    /// to close and IS the ending; a turn that issues no handle ends the session
+    /// by name rather than leaving a reply to start a fresh worker.
+    public static let resumePerTurn = SessionDriver(
+        identifier: "resume-per-turn", version: "1",
+        grammar: "turn=one-process;turn1=row-launch;reply=resume-args-and-task-delivery;"
+            + "result=row-verdict-rule;handle=continuation-field;close=no-process")
 
     /// Every driver this build has reviewed. A list rather than a predicate, so
     /// a refusal can enumerate what was on offer.
-    public static let reviewed: [SessionDriver] = [coworkSessionV1]
+    public static let reviewed: [SessionDriver] = [coworkSessionV1, resumePerTurn]
 
     /// The reviewed driver with this identifier, or `nil` — which is a refusal
     /// and never a reason to invent one.
@@ -78,11 +119,13 @@ public struct SessionDriver: Equatable, Sendable {
         reviewed.first { $0.identifier == identifier }
     }
 
-    /// The protocol facts the fingerprint is over, written out rather than
-    /// derived from the code that implements them: a fingerprint that changed
-    /// when a comment moved would refuse compatible processes.
-    private static let grammar =
-        "frame=line-delimited-json;turn1=framed;result=turn-path-sealed;close=eof"
+    /// What a record that stored no fingerprint, for a driver this build has
+    /// never reviewed, reports as one.
+    ///
+    /// A word rather than a digest, because a digest here would be a
+    /// measurement nobody made: the fingerprint is over a driver's own protocol
+    /// facts and this build holds none for that identifier.
+    public static let fingerprintNotRecorded = "cw-session-driver-1-not-recorded"
 
     /// FNV-1a, 64 bits, as sixteen hexadecimal digits — the same reason
     /// `Capabilities` writes its own out. `Hasher` is seeded per process, and
@@ -106,27 +149,38 @@ public struct SessionDriver: Equatable, Sendable {
 /// answer it. Numbers are the only thing a session row may carry beyond the
 /// driver identifier — a bounded number is inert data where a delimiter is
 /// grammar.
+///
+/// **Each of the three is opt-in on its own**, and absent means absent. A
+/// conversation whose row declares nothing waits as long as its worker and its
+/// human take, exactly as a one-shot with no `timeout_seconds` does: three
+/// risks are three reasons a user might CHOOSE a limit, not three limits cowork
+/// gets to impose. Declaring one leaves the other two unbounded, because a
+/// number conjured beside a declared one would be a limit nobody wrote down.
 public struct SessionBounds: Equatable, Sendable {
-    /// Runs during delivery AND execution of one turn. Its `phase` says which
-    /// half expired, which is what settles that input delivery is part of this
-    /// bound rather than a fourth deadline wearing the same name.
-    public let turn: Duration
-    /// Runs in `awaiting_input`. A human is slow, not a hang, and reporting
-    /// this as the turn limit would say the worker overran when the worker had
-    /// finished and was waiting.
-    public let inputWait: Duration
-    /// Absolute, and runs throughout. The one a caller cannot extend.
-    public let total: Duration
+    /// Runs during delivery AND execution of one turn, where the row declares
+    /// one. Its `phase` says which half expired, which is what settles that
+    /// input delivery is part of this bound rather than a fourth deadline
+    /// wearing the same name.
+    public let turn: Duration?
+    /// Runs in `awaiting_input`, where the row declares one. A human is slow,
+    /// not a hang, and reporting this as the turn limit would say the worker
+    /// overran when the worker had finished and was waiting.
+    public let inputWait: Duration?
+    /// Absolute, and runs throughout. The one a caller cannot extend — where
+    /// the row asked for one at all.
+    public let total: Duration?
 
-    public init(turn: Duration = .seconds(3600),
-                inputWait: Duration = .seconds(3600),
-                total: Duration = .seconds(86_400)) {
+    public init(turn: Duration? = nil,
+                inputWait: Duration? = nil,
+                total: Duration? = nil) {
         self.turn = turn
         self.inputWait = inputWait
         self.total = total
     }
 
-    public static let `default` = SessionBounds()
+    /// A conversation nothing declared a limit for. It ends when the worker
+    /// ends it, when the caller finishes it, or when cowork is asked to stop.
+    public static let unbounded = SessionBounds()
 }
 
 /// What a `[cli.<name>.session]` row amounts to: a selected identifier and the
@@ -135,7 +189,7 @@ public struct SessionSelection: Equatable, Sendable {
     public let driver: String
     public let bounds: SessionBounds
 
-    public init(driver: String, bounds: SessionBounds = .default) {
+    public init(driver: String, bounds: SessionBounds = .unbounded) {
         self.driver = driver
         self.bounds = bounds
     }

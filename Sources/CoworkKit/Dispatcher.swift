@@ -48,6 +48,17 @@ public struct Dispatcher: Sendable {
             /// registry is CLOSED, so this comes from membership and never from
             /// a syntax check a plausible name would pass.
             case sessionDriverNotReviewed(named: String, driver: String, reviewed: [String])
+            /// The row selects a reviewed driver that runs on the row's own
+            /// continuation contract, and the row declares none of it.
+            ///
+            /// A separate refusal from `sessionDriverNotReviewed` because it is
+            /// a different mistake with a different fix: the driver is real and
+            /// the ROW is short of the two keys it runs on. Refused here rather
+            /// than at load for the reason the reviewed check is here — the
+            /// loader deliberately never consults the closed registry, so a
+            /// requirement that belongs to one driver cannot be asked there
+            /// without changing what a file naming an unreviewed driver does.
+            case sessionDriverNeedsContinuation(named: String, driver: String)
             /// Asked a MODEL for a conversation. Clause 8 puts interactive out
             /// of this bite entirely, and unspecified here has a specific bad
             /// shape: a one-shot request is sent, the caller is handed a
@@ -144,6 +155,11 @@ public struct Dispatcher: Sendable {
             /// baked with and answer as though the caller's model had been
             /// honoured.
             case modelNotDeclared(named: String, row: String)
+            /// An effort was named against a row that declares no `effort_args`.
+            /// The model's twin, and refused for the same reason: dropping it
+            /// would run the row at whatever effort it was baked with while the
+            /// caller believed they had chosen.
+            case effortNotDeclared(named: String, row: String)
             /// A teardown was declared for a workspace cowork will not own.
             /// Only a provisioned directory is cowork's to remove (ADR 027
             /// clause 1); a declaration against a caller grant or no directory
@@ -269,6 +285,15 @@ public struct Dispatcher: Sendable {
                 driver, and the registry is closed — a plausible name is not a reviewed one. \
                 Reviewed drivers: \(reviewed.joined(separator: ", "))
                 """
+            case let .refused(.sessionDriverNeedsContinuation(named, driver)):
+                """
+                \(ResumePerTurnSession.needsContinuation): interactive is refused for \
+                \(named): \(driver) runs a conversation as one process per turn, on the \
+                row's own continuation contract, and this row declares none of it. Give \
+                [cli.\(named)] both continuation_field, where the handle is read from, and \
+                resume_args carrying {resume}, how it goes back — the same two keys a \
+                resume needs. One without the other is a mechanism cowork cannot operate.
+                """
             case let .refused(.interactiveNotRelayed(named)):
                 """
                 interactive is not something \(named) can do: a model dispatch is one \
@@ -393,6 +418,13 @@ public struct Dispatcher: Sendable {
                 `model_args`, so there is nowhere to put one. Cowork will not drop it and run \
                 whatever the row was baked with — dispatch \(row) on its own, or give the row a \
                 `model_args` naming `{model}`.
+                """
+            case let .refused(.effortNotDeclared(named, row)):
+                """
+                dispatch.effort_not_declared: \(named) names an effort and \(row) declares no \
+                `effort_args`, so there is nowhere to put one. Cowork will not drop it and run \
+                whatever the row was baked with — dispatch \(row) without an effort, or give the \
+                row an `effort_args` naming `{effort}`.
                 """
             case .refused(.teardownNeedsProvisionedWorkspace):
                 """
@@ -753,6 +785,10 @@ public struct Dispatcher: Sendable {
         backend name: String,
         workspace: Workspace,
         interactive: Bool = false,
+        /// How hard the worker should think, when the caller names it. Refused
+        /// by name against a row that declares no `effort_args`, never dropped:
+        /// a caller who chose must not get whatever the row was baked with.
+        effort: String? = nil,
         standing: String? = nil,
         teardown: TeardownRequest? = nil,
         /// WHAT THIS DISPATCH IS FOR, in the handing-over caller's words — five
@@ -866,13 +902,23 @@ public struct Dispatcher: Sendable {
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
             }
-            // REFUSAL 1, and it judges the ROUTE. It fires for `[cli."a/b"]`
-            // declaring `model_args` and dispatched as `a/b` for exactly the
-            // same reason it fires for a bare `zen`: the route is exactCLI, so
-            // the model is nil, whatever the name looks like.
-            guard !descriptor.takesModel else {
-                throw .refused(.modelRequired(named: row))
-            }
+            // A row that CAN take a model is dispatchable without one, and the
+            // worker runs on whatever its own CLI defaults to.
+            //
+            // This used to be a refusal, and the refusal is what made a row
+            // MODEL-SPECIFIC in practice: declaring `model_args` cost the row
+            // its bare dispatch, so every row that wanted one stayed baked to a
+            // single model — which is the duplication `model_args` exists to
+            // remove. Six codex rows differing in two values were the visible
+            // shape of it.
+            //
+            // Nothing is guessed here. `modelArguments` are appended only when
+            // there IS a model (see `Invocation.building`), so a bare dispatch
+            // launches the row's argv exactly as declared and the CLI chooses,
+            // which is the same thing that happens for a row declaring no
+            // `model_args` at all. What cowork must never do is invent a model
+            // and record it as one somebody named — and it does not: the route
+            // stays `exactCLI` and `status` shows no model line.
             (backend, route) = (descriptor, .exactCLI)
         case let .notRunnable(row, because):
             if let visible, !visible.contains(row) {
@@ -942,6 +988,16 @@ public struct Dispatcher: Sendable {
                     named: name, driver: selection.driver,
                     reviewed: SessionDriver.reviewed.map(\.identifier)))
             }
+            // And whether the ROW can run the driver it selected. Beside the
+            // membership check and in the same position, because it is the same
+            // obligation: a row that declares no continuation contract cannot
+            // hold a conversation one process at a time, and finding that out
+            // after turn 1 would mean the caller's task was disclosed to a
+            // worker for a conversation that could never have had a turn 2.
+            if reviewed == .resumePerTurn, !backend.carriesContinuation {
+                throw .refused(.sessionDriverNeedsContinuation(
+                    named: name, driver: reviewed.identifier))
+            }
             driver = reviewed
         }
         // What issued whatever handle this run leaves behind, measured from the
@@ -1008,9 +1064,19 @@ public struct Dispatcher: Sendable {
             provisioned = nil
         }
 
+        // An effort named against a row with nowhere to put one. Refused BY
+        // NAME rather than dropped, on the rule the model keeps one door along:
+        // running the row at whatever it was baked with, while the caller
+        // believes they chose, is the silent degradation ADR 016 clause 4
+        // forbids. Ahead of the launch, because for an argv row the spawn IS
+        // the disclosure of the task and no later refusal takes it back.
+        if effort?.isEmpty == false, !backend.takesEffort {
+            throw .refused(.effortNotDeclared(named: name, row: route.row ?? name))
+        }
+
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
-                                resuming: nil, route: route,
+                                resuming: nil, route: route, effort: effort,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
@@ -1159,6 +1225,11 @@ public struct Dispatcher: Sendable {
         continuation: ContinuationEvidence?,
         resuming handle: String?,
         route: DispatchRoute,
+        /// How hard this worker should think, when the caller named it. The
+        /// model's twin, handed down the same way rather than re-derived: this
+        /// is the layer that writes the record, and what it writes was decided
+        /// once, above, by whoever knew.
+        effort: String?,
         id dispatchID: DispatchID? = nil,
         rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
         teardown: TeardownDeclaration? = nil,
@@ -1256,6 +1327,7 @@ public struct Dispatcher: Sendable {
                                // reason once more: re-splitting this record's
                                // `backend` afterwards is reconstruction, and
                                // reconstruction can disagree with what ran.
+                               effort: effort,
                                route: route,
                                // Whether COWORK created this directory, and the
                                // teardown the caller declared over it — both
@@ -1327,7 +1399,7 @@ public struct Dispatcher: Sendable {
         // what ran.
         let invocation = Invocation.building(task, with: backend, in: granted,
                                              standingCarrier: carrier?.path, resuming: handle,
-                                             model: route.model)
+                                             model: route.model, effort: effort)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -1384,10 +1456,17 @@ public struct Dispatcher: Sendable {
         // out of an interactive launch entirely: a task written raw and then
         // framed would be the message twice, and a task written raw alone would
         // be a frame the worker's parser cannot read.
+        //
+        // `resume-per-turn` takes NONE of this: its turn 1 is the row's
+        // ordinary launch, task delivery and all, and it holds no pipe to frame
+        // anything down. So its guardian is an ordinary one-shot guardian — the
+        // stdin lifetime a `Conversation` decides is the one-shot lifetime, and
+        // giving it a conversation would hold open a descriptor a worker that
+        // slurps its task waits for ever on (the spike's finding C).
         let conversation = driver.flatMap { driver -> Guardian.Conversation? in
-            guard let channel else { return nil }
+            guard driver == .coworkSessionV1, let channel else { return nil }
             return Guardian.Conversation(driver: driver,
-                                         bounds: backend.session?.bounds ?? .default,
+                                         bounds: backend.session?.bounds ?? .unbounded,
                                          journal: channel.turnFile, token: channel.token,
                                          firstTurn: task)
         }
@@ -1401,6 +1480,14 @@ public struct Dispatcher: Sendable {
                                 // not whatever configuration says later.
                                 verdictRule: backend.verdict,
                                 outputKind: backend.output,
+                                // WHERE this run's handle is read from, taken
+                                // off the evidence FROZEN a moment ago rather
+                                // than off the descriptor again. The writer and
+                                // the reader then key off one value: a capture
+                                // that scanned for a field the record does not
+                                // name would fill in a handle nobody would ever
+                                // look for.
+                                continuationField: continuation?.field,
                                 // Zero is capture OFF, and it is the SAME zero
                                 // the record already says out loud. A ring of
                                 // no bytes accepts every byte and keeps none,
@@ -1475,13 +1562,22 @@ public struct Dispatcher: Sendable {
         // The ceiling is the registry's to hold rather than a bare task started
         // here. A task this dispatcher spawns is one nothing can call off, so
         // every worker that finishes early — which is nearly all of them —
-        // would leave an hour-long sleep behind it.
-        await registry.beginSupervisingDeadline(of: id)
+        // would leave a long sleep behind it.
+        //
+        // The row's bound travels with the call. A row that declared none gets
+        // no ceiling and no waiting task at all.
+        await registry.beginSupervisingDeadline(of: id, within: backend.bound)
         // And the conversation, if there is one. Beside the ceiling rather than
         // inside it: they enforce different things, and the session's three
         // bounds have to go on being measured while the dispatch ceiling is
         // still nowhere near.
-        await registry.beginSupervisingSession(of: id)
+        // The bounds and the handle's field travel WITH the launch rather than
+        // being looked up later, the same discipline the frozen driver keeps:
+        // a configuration reload must not be able to move a live conversation's
+        // deadlines, or tell it to read its handle out of a different field.
+        await registry.beginSupervisingSession(
+            of: id, bounds: backend.session?.bounds ?? .unbounded,
+            continuationField: backend.continuationField)
         // The run now outlives this call, so the commitment travels with it
         // rather than being given back on the way out of here.
         holdingCommitment = false
@@ -1743,7 +1839,9 @@ public struct Dispatcher: Sendable {
         // the field IT froze — never through today's row, which may have been
         // told to read the handle from somewhere else entirely.
         guard let issuer = record.continuation,
-              let handle = ContinuationHandle.read(issuer.field, from: record.output) else {
+              let handle = ContinuationHandle.read(issuer.field,
+                                                   stored: record.continuationHandle,
+                                                   from: record.output) else {
             throw .refused(.noContinuationHandle(predecessor, backend: record.backend))
         }
 
@@ -1856,6 +1954,19 @@ public struct Dispatcher: Sendable {
             // the successor keeps it so the conversation stays followable
             // without anybody re-splitting a name again.
             route: record.route == .unrecorded ? .exactCLI : record.route,
+            // INHERITED, unlike the standing prose one line above, and the
+            // difference is what each one is. Prose is something a caller says
+            // to this worker; effort is part of how the predecessor was run, so
+            // a continuation that quietly dropped it would think less hard than
+            // the run it continues while reporting itself a continuation.
+            effort: record.effort,
+            // WHAT THE NEW WORK IS FOR, handed down. It was validated at the
+            // top of this call and then never passed on, so every dispatch
+            // `resume` minted was sealed with `intent: null` however carefully
+            // its caller had labelled it — measured on three records, one of
+            // which is the compatibility fixture in the test suite. Never
+            // inherited from the predecessor: this is the caller's own argument.
+            intent: intent,
             tags: tags,
             origin: observedOrigin())
     }
@@ -1926,9 +2037,15 @@ public struct Dispatcher: Sendable {
         // configuration this build cannot act on, and saying so is better than
         // a dispatch that mysteriously failed.
         let request: URLRequest
+        // UNBOUNDED, and it is a statement rather than an oversight. A provider
+        // row cannot declare a ceiling — `timeout_seconds` is a `[cli.<name>]`
+        // key and `providerKeys` closes the provider table to four names — so
+        // there is no ceiling for an endpoint dispatch to be given, and cowork
+        // inventing one would be the very default this build removed, wearing a
+        // different name. A model that thinks for an hour is thinking.
         switch EndpointRelay.request(to: provider, model: model.model, task: task,
                                      standing: prose,
-                                     credential: credential, bound: .default) {
+                                     credential: credential, bound: .unbounded) {
         case let .request(built): request = built
         case let .unbuildable(why): throw .refused(.unusableConfiguration(why))
         }
@@ -2043,7 +2160,10 @@ public struct Dispatcher: Sendable {
             throw .fault(.persistence(why))
         }
 
-        await registry.beginSupervisingDeadline(of: id)
+        // The same bound the request went out under, so nothing waits out a
+        // ceiling the wire was never given. Unbounded today for every endpoint
+        // dispatch, which means no waiting task is started at all.
+        await registry.beginSupervisingDeadline(of: id, within: .unbounded)
         holdingCommitment = false
         let liveMemory = liveMemory
         Task {
@@ -2075,5 +2195,123 @@ struct ModelBackend: Equatable, Sendable {
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
         provider = String(parts[0])
         model = String(parts[1])
+    }
+}
+
+// MARK: One turn of a process-per-turn conversation
+
+/// Launching turn N+1 of a `resume-per-turn` conversation.
+///
+/// It lives on the dispatcher and not in the registry because every rule about
+/// starting a worker lives here — which row runs, which credential it is handed,
+/// which directory it is granted, which bytes are redacted out of what it says.
+/// The registry is the authority over a dispatch's ENDINGS and it stays that;
+/// what it gains is the ability to ask for a turn, not the ability to build one.
+///
+/// What a turn is NOT is a new dispatch. `resume` mints a fresh identifier, a
+/// fresh record and a fresh lineage, because a follow-up continues a dispatch
+/// that is over. A turn continues one that is still going: same identifier,
+/// same record, same workspace, one more process.
+extension Dispatcher: SessionTurnLauncher {
+
+    public func launchTurn(_ id: DispatchID, resuming handle: String,
+                           carrying message: String) async -> SessionTurnLaunch {
+        let held: DispatchRecord?
+        do {
+            held = try await registry.record(id)
+        } catch {
+            return .failed("the dispatch record could not be read: \(error)")
+        }
+        guard let record = held else { return .failed("the dispatch record has gone") }
+
+        // The row is reloaded from TODAY'S configuration and its credential
+        // re-admitted, exactly as `resume` does and for the same reason: a
+        // secret is resolved at each launch rather than carried out of a
+        // predecessor, and a row that has since become unrunnable refuses here
+        // rather than being run from a snapshot nobody would recognise.
+        var backend: Descriptor
+        do {
+            guard let row = configuration.backends[record.backend] else {
+                return .failed("\(record.backend) is no longer a configured backend")
+            }
+            backend = try admittingCLICredential(into: row, named: record.backend)
+        } catch {
+            return .failed("\(record.backend) cannot be launched now: \(error)")
+        }
+        guard backend.carriesContinuation else {
+            return .failed("\(record.backend) no longer declares continuation_field "
+                + "and resume_args, so there is nowhere to put the handle")
+        }
+
+        // The workspace is RE-RESOLVED and never reused. `launch` hands its
+        // grant over and closes the directory on every way out, so turn 1's
+        // descriptor is long gone by here — and `posix_spawn` reads the
+        // descriptor as it runs, so a closed one is `EBADF` rather than a
+        // dispatch in the wrong place.
+        let granted: ResolvedWorkspace?
+        do {
+            granted = try workspaces.resolve(
+                record.workspace.map { .granted(path: $0.path) } ?? .unconfined)
+        } catch {
+            return .failed("the workspace this conversation was granted is gone: \(error)")
+        }
+        defer { granted?.directory?.close() }
+
+        let ringBytes = configuration.retention.liveBytesPerSource
+        let commitment = ringBytes * 2
+        let capturing = liveMemory.admit(commitment)
+        var holdingCommitment = capturing
+        defer { if holdingCommitment { liveMemory.release(commitment) } }
+
+        // A FRESH channel per turn, removed with the turn. Reusing turn 1's
+        // would let a statement it wrote be read again as this turn's, which is
+        // the stale-declaration hazard one door along from the stale turn
+        // result the record's own turn identity exists to reject.
+        let channel = DeclarationChannel.made()
+        let liveDirectory = await registry.prepareLiveMirror(for: id)
+        let invocation = Invocation.building(message, with: backend, in: granted,
+                                             standingCarrier: nil, resuming: handle,
+                                             model: record.route.model)
+        let guardian = Guardian(invocation: invocation,
+                                workspace: granted, bound: backend.bound, mark: id,
+                                root: lineage.root, channel: channel,
+                                control: control, events: events(),
+                                discovery: discovery,
+                                // No conversation: this worker holds no pipe and
+                                // reads no frames. Its stdin is a one-shot's,
+                                // which is what lets a row that slurps its task
+                                // reach EOF and start at all.
+                                conversation: nil,
+                                verdictRule: backend.verdict,
+                                outputKind: backend.output,
+                                ringBytes: capturing ? ringBytes : 0,
+                                liveDirectory: liveDirectory,
+                                mirrorBytes: configuration.retention.liveMirrorBytesPerSource,
+                                redacting: .resolved(backend.resolvedCredential),
+                                handOverBound: handOverBound)
+        do {
+            try await guardian.start()
+        } catch {
+            channel?.remove()
+            return .failed("the turn could not be started: \(error)")
+        }
+        // Handed over the instant a worker exists, exactly as a first launch
+        // does it: between the spawn and this line the registry cannot see the
+        // process it is answerable for, and a shutdown in that window would walk
+        // past a live worker.
+        await registry.attach(guardian, to: id)
+        holdingCommitment = false
+        let liveMemory = liveMemory
+        Task {
+            defer { channel?.remove() }
+            defer { if capturing { liveMemory.release(commitment) } }
+            _ = await guardian.settled()
+            guard let final = await guardian.completion else { return }
+            // The same door a first launch submits through. What this exit
+            // MEANS is the registry's to decide — and for a conversation still
+            // going, what it means is a turn boundary rather than an ending.
+            await registry.observed(id, exit: final.exit)
+        }
+        return .launched(deliveredAtExec: backend.taskDelivery == .argv)
     }
 }
