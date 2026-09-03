@@ -456,6 +456,12 @@ extension EveryToolAnswersWithDataAndNotOnlyText {
             { _ in .call(id: 20, "role_review",
                          ["intent": "Compose one dispatch from a template", "backend": "worker",
                           "workspace": NSNull(), "brief": "look at it"]) },
+            // `dispatch_list` TWICE, because a filtered page is a different
+            // answer from an unfiltered one: it carries the search it did —
+            // `matched`, `examined`, `more-remain` and `advanced-this-page` —
+            // and a key a renderer states that the schema does not declare
+            // has to fail here rather than at a client that closed on it.
+            { _ in .call(id: 21, "dispatch_list", ["scope": "global", "state": "running"]) },
         ], environment: environment)
 
         let served = (ran[10]?["tools"] as? [[String: Any]]) ?? []
@@ -470,7 +476,8 @@ extension EveryToolAnswersWithDataAndNotOnlyText {
                            (13, "dispatch_status"), (14, "dispatch_output"),
                            (15, "dispatch_list"), (16, "dispatch_tags"),
                            (17, "backend_list"), (18, "backend_models"),
-                           (19, "backend_prove"), (20, "role_review")] {
+                           (19, "backend_prove"), (20, "role_review"),
+                           (21, "dispatch_list")] {
             let reply = ran[id] ?? [:]
             #expect(!reply.isEmpty, "`\(name)` never answered")
             #expect(!reply.isError, "`\(name)` refused: \(reply.text)")
