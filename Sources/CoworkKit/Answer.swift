@@ -225,10 +225,13 @@ public struct Answer: Equatable, Sendable {
 
     /// The members this answer contributes, in the order the text states them.
     ///
-    /// ORDERED, though JSON objects are not: two reads of one answer then
-    /// serialise identically, so a caller diffing them sees no change nobody
-    /// made — the same rule `Capabilities` keeps about its unimplemented
-    /// account.
+    /// ORDERED here, which a JSON object is not — so this is a property of the
+    /// value rather than a promise about the wire: two reads of one answer
+    /// build the same members in the same order, and what a serialiser does
+    /// with them afterwards is its own business. The order is kept because the
+    /// text's order is a decision the renderers made, and throwing it away at
+    /// the seam would make the two views harder to compare than they need to
+    /// be — which is what the agreement suite does for a living.
     public var members: [AnswerValue.Member] {
         var members: [AnswerValue.Member] = []
         /// Where a recurring key's array already sits, so a second statement of
