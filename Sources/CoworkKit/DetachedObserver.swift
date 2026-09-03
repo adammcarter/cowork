@@ -55,6 +55,41 @@ public struct DetachedObserver: Sendable {
         self.beat = beat
     }
 
+    /// Settle every adopted run that is ALREADY OVER, and hand back the ones
+    /// still running.
+    ///
+    /// **The split is the difference between a record that settles and one that
+    /// never does.** A worker that finished while nobody was watching has left
+    /// everything behind it — the transcript in its files, the ending in the one
+    /// its wrapper wrote — so there is nothing to wait for and no reason to
+    /// defer: settling it is a bounded read and a write, and it belongs in the
+    /// startup beside the owner-loss sweep that settles every other abandoned
+    /// record. Deferred to a background task instead, it settles only if this
+    /// process happens to live long enough afterwards — and a cowork answering
+    /// one question and leaving does not. Measured: the record stayed `running`
+    /// through server after server, each adopting it and exiting before its own
+    /// task ran.
+    ///
+    /// A worker still RUNNING is the opposite case and gets the opposite
+    /// treatment: it may have hours left, and nothing about serving the first
+    /// tool should wait for it.
+    public func settlingWhatIsOver(_ adoptable: [Ownership.Adoptable]) async
+        -> [Ownership.Adoptable] {
+        var running: [Ownership.Adoptable] = []
+        for taken in adoptable {
+            // Asked of the kernel once, here. A worker that ends between this
+            // question and the observer below is not lost — the observer's own
+            // first poll finds it gone and settles it exactly the same way.
+            if discovery.identity(of: taken.worker.pid)
+                .map({ taken.worker.isStill($0) }) == true {
+                running.append(taken)
+                continue
+            }
+            await observe(taken)
+        }
+        return running
+    }
+
     /// Take on every adopted record, each in its own task.
     ///
     /// One task each rather than one loop over all of them, because they are

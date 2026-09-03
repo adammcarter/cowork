@@ -25,6 +25,7 @@ import Testing
 /// Refused ahead of every side effect, on the rule the interactive refusal
 /// already keeps: for a row carrying its task in argv the SPAWN is the
 /// disclosure, and no later refusal takes it back.
+//: @use-case:dispatch.detach.detaching_is_refused_where_it_would_lie
 @Suite
 struct DetachingAWorkerIsRefusedWhereItWouldLieTests {
     private let control = RecordingProcessControl()
@@ -165,3 +166,4 @@ struct DetachingAWorkerIsRefusedWhereItWouldLieTests {
         #expect(!(await control.spawns.isEmpty))
     }
 }
+//: @use-case:end dispatch.detach.detaching_is_refused_where_it_would_lie

@@ -17,6 +17,7 @@ import Testing
 /// owner's lease, in the same indivisible step — because on a machine running
 /// several coworks over one records root, two servers starting at once must not
 /// both find the same record unclaimed.
+//: @use-case:dispatch.detach.a_reused_pid_is_never_taken_for_this_dispatchs_worker
 @Suite
 struct ALaterCoworkAdoptsAWorkerItDidNotStartTests {
     private let root: URL
@@ -178,3 +179,4 @@ private struct StagedDiscovery: ProcessDiscovery {
     func mark(of pid: pid_t) -> MarkReading { .unmarked }
     func signalIdentified(_ pid: pid_t, _ signal: Int32) -> Int32 { 0 }
 }
+//: @use-case:end dispatch.detach.a_reused_pid_is_never_taken_for_this_dispatchs_worker

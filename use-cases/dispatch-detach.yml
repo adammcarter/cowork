@@ -1,0 +1,177 @@
+schema_version: 1
+# DETACHMENT — work that outlives the session that started it.
+#
+# Every row here is about ONE decision and its consequences: whether cowork
+# holds a worker's channels, or hands the worker its own session and reads what
+# it left behind afterwards. Attached is what saying nothing means, everywhere,
+# and every row that was written before this existed is an attached row.
+feature:
+  id: dispatch.detach
+  name: Workers that outlive the session
+  summary: >-
+    A worker ordinarily dies with the cowork that started it, which is the right
+    answer for most work and the wrong one for a long research run that a
+    restart would throw away. A dispatch may instead be DETACHED: the worker
+    leads its own session, writes its output straight into the records store,
+    and survives its cowork — and the next cowork over the same records adopts
+    it, resuming one still running and settling one that finished while nobody
+    was watching.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.detach.a_worker_can_outlive_the_session_that_started_it
+    title: A detached worker survives its cowork and finishes its work; an attached one does not
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, detachment]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - kind: measurement
+            ref: >-
+              2026-09-03, against the real syscalls. A worker holding the
+              parent's pipes dies at its NEXT WRITE once the parent has gone —
+              SIGPIPE, delivered because the spawn resets signal dispositions.
+              The same worker writing into files survives with its own group and
+              no session change at all. So the SINK is what keeps a detached
+              worker alive, and setsid is not.
+          - kind: measurement
+            ref: >-
+              2026-09-03 mutation. Putting the pipes back for a detached run
+              makes the survival journey go red while the attached control stays
+              green. Removing setsid alone does NOT — it is non-discriminating
+              for survival, and what it buys is a worker with no controlling
+              terminal.
+    actor: Someone starting a long piece of work from a session they are about to close
+    intent: Have the work carry on, and still be accounted for afterwards.
+    preconditions:
+      - A CLI backend row cowork can run.
+    trigger: >-
+      A dispatch asks for detached workers, or its row does, or the machine does.
+    scenarios:
+      - id: dispatch.detach.a_worker_can_outlive_the_session_that_started_it.main
+        kind: steps
+        steps:
+          - Dispatch a worker detached, then SIGKILL the cowork that started it.
+          - Dispatch the SAME worker attached, and kill its cowork the same way.
+          - Start a fresh cowork over the same records root and ask about both.
+          - "Read the detached run's transcript back through `dispatch_output`."
+    observable_outcomes:
+      - The detached worker is still running with its cowork gone, and goes on to finish its work.
+      - The attached worker is gone, and never finishes — which is what makes the first outcome a decision cowork took rather than something that happens to every worker.
+      - The next cowork settles the detached run at its own terminal state, `succeeded` for a worker that succeeded and `failed` for one that failed, rather than reporting finished work as abandoned.
+      - "Its transcript comes back through the ordinary transcript tool, complete, with `end: eof` — a caller cannot tell it from an attached run's."
+      - "`dispatch_status` says which mode the run was under, on every dispatch."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.detach.detaching_is_refused_where_it_would_lie
+    title: A row whose worker holds a secret, and a conversation, are refused detachment by name
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, detachment, adr-006]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - kind: adr
+            ref: >-
+              ADR 006 clause 7 — cowork replaces the values it resolved at its
+              own output boundaries. The capture ring does it on the way IN; a
+              detached worker writes straight to a file that has gone past no
+              such door.
+    actor: Someone detaching a dispatch that cannot honestly be detached
+    intent: Find out immediately, rather than after a transcript carries a secret or a reply has nowhere to go.
+    preconditions:
+      - A row that hands its worker a credential cowork resolved, or one that holds a conversation.
+    trigger: A dispatch to it asks to be detached.
+    scenarios:
+      - id: dispatch.detach.detaching_is_refused_where_it_would_lie.main
+        kind: steps
+        steps:
+          - Detach a dispatch to a row that declares a credential.
+          - Detach an interactive dispatch.
+          - Dispatch the same credentialled row attached.
+    observable_outcomes:
+      - Both are refused by name, naming the row, before anything is spawned — for a row carrying its task in argv the spawn is the disclosure, and no later refusal takes it back.
+      - The same credentialled row runs perfectly well attached, so the refusal is about detachment and not about credentials.
+      - A one-shot dispatch to a row that merely CAN hold a conversation is not refused.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.detach.a_reused_pid_is_never_taken_for_this_dispatchs_worker
+    title: A number that now belongs to a stranger is settled, never adopted
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, detachment, adr-022]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - kind: adr
+            ref: >-
+              ADR 022 clause 8 — a pid is a number the kernel reuses; the start
+              time is what tells this dispatch's worker from whatever wears the
+              number later.
+          - kind: measurement
+            ref: >-
+              2026-09-03 mutation. Removing the start-time comparison makes the
+              spoofed-pid test adopt a stranger, at both the record layer and
+              the adoption layer.
+    actor: A cowork arriving after another one died
+    intent: Take on the work that is genuinely still there, and nothing else.
+    preconditions:
+      - A detached record naming a worker whose pid has since been reissued.
+    trigger: The startup sweep reads it.
+    scenarios:
+      - id: dispatch.detach.a_reused_pid_is_never_taken_for_this_dispatchs_worker.main
+        kind: steps
+        steps:
+          - Sweep a records root holding a detached record whose pid now belongs to a process with a different start time.
+          - Sweep one whose record names no worker at all.
+          - Sweep one whose worker is genuinely still there.
+    observable_outcomes:
+      - The stranger is never adopted, never signalled and never waited on; the record is settled as owner loss, which is the truth — the worker cannot be found.
+      - A record naming no worker is settled rather than adopted, because nothing may be adopted on a record that cannot say what to adopt.
+      - The genuine worker is adopted, and the record is taken under the adopting process's own epoch so a second cowork starting at once cannot adopt it too.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

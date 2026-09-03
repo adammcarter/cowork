@@ -277,13 +277,22 @@ await registry.serveTurnsWith(dispatcher)
 /// adopted run must not be a second kind of run with a second answer for what a
 /// verdict means.
 if !adoptable.isEmpty {
-    Task { [adoptable] in
-        await DetachedObserver(registry: registry, records: records,
-                               control: RealProcessControl(),
-                               events: { RealProcessEventSource() },
-                               discovery: RealProcessDiscovery(),
-                               root: URL(fileURLWithPath: recordsPath))
-            .observe(adoptable)
+    let observer = DetachedObserver(registry: registry, records: records,
+                                    control: RealProcessControl(),
+                                    events: { RealProcessEventSource() },
+                                    discovery: RealProcessDiscovery(),
+                                    root: URL(fileURLWithPath: recordsPath))
+    // WHAT IS ALREADY OVER IS SETTLED HERE, before the first tool is served,
+    // exactly as the owner-loss sweep settles every other abandoned record.
+    // Its evidence is all on the disk and there is nothing to wait for —
+    // deferring it to a task would settle it only if this process happened to
+    // live long enough afterwards, and a cowork answering one question and
+    // leaving does not.
+    let stillRunning = await observer.settlingWhatIsOver(adoptable)
+    // What is still going is watched OUTSIDE the handshake: it may have hours
+    // left, and nothing about serving the first tool should wait for it.
+    if !stillRunning.isEmpty {
+        Task { [stillRunning] in await observer.observe(stillRunning) }
     }
 }
 
