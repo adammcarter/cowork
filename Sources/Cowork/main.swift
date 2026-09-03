@@ -1,4 +1,6 @@
 import CoworkKit
+// For `fcntl` and `F_SETNOSIGPIPE` on cowork's own stdout — see the call site.
+import Darwin
 import Foundation
 import MCP
 
@@ -351,9 +353,111 @@ let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: c
 let server = Server(
     name: "cowork",
     version: coworkReleaseVersion,
-    capabilities: .init(resources: .init(subscribe: false, listChanged: false),
+    // `logging` because cowork now says what it is doing. Declaring it is what
+    // entitles a client to send `logging/setLevel`; without the declaration the
+    // level is a request cowork answers to nobody's expectation. `resources`
+    // because a worker's transcript now has an address a client can read.
+    capabilities: .init(logging: .init(),
+                        resources: .init(subscribe: false, listChanged: false),
                         tools: .init())
 )
+
+/// THE CLIENT'S FLOOR, and the queue between cowork's own turns and the wire.
+///
+/// Two halves, and the split is the whole design:
+///
+/// ```
+///   say()      synchronous, called from inside the registry's turn,
+///              gated, and does not wait for anybody
+///   the task   the only thing that awaits the transport
+/// ```
+///
+/// `Registry.claim` and `Registry.registerSpawn` both read, check and install
+/// as one step and say in as many words that nothing there may suspend. A sink
+/// that awaited `server.log` would put a client's stdout reader between a
+/// worker's ending and the record of it — a dispatch delayed by something that
+/// has nothing to do with the dispatch.
+///
+/// **Bounded, and it drops rather than grows.** A client that stops reading is
+/// a client whose log lines have nowhere to go, and an unbounded queue there
+/// grows for as long as the session lasts. What is dropped is a log line and
+/// never a record: everything a diagnostic reports is already durable, and the
+/// diagnostic is the pointer rather than the fact.
+let diagnosticGate = DiagnosticGate()
+let diagnosticQueue = AsyncStream.makeStream(of: DiagnosticEvent.self,
+                                             bufferingPolicy: .bufferingNewest(1024))
+
+final class DiagnosticRelay: DiagnosticSink {
+    let gate: DiagnosticGate
+    let queue: AsyncStream<DiagnosticEvent>.Continuation
+
+    init(gate: DiagnosticGate, queue: AsyncStream<DiagnosticEvent>.Continuation) {
+        self.gate = gate
+        self.queue = queue
+    }
+
+    /// Gated HERE, on the way in, against the level the client holds right now.
+    /// A gate applied at the far end would have cowork queue every debug line a
+    /// client asked never to see, and then throw them away one at a time.
+    func say(_ event: DiagnosticEvent) {
+        guard gate.admits(event) else { return }
+        queue.yield(event)
+    }
+}
+
+let diagnosticRelay = DiagnosticRelay(gate: diagnosticGate,
+                                      queue: diagnosticQueue.continuation)
+
+/// One event, as the protocol carries it: a closed event name and fields whose
+/// values cowork minted or chose from a vocabulary of its own.
+func loggable(_ event: DiagnosticEvent) -> Value {
+    var object: [String: Value] = ["event": .string(event.name)]
+    for (key, field) in event.fields {
+        object[key] = switch field {
+        case let .word(word): .string(word)
+        case let .count(count): .int(count)
+        }
+    }
+    return .object(object)
+}
+
+await server.withMethodHandler(SetLoggingLevel.self) { parameters in
+    // The transport's level and cowork's are the same eight words, and the
+    // mapping is their spelling. A level cowork does not know cannot arrive —
+    // the transport refuses it while decoding — and `info` is what an
+    // impossible value would land on, because a client that asked to hear
+    // something must not be answered with silence.
+    diagnosticGate.set(DiagnosticLevel(rawValue: parameters.level.rawValue) ?? .info)
+    // WHAT THIS SERVER IS SERVING FROM, said as the first thing a client hears.
+    //
+    // Here rather than on `initialized`, because until this call there is
+    // nobody to tell: the gate is silent until a client asks, so a
+    // configuration line emitted at the handshake would be dropped by every
+    // client and delivered to none. Asking to hear is the moment it becomes
+    // worth saying.
+    //
+    // The counts and nothing else. "Why can I not see my backend" is answered
+    // by three numbers — how many rows loaded, how many were refused, how many
+    // roles are served — and the names would be configuration text on a channel
+    // that carries cowork's own facts.
+    diagnosticRelay.say(.configurationLoaded(
+        backends: configuration.backends.count,
+        unrunnable: configuration.unrunnableBackends.count,
+        roles: roles.roles.count))
+    return Empty()
+}
+
+await registry.diagnose(with: diagnosticRelay)
+
+/// One of cowork's two family pictures, as the transport carries an icon.
+///
+/// The translation and nothing else, which is this file's whole job: the
+/// drawing, the MIME type and the sizes are CoworkKit's, beside the names and
+/// the hints they belong to, because a picture written here would be a second
+/// place for a tool's family to be decided.
+func drawn(_ icon: ToolIcon) -> Icon {
+    Icon(src: icon.source, mimeType: icon.mimeType, sizes: icon.sizes)
+}
 
 /// The four schema fragments a role tool shares with `dispatch`, written ONCE.
 ///
@@ -654,18 +758,28 @@ struct ToolVocabulary {
     }
 
     func serving(_ description: String) -> Tool {
-        // The title, the hints and the OUTPUT SCHEMA come from `CoworkTool`,
-        // never from here: a second place to write them is a second place for
-        // them to disagree with the name they belong to.
+        // The title, the hints, the picture and the OUTPUT SCHEMA all come
+        // from `CoworkTool`, never from here: a second place to write any of
+        // them is a second place for them to disagree with the name they belong
+        // to.
         guard let known = CoworkTool(rawValue: tool) else {
             // A role tool, which has no entry in the core registry. It keeps
             // the name as its own title rather than gaining a sentence cowork
-            // would have to invent from a template somebody else wrote — and it
-            // answers in the shape every role tool answers in, which is one
-            // dispatch's mint plus the template that composed it.
+            // would have to invent from a template somebody else wrote — but
+            // it ANSWERS in the shape every role tool answers in, which is one
+            // dispatch's mint plus the template that composed it, so it
+            // declares that.
+            //
+            // It is DRAWN, too, and drawn as a dispatch: a role is one
+            // ordinary dispatch from a named template (ADR 013 clause 3), and a
+            // tool list where some entries carry a picture and some do not is
+            // worse than one where none does — a client renders what it is
+            // given, so the undrawn tool reads as the odd one out rather than
+            // as the one nobody drew.
             return Tool(name: tool, description: description,
                         inputSchema: inputSchema,
-                        outputSchema: schema(CoworkTool.roleSchema))
+                        outputSchema: schema(CoworkTool.roleSchema),
+                        icons: [drawn(CoworkTool.Family.dispatch.icon)])
         }
         return Tool(name: tool, title: known.title, description: description,
                     inputSchema: inputSchema,
@@ -674,7 +788,8 @@ struct ToolVocabulary {
                                        destructiveHint: known.isDestructive,
                                        idempotentHint: known.isIdempotent,
                                        openWorldHint: known.isOpenWorld),
-                    outputSchema: schema(known.outputSchema))
+                    outputSchema: schema(known.outputSchema),
+                    icons: [drawn(known.family.icon)])
     }
 
     /// The refusal, or nil when every key is one this tool declares.
@@ -2551,7 +2666,39 @@ func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 }
 
-func waited(_ arguments: [String: Value]) async -> CallTool.Result {
+/// **The one tool that can be abandoned mid-call**, so the one that throws.
+///
+/// A client that sends `notifications/cancelled` for a request has said it no
+/// longer wants the answer. The transport cancels this handler's task; the
+/// registry gives the waiter back; and then this function has a perfectly good
+/// reply in its hands for a caller that has gone. Returning it would put a
+/// response on the wire for a request the specification says gets none —
+/// advisory cancellation honoured everywhere except the one place it is
+/// observable. So the answer is thrown away rather than sent, here, where the
+/// fact that the caller left is still known.
+///
+/// **It is `dispatch_wait` and nothing else, and the other long calls were
+/// looked at rather than assumed away.** Three of them can run for more than an
+/// instant:
+///
+/// ```
+///   backend_prove     up to 60s per attempt, two attempts
+///   backend_list      a bounded probe per row: a program run, or one GET
+///   backend_models    the same, for one row
+/// ```
+///
+/// None of them is made cancellable, and for one reason each time: each is
+/// already running something — a real worker, a program, a request — whose own
+/// bound is what stops it, and cowork abandoning its wait would leave that
+/// running with nobody holding the result. What a caller would gain is a reply
+/// suppressed; what it would cost is a probe nothing accounts for. `dispatch_wait`
+/// is different because it holds NOTHING: it is pure waiting, so stopping it
+/// costs exactly nothing and frees a slot that had no reader.
+///
+/// Every remaining tool answers in about ten milliseconds, so a cancellation for
+/// one has almost certainly been overtaken by its own reply — and cancellation
+/// is best-effort in the specification's own words, which covers exactly that.
+func waited(_ arguments: [String: Value]) async throws -> CallTool.Result {
     let tool = CoworkTool.wait.name
     // A key nobody declared is a key nobody reads, and on THIS tool the silence
     // is at its most expensive. A caller that spells the limit `seconds` and is
@@ -2573,6 +2720,10 @@ func waited(_ arguments: [String: Value]) async -> CallTool.Result {
         return failed("refused", "\(tool) needs timeout_seconds as a number of seconds")
     }
     let held = await registry.held(DispatchID(value: value), for: limit)
+    // Nothing is undone here and nothing needs to be: the wait touched no
+    // record, started nothing and stopped nothing, so throwing away the answer
+    // is the whole of what abandoning it costs.
+    try Task.checkCancellation()
     // Rendered from the store rather than from the record the wait returned, so
     // one reader decides what a dispatch looks like. A second rendering here
     // would be this file deciding something.
@@ -2664,7 +2815,7 @@ await server.withMethodHandler(CallTool.self) { request in
     case CoworkTool.models.name: await catalogued(request.arguments ?? [:])
     case CoworkTool.prove.name: await proven(request.arguments ?? [:])
     case CoworkTool.cancel.name: await cancelled(request.arguments ?? [:])
-    case CoworkTool.wait.name: await waited(request.arguments ?? [:])
+    case CoworkTool.wait.name: try await waited(request.arguments ?? [:])
     case CoworkTool.reply.name: await replied(request.arguments ?? [:])
     case CoworkTool.finish.name: await finished(request.arguments ?? [:])
     case CoworkTool.output.name: paged(request.arguments ?? [:])
@@ -2784,6 +2935,35 @@ _ = teardownRunner.sweepNeverSpawned(records: records)
 
 try await server.start(transport: StdioTransport())
 
+/// **Cowork may not die of a client that left.**
+///
+/// Until diagnostics, cowork wrote to stdout only in answer to a request, so a
+/// write always had a reader by construction. A log line does not: it is sent
+/// when something happens, and what happens may be the client exiting. A write
+/// to a pipe with no reader raises SIGPIPE, whose default action terminates the
+/// process — so a session ending in the ordinary way could take cowork down by
+/// signal while it was still draining its workers.
+///
+/// `F_SETNOSIGPIPE` turns that into `EPIPE` on this descriptor, which the send
+/// path already treats as an ordinary error. The same call the guardian's own
+/// writer makes, for the same reason, one descriptor over.
+_ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+
+/// The one thing that awaits the transport on a diagnostic's behalf.
+///
+/// Started AFTER the transport is serving, because `server.log` on a server
+/// with no connection is an error rather than a wait — and one reader rather
+/// than a task per event, so the order cowork said things in is the order a
+/// client reads them.
+let diagnostics = Task {
+    for await event in diagnosticQueue.stream {
+        // A log line that could not be sent is not an incident. The client may
+        // have gone, and the fact the line pointed at is already in the record.
+        try? await server.log(level: LogLevel(rawValue: event.level.rawValue) ?? .info,
+                              logger: "cowork", data: loggable(event))
+    }
+}
+
 /// The age sweep, on the way up but behind the handshake.
 ///
 /// The other moment is a seal, and a seal is not enough on its own: nothing in
@@ -2807,6 +2987,17 @@ let expiry = Task.detached(priority: .background) {
 
 await server.waitUntilCompleted()
 
+// COWORK STOPS TALKING WHEN THE CLIENT STOPS LISTENING, and it stops here
+// rather than at the end. The transport is finished, so the only thing left to
+// hear a diagnostic is a pipe whose other end has usually gone — and the drain
+// below commits an ending for every live dispatch, which is a burst of events
+// with nobody to read them. The reader is STOPPED rather than drained: a
+// diagnostic is for somebody who is listening, the endings it would describe
+// are in the records either way, and this is what keeps cowork's departure the
+// silent one it has always been.
+diagnostics.cancel()
+diagnosticQueue.continuation.finish()
+
 // The barrier, and the reason `main` does not simply return. Cowork's workers
 // are its own children: leaving without ending them would hand every live
 // dispatch to nobody, and a record left `running` with its owner gone is work
@@ -2820,3 +3011,7 @@ await registry.shutdown()
 // age rule would otherwise only run on the roots whose sessions happened to
 // live long enough, which is not a rule at all.
 await expiry.value
+
+// And the reader, which was stopped above and is joined here so nothing is
+// left running when `main` returns.
+await diagnostics.value
