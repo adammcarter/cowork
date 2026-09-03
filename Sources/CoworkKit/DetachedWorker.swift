@@ -100,6 +100,60 @@ public struct RecordedWorker: Equatable, Sendable {
     }
 }
 
+/// A detached run's two channels, read off the disk into the exact value a run
+/// that used rings produces.
+///
+/// **One shape and never two.** The bound, the tail-first retention and the
+/// account are all the ring's rules, applied to a file: the last `keeping` bytes
+/// are what survives, the raw size is what the worker wrote, and the difference
+/// is the loss. Every reader downstream — the summary, the sealed generation,
+/// `dispatch_output`, the resource address — then works unchanged, and a caller
+/// cannot tell which kind of run produced a transcript. That was the
+/// requirement; anything else grows a second case in every reader of bytes.
+///
+/// **`eof` is earned rather than assumed.** This is only ever read after the
+/// worker is gone, so the file holds the whole channel — there is no unknown
+/// suffix the way a pipe cowork stopped listening to has one.
+///
+/// **What it does NOT do is redact**, and that is why a detached dispatch that
+/// resolved a credential is refused before it starts. The ring replaces on the
+/// way IN, so nothing unredacted is ever stored; bytes written straight to a
+/// file by the worker have gone past no such door, and a redactor bolted on here
+/// would be reading a value out of a file it had already been written to.
+public enum DetachedTranscript {
+    /// Both channels, frozen, from the files the worker wrote them to.
+    static func frozen(_ sinks: DetachedSinks, keeping bound: Int) -> CapturedOutput {
+        CapturedOutput(standardOutput: source(sinks.output, keeping: bound),
+                       standardError: source(sinks.errors, keeping: bound))
+    }
+
+    /// One channel's tail and the account of what it cost.
+    ///
+    /// A file that is not there is a channel of no bytes, and it says so: a
+    /// worker that never wrote to a descriptor leaves no file, which is exactly
+    /// "it said nothing" and not "the bytes were lost".
+    static func source(_ file: URL, keeping bound: Int) -> CapturedSource {
+        guard let handle = try? FileHandle(forReadingFrom: file) else {
+            return CapturedSource(bytes: Data(), bytesRead: 0, bytesEvicted: 0, ending: .eof)
+        }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        // THE TAIL, by seeking rather than by reading the file and dropping the
+        // front of it. A worker can write fifty megabytes, and a transcript
+        // whose retention bound is a megabyte must not cost fifty to apply.
+        let keep = min(UInt64(max(0, bound)), size)
+        try? handle.seek(toOffset: size - keep)
+        let bytes = (try? handle.read(upToCount: Int(keep))) ?? Data()
+        return CapturedSource(bytes: bytes, bytesRead: size,
+                              bytesEvicted: size - UInt64(bytes.count),
+                              // Nothing was replaced, and that is a statement
+                              // rather than a silence: a detached dispatch that
+                              // resolved a credential is refused before it
+                              // starts, so this path never holds one.
+                              redactions: 0, ending: .eof)
+    }
+}
+
 /// How a detached worker ended, as the only party that could still see it wrote
 /// it down.
 ///
@@ -164,8 +218,22 @@ public enum DetachedEnding: Equatable, Sendable {
     ///
     /// Written by rename, so a reader never sees half a number: the partial is
     /// in the same directory, so the rename is on one filesystem and atomic.
+    ///
+    /// **Then the wrapper ends AS THE WORKER ENDED, and that last clause is not
+    /// decoration.** While the parent is alive it reaps the wrapper, not the
+    /// worker — so a wrapper that simply returned would hand every run the exit
+    /// status of a successful `mv`, and a worker that failed with 3 would be
+    /// recorded as having succeeded. Reproduced the first time this was run.
+    ///
+    /// So the status is passed on, and a signalled worker is passed on as a
+    /// SIGNAL rather than as the shell's `128 + n` spelling of one: the wrapper
+    /// re-raises it on itself, so the parent's wait reports `killed(by:)`
+    /// exactly as it does for an attached worker and nothing downstream has to
+    /// learn a second encoding. The dispositions were reset at the spawn, so
+    /// nothing is trapping the signal it sends itself.
     static let program = #"""
-        "$@"; s=$?; printf %s "$s" > "$0.partial" && mv -f "$0.partial" "$0"
+        "$@"; s=$?; printf %s "$s" > "$0.partial" && mv -f "$0.partial" "$0"; \
+        if [ "$s" -gt 128 ]; then kill "-$((s-128))" $$; fi; exit "$s"
         """#
 
     /// Where the shell is. Absolute, because a detached spawn puts the child

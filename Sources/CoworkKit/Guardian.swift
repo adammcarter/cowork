@@ -324,6 +324,20 @@ public actor Guardian {
     /// was scanned for.
     private nonisolated let continuationField: String?
 
+    /// Where this worker's four files are, or `nil` for an ordinary attached
+    /// run holding pipes.
+    ///
+    /// **One field decides the whole difference**, and it decides it in exactly
+    /// three places: which spawn verb `start` calls, whether any pipe, ring,
+    /// stream source or stdin writer is built at all, and where `conclude` takes
+    /// the transcript from. Everything else in this actor — the phase machine,
+    /// the ceiling, `terminate`, the survey, the reap — is untouched, because
+    /// none of it depends on how the bytes arrived.
+    ///
+    /// `nonisolated` because it is decided before the worker exists and never
+    /// changes, exactly as `conversation` and `verdictRule` are.
+    private nonisolated let detached: DetachedSinks?
+
     private var phase: Phase = .notSpawned
 
     /// The writer holding this session's stdin open. `nil` for a one-shot,
@@ -341,6 +355,10 @@ public actor Guardian {
     /// time the WORKER has had (ADR 019 clause 4) — anchoring it at the wait
     /// would hand a late caller a fresh hour.
     private var deadline: ContinuousClock.Instant?
+
+    /// The same ceiling on the wall clock, for the record a later process reads.
+    /// Set once, at the spawn, beside `deadline` — see `deadlineUnixSeconds`.
+    private var wallDeadline: Int?
 
     /// The worker's three handles, held for the whole run.
     ///
@@ -431,7 +449,9 @@ public actor Guardian {
                 ringBytes: Int = RetentionBudget.default.liveBytesPerSource,
                 liveDirectory: URL? = nil, mirrorBytes: Int = 0,
                 redacting: CredentialRedaction = .none,
-                handOverBound: Duration = Guardian.handOverBound) {
+                handOverBound: Duration = Guardian.handOverBound,
+                detached: DetachedSinks? = nil) {
+        self.detached = detached
         self.continuationField = continuationField
         self.handOverBound = handOverBound
         self.ringBytes = ringBytes
@@ -569,10 +589,15 @@ public actor Guardian {
             throw Refusal.alreadyStarted
         }
 
-        let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let environment = ChildEnvironment.built(declaring: invocation.environment,
                                                  marking: mark, rooted: root, offering: channel,
                                                  holdingAConversation: conversation != nil)
+        if let detached {
+            try startDetached(detached, environment: environment)
+            return
+        }
+
+        let handles = (input: Pipe(), output: Pipe(), errors: Pipe())
         let pid = try control.spawn(invocation, in: workspace, environment: environment,
                                     stdio: handles)
 
@@ -683,6 +708,90 @@ public actor Guardian {
             Task { await self?.noticeExit() }
         }
     }
+
+    /// Start a worker that must outlive this process, and hold it while this
+    /// process is here to.
+    ///
+    /// **Everything the attached path builds is deliberately absent.** No pipes,
+    /// so nothing of this process's reaches the worker and its parent's death
+    /// cannot raise `SIGPIPE` in it; no rings, no stream sources and no live
+    /// mirror, because the files under the records store ARE the transcript and
+    /// a second copy of them in memory would be a second answer that can
+    /// disagree; no stdin writer, because the task was written to a file before
+    /// the spawn and the worker reads it at its own pace.
+    ///
+    /// Everything else is the same run. The exit notice, the ledger entry, the
+    /// deadline and the phase are all built exactly as an attached worker's are,
+    /// because a detached worker IS still this process's child — `setsid` moves
+    /// the session, not the parentage — and while this process lives it is held
+    /// in the ordinary way.
+    private func startDetached(_ sinks: DetachedSinks,
+                               environment: [String: String]) throws {
+        // The task first, and BEFORE the spawn: the worker opens this file as
+        // its own stdin as it starts, so a file written afterwards would be a
+        // brief the worker had already read past.
+        if let input = sinks.input {
+            do {
+                try FileManager.default.createDirectory(
+                    at: input.deletingLastPathComponent(), withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700])
+                try (invocation.stdin ?? Data()).write(to: input, options: .atomic)
+            } catch {
+                // A worker cannot be started on a brief that was not delivered.
+                // Spawning anyway would run it on an empty stdin and report
+                // whatever it did as this task's answer.
+                throw SpawnFailure.couldNotContain("writing the detached task file",
+                                                   errno: EIO)
+            }
+        }
+
+        let pid = try control.spawnDetached(invocation, in: workspace,
+                                            environment: environment, sinks: sinks)
+        // The pid IS the group, because the worker is a session leader — so
+        // `terminate`, the survey and every cancel path signal exactly what they
+        // signal for an attached worker.
+        let identity = Identity(pid: pid, group: pid)
+        phase = .live(identity)
+        deadline = bound.total.map { .now + $0 }
+        wallDeadline = bound.total.map {
+            Int(Date().timeIntervalSince1970) + Int($0.components.seconds)
+        }
+
+        if let discovery, let observed = discovery.identity(of: pid) {
+            ledger.append(SpawnLedgerEntry(pid: pid, started: observed.started))
+        }
+
+        events.onExit(of: pid) { [weak self] in
+            Task { await self?.noticeExit() }
+        }
+    }
+
+    /// The worker this guardian just started, as a later process would have to
+    /// find it — or `nil` when this run has no such worker to record.
+    ///
+    /// `nil` for every ATTACHED run, and that asymmetry is the point: an
+    /// attached worker's identity dies with the process holding it, so a file is
+    /// the wrong place for it. `nil` too for a detached worker already gone
+    /// before its start time could be read, because half a pair is not an
+    /// identity — the mark and the group still cover it, and a pid recorded
+    /// alone is the reuse kill waiting to happen.
+    public var recordedWorker: RecordedWorker? {
+        guard detached != nil, let identity, let discovery,
+              let observed = discovery.identity(of: identity.pid) else { return nil }
+        return RecordedWorker(pid: identity.pid, started: observed.started,
+                              group: identity.group)
+    }
+
+    /// The absolute second this run's ceiling passes, or `nil` for a run with
+    /// none — the wall-clock spelling of `deadline`, for a record another
+    /// process has to read.
+    ///
+    /// **Taken at the SPAWN and remembered**, never computed when somebody asks.
+    /// The bound is wall time the WORKER has had (ADR 019 clause 4), so a
+    /// deadline derived at the moment of the question would hand a late reader a
+    /// fresh ceiling — the exact defect anchoring `deadline` at the spawn
+    /// exists to prevent, arriving through the durable door.
+    public var deadlineUnixSeconds: Int? { wallDeadline }
 
     /// Stop this worker on somebody else's decision, and say what can be claimed
     /// about containment afterwards.
@@ -1099,6 +1208,17 @@ public actor Guardian {
     /// this actor — and every other dispatch it serves — against a stream
     /// nothing can stop it reading.
     private func harvest() -> SawEOF {
+        // A detached run has no pipe to drain and nothing to be held open by a
+        // grandchild: its channels are files, and a file holds every byte
+        // anybody wrote to it whether or not the writer is still there.
+        //
+        // `yes` is EARNED here rather than assumed. The reap has already
+        // happened by the time this runs, so the worker is gone — nothing more
+        // can be appended by it — and what the files hold is the complete
+        // channel rather than a tail cowork stopped listening to. That is
+        // exactly what `sawEOF == .yes` claims, and it is the one claim a pipe
+        // cut short can never make.
+        if detached != nil { return .yes }
         guard let stdio, let streams else { return .unknown }
         // Both, never the first that answers. A stream left undrained loses the
         // end of what its channel said, and stderr is where a failing worker
@@ -1158,6 +1278,12 @@ public actor Guardian {
         if let streams, frozen == nil {
             frozen = CapturedOutput(standardOutput: streams.output.freezeAndSnapshot(),
                                     standardError: streams.errors.freezeAndSnapshot())
+        }
+        // A detached run's bytes were never in a ring, so they are taken off the
+        // disk here — at the same moment, and into the same value, so everything
+        // downstream reads one shape. See `DetachedTranscript.frozen`.
+        if let detached, frozen == nil {
+            frozen = DetachedTranscript.frozen(detached, keeping: ringBytes)
         }
     }
 
