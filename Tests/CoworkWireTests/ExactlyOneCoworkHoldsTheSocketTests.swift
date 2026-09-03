@@ -142,11 +142,23 @@ final class Stage {
     let directory: URL
 
     init() throws {
-        // SHORT on purpose: a unix socket address is 104 bytes, and a path
-        // under the system temporary directory spends most of that before
-        // cowork adds a name to it.
-        directory = URL(fileURLWithPath: "/tmp/cw-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // SHORT on purpose: a unix socket address is 104 bytes, and a path under
+        // the system temporary directory spends most of that before cowork adds
+        // a name to it. Named by THIS PROCESS and a counter rather than by a
+        // truncated UUID: eight hex characters collided with a directory an
+        // earlier run had left behind, and the test failed on a permission
+        // rather than on anything it was asking about.
+        directory = URL(fileURLWithPath: "/tmp/cw-\(getpid())-\(Stage.next())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    private static let counter = NSLock()
+    nonisolated(unsafe) private static var made = 0
+    private static func next() -> Int {
+        counter.lock()
+        defer { made += 1; counter.unlock() }
+        return made
     }
 
     deinit { try? FileManager.default.removeItem(at: directory) }

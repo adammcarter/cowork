@@ -87,8 +87,14 @@ import Testing
 
     // MARK: The stage
 
+    /// Every root this suite makes, removed when it is done with them. A test
+    /// that leaves a records root behind leaves one per case per run, and the
+    /// next run then meets a directory it did not make.
+    private static let litter = Litter()
+
     private func registry() throws -> Registry {
-        let root = URL(fileURLWithPath: "/tmp/cw-drain-\(UUID().uuidString.prefix(8))")
+        let root = URL(fileURLWithPath: "/tmp/cw-drain-\(getpid())-\(Self.litter.next())")
+        Self.litter.keep(root)
         let records = try FileSystemDispatchRecords(root: root)
         return Registry(records: records, owner: .minted(), outputRoot: root,
                         sealedCeiling: 1 << 20, sealedAge: 3600)
@@ -108,3 +114,25 @@ import Testing
         return id
     }
 }
+
+/// The roots one suite made, swept when the process that made them goes.
+final class Litter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made = 0
+    private var roots: [URL] = []
+
+    func next() -> Int {
+        lock.lock()
+        defer { made += 1; lock.unlock() }
+        return made
+    }
+
+    func keep(_ root: URL) {
+        lock.lock()
+        roots.append(root)
+        lock.unlock()
+    }
+
+    deinit { for root in roots { try? FileManager.default.removeItem(at: root) } }
+}
+
