@@ -146,6 +146,17 @@ public struct Capabilities: Sendable {
     /// the admission facts and the frozen pathnames came from.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
+        try await answer(narrowedTo: name, credentials: credentials).text
+    }
+
+    /// The same answer as the ONE VALUE both views come off.
+    ///
+    /// The rows become an ARRAY under a key the text spells with a blank line.
+    /// That is the one thing the structure has to name that the wire does not,
+    /// and it names nothing new: a blank line between blocks IS a list, and an
+    /// object is where a list has to have a key.
+    public func answer(narrowedTo name: String? = nil,
+                       credentials: some Credentials) async throws(Refused) -> Answer {
         // Profile filtering BEFORE enumeration (ADR 011 clause 10). A masked
         // name never reaches `configured:` and no masked provider is prepared
         // or probed. Same funnel as `Dispatcher`; unrunnable keys are included
@@ -231,10 +242,57 @@ public struct Capabilities: Sendable {
         // DETECT AND SAY, never reload. Reloading would change what a running
         // server does underneath dispatches already launched against the old
         // snapshot — a much larger change, and a worse one.
-        let snapshot = (["configuration-snapshot-revision: \(snapshotRevision)",
-                         "configuration-file: " + Self.said(lookAtTheFile?())]
-            + unimplementedAccount(visibleTo: visible)).joined(separator: "\n")
-        return ([snapshot] + rows.map(\.text)).joined(separator: "\n\n")
+        return Answer([.field("configuration-snapshot-revision", .exact(snapshotRevision)),
+                       .field("configuration-file", .exact(Self.said(lookAtTheFile?())))]
+            + unimplementedAccount(visibleTo: visible)
+            + [.list("backends", rows.map(\.answer))])
+    }
+
+    /// WHAT `backend_list` ANSWERS WITH, as data.
+    ///
+    /// The response-level block and then the rows, exactly as the text orders
+    /// them. Almost every row key is optional because the three row shapes —
+    /// accepted CLI, rejected CLI, endpoint — state different things about
+    /// themselves, and a schema claiming a launch pathname on an endpoint would
+    /// be describing a row that does not exist.
+    public static var schema: AnswerSchema {
+        AnswerSchema([
+            .init("configuration-snapshot-revision", .string, required: true),
+            .init("configuration-file", .string, required: true),
+            .init("configuration-unimplemented-count", .number, required: true),
+            .init("configuration-unimplemented", .list(AnswerSchema([
+                .init("configuration-unimplemented-key-display", .string),
+                .init("configuration-unimplemented-parsed-but-not-performed-display",
+                      .string),
+                .init("configuration-unimplemented-backend-display", .string),
+                .init("configuration-unimplemented-backend-reason-display", .string),
+            ])), required: true),
+            .init("backends", .list(AnswerSchema([
+                .init("backend-display", .string, required: true),
+                .init("backend-id", .string, required: true),
+                .init("transport", .string, required: true),
+                .init("configuration-admission", .string, required: true),
+                .init("configured-executable-display", .string),
+                .init("launch-path-display", .string),
+                .init("launch-path-truncated", .boolean),
+                .init("configuration-rejection-display", .string),
+                .init("endpoint-display", .string),
+                .init("launch-preflight", .string, required: true),
+                .init("launch-preflight-basis", .string),
+                .init("reachability", .string, required: true),
+                .init("reachability-http", .number),
+                .init("reachability-fault", .string),
+                .init("reachability-fault-value", .string),
+                .init("reachability-basis", .string),
+                .init("reachability-observed-at", .string),
+                .init("model", .string, required: true),
+                .init("interactive", .string, required: true),
+                .init("resume", .string, required: true),
+                .init("session-driver-display", .string),
+                .init("standing", .boolean, required: true),
+                .init("standing-claim", .string, required: true),
+            ])), required: true),
+        ])
     }
 
     /// What a reader is told about the file, in words that say what was
@@ -268,7 +326,9 @@ public struct Capabilities: Sendable {
     /// escaped name is for a reader, not for a comparison.
     private struct Row: Sendable {
         let backend: String
-        let text: String
+        let answer: Answer
+
+        var text: String { answer.text }
     }
 
     /// A provider whose local gates have all passed and whose request belongs in
@@ -300,21 +360,23 @@ public struct Capabilities: Sendable {
         case unreachable(fault: Catalogue.Fault, observedAt: String)
         case notProbed(fault: NotProbedFault, detail: String? = nil)
 
-        var lines: [String] {
+        var lines: [Answer.Entry] {
             switch self {
             case let .reachable(status, observedAt):
-                ["reachability: reachable",
-                 "reachability-http: \(status)",
-                 "reachability-basis: live_probe",
-                 "reachability-observed-at: \(observedAt)"]
+                [.field("reachability", .exact("reachable")),
+                 .field("reachability-http", .count(status)),
+                 .field("reachability-basis", .exact("live_probe")),
+                 .field("reachability-observed-at", .exact(observedAt))]
             case let .unreachable(fault, observedAt):
-                ["reachability: unreachable",
-                 "reachability-fault: \(fault.rawValue)",
-                 "reachability-basis: live_probe",
-                 "reachability-observed-at: \(observedAt)"]
+                [.field("reachability", .exact("unreachable")),
+                 .field("reachability-fault", .exact(fault.rawValue)),
+                 .field("reachability-basis", .exact("live_probe")),
+                 .field("reachability-observed-at", .exact(observedAt))]
             case let .notProbed(fault, detail):
-                ["reachability: not_probed", "reachability-fault: \(fault.rawValue)"]
-                    + (detail.map { ["reachability-fault-value: \($0)"] } ?? [])
+                [.field("reachability", .exact("not_probed")),
+                 .field("reachability-fault", .exact(fault.rawValue))]
+                    + (detail.map { [Answer.Entry.field("reachability-fault-value",
+                                                        .exact($0))] } ?? [])
             }
         }
     }
@@ -324,55 +386,56 @@ public struct Capabilities: Sendable {
     private func acceptedCLI(_ name: String, _ descriptor: Descriptor) -> Row {
         let frozen = RenderedField(descriptor.executable, within: Bound.pathBytes)
         let configured = configuration.configuredExecutables[name] ?? descriptor.executable
-        return Row(backend: name, text: [
+        return Row(backend: name, answer: Answer([
             display(name),
             identifier(name),
-            "transport: cli",
-            "configuration-admission: accepted",
+            .field("transport", .exact("cli")),
+            .field("configuration-admission", .exact("accepted")),
             // Both, and neither substituted for the other.
             RenderedField(configured, within: Bound.pathBytes)
-                .displayLine("configured-executable"),
-            frozen.displayLine("launch-path"),
+                .displayEntry("configured-executable"),
+            frozen.displayEntry("launch-path"),
             // Said plainly rather than implied: a value cut without saying is a
             // value a caller would copy back.
-            "launch-path-truncated: \(frozen.truncated)",
+            .field("launch-path-truncated", .flag(frozen.truncated)),
             // The observation is about the exact pathname stored in the
             // snapshot — evidence about a NAME, never about the bytes behind it.
-            "launch-preflight: \(LaunchPreflight.of(descriptor.executable).wire)",
-            "launch-preflight-basis: filesystem_check",
+            .field("launch-preflight",
+                   .exact(LaunchPreflight.of(descriptor.executable).wire)),
+            .field("launch-preflight-basis", .exact("filesystem_check")),
             // Not `not_checked`: a CLI backend is never contacted, so claiming a
             // contact was even possible would be about nothing.
-            "reachability: not_applicable",
+            .field("reachability", .exact("not_applicable")),
             Self.model(descriptor.takesModel ? .required : .notDeclared),
-        ].joined(separator: "\n")
+        ]
             + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
-            + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired))
+            + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired)))
     }
 
     private func rejectedCLI(_ name: String, because reason: String) -> Row {
-        Row(backend: name, text: [
+        Row(backend: name, answer: Answer([
             display(name),
             identifier(name),
-            "transport: cli",
-            "configuration-admission: rejected",
+            .field("transport", .exact("cli")),
+            .field("configuration-admission", .exact("rejected")),
             // The reader's own words, carried across unchanged.
             RenderedField(reason, within: Bound.reasonBytes)
-                .displayLine("configuration-rejection"),
+                .displayEntry("configuration-rejection"),
             // No filesystem word on a row the configuration refused, however
             // flattering a fresh look would be — and no launch pathname either,
             // because a row the reader would not stand behind has none.
-            "launch-preflight: not_performed(configuration_rejected)",
-            "reachability: not_applicable",
+            .field("launch-preflight", .exact("not_performed(configuration_rejected)")),
+            .field("reachability", .exact("not_applicable")),
             // A row the reader would not stand behind declares nothing this
             // build will act on. Reporting `required` here would send a caller
             // to name a model for a backend that cannot run at all.
             Self.model(.notDeclared),
-        ].joined(separator: "\n")
+        ]
             // A row the reader would not stand behind declares nothing this
             // build will act on, whatever its session sub-table said — the
             // descriptor it would have travelled in was never made.
             + Self.conversation(nil)
-            + Self.standing(.cliNotWired))
+            + Self.standing(.cliNotWired)))
     }
 
     /// Resolve every local gate in Catalogue's order, without starting a probe.
@@ -432,8 +495,9 @@ public struct Capabilities: Sendable {
 
     private func endpoint(_ name: String, _ provider: Provider,
                           _ reachability: Reachability) -> Row {
-        var lines = [display(name), identifier(name), "transport: endpoint",
-                     "configuration-admission: accepted"]
+        var lines: [Answer.Entry] = [display(name), identifier(name),
+                                     .field("transport", .exact("endpoint")),
+                                     .field("configuration-admission", .exact("accepted"))]
         // Scheme, host and port only. `base_url` is a free string somebody wrote
         // in a file: a caller could put `https://user:token@host/v1?key=…` there,
         // and diagnostics are a sink a secret may not enter (ADR 006 clause 4).
@@ -441,12 +505,12 @@ public struct Capabilities: Sendable {
         // than echoed — the row loses a convenience; echoing it could lose a key.
         if let redacted = Self.redacted(provider.baseURL) {
             lines.append(RenderedField(redacted, within: Bound.endpointBytes)
-                .displayLine("endpoint"))
+                .displayEntry("endpoint"))
         }
         lines += [
             // There is no process image, so a filesystem word would be about
             // nothing.
-            "launch-preflight: not_applicable",
+            .field("launch-preflight", .exact("not_applicable")),
         ]
         lines += reachability.lines
         lines += [
@@ -460,8 +524,8 @@ public struct Capabilities: Sendable {
         // driver frames a worker's stdin, and an endpoint has none. Said as
         // `not_declared` rather than left out, so every row answers the same
         // two questions.
-        return Row(backend: name, text: lines.joined(separator: "\n") + Self.conversation(nil)
-            + Self.standing(.endpointInRequest))
+        return Row(backend: name, answer: Answer(lines + Self.conversation(nil)
+            + Self.standing(.endpointInRequest)))
     }
 
     /// What this row can be given standing instructions, and what that claim is
@@ -523,11 +587,13 @@ public struct Capabilities: Sendable {
         case notDeclared = "not_declared"
     }
 
-    private static func model(_ model: Model) -> String { "model: \(model.rawValue)" }
+    private static func model(_ model: Model) -> Answer.Entry {
+        .field("model", .exact(model.rawValue))
+    }
 
-    private static func standing(_ standing: Standing) -> String {
-        "\n" + ["standing: \(standing.isCapable)",
-                "standing-claim: \(standing.claim)"].joined(separator: "\n")
+    private static func standing(_ standing: Standing) -> [Answer.Entry] {
+        [.field("standing", .flag(standing.isCapable)),
+         .field("standing-claim", .exact(standing.claim))]
     }
 
     /// What this row DECLARES about holding a conversation, and about resuming
@@ -555,9 +621,12 @@ public struct Capabilities: Sendable {
     /// replaced. `declared_unverified` on the same rule the line above keeps: a
     /// look at a file is never a resume, and this tool looks and does not run.
     private static func conversation(_ session: SessionSelection?,
-                                     resuming: Bool = false) -> String {
-        var lines = ["interactive: \(session == nil ? "not_declared" : "declared_unverified")",
-                     "resume: \(resuming ? "declared_unverified" : "not_declared")"]
+                                     resuming: Bool = false) -> [Answer.Entry] {
+        var lines: [Answer.Entry] = [
+            .field("interactive",
+                   .exact(session == nil ? "not_declared" : "declared_unverified")),
+            .field("resume", .exact(resuming ? "declared_unverified" : "not_declared")),
+        ]
         // Which driver, when there is one. The identifier alone: a caller
         // choosing a backend needs to know which protocol it speaks, and the
         // frozen fingerprint is a detail about one dispatch that belongs to
@@ -572,9 +641,9 @@ public struct Capabilities: Sendable {
         // surface a caller uses to decide what to run.
         if let session {
             lines.append(RenderedField(session.driver, within: Bound.reasonBytes)
-                .displayLine("session-driver"))
+                .displayEntry("session-driver"))
         }
-        return "\n" + lines.joined(separator: "\n")
+        return lines
     }
 
     /// The identifier itself, unrendered, beside the rendered one.
@@ -590,12 +659,12 @@ public struct Capabilities: Sendable {
     /// Safe bare because the reader already refuses what could not travel: a
     /// backend name is a TOML table key, and one carrying a newline or a
     /// control could not have been admitted to the snapshot in the first place.
-    private func identifier(_ name: String) -> String {
-        "backend-id: \(name)"
+    private func identifier(_ name: String) -> Answer.Entry {
+        .field("backend-id", .exact(name))
     }
 
-    private func display(_ name: String) -> String {
-        RenderedField(name, within: Bound.backendBytes).displayLine("backend")
+    private func display(_ name: String) -> Answer.Entry {
+        RenderedField(name, within: Bound.backendBytes).displayEntry("backend")
     }
 
     /// A configured endpoint as the three parts that identify it, and not one
@@ -659,7 +728,12 @@ public struct Capabilities: Sendable {
     /// does nothing. A count that shrank when a caller narrowed would mean two
     /// things on two calls, and a caller comparing them would read a change
     /// nobody made.
-    private func unimplementedAccount(visibleTo visible: Set<String>?) -> [String] {
+    ///
+    /// **In the structure the entries are a LIST**, and that is what the text's
+    /// one-or-two-lines-per-entry already means: a `.backend` entry states its
+    /// name and its reason on consecutive lines, and three parallel arrays keyed
+    /// by kind would have lost which reason belongs to which name.
+    private func unimplementedAccount(visibleTo visible: Set<String>?) -> [Answer.Entry] {
         // ADR 011 clause 10 through a side door. A masked backend is neither
         // enumerated nor offered, and an entry naming `cli.<masked>.declare_args`
         // would put its name back into an enumeration it was deliberately kept
@@ -675,18 +749,19 @@ public struct Capabilities: Sendable {
             guard let backend = Self.backendNamed(by: entry) else { return true }
             return visible?.contains(backend) ?? true
         }
-        var lines = ["configuration-unimplemented-count: \(reported.count)"]
+        var accounted: [Answer] = []
         for entry in reported {
+            var lines: [Answer.Entry] = []
             switch entry {
             case let .key(table, named):
                 lines.append(Self.configuredPath(table, named)
-                    .displayLine("configuration-unimplemented-key"))
+                    .displayEntry("configuration-unimplemented-key"))
             case let .parsedButNotPerformed(table, named):
                 lines.append(Self.configuredPath(table, named)
-                    .displayLine("configuration-unimplemented-parsed-but-not-performed"))
+                    .displayEntry("configuration-unimplemented-parsed-but-not-performed"))
             case let .backend(named, because):
                 lines.append(RenderedField(named, within: Bound.backendBytes)
-                    .displayLine("configuration-unimplemented-backend"))
+                    .displayEntry("configuration-unimplemented-backend"))
                 // The reader's own words about why the row cannot run, carried
                 // across unchanged — a user told a row will not run is entitled
                 // to know why. THROUGH THE RENDERER, and this is the value that
@@ -697,10 +772,12 @@ public struct Capabilities: Sendable {
                 // backend nobody configured — in the one surface a caller uses
                 // to decide what to run.
                 lines.append(RenderedField(because, within: Bound.reasonBytes)
-                    .displayLine("configuration-unimplemented-backend-reason"))
+                    .displayEntry("configuration-unimplemented-backend-reason"))
             }
+            accounted.append(Answer(lines))
         }
-        return lines
+        return [.field("configuration-unimplemented-count", .count(reported.count)),
+                .list("configuration-unimplemented", accounted, spacing: .line)]
     }
 
     /// The path a user would look up in their own file to find this key: the

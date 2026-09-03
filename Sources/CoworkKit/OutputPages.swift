@@ -104,8 +104,50 @@ public struct OutputPages: Sendable {
     /// The most a caller may ask for in one page.
     public static let largestPage = 1 << 20
 
+    /// WHAT `dispatch_output` ANSWERS WITH, as data.
+    ///
+    /// `state` is the one key every answer has, because six of the seven answers
+    /// this tool can give are a state and nothing else: not ready, not sealed,
+    /// capture disabled, purged, unavailable, a legacy record that captured
+    /// nothing. Only `available` carries a page.
+    public static var schema: AnswerSchema {
+        AnswerSchema([
+            .init("state", .string, required: true),
+            .init("reason", .string),
+            .init("generation", .string),
+            .init("source", .string),
+            .init("end", .string),
+            .init("errno", .number),
+            .init("suffix", .string),
+            .init("bytes-read", .string),
+            .init("bytes-retained", .string),
+            .init("bytes-evicted", .string),
+            .init("redactions", .number),
+            .init("served", .string),
+            .init("content-encoding", .string),
+            // The base64 payload, byte for byte what the text carries.
+            .init("content", .string),
+            // The lossy view, and the marker that says it is one.
+            .init("replaced", .boolean),
+            .init("text", .string),
+            // ABSENT is how a traversal ends.
+            .init("cursor", .string),
+        ])
+    }
+
     /// One page of one channel of one dispatch.
     public func page(_ request: Request) throws(Refused) -> String {
+        try answer(request).text
+    }
+
+    /// The same page as the ONE VALUE both views come off.
+    ///
+    /// The base64 payload and the continuation are the two things this surface
+    /// exists to carry, and both travel as `exact` strings: the encoding is
+    /// cowork's own, so there is nothing to render and nothing to escape, and a
+    /// structured view that transformed either would be a page a caller could
+    /// not decode or resume from.
+    public func answer(_ request: Request) throws(Refused) -> Answer {
         // Three answers and never two. "This never happened" and "cowork cannot
         // tell you what happened" are different statements and only one of them
         // is true — and neither is "the worker said nothing", which is what a
@@ -180,7 +222,7 @@ public struct OutputPages: Sendable {
     /// The page itself, sliced tail-first out of an immutable extent.
     private func served(_ request: Request, generation: String,
                         extent: OutputGeneration.SourceExtent, bytes: Data,
-                        from resuming: OutputCursor?) -> String {
+                        from resuming: OutputCursor?) -> Answer {
         // Tail-first, for the reason the retention scar records: a worker that
         // echoes its own prompt puts the caller's own words at the head, and
         // the failure is at the END essentially by definition. So the cursor
@@ -191,17 +233,18 @@ public struct OutputPages: Sendable {
         let start = max(0, end - size)
         let slice = bytes[bytes.startIndex.advanced(by: start)..<bytes.startIndex.advanced(by: end)]
 
-        var fields: [(String, String)] = [
-            ("state", "available"),
-            ("generation", generation),
-            ("source", request.source.rawValue),
-            ("end", extent.end),
+        var fields: [Answer.Entry] = [
+            .field("state", .exact("available")),
+            .field("generation", .exact(generation)),
+            .field("source", .exact(request.source.rawValue)),
+            .field("end", .exact(extent.end)),
         ]
-        if let number = extent.errno { fields.append(("errno", "\(number)")) }
-        fields.append(("suffix", extent.ending.suffixIsComplete ? "complete" : "unknown"))
-        fields.append(("bytes-read", "\(extent.bytesRead)"))
-        fields.append(("bytes-retained", "\(extent.length)"))
-        fields.append(("bytes-evicted", "\(extent.bytesEvicted)"))
+        if let number = extent.errno { fields.append(.field("errno", .count(Int(number)))) }
+        fields.append(.field("suffix",
+                             .exact(extent.ending.suffixIsComplete ? "complete" : "unknown")))
+        fields.append(.field("bytes-read", .exact("\(extent.bytesRead)")))
+        fields.append(.field("bytes-retained", .exact("\(extent.length)")))
+        fields.append(.field("bytes-evicted", .exact("\(extent.bytesEvicted)")))
         // ADR 006 clause 7's second half, in BOTH views: the bytes served are
         // redacted whichever view served them, so a caller reading either is
         // owed the same fact. A count and never a sample — nothing about the
@@ -213,7 +256,7 @@ public struct OutputPages: Sendable {
         // before these bytes were sealed, so a page cannot tell which of them
         // fell in its own slice — and a number that shrank as a caller paged
         // backwards would be a different claim on every page.
-        fields.append(("redactions", "\(extent.redactions ?? 0)"))
+        fields.append(.field("redactions", .count(extent.redactions ?? 0)))
         // WHICH ANSWER THIS SURFACE IS SERVING, in the same word `status` uses
         // for the same question.
         //
@@ -228,7 +271,7 @@ public struct OutputPages: Sendable {
         // Measured against the built binary at `ba886c6`: for one settled
         // `stream_json_result` dispatch this surface served 258 bytes and
         // `status` served 48, and nothing on either named the difference.
-        fields.append(("served", "transcript"))
+        fields.append(.field("served", .exact("transcript")))
 
         var text: String?
         if request.asText {
@@ -236,36 +279,41 @@ public struct OutputPages: Sendable {
             // QUIETLY lossy: ADR 020 clause 9 forbids replacement without a
             // marker, not the replacement itself.
             let strict = String(bytes: slice, encoding: .utf8)
-            fields.append(("content-encoding", "none"))
-            fields.append(("replaced", strict == nil ? "true" : "false"))
+            fields.append(.field("content-encoding", .exact("none")))
+            fields.append(.field("replaced", .flag(strict == nil)))
             text = strict ?? String(decoding: slice, as: UTF8.self)
         } else {
             // Base64 under an explicit encoding, because JSON cannot carry
             // arbitrary bytes as a string and a per-page decode would emit
             // replacement characters wherever a scalar spans two pages.
-            fields.append(("content-encoding", "base64"))
-            fields.append(("content", Data(slice).base64EncodedString()))
+            //
+            // The SAME base64 in both views, byte for byte. It is cowork's own
+            // encoding of the worker's bytes, so it is `exact`: a structured
+            // view that escaped, framed or re-encoded it would be a page that
+            // does not decode.
+            fields.append(.field("content-encoding", .exact("base64")))
+            fields.append(.field("content", .exact(Data(slice).base64EncodedString())))
         }
         // One `cursor` line, at the end, and ONLY when more remains: its
         // absence is how a traversal ends.
         if start > 0 {
-            fields.append(("cursor", OutputCursor(dispatch: request.id.value,
-                                                  generation: generation,
-                                                  source: request.source.rawValue,
-                                                  position: start).token))
+            fields.append(.field("cursor",
+                                 .exact(OutputCursor(dispatch: request.id.value,
+                                                     generation: generation,
+                                                     source: request.source.rawValue,
+                                                     position: start).token)))
         }
-
-        var page = fields.map { "\($0.0): \($0.1)" }.joined(separator: "\n")
-        if let text { page += "\n--- text ---\n" + text }
-        return page
+        if let text { fields.append(.fenced("text", text)) }
+        return Answer(fields)
     }
 
-    private static func rendered(_ fields: [String: String]) -> String {
+    private static func rendered(_ fields: [String: String]) -> Answer {
         // `state` first, always: it is the word a caller branches on before
         // reading anything else.
         let order = ["state", "reason"]
-        return order.compactMap { key in fields[key].map { "\(key): \($0)" } }
-            .joined(separator: "\n")
+        return Answer(order.compactMap { key in
+            fields[key].map { Answer.Entry.field(key, .exact($0)) }
+        })
     }
 }
 

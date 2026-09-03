@@ -878,6 +878,109 @@ public extension DispatchStatus {
         return Answer(lines)
     }
 
+    /// WHAT A STATUS REPLY LOOKS LIKE AS DATA — declared here, beside the
+    /// function that renders it.
+    ///
+    /// **`required` is thirteen keys out of seventy, and that is honest rather
+    /// than lazy.** Almost everything cowork reports about a dispatch is
+    /// conditional: no verdict while it runs, no `origin-*` on a record written
+    /// before origins existed, no transcript until the capture settles, no
+    /// liveness once it has ended. A schema promising any of those would teach a
+    /// client to read a key that will not be there.
+    ///
+    /// Shared by `dispatch_status`, `dispatch_wait`, `dispatch_cancel` and
+    /// `dispatch_finish`, because they share the renderer. A second list for the
+    /// other three would be three more places to forget a field.
+    static var schema: AnswerSchema {
+        AnswerSchema([
+            // The control region.
+            .init("next", .string),
+            .init("monitor", .string),
+            .init("monitor-bound", .string),
+            .init("id", .string, required: true),
+            .init("next-for", .string, required: true),
+            .init("state", .string, required: true),
+            .init("backend", .string, required: true),
+            .init("model", .string),
+            .init("effort", .string),
+            .init("configuration-snapshot-revision", .string),
+        ]
+        + DispatchOrigin.schemaProperties
+        + [
+            .init("role", .string),
+            .init("role-origin", .string),
+            .init("role-digest", .string),
+            .init("workspace", .string, required: true),
+            .init("workspace-semantics", .string),
+            .init("wait-expired-after", .string),
+            .init("waits-expired", .number),
+            .init("awaiting-input", .string),
+            // The worker's own account of stopping, under the key its ending
+            // names. Two keys and never both.
+            .init("needs-input", .string),
+            .init("blocked", .string),
+            .init("intent-display", .string, required: true),
+            .init("task-display", .string, required: true),
+            .init("task-characters", .number, required: true),
+            .init("task-elided-characters", .number, required: true),
+            .init("task-bound-by", .string, required: true),
+            .init("task-info", .string, required: true),
+            .init("session-driver", .string),
+            .init("session-driver-version", .string),
+            .init("session-driver-fingerprint", .string),
+            .init("current-turn", .number),
+            .init("last-successful-turn", .number),
+            .init("input-transfer", .string),
+            .init("awaiting-reply-to-turn", .number),
+            .init("verdict", .string),
+            .init("timeout-limit", .string),
+            .init("timeout-phase", .string),
+            .init("cancellation-cause", .string),
+            .init("diagnostic", .strings),
+            .init("standing.requested", .number),
+            .init("standing.written", .string),
+            .init("standing.offered", .string),
+            .init("standing.load", .string),
+            .init("standing.cleanup", .string),
+            .init("endpoint.standing-in-request", .boolean),
+            .init("containment", .string, required: true),
+            .init("output", .string, required: true),
+            .init("served", .string),
+        ]
+        + UsageEvidence.schemaProperties
+        + [
+            .init("teardown", .string),
+            // An ARRAY even when one word was stated: `teardown-hook` is said
+            // at two places the text keeps apart.
+            .init("teardown-hook", .strings),
+            .init("teardown-hook-exit", .number),
+            .init("teardown-hook-diagnostics", .string),
+            .init("teardown-reclaim", .string),
+            .init("teardown-held-by", .string),
+            .init("attempt-of", .string),
+            .init("predecessor-fingerprint", .string),
+            .init("current-fingerprint", .string),
+            .init("continuation-handle-sent", .string),
+            .init("continuation-handle-returned", .string),
+            .init("continuation", .string),
+            .init("continuation-handle", .string),
+            .init("continuation-witness", .string),
+            .init("output-dropped-bytes", .number),
+            .init("output-not-text", .string),
+            .init("output-redactions", .number),
+            // The fenced regions: somebody else's bytes, whole.
+            .init("stdout", .string),
+            .init("stderr", .string),
+            .init("standing", .string),
+            .init("task", .string),
+            .init("liveness", .object(AnswerSchema([
+                .init("worker-output", .string, required: true),
+                .init("mirror-published-ago", .string, required: true),
+                .init("mirror", .string, required: true),
+            ]))),
+        ])
+    }
+
     /// One duration, to a tenth of a second, in the one spelling this surface
     /// uses. Built by hand rather than through a formatter because a locale that
     /// writes `0,0` would hand a caller a value it cannot parse back.

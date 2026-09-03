@@ -126,6 +126,80 @@ public enum CoworkTool: String, CaseIterable, Sendable {
 }
 
 public extension CoworkTool {
+    /// WHAT THIS TOOL'S STRUCTURED ANSWER LOOKS LIKE.
+    ///
+    /// Here for the reason the names and the titles are here: both layers read
+    /// it, and a schema declared in the transport would be a second spelling of
+    /// every key. Each arm points at the schema its own renderer declares beside
+    /// the code that renders it, so there is one list per surface and nowhere to
+    /// put a second.
+    ///
+    /// The four tools that share `DispatchStatus`'s renderer share its schema,
+    /// which is not a shortcut: a separate list for each would be three more
+    /// places to forget a field the renderer had grown.
+    var outputSchema: AnswerSchema {
+        switch self {
+        case .start, .resume: Self.mintSchema
+        case .status, .wait, .cancel, .finish: DispatchStatus.schema
+        case .reply: Self.replySchema
+        case .output: OutputPages.schema
+        case .list: Listing.pageSchema
+        case .tags: Listing.tagsPageSchema
+        case .backends: Capabilities.schema
+        case .models: Catalogue.schema
+        case .prove: Hands.schema
+        }
+    }
+
+    /// The lines every reply that can return while its dispatch is STILL LIVE
+    /// puts first: the call that advances it, the command that watches it, and
+    /// the dispatch both are about.
+    ///
+    /// Optional but for the last, because cowork states a directive only where
+    /// it established one — a dispatch nothing advances is told nothing, and an
+    /// endpoint dispatch has no mirror to watch.
+    static var directiveProperties: [AnswerSchema.Property] {
+        [.init("next", .string),
+         .init("monitor", .string),
+         .init("monitor-bound", .string),
+         .init("next-for", .string, required: true)]
+    }
+
+    /// What `dispatch_start` and `dispatch_resume` answer with: the directive,
+    /// and the identifier every later call names.
+    static var mintSchema: AnswerSchema {
+        AnswerSchema(directiveProperties + [.init("id", .string, required: true)])
+    }
+
+    /// What `dispatch_reply` answers with. It is an ADMISSION and not a
+    /// delivery, and the schema says so by carrying no word about the worker:
+    /// the turn was committed durably and its transfer is still pending.
+    static var replySchema: AnswerSchema {
+        AnswerSchema(directiveProperties + [
+            .init("reply-admission", .string, required: true),
+            .init("in-response-to-turn", .number, required: true),
+            .init("turn-id", .number, required: true),
+            .init("input-transfer", .string, required: true),
+        ])
+    }
+
+    /// What a ROLE tool answers with: everything `dispatch_start` says, plus
+    /// which template composed this and the exact task it produced.
+    ///
+    /// `standing` only where the role carries its own — the prose the worker
+    /// will have in front of it on every turn, put in front of the caller before
+    /// the work runs.
+    static var roleSchema: AnswerSchema {
+        AnswerSchema(directiveProperties + [
+            .init("id", .string, required: true),
+            .init("role", .string, required: true),
+            .init("role-origin", .string, required: true),
+            .init("role-digest", .string, required: true),
+            .init("standing", .string),
+            .init("task", .string, required: true),
+        ])
+    }
+
     /// Every name this build serves.
     static var served: Set<String> { Set(allCases.map(\.rawValue)) }
 

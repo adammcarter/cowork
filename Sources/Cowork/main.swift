@@ -633,14 +633,18 @@ struct ToolVocabulary {
     }
 
     func serving(_ description: String) -> Tool {
-        // The title and the hints come from `CoworkTool`, never from here: a
-        // second place to write them is a second place for them to disagree
-        // with the name they belong to.
+        // The title, the hints and the OUTPUT SCHEMA come from `CoworkTool`,
+        // never from here: a second place to write them is a second place for
+        // them to disagree with the name they belong to.
         guard let known = CoworkTool(rawValue: tool) else {
             // A role tool, which has no entry in the core registry. It keeps
             // the name as its own title rather than gaining a sentence cowork
-            // would have to invent from a template somebody else wrote.
-            return Tool(name: tool, description: description, inputSchema: inputSchema)
+            // would have to invent from a template somebody else wrote — and it
+            // answers in the shape every role tool answers in, which is one
+            // dispatch's mint plus the template that composed it.
+            return Tool(name: tool, description: description,
+                        inputSchema: inputSchema,
+                        outputSchema: schema(CoworkTool.roleSchema))
         }
         return Tool(name: tool, title: known.title, description: description,
                     inputSchema: inputSchema,
@@ -648,7 +652,8 @@ struct ToolVocabulary {
                                        readOnlyHint: known.isReadOnly,
                                        destructiveHint: known.isDestructive,
                                        idempotentHint: known.isIdempotent,
-                                       openWorldHint: known.isOpenWorld))
+                                       openWorldHint: known.isOpenWorld),
+                    outputSchema: schema(known.outputSchema))
     }
 
     /// The refusal, or nil when every key is one this tool declares.
@@ -1401,13 +1406,53 @@ await server.withMethodHandler(ListTools.self) { _ in
 /// on the difference the ADRs draw without parsing English. The protocol has
 /// only "this is an error"; the tag is what carries the rest.
 func failed(_ kind: String, _ message: String) -> CallTool.Result {
+    // NO STRUCTURED CONTENT, deliberately. A refusal is not an instance of the
+    // tool's output schema — a client validating one against it would reject
+    // cowork's own message — and the two words a caller branches on, `refused`
+    // and `fault`, are already carried where they always were.
     CallTool.Result(content: [.text(text: "\(kind): \(message)",
                                     annotations: nil, _meta: nil)], isError: true)
 }
 
-func succeeded(_ message: String) -> CallTool.Result {
-    CallTool.Result(content: [.text(text: message, annotations: nil, _meta: nil)], isError: false)
+/// One answer, both ways: the text a person reads, and the same value as data.
+///
+/// The two cannot come apart, because they are two views of ONE `Answer` that
+/// CoworkKit built. Nothing here re-derives anything — this file joins and
+/// converts, exactly as it always has.
+func succeeded(_ answer: Answer) -> CallTool.Result {
+    // The optional is spelled out because the SDK carries two initialisers here
+    // — one taking a `Value?` and one taking anything `Codable` and encoding it
+    // — and a bare `Value` picks the throwing generic. This is the one that
+    // hands the value across as it stands.
+    let structured: Value? = value(answer.structured)
+    return CallTool.Result(content: [.text(text: answer.text,
+                                           annotations: nil, _meta: nil)],
+                           structuredContent: structured,
+                           isError: false)
 }
+
+/// CoworkKit's value tree as the SDK's.
+///
+/// Total and mechanical, which is what makes it safe to have at all: there is
+/// no branch here that could decide anything, so nothing in this conversion can
+/// disagree with the answer it converts. `CoworkKit` cannot import MCP — what
+/// the tools mean lives there and the transport lives here — so the crossing
+/// happens once, in five lines.
+func value(_ answer: AnswerValue) -> Value {
+    switch answer {
+    case let .string(text): .string(text)
+    case let .number(number): .int(number)
+    case let .boolean(state): .bool(state)
+    case let .list(values): .array(values.map(value))
+    case let .object(members):
+        .object(Dictionary(members.map { ($0.key, value($0.value)) },
+                           uniquingKeysWith: { _, last in last }))
+    }
+}
+
+/// A schema as the SDK carries one. The same conversion, so a tool's declared
+/// shape and its answers are serialised by one function.
+func schema(_ schema: AnswerSchema) -> Value { value(schema.document) }
 
 /// The lines every tool that can return while its dispatch is still live puts
 /// FIRST — the directive, and the dispatch it is about.
@@ -1422,7 +1467,7 @@ func succeeded(_ message: String) -> CallTool.Result {
 /// A dispatch that had already ended by the time its identifier came back is a
 /// dispatch nothing advances, and telling its caller to wait would be cowork
 /// stating something it had not established.
-func directing(_ id: DispatchID) -> [String] {
+func directing(_ id: DispatchID) -> [Answer.Entry] {
     // The record cannot be read? Then cowork has established nothing about what
     // advances this and says nothing about it. Never a directive derived from a
     // guess, which is the same class of defect as calling an unreadable key a
@@ -1436,10 +1481,9 @@ func directing(_ id: DispatchID) -> [String] {
     // command itself will search, which is the same root this file computes at
     // the top with byte-identical logic. Mint and command therefore cannot
     // disagree about whether there is anything to watch.
-    let directive = MonitorDirective.rendered(for: id)
-    return (next.map { ["next: \($0)"] } ?? [])
-        + (directive.map { [$0] } ?? [])
-        + ["next-for: \(id.value)"]
+    return (next.map { [Answer.Entry.field("next", .exact($0))] } ?? [])
+        + MonitorDirective.entries(for: id)
+        + [.field("next-for", .exact(id.value))]
 }
 
 /// What `dispatch` and `follow_up` answer with: the directive, the identifier,
@@ -1450,11 +1494,11 @@ func directing(_ id: DispatchID) -> [String] {
 /// that looked anywhere else for a directive would accept a forged one. It moves
 /// into a field of its own. The cost is real, was named in advance, and is paid
 /// by every caller that used to read a mint reply whole.
-func minted(_ id: DispatchID) -> String {
+func minted(_ id: DispatchID) -> Answer {
     let lines = directing(id)
-    return (lines.prefix(lines.count - 1)
-        + ["id: \(id.value)"]
-        + lines.suffix(1)).joined(separator: "\n")
+    return Answer(Array(lines.prefix(lines.count - 1))
+        + [.field("id", .exact(id.value))]
+        + Array(lines.suffix(1)))
 }
 
 /// What a role tool answers with: everything `dispatch` says, plus which
@@ -1475,16 +1519,16 @@ func minted(_ id: DispatchID) -> String {
 /// Ordered BEFORE the task and after every field cowork writes, for the same
 /// reason the task is last: both sections carry text cowork did not author.
 func mintedRole(_ id: DispatchID, _ role: Role, task: String,
-                standing: String?) -> String {
+                standing: String?) -> Answer {
     let lines = directing(id)
-    return (lines.prefix(lines.count - 1)
-        + ["id: \(id.value)",
-           "role: \(role.name)",
-           "role-origin: \(role.origin.rawValue)",
-           "role-digest: \(role.digest)"]
-        + lines.suffix(1)
-        + (standing.map { ["--- standing ---", $0] } ?? [])
-        + ["--- task ---", task]).joined(separator: "\n")
+    return Answer(Array(lines.prefix(lines.count - 1))
+        + [.field("id", .exact(id.value)),
+           .field("role", .exact(role.name)),
+           .field("role-origin", .exact(role.origin.rawValue)),
+           .field("role-digest", .exact(role.digest))]
+        + Array(lines.suffix(1))
+        + (standing.map { [Answer.Entry.fenced("standing", $0)] } ?? [])
+        + [.fenced("task", task)])
 }
 
 /// How long `wait` holds when the caller named no limit.
@@ -2072,12 +2116,12 @@ func replied(_ arguments: [String: Value]) async -> CallTool.Result {
         // `awaiting_input` and then left it out of the carriers, which is the
         // original bug one step later: obey the directive and you are stranded,
         // worker live and nothing telling you what advances it.
-        return succeeded((directing(id) + ["""
-        reply-admission: committed
-        in-response-to-turn: \(admission.inResponseTo)
-        turn-id: \(admission.turnID)
-        input-transfer: pending
-        """]).joined(separator: "\n"))
+        return succeeded(Answer(directing(id) + [
+            .field("reply-admission", .exact("committed")),
+            .field("in-response-to-turn", .count(admission.inResponseTo)),
+            .field("turn-id", .count(admission.turnID)),
+            .field("input-transfer", .exact("pending")),
+        ]))
     case let .failure(refusal):
         return failed("refused", refusal.message)
     }
@@ -2175,7 +2219,7 @@ func reported(_ arguments: [String: Value],
         // exact task goes when one was asked for: this file passes the decision
         // along and does not make it.
         return succeeded(try status.of(value)
-            .rendered(after: expiry, includingExactTask: detail == .withFullTask))
+            .answer(after: expiry, includingExactTask: detail == .withFullTask))
     } catch let refusal as Status.Refused {
         switch refusal {
         case let .noSuchDispatch(id): return failed("refused", "no such dispatch: \(id.value)")
@@ -2307,23 +2351,24 @@ func listed(_ arguments: [String: Value]) -> CallTool.Result {
             // progress, then the continuation when more remain. The progress
             // line appears on FILTERED pages only — an unfiltered page below
             // stays byte-identical to what shipped.
-            var pieces = page.rows.map(\.rendered)
-            pieces.append("advanced-this-page: \(page.advancedThisPage)")
+            var pieces: [Answer.Entry] = [.list("dispatches", page.rows.map(\.answer))]
+            pieces.append(.field("advanced-this-page", .count(page.advancedThisPage),
+                                 spacing: .block))
             if let next = page.nextCursor {
-                pieces.append("cursor: \(next)")
+                pieces.append(.field("cursor", .exact(next), spacing: .block))
             }
-            return succeeded(pieces.joined(separator: "\n\n"))
+            return succeeded(Answer(pieces))
         }
         let page = try listing.page(after: cursor, maxRows: maxRows)
         // Rows apart by a blank line; one `cursor` line at the end, and ONLY
-        // when more remain — its absence is how a traversal ends. The line
-        // spelling is CoworkKit's (`DispatchRow.rendered`); this layer only
-        // joins pieces, so nothing here decides anything.
-        var text = page.rows.map(\.rendered).joined(separator: "\n\n")
+        // when more remain — its absence is how a traversal ends. The row
+        // spelling is CoworkKit's (`DispatchRow.answer`); this layer only joins
+        // pieces, so nothing here decides anything.
+        var pieces: [Answer.Entry] = [.list("dispatches", page.rows.map(\.answer))]
         if let next = page.nextCursor {
-            text += (text.isEmpty ? "" : "\n\n") + "cursor: \(next)"
+            pieces.append(.field("cursor", .exact(next), spacing: .block))
         }
-        return succeeded(text)
+        return succeeded(Answer(pieces))
     } catch let refusal as ListFilter.Refusal {
         // A declared argument whose VALUE cowork cannot answer — a different
         // contract from the stray-key refusal above, and the message keeps
@@ -2371,11 +2416,11 @@ func listedTags(_ arguments: [String: Value]) -> CallTool.Result {
 
     do {
         let page = try listing.currentTags(sessionRoot: sessionRoot, after: cursor, maxRows: maxRows)
-        var text = page.rows.map(\.rendered).joined(separator: "\n\n")
+        var pieces: [Answer.Entry] = [.list("tags", page.rows.map(\.answer))]
         if let next = page.nextCursor {
-            text += (text.isEmpty ? "" : "\n\n") + "cursor: \(next)"
+            pieces.append(.field("cursor", .exact(next), spacing: .block))
         }
-        return succeeded(text)
+        return succeeded(Answer(pieces))
     } catch let refusal as Listing.Refused {
         switch refusal {
         case let .cursorInvalid(reason):
@@ -2407,8 +2452,8 @@ func enumerated(_ arguments: [String: Value]) async -> CallTool.Result {
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try await capabilities.rendered(narrowedTo: backend,
-                                                         credentials: providerCredentials))
+        return succeeded(try await capabilities.answer(narrowedTo: backend,
+                                                       credentials: providerCredentials))
     } catch {
         return failed("refused", error.message)
     }
@@ -2429,8 +2474,8 @@ func catalogued(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await catalogue.rendered(narrowedTo: backend,
-                                                      credentials: providerCredentials))
+        return succeeded(try await catalogue.answer(narrowedTo: backend,
+                                                    credentials: providerCredentials))
     } catch {
         return failed("refused", error.text)
     }
@@ -2450,7 +2495,7 @@ func proven(_ arguments: [String: Value]) async -> CallTool.Result {
     }
 
     do {
-        return succeeded(try await hands.rendered(for: backend))
+        return succeeded(try await hands.answer(for: backend))
     } catch {
         return failed("refused", error.message)
     }
@@ -2573,7 +2618,7 @@ func paged(_ arguments: [String: Value]) -> CallTool.Result {
     do {
         // The rendering is CoworkKit's, so what a caller is told is decided
         // where it can be tested without a transport.
-        return succeeded(try pages.page(OutputPages.Request(
+        return succeeded(try pages.answer(OutputPages.Request(
             id: DispatchID(value: value), source: source, cursor: cursor,
             maxBytes: maxBytes, asText: asText)))
     } catch {

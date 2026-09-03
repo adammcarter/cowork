@@ -535,7 +535,11 @@ public struct DispatchRow: Equatable, Sendable {
     /// `dispatch`. The exact task, path and backend stay behind `status`.
     /// `task-bytes`, `task-truncated` and `workspace-truncated` keep their
     /// names because they never lied: they state facts about the RAW values.
-    public var rendered: String {
+    public var rendered: String { answer.text }
+
+    /// The same row as the ONE VALUE both views come off — the text the page
+    /// budget is measured against, and the object a caller reads.
+    public var answer: Answer {
         switch kind {
         case let .damaged(code, detail):
             // A fixed code PLUS a detail: the detail has to be there, or a
@@ -543,62 +547,115 @@ public struct DispatchRow: Equatable, Sendable {
             // one or why. Trusted bare — no escaping, no frame — because
             // `DamageDetail` is closed to fixed ASCII and bounded integers;
             // an arbitrary string cannot get in to need either.
-            return ["id: \(id)",
-                    "error: \(code.rawValue)",
-                    "detail: \(detail.text)"].joined(separator: "\n")
+            return Answer([.field("id", .exact(id)),
+                           .field("error", .exact(code.rawValue)),
+                           .field("detail", .exact(detail.text))])
         case let .dispatch(facts):
-            var lines = ["id: \(id)",
-                        "backend-display: \(facts.backend.wire)",
-                        "state: \(facts.state)",
-                        "generation: \(facts.generation)"]
+            var lines: [Answer.Entry] = [
+                .field("id", .exact(id)),
+                .field("backend-display", facts.backend.displayScalar),
+                .field("state", .exact(facts.state)),
+                .field("generation", .exact("\(facts.generation)")),
+            ]
             if let verdict = facts.verdict {
-                lines.append("verdict: \(verdict)")
+                lines.append(.field("verdict", .exact(verdict)))
             }
             // `none applied` travels bare, outside any frame: they are the
             // renderer's own words for a choice somebody made, not a rendering
             // of caller text — exempt for the same reason the damage detail
             // and the cursor are.
-            lines += ["containment: \(facts.containment)",
-                      "settlement: \(facts.settlement)",
-                      "persistence: \(facts.persistence)",
-                      "intent-display: \(facts.intent?.wire ?? "none supplied")",
-                      "task-display: \(facts.task.wire)",
-                      "task-bytes: \(facts.taskBytes)",
-                      "task-truncated: \(facts.task.truncated)",
-                      "workspace-display: \(facts.workspace?.wire ?? "none applied")",
-                      "workspace-truncated: \(facts.workspace?.truncated ?? false)"]
-            lines.append(contentsOf: facts.tags.map { "tag-display: \($0.wire)" })
+            lines += [
+                .field("containment", .exact(facts.containment)),
+                .field("settlement", .exact(facts.settlement)),
+                .field("persistence", .exact(facts.persistence)),
+                .field("intent-display",
+                       facts.intent?.displayScalar ?? .exact("none supplied")),
+                .field("task-display", facts.task.displayScalar),
+                .field("task-bytes", .count(facts.taskBytes)),
+                .field("task-truncated", .flag(facts.task.truncated)),
+                .field("workspace-display",
+                       facts.workspace?.displayScalar ?? .exact("none applied")),
+                .field("workspace-truncated", .flag(facts.workspace?.truncated ?? false)),
+            ]
+            // An ARRAY in the structure, for the reason each label is rendered
+            // independently on the wire: a separator can never become part of,
+            // or be forged by, a tag — and a key stated twice is a key an
+            // object cannot hold.
+            lines.append(.repeated("tag-display", facts.tags.map(\.displayScalar)))
             // LAST, and only for a declared record: the exact-grammar pin on
             // the v5 row covers every undeclared record, and appending after
             // the pinned keys is what lets the word exist without moving it.
             if let teardown = facts.teardown {
-                lines.append("teardown: \(teardown)")
+                lines.append(.field("teardown", .exact(teardown)))
             }
             if let origin = facts.origin {
-                lines.append("origin-process-id: \(origin.processID)")
-                lines.append("origin-started-at-seconds: \(origin.startedAt.seconds)")
-                lines.append("origin-started-at-microseconds: \(origin.startedAt.microseconds)")
-                lines.append("origin-launcher-process-id: \(origin.launcherProcessID.map { String($0) } ?? "none observed")")
-                lines.append("origin-launcher-command-display: "
-                    + (origin.launcherCommand.map { HostileScalars.escaping($0) }
-                       ?? "none observed"))
-                lines.append("origin-terminal-display: "
-                    + (origin.terminal.map { HostileScalars.escaping($0) }
-                       ?? "none observed"))
-                lines.append("origin-tmux-pane-display: "
-                    + (origin.tmuxPane.map { HostileScalars.escaping($0) }
-                       ?? "none observed"))
-                lines.append("origin-working-directory-display: "
-                    + HostileScalars.escaping(origin.workingDirectory))
-                lines.append("origin-agent-provider-display: "
-                    + (origin.agentSession.map { HostileScalars.escaping($0.providerID) }
-                       ?? "none observed"))
-                lines.append("origin-agent-session-display: "
-                    + (origin.agentSession.map { HostileScalars.escaping($0.nativeSessionID) }
-                       ?? "none observed"))
+                // The SAME eleven lines `status` states, from one spelling.
+                // They were two byte-identical copies with no reason to differ
+                // and every freedom to.
+                lines += DispatchOrigin.entries(of: origin)
             }
-            return lines.joined(separator: "\n")
+            return Answer(lines)
         }
+    }
+}
+
+public extension DispatchRow {
+    /// One row as data — the union of a readable row and a damaged one.
+    ///
+    /// ONE schema and not two, because a page carries both kinds and a caller
+    /// reads the array without choosing which it is about to meet. `id` is the
+    /// only key both shapes always state; `error` and `detail` are how a damaged
+    /// row says what it is, and their absence is how a readable one does.
+    static var schema: AnswerSchema {
+        AnswerSchema([
+            .init("id", .string, required: true),
+            .init("error", .string),
+            .init("detail", .string),
+            .init("backend-display", .string),
+            .init("state", .string),
+            .init("generation", .string),
+            .init("verdict", .string),
+            .init("containment", .string),
+            .init("settlement", .string),
+            .init("persistence", .string),
+            .init("intent-display", .string),
+            .init("task-display", .string),
+            .init("task-bytes", .number),
+            .init("task-truncated", .boolean),
+            .init("workspace-display", .string),
+            .init("workspace-truncated", .boolean),
+            .init("tag-display", .strings),
+            .init("teardown", .string),
+            // Only a FILTERED page states these, and only about a candidate
+            // whose membership cowork could not establish.
+            .init("filter-membership", .string),
+            .init("filter-unknown-fields", .string),
+        ] + DispatchOrigin.schemaProperties)
+    }
+}
+
+public extension Listing {
+    /// A page of rows. The rows are an ARRAY under a key the wire spells with a
+    /// blank line between blocks — the one thing the structure has to name that
+    /// the text does not, and it names nothing new.
+    static var pageSchema: AnswerSchema {
+        AnswerSchema([
+            .init("dispatches", .list(DispatchRow.schema), required: true),
+            // Only a filtered page owes the caller its proof of progress.
+            .init("advanced-this-page", .number),
+            // ABSENT is how a traversal ends, here exactly as on the wire.
+            .init("cursor", .string),
+        ])
+    }
+
+    static var tagsPageSchema: AnswerSchema {
+        AnswerSchema([
+            .init("tags", .list(AnswerSchema([
+                .init("tag-display", .string, required: true),
+                .init("workers", .number, required: true),
+            ])), required: true),
+            .init("cursor", .string),
+        ])
     }
 }
 
@@ -669,12 +726,18 @@ public struct Listing: Sendable {
             /// bounded `filter-unknown-fields` list. Damage lines stay —
             /// what broke and what that meant for THIS query are different
             /// facts, and the combination is the useful one.
-            public var rendered: String {
-                guard let unknownFields else { return row.rendered }
-                return row.rendered
-                    + "\nfilter-membership: unknown"
-                    + "\nfilter-unknown-fields: "
-                    + unknownFields.map(\.rawValue).joined(separator: ",")
+            public var rendered: String { answer.text }
+
+            public var answer: Answer {
+                guard let unknownFields else { return row.answer }
+                // ONE `exact` string and not a list, because the text spells it
+                // as one comma-separated value and the two views may not
+                // disagree about what a field is.
+                return Answer(row.answer.entries + [
+                    .field("filter-membership", .exact("unknown")),
+                    .field("filter-unknown-fields",
+                           .exact(unknownFields.map(\.rawValue).joined(separator: ","))),
+                ])
             }
         }
 
@@ -703,8 +766,11 @@ public struct Listing: Sendable {
             private let tag: RenderedField
             public let workers: Int
 
-            public var rendered: String {
-                "tag-display: \(tag.wire)\nworkers: \(workers)"
+            public var rendered: String { answer.text }
+
+            public var answer: Answer {
+                Answer([.field("tag-display", tag.displayScalar),
+                        .field("workers", .count(workers))])
             }
 
             fileprivate init(tag: String, workers: Int) {

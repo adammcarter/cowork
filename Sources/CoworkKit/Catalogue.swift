@@ -140,8 +140,9 @@ public struct Catalogue: Sendable {
         /// the two can differ: the answer is bounded, and a count that
         /// disagreed with the lines under it would tell a caller a list is
         /// complete when what they can see is not.
-        func head(showing count: Int) -> String {
-            var lines = ["backend-id: \(backend)", "listing: \(listing.rawValue)"]
+        func head(showing count: Int) -> [Answer.Entry] {
+            var lines: [Answer.Entry] = [.field("backend-id", .exact(backend)),
+                                         .field("listing", .exact(listing.rawValue))]
             if let fault {
                 // The word alone, so a caller can compare it for equality
                 // against a closed vocabulary rather than parse English out of
@@ -150,30 +151,35 @@ public struct Catalogue: Sendable {
                 // because "you never set this" is useless without saying WHICH,
                 // and a fault word that sometimes carries a value and sometimes
                 // does not is a word nobody can match on.
-                lines.append("listing-fault: \(fault.rawValue)")
-                if let detail { lines.append("listing-fault-value: \(detail)") }
+                lines.append(.field("listing-fault", .exact(fault.rawValue)))
+                if let detail {
+                    lines.append(.field("listing-fault-value", .exact(detail)))
+                }
             }
             switch listing {
             case .catalogue:
-                lines.append("model-count: \(count)")
+                lines.append(.field("model-count", .count(count)))
                 // AFTER the count and before the models, so a reader meets the
                 // row's own facts before its list. Rendered even when the
                 // budget showed no models: which model runs by default is
                 // something cowork established, and dropping it because the
                 // lines did not fit would lose a fact to a byte bound.
-                if let defaultModel { lines.append("default-model-id: \(defaultModel)") }
+                if let defaultModel {
+                    lines.append(.field("default-model-id", .exact(defaultModel)))
+                }
             case .transcribed:
                 // A DIFFERENT KEY from `model-count`, deliberately. A reader
                 // who matched on `model-count` would otherwise be handed a
                 // number of sentences and told it was a number of models.
-                lines.append("printed-line-count: \(count)")
+                lines.append(.field("printed-line-count", .count(count)))
             case .unavailable, .notQueried:
                 break
             }
-            return lines.joined(separator: "\n")
+            return lines
         }
 
         var text: String { rendering(atMost: Int.max).text }
+        var answer: Answer { rendering(atMost: Int.max).answer }
 
         /// One model as the lines that describe it, kept together.
         ///
@@ -186,40 +192,60 @@ public struct Catalogue: Sendable {
         /// `model-id` already makes — an effort is a value a caller feeds back
         /// into `dispatch`, so it is exact bytes rather than an item inside a
         /// separated list nobody can unambiguously split.
-        private func block(for model: ListedModel) -> [String] {
-            var lines = ["model-id: \(model.id)"]
+        private func block(for model: ListedModel) -> Answer {
+            var lines: [Answer.Entry] = [.field("model-id", .exact(model.id))]
             if let effort = model.defaultEffort {
-                lines.append("model-default-effort: \(effort)")
+                lines.append(.field("model-default-effort", .exact(effort)))
             }
-            lines += model.efforts.map { "model-effort: \($0)" }
-            return lines
+            // The efforts NEST under the model whose line they follow, in both
+            // views. That is what the text's block already says — a budget that
+            // cut between `model-id` and its efforts would attach them to the
+            // previous model — and a structure that flattened them into one
+            // list per backend would do exactly what the budget refuses to.
+            lines.append(.repeated("model-effort",
+                                   model.efforts.map { Answer.Scalar.exact($0) }))
+            return Answer(lines)
         }
 
         /// This row inside a byte budget: every model's block whole, or none of
         /// it; every printed line whole, or none of it.
-        func rendering(atMost budget: Int) -> (text: String, spent: Int) {
-            let units: [[String]]
+        ///
+        /// The budget is spent against the SAME machinery that renders — each
+        /// unit's own `Answer.text`, measured in the bytes it will occupy — so
+        /// the count the head states and the blocks below it cannot come apart.
+        func rendering(atMost budget: Int) -> (text: String, spent: Int, answer: Answer) {
+            let units: [Answer]
+            let key: String
             switch listing {
-            case .catalogue: units = models.map(block(for:))
+            case .catalogue:
+                units = models.map(block(for:))
+                key = "models"
             case .transcribed:
-                units = lines.map { ["printed-line: \(HostileScalars.escaping($0))"] }
+                // NOT put through the renderable rule: a transcript announces
+                // itself as the program's own words under a key of its own, so
+                // a hostile scalar is shown as a visible escape in the text —
+                // and carried whole as data, because a member cannot forge a
+                // field.
+                units = lines.map { Answer([.field("printed-line", .escaped($0))]) }
+                key = "printed-lines"
             case .unavailable, .notQueried:
-                let head = head(showing: 0)
-                return (head, head.utf8.count)
+                let answer = Answer(head(showing: 0))
+                return (answer.text, answer.text.utf8.count, answer)
             }
             // How many fit is decided BEFORE the head is written, because the
             // head has to state that number and cannot be revised after it.
             var shown = 0
-            var spent = head(showing: units.count).utf8.count
+            var spent = Answer(head(showing: units.count)).text.utf8.count
             for unit in units {
-                let text = unit.map { "\n" + $0 }.joined()
+                let text = "\n" + unit.text
                 guard spent + text.utf8.count <= budget else { break }
                 spent += text.utf8.count
                 shown += 1
             }
-            let head = head(showing: shown)
-            let text = ([head] + units.prefix(shown).flatMap { $0 }).joined(separator: "\n")
-            return (text, text.utf8.count)
+            let answer = Answer(head(showing: shown)
+                + [.list(key, Array(units.prefix(shown)), spacing: .line)])
+            let text = answer.text
+            return (text, text.utf8.count, answer)
         }
     }
 
@@ -272,6 +298,36 @@ public struct Catalogue: Sendable {
         self.programWait = programWait
     }
 
+    /// WHAT `backend_models` ANSWERS WITH, as data.
+    ///
+    /// **The efforts stay NESTED under the model they belong to**, exactly as
+    /// the text's block does. Flattening them into one list per backend would
+    /// undo the whole reason a model is a block: an effort belongs to the
+    /// identifier above it, and a caller pasting `row/model` back needs to know
+    /// which efforts that model takes rather than which the backend has
+    /// anywhere.
+    public static var schema: AnswerSchema {
+        AnswerSchema([
+            .init("backends", .list(AnswerSchema([
+                .init("backend-id", .string, required: true),
+                .init("listing", .string, required: true),
+                .init("listing-fault", .string),
+                .init("listing-fault-value", .string),
+                .init("model-count", .number),
+                .init("default-model-id", .string),
+                .init("printed-line-count", .number),
+                .init("models", .list(AnswerSchema([
+                    .init("model-id", .string, required: true),
+                    .init("model-default-effort", .string),
+                    .init("model-effort", .strings),
+                ]))),
+                .init("printed-lines", .list(AnswerSchema([
+                    .init("printed-line", .string, required: true),
+                ]))),
+            ])), required: true),
+        ])
+    }
+
     /// Every configured backend's listing, or exactly the one asked about.
     ///
     /// **Narrowing happens here, before anything reaches the network.** A call
@@ -280,6 +336,12 @@ public struct Catalogue: Sendable {
     /// about a different one. `capabilities` keeps the same guard-first order.
     public func rendered(narrowedTo name: String? = nil,
                          credentials: some Credentials) async throws(Refused) -> String {
+        try await answer(narrowedTo: name, credentials: credentials).text
+    }
+
+    /// The same listing as the ONE VALUE both views come off.
+    public func answer(narrowedTo name: String? = nil,
+                       credentials: some Credentials) async throws(Refused) -> Answer {
         // Profile filtering BEFORE enumeration (ADR 011 clause 10). A masked
         // name never reaches `configured:` and no masked provider is asked.
         // Same funnel as `Dispatcher`; unrunnable keys are included because a
@@ -541,18 +603,18 @@ public struct Catalogue: Sendable {
     /// A row is rendered whole or its models are dropped whole — never cut. Once
     /// one row's models do not fit, every later row loses its models too, so the
     /// answer does not depend on which rows happened to be small.
-    private func bounded(_ rows: [Row]) -> String {
-        var rendered: [String] = []
+    private func bounded(_ rows: [Row]) -> Answer {
+        var rendered: [Answer] = []
         var spent = 0
         for row in rows {
             // Two blank-line separators' worth of room is reserved for the rows
             // still to come, so the last row cannot spend the budget the others
             // need to say anything at all.
             let piece = row.rendering(atMost: max(0, Self.answerBytes - spent - 2))
-            rendered.append(piece.text)
+            rendered.append(piece.answer)
             spent += piece.spent + 2
         }
-        return rendered.joined(separator: "\n\n")
+        return Answer([.list("backends", rendered)])
     }
 
     /// Why a call was refused outright, rather than answered with rows.
