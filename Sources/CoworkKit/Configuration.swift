@@ -861,12 +861,22 @@ public struct Configuration: Equatable, Sendable {
             guard arguments.contains(where: { $0.contains(Invocation.modelToken) }) else {
                 throw .modelArgsNameNoModel(table: source)
             }
-            // A model with nowhere to go. The session sub-table is read further
-            // down and only for its bounds; what matters here is that the row
-            // SELECTS A DRIVER at all, because an interactive dispatch launches
-            // through that driver and the row's own argv arrays are not what it
-            // runs.
-            guard table["session"]?.table?["driver"] == nil else {
+            // A model with nowhere to go — for a driver that launches through
+            // its own pipe and never runs the row's argv. `cowork-session-v1`
+            // is that driver, and against it a model named at dispatch would be
+            // silently dropped, which is `modelArgsNameNoModel`'s failure in a
+            // different hat.
+            //
+            // `resume-per-turn` is the opposite shape: every turn IS the row's
+            // own launch, argv and all, so the model goes exactly where a
+            // one-shot dispatch puts it. Refusing it here was the rule for the
+            // old driver applied to the new one, and it cost the owner the
+            // whole feature — once every row took a model, no row could hold a
+            // conversation, and `dispatch_reply` was refused everywhere.
+            // An unknown driver keeps this refusal: nothing is known about how
+            // it launches, so nothing licenses the model a place to go.
+            if let selected = table["session"]?.table?["driver"]?.string,
+               !(SessionDriver.named(selected)?.launchesTheRow ?? false) {
                 throw .modelArgsWithSessionDriver(table: source)
             }
             modelArguments = arguments

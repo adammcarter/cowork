@@ -172,6 +172,32 @@ struct AModelAwareRowIsDeclaredAndNeverInferredTests {
         }
     }
 
+    /// The rule above belongs to a driver that never runs the row's argv.
+    /// `resume-per-turn` runs it every turn, so the model has exactly the place
+    /// a one-shot dispatch gives it — and refusing the pair forbade a
+    /// conversation on every row that takes a model, which, once every row did,
+    /// was every row. Measured 2026-09-03: `dispatch_reply` refused everywhere.
+    @Test func `reads a model aware row whose driver launches the row itself`() throws {
+        let file = try read("""
+        [cli.modelled]
+        executable = "/bin/sh"
+        args = ["run", "{task}"]
+        task_delivery = "argv"
+        model_args = ["-m", "{model}"]
+        continuation_field = "h"
+        resume_args = ["--resume", "{resume}"]
+
+          [cli.modelled.session]
+          driver = "resume-per-turn"
+        """)
+
+        let row = try #require(file.backends["modelled"],
+                               "the row was not read at all: \(file.unrunnableBackends)")
+        #expect(row.takesModel, "the model mechanism was dropped to admit the driver")
+        #expect(row.session?.driver == "resume-per-turn",
+                "the driver was dropped to admit the model mechanism")
+    }
+
     @Test func `still reads a session row that declares no model mechanism`() throws {
         // The control, and without it a build that refused every session block
         // would satisfy the test above while deleting the live-session slice.

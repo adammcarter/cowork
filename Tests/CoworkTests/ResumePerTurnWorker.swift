@@ -210,6 +210,34 @@ enum ResumePerTurnWorkers {
         """
     }
 
+    /// The continuity proof, from a worker that also WRITES DOWN ITS ARGV.
+    ///
+    /// A conversation on a model-aware row has to carry the model and the effort
+    /// into every turn, not only the first — a later turn quietly launched
+    /// without them runs a different model, or thinks less hard, than the turn
+    /// it continues, and answers just as fluently. Nothing downstream can tell.
+    /// So each turn prints the arguments it was actually launched with, and the
+    /// journey reads them back.
+    static func rememberingAndReportingItsArgv(nonceDirectory: String,
+                                                nonce: String, handle: String) -> String {
+        """
+        \(findingTheHandle)
+        mkdir -p '\(nonceDirectory)'
+        argv=""
+        for argument in "$@"; do argv="$argv<$argument>"; done
+        if [ -n "$resumed" ]; then
+          remembered=$(cat '\(nonceDirectory)'/"$resumed" 2>/dev/null)
+          if [ -z "$remembered" ]; then remembered='NO-CONTINUITY'; fi
+          printf '{"h":"%s","text":"REMEMBERED %s","argv":"%s"}\\n' \
+            "$resumed" "$remembered" "$argv"
+          exit 0
+        fi
+        printf '%s' '\(nonce)' > '\(nonceDirectory)/\(handle)'
+        printf '{"h":"%s","text":"OPENED","argv":"%s"}\\n' '\(handle)' "$argv"
+        exit 0
+        """
+    }
+
     static func stillWorking(seconds: Int, issuing handle: String) -> String {
         """
         trap 'exit 143' TERM
@@ -237,7 +265,11 @@ extension JourneyStage {
         running script: String,
         continuationField: String? = "h",
         resumeArgs: [String]? = ["--resume", "{resume}"],
-        bounds: [String: Int] = [:]
+        bounds: [String: Int] = [:],
+        /// Further top-level keys, verbatim — `model_args`, `effort_args`.
+        /// A row that takes a model at dispatch is the ordinary row now, and a
+        /// conversation on one was refused until 2026-09-03.
+        also extra: String = ""
     ) -> String {
         var row = """
         [cli.\(name)]
@@ -246,6 +278,7 @@ extension JourneyStage {
         task_delivery = "argv"
 
         """
+        if !extra.isEmpty { row += extra.hasSuffix("\n") ? extra : extra + "\n" }
         if let continuationField {
             row += "continuation_field = \"\(continuationField)\"\n"
         }
