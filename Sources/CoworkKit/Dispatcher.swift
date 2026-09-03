@@ -585,6 +585,42 @@ public struct Dispatcher: Sendable {
     private let originEnvironment: [String: String]
     private let originWorkingDirectory: String
 
+    /// The dispatcher one CONNECTION accepts through.
+    ///
+    /// Everything about WHO is asking is a parameter here, and that is the
+    /// daemon's whole identity story. One cowork process serving many sessions
+    /// must stamp each record with the session's own marks, never with its own:
+    /// `originProcessID` is the shim holding that session's stdio, so the
+    /// launcher walk starts at the client's child and reports the client's
+    /// terminal; `originEnvironment` and `originWorkingDirectory` are the
+    /// session's, so its tmux pane, its agent session, its project and its
+    /// `env:NAME` credentials are the ones a dispatch runs under.
+    ///
+    /// The process reader stays the real one — the walk is the same walk, from a
+    /// different row.
+    public init(
+        configuration: Configuration,
+        registry: Registry,
+        control: any ProcessControl = RealProcessControl(),
+        credentials: any Credentials,
+        workspaceRoot: WorkspaceRoot?,
+        discovery: (any ProcessDiscovery)?,
+        originProcessID: pid_t,
+        originEnvironment: [String: String],
+        originWorkingDirectory: String,
+        lineage: Lineage
+    ) {
+        self.init(configuration: configuration, registry: registry, control: control,
+                  events: { RealProcessEventSource() }, workspaces: FileSystemWorkspaces(),
+                  credentials: credentials, workspaceRoot: workspaceRoot,
+                  discovery: discovery, handOverBound: Guardian.handOverBound,
+                  originProcessID: originProcessID,
+                  readOriginProcess: RealDispatchOriginProcessTable.read,
+                  originEnvironment: originEnvironment,
+                  originWorkingDirectory: originWorkingDirectory,
+                  makeDispatchID: { DispatchID() }, lineage: lineage)
+    }
+
     public init(
         configuration: Configuration,
         registry: Registry,
