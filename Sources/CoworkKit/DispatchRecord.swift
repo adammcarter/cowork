@@ -249,6 +249,26 @@ public struct DispatchRecord: Equatable, Sendable {
     /// worker whose parent died.
     public private(set) var deadline: Int?
 
+    /// Which reviewed verdict rule decides this run's ending, and how its answer
+    /// is read out of what it printed — as the row declared them at this
+    /// dispatch's birth.
+    ///
+    /// **Only a DETACHED record carries them, and only because a later process
+    /// has to judge without them otherwise.** For every attached run these are
+    /// frozen on the guardian at launch, which is the right place: the guardian
+    /// dies with the run and so does the question. An adopted run has no such
+    /// guardian, and the alternatives are both wrong — reading the rule out of
+    /// THIS process's configuration would judge a worker by a file that may have
+    /// changed or may not hold the row at all, and defaulting to `exit_code`
+    /// would silently mis-verdict every `declared_result` row, reporting a
+    /// worker that declared a failure as a success because the shell exited 0.
+    ///
+    /// ABSENT is `exit_code` and `raw`, which is what every record written
+    /// before this existed ran under and what an attached record still says
+    /// nothing about.
+    public private(set) var verdictRule: Descriptor.VerdictRule?
+    public private(set) var outputKind: Descriptor.Output?
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -319,7 +339,12 @@ public struct DispatchRecord: Equatable, Sendable {
                 intent: String? = nil,
                 tags: [String] = [],
                 origin: DispatchOrigin? = nil,
-                attachment: WorkerAttachment = .attached) {
+                attachment: WorkerAttachment = .attached,
+                /// The row's rules, frozen here for a DETACHED run alone — see
+                /// `verdictRule`. `nil` on every attached record, which judges
+                /// through the guardian that holds it.
+                verdictRule: Descriptor.VerdictRule? = nil,
+                outputKind: Descriptor.Output? = nil) {
         self.attachment = attachment
         // Nothing has been spawned, so there is no worker to name and no
         // ceiling anchored to one. Both arrive with the spawn, from the process
@@ -327,6 +352,8 @@ public struct DispatchRecord: Equatable, Sendable {
         // a process that does not exist.
         self.worker = nil
         self.deadline = nil
+        self.verdictRule = verdictRule
+        self.outputKind = outputKind
         self.origin = origin
         self.tags = tags
         self.intent = intent
@@ -461,11 +488,14 @@ public struct DispatchRecord: Equatable, Sendable {
     /// worker was held. Asserts nothing — a decoder putting back what was
     /// written, and `attached` for bytes that named nothing.
     func carrying(attachment: WorkerAttachment, worker: RecordedWorker?,
-                  deadline: Int?) -> DispatchRecord {
+                  deadline: Int?, verdictRule: Descriptor.VerdictRule?,
+                  outputKind: Descriptor.Output?) -> DispatchRecord {
         var carrying = self
         carrying.attachment = attachment
         carrying.worker = worker
         carrying.deadline = deadline
+        carrying.verdictRule = verdictRule
+        carrying.outputKind = outputKind
         return carrying
     }
 

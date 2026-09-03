@@ -168,8 +168,16 @@ let lineage = Lineage.derived(from: ProcessInfo.processInfo.environment)
 /// A sweep that cannot run stops the server rather than narrowing it. One
 /// damaged record is passed over inside the sweep; a sweep that throws is the
 /// store itself being unreadable, which is not a thing to serve on top of.
+///
+/// THE ONE PLACE THIS SERVER LEARNS ABOUT WORK THAT OUTLIVED ITS LAST RUN.
+/// The sweep hands back every detached record it took rather than settled, and
+/// they are handed straight on to the observer below. The split is deliberate:
+/// settling a record is a bounded store operation the sweep performs under a
+/// lease, and watching a worker for minutes or hours is not — a sweep that
+/// waited on one would be the thing holding up the handshake.
+let adoptable: [Ownership.Adoptable]
 do {
-    try ownership.sweep(records)
+    adoptable = try ownership.sweeping(records)
 } catch {
     FileHandle.standardError.write(Data("cowork: \(recordsPath): \(error)\n".utf8))
     exit(73)   // EX_CANTCREAT
@@ -252,6 +260,33 @@ let dispatcher = Dispatcher(
 /// take a turn and says so by name rather than admitting a reply and doing
 /// nothing with it.
 await registry.serveTurnsWith(dispatcher)
+
+/// And the workers that outlived the cowork which started them, taken on by this
+/// one.
+///
+/// AFTER the sweeps and OUTSIDE the handshake, in a detached task, because that
+/// is the whole reason the sweep hands these back instead of acting on them: a
+/// worker may have hours left to run, and nothing about serving the first tool
+/// should wait for it. Every record here has already been claimed by this
+/// process's epoch, so nothing else on this machine will touch it.
+///
+/// What the observer does is exactly what an ordinary run does, and that is the
+/// point of routing it through a guardian rather than a second component: it
+/// waits for the worker, takes the transcript off the files, and submits the
+/// ending through the same settlement path every other dispatch takes. An
+/// adopted run must not be a second kind of run with a second answer for what a
+/// verdict means.
+if !adoptable.isEmpty {
+    Task { [adoptable] in
+        await DetachedObserver(registry: registry, records: records,
+                               control: RealProcessControl(),
+                               events: { RealProcessEventSource() },
+                               discovery: RealProcessDiscovery(),
+                               root: URL(fileURLWithPath: recordsPath))
+            .observe(adoptable)
+    }
+}
+
 /// Both readers are handed THIS RUN'S epoch, and both stay read-only: the epoch
 /// is compared against a record's owner and never written anywhere. It is what
 /// tells a teardown this run began and has not finished apart from one a run

@@ -1171,6 +1171,12 @@ private struct Stored: Codable {
     /// in this record, because a `ContinuousClock` instant means nothing to
     /// another process. Absent is NO ceiling and never a distant one.
     let deadlineUnixSeconds: Int?
+    /// The row's rules as this dispatch was born under them, for a DETACHED run
+    /// alone — see `DispatchRecord.verdictRule`. Absent is `exit_code` and
+    /// `raw`, which is what an attached record and every record written before
+    /// this existed ran under.
+    let verdictRule: String?
+    let outputKind: String?
     /// The digest of the configuration snapshot that admitted this dispatch
     /// (ADR 005 clause 8), birth-frozen. One flat field, on this file's own
     /// habit: a person reading `record.json` sees which snapshot authorised the
@@ -1337,6 +1343,8 @@ private struct Stored: Codable {
         workerStartedMicroseconds = record.worker?.started.microseconds
         workerGroup = record.worker?.group
         deadlineUnixSeconds = record.deadline
+        verdictRule = record.verdictRule?.rawValue
+        outputKind = record.outputKind?.rawValue
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1477,6 +1485,8 @@ private struct Stored: Codable {
             Int64.self, forKey: .workerStartedMicroseconds)
         workerGroup = try stored.decodeIfPresent(pid_t.self, forKey: .workerGroup)
         deadlineUnixSeconds = try stored.decodeIfPresent(Int.self, forKey: .deadlineUnixSeconds)
+        verdictRule = try stored.decodeIfPresent(String.self, forKey: .verdictRule)
+        outputKind = try stored.decodeIfPresent(String.self, forKey: .outputKind)
         // **The version gates the DEMAND and never the contradiction**, the one
         // rule this decoder exists for.
         //
@@ -1707,7 +1717,14 @@ private struct Stored: Codable {
             // attachment could not be understood must not send a later cowork
             // hunting a pid on the strength of a word it cannot read.
             .carrying(attachment: WorkerAttachment.named(attachment ?? "") ?? .attached,
-                      worker: recordedWorker, deadline: deadlineUnixSeconds)
+                      worker: recordedWorker, deadline: deadlineUnixSeconds,
+                      // A word this build cannot read leaves NOTHING rather than
+                      // a guess. An adopted run whose rule is unreadable falls
+                      // back to the exit code, which is the same answer as a
+                      // record that named no rule — and a rule invented here
+                      // would judge a worker by a contract nobody wrote.
+                      verdictRule: verdictRule.flatMap(Descriptor.VerdictRule.init(rawValue:)),
+                      outputKind: outputKind.flatMap(Descriptor.Output.init(rawValue:)))
             // Put back what was written, and NOTHING for a record that carries
             // no usage keys at all. A rebuild that supplied `not_reported` here
             // would hand every pre-feature record an observation nobody made.

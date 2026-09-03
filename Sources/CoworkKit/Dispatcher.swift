@@ -1459,7 +1459,19 @@ public struct Dispatcher: Sendable {
                                // the driver and the route: the answer was
                                // resolved once, above, and only the record can
                                // say which for a process that was not there.
-                               attachment: attachment),
+                               attachment: attachment,
+                               // And, for a detached run only, the rules that
+                               // judge it. An attached run judges through the
+                               // guardian holding it, which is the better place
+                               // — it dies with the run and so does the
+                               // question. An adopted run has no such guardian,
+                               // and reading the rule out of a later process's
+                               // configuration would judge a worker by a file
+                               // that may have changed or may not hold the row.
+                               verdictRule: attachment == .detached
+                                   ? backend.verdict : nil,
+                               outputKind: attachment == .detached
+                                   ? backend.output : nil),
                 // How to mint a REPLACEMENT if that directory turns out to be
                 // taken (ADR 021 clause 3). The same source the first one came
                 // from, so a retry is another identifier of the same kind
