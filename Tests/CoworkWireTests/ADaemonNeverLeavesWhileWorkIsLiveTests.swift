@@ -1,3 +1,4 @@
+//: @use-case:infra.daemon.a_new_build_waits_for_running_work
 import CoworkKit
 import Foundation
 import Testing
@@ -103,3 +104,4 @@ import Testing
         return id
     }
 }
+//: @use-case:end infra.daemon.a_new_build_waits_for_running_work

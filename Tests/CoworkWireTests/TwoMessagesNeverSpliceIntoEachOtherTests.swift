@@ -1,3 +1,4 @@
+//: @use-case:infra.daemon.one_message_is_written_at_a_time
 import Darwin
 import Foundation
 import Testing
@@ -125,3 +126,4 @@ enum Frames {
         return frames
     }
 }
+//: @use-case:end infra.daemon.one_message_is_written_at_a_time

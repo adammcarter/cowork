@@ -1,3 +1,4 @@
+//: @use-case:infra.daemon.exactly_one_cowork_holds_the_socket
 import Darwin
 import Foundation
 import Testing
@@ -150,3 +151,4 @@ final class Stage {
 
     deinit { try? FileManager.default.removeItem(at: directory) }
 }
+//: @use-case:end infra.daemon.exactly_one_cowork_holds_the_socket
