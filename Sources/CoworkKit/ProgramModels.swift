@@ -150,15 +150,16 @@ public enum ProgramModels {
         let said: BoundedChannel
         /// **The three pipes themselves, held for the whole conversation.**
         ///
-        /// Not tidiness. `Pipe` owns its descriptors and closes them when it is
-        /// released, and holding one of its `FileHandle`s does not hold the
-        /// `Pipe` — so a local tuple whose last USE is the spawn can be
-        /// released while the reader threads are still on the other end of it.
-        /// Measured 2026-09-03 and it is exactly as nasty as that sounds: the
-        /// conversational source read nothing for its whole bound and reported
-        /// a timeout, while the same code with one extra statement in it worked
-        /// every time. A test that passes because of where ARC happened to put
-        /// a release is a test that will fail on somebody else's machine.
+        /// Not tidiness, and not a measured defect either — it is the one that
+        /// would have been next. `Pipe` owns its descriptors and closes them
+        /// when it is released, and holding one of its `FileHandle`s does not
+        /// hold the `Pipe`; a local tuple whose last USE is the spawn can
+        /// therefore be released while the reader threads are still on the
+        /// other end of it. Nothing here may depend on where ARC happens to put
+        /// a release, so the program owns its own stdio for as long as it runs.
+        ///
+        /// The defect that DID cost a day is in `BoundedChannel.drain`, and it
+        /// looked exactly like this one.
         let stdio: (input: Pipe, output: Pipe, errors: Pipe)
         let deadline: ContinuousClock.Instant
         private let clock = ContinuousClock()

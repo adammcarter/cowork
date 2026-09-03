@@ -24,10 +24,17 @@ struct APrintedListingIsTheProgramsOwnWordsTests {
         ModelsSelection(source: .commandOutput, arguments: ["-c", script])
     }
 
+    /// A minute, not ten seconds, and the number is about THIS MACHINE rather
+    /// than about cowork: every test here spawns a real process, the suite runs
+    /// them in parallel with a hundred and forty others, and a fixture that
+    /// answers in milliseconds unloaded can take seconds under that. A test
+    /// asserting what came back is not measuring the bound — the ones that ARE
+    /// pass their own short value — so a generous default here removes a
+    /// failure that would be reporting the machine's load as a defect.
     private func asked(_ selection: ModelsSelection,
                        running executable: String = "/bin/sh",
                        bytes: Int = ModelsBound.outputBytes,
-                       within wait: Duration = .seconds(10)) async -> ProgramModels.Answer {
+                       within wait: Duration = .seconds(60)) async -> ProgramModels.Answer {
         await ProgramModels.asked(selection, running: executable, bytes: bytes, within: wait)
     }
 

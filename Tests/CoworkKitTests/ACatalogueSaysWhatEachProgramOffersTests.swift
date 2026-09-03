@@ -47,10 +47,17 @@ final class ACatalogueSaysWhatEachProgramOffersTests {
         """
     }
 
+    /// A minute, not ten seconds, and the number is about THIS MACHINE rather
+    /// than about cowork: every test here spawns a real process, the suite runs
+    /// them in parallel with a hundred and forty others, and a fixture that
+    /// answers in milliseconds unloaded can take seconds under that. A test
+    /// asserting what came back is not measuring the bound — the ones that ARE
+    /// pass their own short value — so a generous default here removes a
+    /// failure that would be reporting the machine's load as a defect.
     private func answer(_ toml: String, narrowedTo name: String? = nil,
                         environment: [String: String] = [:],
                         bytes: Int = ModelsBound.outputBytes,
-                        within wait: Duration = .seconds(10)) async throws -> String {
+                        within wait: Duration = .seconds(60)) async throws -> String {
         let configuration = try Configuration.read(source: toml)
         let catalogue = Catalogue(configuration: configuration,
                                   ask: { _, _ in

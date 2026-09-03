@@ -139,12 +139,12 @@ public enum ModelsBound {
 
     /// The most of a program's output cowork will read, in bytes.
     ///
-    /// 256 KiB. Measured on this machine 2026-09-03: the largest real answer of
-    /// the four configured programs is a 7,174-byte JSON-RPC reply, and the
-    /// three printed listings are 100, 1,371 and 2,304 bytes. So this is
-    /// thirty-five times the largest thing that has ever come back — generous
-    /// for any real listing, and small enough that four of them at once is a
-    /// megabyte rather than whatever a program felt like printing.
+    /// 256 KiB. Measured on this machine 2026-09-03, over the four configured
+    /// programs: a 7,174-byte JSON-RPC reply, and printed listings of 113,
+    /// 1,552 and 10,809 bytes. So this is twenty-four times the largest thing
+    /// that has ever come back — generous for any real listing, and small
+    /// enough that four of them at once is a megabyte rather than whatever a
+    /// program felt like printing.
     ///
     /// Crossing it is a FAULT and never a truncation. A listing cut in the
     /// middle, rendered as an answer, is a caller told a model does not exist.
@@ -152,11 +152,17 @@ public enum ModelsBound {
 
     /// The most wall time one program gets to answer.
     ///
-    /// Twenty seconds. Measured 2026-09-03: the four configured programs
-    /// answered in 0.72s, 0.72s and 1.15s, and the JSON-RPC conversation in
-    /// well under a second. Twenty is roomy enough for a cold start on a busy
-    /// machine and short enough that a program which has wedged does not become
-    /// the tool's own latency.
+    /// Twenty seconds. Measured 2026-09-03: THREE of the four configured
+    /// programs answered in 0.72s, 0.89s and 1.15s, and the JSON-RPC
+    /// conversation end to end in 0.13s. Twenty is roomy enough for a cold
+    /// start on a busy machine and short enough that a program which has wedged
+    /// does not become the tool's own latency.
+    ///
+    /// The fourth took 43 seconds and reaches this bound as a `timeout`, which
+    /// is the right answer rather than a number to raise: its `models` argument
+    /// is not a subcommand at all, so it starts a whole coding session that
+    /// reads the word as a prompt. A row like that declares no models table and
+    /// says `not_queried` — the example configuration spells out why.
     ///
     /// It bounds COWORK'S WAIT and then ends the program: the group is killed,
     /// so a helper the program started goes with it (ADR 022 clause 4).

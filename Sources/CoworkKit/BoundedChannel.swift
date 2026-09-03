@@ -16,8 +16,9 @@ import Foundation
 /// transcript, sharing only the word.
 ///
 /// `@unchecked Sendable` over a lock rather than an actor: the draining side is
-/// a blocking `read(2)` loop on a detached task, and an actor would make every
-/// read of `captured` a suspension point in a poll loop that has to stay cheap.
+/// a blocking `read(2)` loop on a thread of its own (see `draining`), and an
+/// actor would make every read of `captured` a suspension point in a poll loop
+/// that has to stay cheap.
 final class BoundedChannel: @unchecked Sendable {
     private let lock = NSLock()
     private let bound: Int
