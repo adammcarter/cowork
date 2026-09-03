@@ -93,10 +93,10 @@ struct DisplayKeysAreStructuralJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": "escape_journey_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             // THE CALL CHANGED, AND THE CLAIM DID NOT.
             //
@@ -107,9 +107,9 @@ struct DisplayKeysAreStructuralJourney {
             // that a backslash task READS DIFFERENTLY in `list` than the exact
             // value behind `status` — is unchanged; only where `status` keeps
             // that exact value has moved.
-            { replies in .call(id: 4, "status",
+            { replies in .call(id: 4, "dispatch_status",
                                ["id": identifier(replies[2]), "detail": "with_full_task"]) },
-            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
         let id = identifier(ran[2])
 
@@ -167,7 +167,7 @@ struct DisplayKeysAreStructuralJourney {
                                .request(id: 2, method: "tools/list")],
                               environment: try stagedEnvironment())
         let tools = try #require(replies[2])
-        let list = try #require(tools.tool("list"), "the list tool is not served")
+        let list = try #require(tools.tool("dispatch_list"), "the list tool is not served")
         let description = (list["description"] as? String) ?? ""
 
         #expect(description.contains("display"),

@@ -348,7 +348,8 @@ public struct Dispatcher: Sendable {
             case let .refused(.predecessorNotTerminal(id, state)):
                 """
                 follow_up.predecessor_not_terminal: \(id) is \(state), and a dispatch still \
-                running has no handle to give. Wait for it to end — `wait` holds for exactly \
+                running has no handle to give. Wait for it to end — `dispatch_wait` holds for \
+                exactly \
                 that — and follow it up then.
                 """
             case let .refused(.predecessorInterrupted(id, state)):
@@ -375,7 +376,8 @@ public struct Dispatcher: Sendable {
                 """
                 follow_up.backend_not_visible: \(named) issued this handle and is not a backend \
                 this project may name now. A profile change is a decision somebody made and it \
-                is not follow_up's to overrule; the record itself is ordinary history and `list` \
+                is not follow_up's to overrule; the record itself is ordinary history and \
+                `dispatch_list` \
                 still finds it. Available here: \(visible.joined(separator: ", "))
                 """
             case let .refused(.backendChanged(predecessor, was, now, differences)):

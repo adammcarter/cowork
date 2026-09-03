@@ -44,17 +44,17 @@ struct ARowIsMetadataAndNeverATranscriptJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: speak up", "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 5, "cancel", ["id": identifier(replies[4])])
+                return .call(id: 5, "dispatch_cancel", ["id": identifier(replies[4])])
             },
         ], environment: environment)
 
@@ -75,7 +75,7 @@ struct ARowIsMetadataAndNeverATranscriptJourney {
                     bulk disclosure at once
                     """)
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": spoke])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": spoke])],
                            environment: environment)
         #expect(spokenOnStdout(try #require(read[2]).text).contains(Self.spoken),
                 """
@@ -102,7 +102,7 @@ struct ARowIsMetadataAndNeverATranscriptJourney {
                     not read, never to a verdict
                     """)
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": cancelled])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": cancelled])],
                            environment: environment)
         #expect(try #require(read[2]).text.contains("diagnostic: cancelled.requested"),
                 "and the diagnostic really is recorded, so its absence above is a decision")

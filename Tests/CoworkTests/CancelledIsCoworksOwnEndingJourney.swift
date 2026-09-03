@@ -45,7 +45,7 @@ struct CancelledIsCoworksOwnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "a job nobody wants finished", "backend": "long",
                           "workspace": NSNull()]) },
             { replies in
@@ -55,7 +55,7 @@ struct CancelledIsCoworksOwnEndingJourney {
                 // — and this one is about stopping a worker that is genuinely
                 // going.
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -80,12 +80,12 @@ struct CancelledIsCoworksOwnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "a job that finishes first", "backend": "quick",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "cancel", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "dispatch_cancel", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let afterwards = try #require(replies[4])
@@ -100,7 +100,7 @@ struct CancelledIsCoworksOwnEndingJourney {
             stage.backend("quick", running: try stage.script("quick", "printf 'done'")))
 
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "cancel", ["id": "d_nobody-issued-this"])],
+                               .call(id: 2, "dispatch_cancel", ["id": "d_nobody-issued-this"])],
                               environment: environment)
 
         let refused = try #require(replies[2])

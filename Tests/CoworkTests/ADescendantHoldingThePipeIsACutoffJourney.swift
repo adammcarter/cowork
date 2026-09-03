@@ -42,10 +42,10 @@ struct ADescendantHoldingThePipeIsACutoffJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: leave a helper holding the pipe",
                           "backend": "leaky", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         let took = Date().timeIntervalSince(started)
@@ -94,10 +94,10 @@ struct ADescendantHoldingThePipeIsACutoffJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: hold one channel open",
                           "backend": "halfleaky", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         let helpers = processesRecorded(in: survivors)

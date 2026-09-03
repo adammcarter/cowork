@@ -210,7 +210,7 @@ func capabilityAnswer(from environment: [String: String],
     var arguments: [String: Any] = [:]
     if let backend { arguments["backend"] = backend }
     let replies = try ask([.initialize, .initialized,
-                           .call(id: 2, "capabilities", arguments)],
+                           .call(id: 2, "backend_list", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return CapabilityAnswer(text: "", isError: true)

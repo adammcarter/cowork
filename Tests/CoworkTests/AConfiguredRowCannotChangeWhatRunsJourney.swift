@@ -77,10 +77,10 @@ struct AConfiguredRowCannotChangeWhatRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say what you were given", "backend": "reporter",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         return spokenOnStdout(try #require(replies[3]).text)

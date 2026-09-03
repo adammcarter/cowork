@@ -258,12 +258,12 @@ struct TheGrammarIsAnOrderedPipelineJourney {
         for (index, _) in grammarShapes.enumerated() {
             let request = 2 + index * 2
             steps.append { _ in
-                .call(id: request, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
+                .call(id: request, "dispatch_start", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                                 "backend": "p\(index)/qwen",
                                                 "workspace": NSNull()])
             }
             steps.append { replies in
-                .call(id: request + 1, "wait", ["id": identifier(replies[request]),
+                .call(id: request + 1, "dispatch_wait", ["id": identifier(replies[request]),
                                                 "timeout_seconds": 20])
             }
         }

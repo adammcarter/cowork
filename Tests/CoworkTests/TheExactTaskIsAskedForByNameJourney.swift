@@ -108,15 +108,15 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.task, "backend": "task_info_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "status",
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status",
                                ["id": identifier(replies[2]), Self.argument: Self.head]) },
-            { replies in .call(id: 6, "status",
+            { replies in .call(id: 6, "dispatch_status",
                                ["id": identifier(replies[2]), Self.argument: Self.whole]) },
         ], environment: environment)
 
@@ -197,12 +197,12 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "TASK INFO: a small one", "backend": "task_info_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status",
+            { replies in .call(id: 4, "dispatch_status",
                                ["id": identifier(replies[2]), Self.argument: value]) },
         ], environment: environment)
 
@@ -239,13 +239,13 @@ struct TheExactTaskIsAskedForByNameJourney {
     /// The identifiers name no real dispatch on purpose: the declared-keys gate is
     /// ahead of the record lookup, so a refusal naming a missing dispatch instead
     /// would be this suite catching the check in the wrong order.
-    @Test(arguments: ["wait", "cancel", "finish"])
+    @Test(arguments: ["dispatch_wait", "dispatch_cancel", "dispatch_finish"])
     func `wait, cancel and finish refuse the detail argument by name`(tool: String) throws {
         #expect(canaryIsAbsent)
         // Every REQUIRED argument present and valid, so the refusal is provably
         // about `detail` and not about a call that was malformed anyway.
         var call: [String: Any] = ["id": "d_nobody"]
-        if tool == "finish" { call["expected_turn_id"] = 1 }
+        if tool == "dispatch_finish" { call["expected_turn_id"] = 1 }
         call[Self.argument] = Self.whole
 
         let replies = try ask([.initialize, .initialized, .call(id: 2, tool, call)],
@@ -286,21 +286,22 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.task, "backend": "task_info_sleeper",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 3, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 1]) },
-            { replies in .call(id: 5, "cancel", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_cancel", ["id": identifier(replies[2])]) },
         ], environment: environment)
         let id = identifier(ran[2])
         #expect(!id.isEmpty, "the dispatch never returned an identifier")
 
         let expectedPointer =
-            #"{"tool":"status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#
+            #"{"tool":"dispatch_status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#
 
-        for (name, number) in [("status", 3), ("wait", 4), ("cancel", 5)] {
+        for (name, number) in [("dispatch_status", 3), ("dispatch_wait", 4),
+                               ("dispatch_cancel", 5)] {
             let text = try #require(ran[number]).text
             #expect(!(try #require(ran[number])).isError, "`\(name)` was refused: \(text)")
 
@@ -319,7 +320,7 @@ struct TheExactTaskIsAskedForByNameJourney {
                 """)
             // The pointer names `status` however the reply was produced. Prior art
             // for a reply naming another tool is `LiveMirror.swift:413`, where the
-            // monitor's terminal block emits `next: {"tool":"output",…}`.
+            // monitor's terminal block emits `next: {"tool":"dispatch_output",…}`.
             #expect(fact("task-info", in: text) == expectedPointer, """
                 `\(name)`'s pointer is not the call that fetches the exact text. A pointer naming \
                 `\(name)` would send a caller back to a tool that will refuse it: \(text)
@@ -345,12 +346,12 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.task, "backend": "task_info_chatty",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "finish",
+            { replies in .call(id: 4, "dispatch_finish",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1]) },
         ], environment: environment)
         let id = dispatched(ran, at: 2)
@@ -377,7 +378,7 @@ struct TheExactTaskIsAskedForByNameJourney {
             bound was put somewhere other than the shared renderer
             """)
         #expect(fact("task-info", in: text)
-            == #"{"tool":"status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#, """
+            == #"{"tool":"dispatch_status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#, """
                 `finish`'s pointer is not the call that fetches the exact text. It names the tool \
                 that ANSWERS, and `finish` will refuse a caller that comes back to it: \(text)
                 """)
@@ -393,13 +394,13 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.task, "backend": "task_info_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "status",
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status",
                                ["id": identifier(replies[2]), Self.argument: Self.whole]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -408,7 +409,7 @@ struct TheExactTaskIsAskedForByNameJourney {
         #expect(fact("state", in: ended) == "succeeded",
                 "the fixture did not reach a terminal state: \(ended)")
         #expect(fact("task-info", in: ended)
-            == #"{"tool":"status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#, """
+            == #"{"tool":"dispatch_status","arguments":{"id":"\#(id)","detail":"\#(Self.whole)"}}"#, """
                 the exact text became unreachable because the work finished, which is exactly when \
                 a caller reading a result back wants the task it sent: \(ended)
                 """)
@@ -435,13 +436,13 @@ struct TheExactTaskIsAskedForByNameJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": forging, "backend": "task_info_failer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "status",
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status",
                                ["id": identifier(replies[2]), Self.argument: Self.whole]) },
         ], environment: environment)
 

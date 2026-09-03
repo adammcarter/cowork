@@ -89,9 +89,9 @@ struct WorkspaceGrantJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": granted.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
 
@@ -114,7 +114,7 @@ struct WorkspaceGrantJourney {
             let replies = try ask([
                 .initialize,
                 .initialized,
-                .call(id: 2, "dispatch",
+                .call(id: 2, "dispatch_start",
                       ["intent": "a journey dispatch", "task": "must-not-be-disclosed", "backend": "marker",
                        "workspace": path.path]),
             ], environment: environment)
@@ -182,9 +182,9 @@ struct WorkspaceGrantJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": granted.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
         swapped.release()
@@ -225,9 +225,9 @@ struct WorkspaceGrantJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "where", "backend": "reporter", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 15]) },
         ], environment: environment)
 

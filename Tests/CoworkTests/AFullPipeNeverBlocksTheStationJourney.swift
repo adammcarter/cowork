@@ -65,19 +65,19 @@ struct AFullPipeNeverBlocksTheStationJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "stubborn",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
             // Sent only because the reply above came back. That ordering is the
             // whole proof: a blocking writer on the ordering point would still
             // be inside `reply` right now.
-            { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
-            { _ in .call(id: 6, "list", ["scope": "global"]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
+            { _ in .call(id: 6, "dispatch_list", ["scope": "global"]) },
         ], environment: fixture.environment)
         defer { stopSurvivors(processesRecorded(in: fixture.pids)) }
 
@@ -102,15 +102,15 @@ struct AFullPipeNeverBlocksTheStationJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "cancellable",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
-            { replies in .call(id: 5, "cancel", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_cancel", ["id": dispatched(replies, at: 2)]) },
         ], environment: fixture.environment)
         defer { stopSurvivors(processesRecorded(in: fixture.pids)) }
 
@@ -142,15 +142,15 @@ struct AFullPipeNeverBlocksTheStationJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "impatient",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 30]) },
         ], environment: fixture.environment)
         defer { stopSurvivors(processesRecorded(in: fixture.pids)) }

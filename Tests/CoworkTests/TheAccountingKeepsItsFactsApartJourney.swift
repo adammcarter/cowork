@@ -47,10 +47,10 @@ struct TheAccountingKeepsItsFactsApartJourney {
         let replies = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: account for what you kept", "backend": name,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment).replies
         return (identifier(replies[2]), environment)
@@ -87,7 +87,7 @@ struct TheAccountingKeepsItsFactsApartJourney {
         // `succeeded` on output availability.
         let kept = try ran(floodWorker, named: "loud", exiting: 3)
 
-        let status = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": kept.id])],
+        let status = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": kept.id])],
                              environment: kept.environment)
         #expect(try #require(status[2]).text.contains("verdict: failed"),
                 "the exit status decided it, and the retention loss did not")

@@ -56,10 +56,10 @@ struct AFloodNeverCostsTheOtherChannelJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: flood one channel", "backend": name,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment)
         let id = identifier(ran.replies[2])

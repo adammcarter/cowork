@@ -37,19 +37,19 @@ struct AnEndingDisturbsNothingElseJourney {
         let run = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say something first", "backend": "speaker",
                           "workspace": granted.path]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "mind your own business", "backend": "bystander",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: speaking)
                 _ = processesRecorded(in: untouched)
-                return .call(id: 4, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 4, "dispatch_cancel", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 5, "status", ["id": identifier(replies[3])]) },
-            { _ in .call(id: 6, "cancel", ["id": "d_\(UUID().uuidString)"]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": identifier(replies[3])]) },
+            { _ in .call(id: 6, "dispatch_cancel", ["id": "d_\(UUID().uuidString)"]) },
         ], environment: environment)
 
         defer {
@@ -84,7 +84,7 @@ struct AnEndingDisturbsNothingElseJourney {
         let neverIssued = "d_\(UUID().uuidString)"
 
         let asked = try ask([.initialize, .initialized,
-                             .call(id: 2, "cancel", ["id": neverIssued])],
+                             .call(id: 2, "dispatch_cancel", ["id": neverIssued])],
                             environment: environment)
         let answer = try #require(asked[2])
 

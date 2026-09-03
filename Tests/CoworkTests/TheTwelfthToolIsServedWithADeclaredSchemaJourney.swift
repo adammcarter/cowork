@@ -43,7 +43,7 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
 
     private func handsAnswer(arguments: [String: Any]) throws -> [String: Any] {
         try ask([.initialize, .initialized,
-                 .call(id: 2, "hands", arguments)],
+                 .call(id: 2, "backend_prove", arguments)],
                 environment: try station())[2] ?? [:]
     }
 //: @use-case:hands.is_served_with_backend_required
@@ -52,10 +52,10 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
         #expect(canaryIsAbsent)
         let listed = try toolList()
 
-        #expect(listed.toolNames.contains("hands"), """
+        #expect(listed.toolNames.contains("backend_prove"), """
         a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
         """)
-        #expect(listed.toolNames.contains("tags"), """
+        #expect(listed.toolNames.contains("dispatch_tags"), """
         a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
         """)
         #expect(listed.toolNames.count == 13, """
@@ -72,7 +72,7 @@ struct TheTwelfthToolIsServedWithADeclaredSchemaJourney {
         // row for a written file is a fleet operation that spends real time and
         // real money, and ADR 016 clause 13 forbids fleet tools.
         #expect(canaryIsAbsent)
-        let tool = try #require(try toolList().tool("hands"),
+        let tool = try #require(try toolList().tool("backend_prove"),
                                 "hands is not in the tool list at all")
         let schema = try #require(tool["inputSchema"] as? [String: Any],
                                   "a tool with no declared schema is one a client must guess at")

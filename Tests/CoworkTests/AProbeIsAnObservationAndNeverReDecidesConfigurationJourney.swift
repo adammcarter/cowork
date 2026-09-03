@@ -24,7 +24,7 @@ struct AProbeIsAnObservationAndNeverReDecidesConfigurationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
             { _ in
                 endpoint.stop()
                 // Across a WALL-CLOCK SECOND, deliberately. The revision has to
@@ -37,7 +37,7 @@ struct AProbeIsAnObservationAndNeverReDecidesConfigurationJourney {
                 // differ whenever the digest is reading a clock at all, rather
                 // than whenever the machine happened to be slow.
                 waitForTheWallClockSecondToTurn()
-                return .call(id: 3, "capabilities", [:])
+                return .call(id: 3, "backend_list", [:])
             },
         ], environment: environment)
         let first = CapabilityAnswer(replies[2] ?? [:])

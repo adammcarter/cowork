@@ -50,12 +50,12 @@ struct AwaitingInputNamesARequirementAndNeverACallJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "still-here",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "finish",
+            { replies in .call(id: 4, "dispatch_finish",
                                ["id": minted(replies, at: 2), "expected_turn_id": 1]) },
         ], environment: environment)
         return (minted(replies, at: 2), replies[3]?.text ?? "")
@@ -69,10 +69,10 @@ struct AwaitingInputNamesARequirementAndNeverACallJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "has-left",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
         ], environment: environment)
         return (minted(replies, at: 2), replies[3]?.text ?? "")

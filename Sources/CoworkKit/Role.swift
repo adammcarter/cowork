@@ -314,12 +314,13 @@ public struct Role: Equatable, Sendable {
                 role.empty-standing: `standing` is present and says nothing. A role may leave \
                 it out — that is a role with no every-turn rules — but an empty rule set \
                 delivered to a worker is a file with nothing in it, and cowork refuses the same \
-                shape by name on `dispatch`
+                shape by name on `dispatch_start`
                 """
             case let .oversizedStanding(bytes):
                 """
                 role.standing-too-large: \(bytes) bytes, over \(Role.templateCeilingBytes). \
-                Refused rather than trimmed, for the reason `dispatch` refuses it: a rule cut \
+                Refused rather than trimmed, for the reason `dispatch_start` refuses it: a rule \
+                cut \
                 in half is worse than an absent one, because its author believes it still binds
                 """
             }

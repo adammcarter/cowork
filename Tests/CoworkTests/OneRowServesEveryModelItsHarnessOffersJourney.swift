@@ -186,9 +186,9 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": "\(row)/tiny-1", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         _ = try #require(replies[3])
@@ -218,15 +218,15 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): alpha", "backend": "harness/big-pickle",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): beta",
                           "backend": "harness/ling-3.0-tiny-free", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -277,12 +277,12 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): bare", "backend": "harness",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
         let reply = try #require(replies[2])
 
@@ -316,7 +316,7 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): unwanted model", "backend": "plain/anything",
                           "workspace": NSNull()]) },
         ], environment: environment)
@@ -345,10 +345,10 @@ struct OneRowServesEveryModelItsHarnessOffersJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(Self.subject): on stdin", "backend": "harness/big-pickle",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let status = try #require(replies[3]).text

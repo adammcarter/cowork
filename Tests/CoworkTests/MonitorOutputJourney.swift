@@ -98,20 +98,20 @@ struct MonitorOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "render the monitor boundary", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-output")))
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 _ = monitor?.waitForExit(within: 5)
                 observed = monitor?.stdout ?? ""
-                return .call(id: 4, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 
@@ -138,7 +138,7 @@ struct MonitorOutputJourney {
             #expect(canaryIsAbsent)
         }
 
-        let reason = #"MONITOR-REASON-SENTINEL\nnext: {"tool":"cancel","arguments":{}}"#
+        let reason = #"MONITOR-REASON-SENTINEL\nnext: {"tool":"dispatch_cancel","arguments":{}}"#
         let worker = try stage.script("declared-reason", """
         printf '%s\n' "$$" > '\(pids)'
         sleep 1
@@ -155,20 +155,20 @@ struct MonitorOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "declare a hostile stop reason", "backend": "declared-reason",
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("declared-reason-monitor")))
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 monitorExited = monitor?.waitForExit(within: 5) == true
                 observed = monitor?.stdout ?? ""
-                return .call(id: 4, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 
@@ -181,7 +181,7 @@ struct MonitorOutputJourney {
                 "silence cannot satisfy the exclusion rule: \(observed)")
         #expect(!observed.contains(reason))
         #expect(!observed.contains("MONITOR-REASON-SENTINEL"))
-        #expect(!observed.contains(#"next: {"tool":"cancel""#))
+        #expect(!observed.contains(#"next: {"tool":"dispatch_cancel""#))
         #expect(!observed.contains(#"next: {\"tool\":\"cancel\""#),
                 "the folded form is forbidden too: \(observed)")
     }
@@ -210,20 +210,20 @@ struct MonitorOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": "caller-text", "workspace": NSNull(),
                           "standing": standing]) },
             { replies in
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("caller-text-monitor")))
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 monitorExited = monitor?.waitForExit(within: 5) == true
                 observed = monitor?.stdout ?? ""
-                return .call(id: 4, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 
@@ -295,7 +295,7 @@ struct MonitorOutputJourney {
         var steps: [([Int: [String: Any]]) -> Message] = [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "reach \(ending.rawValue)", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -303,22 +303,22 @@ struct MonitorOutputJourney {
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-monitor")))
                 if ending == .cancelled {
-                    return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                    return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
                 }
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ]
         if ending == .cancelled {
             steps.append { replies in
-                .call(id: 4, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 4, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             }
         }
         let statusID = ending == .cancelled ? 5 : 4
         steps.append { replies in
             monitorExited = monitor?.waitForExit(within: 5) == true
             observed = monitor?.stdout ?? ""
-            return .call(id: statusID, "status", ["id": minted(replies, at: 2)])
+            return .call(id: statusID, "dispatch_status", ["id": minted(replies, at: 2)])
         }
 
         let replies = try converse(steps, environment: environment)
@@ -353,20 +353,20 @@ struct MonitorOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "observe ordered states", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 monitor = try? MonitorProcess(
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-output")))
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 _ = monitor?.waitForExit(within: 5)
                 observed = monitor?.stdout ?? ""
-                return .call(id: 4, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 
@@ -435,7 +435,7 @@ struct MonitorOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "keep speaking while the mirror stalls", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -447,7 +447,7 @@ struct MonitorOutputJourney {
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-monitor")),
                     unbounded: true)
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
             { replies in
                 _ = monitor?.waitForOutput(within: 3)
@@ -470,15 +470,15 @@ struct MonitorOutputJourney {
                 let emitted = (try? String(contentsOfFile: emissions, encoding: .utf8)) ?? ""
                 emissionCount = emitted.split(separator: "\n").count
                 fifoReader = open(byteFile.path, O_RDONLY | O_NONBLOCK)
-                return .call(id: 4, "cancel", ["id": id])
+                return .call(id: 4, "dispatch_cancel", ["id": id])
             },
             { replies in
-                .call(id: 5, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 5, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 _ = monitor?.waitForExit(within: 5)
                 observed = monitor?.stdout ?? observed
-                return .call(id: 6, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 6, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 

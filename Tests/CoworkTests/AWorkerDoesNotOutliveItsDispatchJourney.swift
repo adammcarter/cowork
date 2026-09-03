@@ -35,9 +35,9 @@ struct AWorkerDoesNotOutliveItsDispatchJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": name, "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
         return try #require(replies[3]).text
@@ -107,13 +107,13 @@ struct AWorkerDoesNotOutliveItsDispatchJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "hold your handles open", "backend": "occupier",
                           "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "look for what is not yours", "backend": "prying",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 30]) },
         ], environment: try stage.configured(backends))
 

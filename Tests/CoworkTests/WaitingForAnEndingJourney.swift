@@ -37,10 +37,10 @@ struct WaitingForAnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "think about it", "backend": "thinker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -91,7 +91,7 @@ struct WaitingForAnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "refuse to be asked nicely", "backend": "stubborn",
                           "workspace": NSNull()]) },
             { replies in
@@ -101,10 +101,10 @@ struct WaitingForAnEndingJourney {
                 // a state whose whole nature is that it is about to change.
                 window.wasSighted = terminalWithEvidenceOutstanding(
                     identifier(replies[2]), under: records)
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": identifier(replies[2]), "timeout_seconds": 30])
             },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         // Asserted rather than assumed. A run that never reached the window
@@ -153,11 +153,11 @@ struct WaitingForAnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "no rush", "backend": "unhurried", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 1]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
@@ -187,7 +187,7 @@ struct WaitingForAnEndingJourney {
         // an answer; three times was a coin toss, and it came up tails.
         let started = Date()
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "wait",
+                               .call(id: 2, "dispatch_wait",
                                      ["id": "d_nobody-issued-this", "timeout_seconds": 300])],
                               environment: environment)
 
@@ -213,9 +213,9 @@ struct WaitingForAnEndingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "no rush", "backend": "prompt", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "seconds": 1]) },
         ], environment: environment)
 

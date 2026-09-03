@@ -33,33 +33,33 @@ struct TheStationSurvivesEveryRefusalJourney {
             { _ in .initialize },
             { _ in .initialized },
             // A real session to abuse.
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "live",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             // 1 · a turn that was never minted
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 99,
                                 "message": sessionPayload("a turn nobody minted")]) },
             // 2 · a turn id outside the range entirely
-            { replies in .call(id: 5, "reply",
+            { replies in .call(id: 5, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 0,
                                 "message": sessionPayload("turn zero")]) },
             // 3 · a driver no reviewed registry holds
-            { _ in .call(id: 6, "dispatch",
+            { _ in .call(id: 6, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("an unreviewed protocol"),
                           "backend": "plain", "workspace": NSNull(), "interactive": true]) },
             // 4 · a conversation tool aimed at a dispatch that never existed
-            { _ in .call(id: 7, "finish",
+            { _ in .call(id: 7, "dispatch_finish",
                          ["id": "d_never-existed", "expected_turn_id": 1]) },
             // 5 · a finish naming the wrong shape of turn
-            { replies in .call(id: 8, "finish",
+            { replies in .call(id: 8, "dispatch_finish",
                                ["id": dispatched(replies, at: 2),
                                 "expected_turn_id": "latest"]) },
             // And then the ordinary surface, unharmed.
-            { replies in .call(id: 9, "status", ["id": dispatched(replies, at: 2)]) },
-            { _ in .call(id: 10, "list", ["scope": "global"]) },
+            { replies in .call(id: 9, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
+            { _ in .call(id: 10, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         for id in 4...8 {

@@ -115,7 +115,7 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CAPABILITY JOURNEY: this must never be delivered",
                           "backend": backend, "workspace": place]) },
         ], environment: try configured())
@@ -174,10 +174,10 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "by_name", "workspace": workspace.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
@@ -196,10 +196,10 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "relative_argument", "workspace": workspace.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
@@ -216,10 +216,10 @@ struct AWorkspaceCannotChooseWhatRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CAPABILITY JOURNEY: ordinary work",
                           "backend": "honest", "workspace": workspace.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 

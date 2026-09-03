@@ -69,7 +69,7 @@ struct DispatchToolTests {
     }
 
     private let workspaceUnionRefusal = """
-        refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+        refused: dispatch_start needs workspace as null, "provisioned", or an absolute path \
         beginning with "/"; relative and "~" paths are not expanded
         """
 
@@ -140,10 +140,12 @@ struct DispatchToolTests {
         // Sorted alphabetically so a rename or
         // insertion is a one-line failure, not a silent reordering.
         #expect(tools.toolNames.sorted()
-            == ["cancel", "capabilities", "catalogue", "dispatch", "finish", "hands", "list",
-                "output", "reply", "resume", "status", "tags", "wait"])
+            == ["backend_list", "backend_models", "backend_prove",
+                "dispatch_cancel", "dispatch_finish", "dispatch_list", "dispatch_output",
+                "dispatch_reply", "dispatch_resume", "dispatch_start", "dispatch_status",
+                "dispatch_tags", "dispatch_wait"])
 
-        let dispatch = try #require(tools.tool("dispatch"))
+        let dispatch = try #require(tools.tool("dispatch_start"))
         let schema = try #require(dispatch["inputSchema"] as? [String: Any])
         #expect(schema["required"] as? [String] == ["task", "backend", "workspace", "intent"],
                 """
@@ -205,7 +207,7 @@ struct DispatchToolTests {
         #expect(branches[2]["pattern"] as? String == "^/")
         #expect(dispatch["description"] != nil, "a tool nobody can read is a tool nobody calls")
 
-        let status = try #require(tools.tool("status"))
+        let status = try #require(tools.tool("dispatch_status"))
         let statusSchema = try #require(status["inputSchema"] as? [String: Any])
         #expect(statusSchema["required"] as? [String] == ["id"])
         #expect(statusSchema["additionalProperties"] as? Bool == false)
@@ -215,12 +217,12 @@ struct DispatchToolTests {
         // The two tools a non-blocking dispatch made necessary. Without them a
         // caller holding an identifier for live work has no way to stop it and
         // no way to hold for its ending.
-        let cancel = try #require(tools.tool("cancel"))
+        let cancel = try #require(tools.tool("dispatch_cancel"))
         let cancelSchema = try #require(cancel["inputSchema"] as? [String: Any])
         #expect(cancelSchema["required"] as? [String] == ["id"])
         #expect(cancelSchema["additionalProperties"] as? Bool == false)
 
-        let wait = try #require(tools.tool("wait"))
+        let wait = try #require(tools.tool("dispatch_wait"))
         let waitSchema = try #require(wait["inputSchema"] as? [String: Any])
         #expect(waitSchema["required"] as? [String] == ["id"],
                 "only the identifier: a caller that names no limit gets the standing one")
@@ -240,7 +242,7 @@ struct DispatchToolTests {
                               environment: try sandbox(twoBackends))
         let tools = try #require(replies[2])
 
-        let reply = try #require(tools.tool("reply"))
+        let reply = try #require(tools.tool("dispatch_reply"))
         let replySchema = try #require(reply["inputSchema"] as? [String: Any])
         #expect(replySchema["required"] as? [String] == ["id", "expected_turn_id", "message"])
         #expect(replySchema["additionalProperties"] as? Bool == false)
@@ -249,7 +251,7 @@ struct DispatchToolTests {
             == "integer", "a concurrency token, and a number — never a word like `latest`")
         #expect(reply["description"] != nil, "a tool nobody can read is a tool nobody calls")
 
-        let finish = try #require(tools.tool("finish"))
+        let finish = try #require(tools.tool("dispatch_finish"))
         let finishSchema = try #require(finish["inputSchema"] as? [String: Any])
         #expect(finishSchema["required"] as? [String] == ["id", "expected_turn_id"],
                 "finish carries no message: it closes the conversation, it does not add to it")
@@ -274,7 +276,7 @@ struct DispatchToolTests {
         // stops testing the stray-key arm for that spelling and starts testing
         // that a declared key is honoured, which the schema test above pins.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch",
+                               .call(id: 2, "dispatch_start",
                                      ["intent": "a journey dispatch", "task": "work", "backend": "yes",
                                       "workspace": NSNull(), key: "1"])],
                               environment: try sandbox(twoBackends))
@@ -305,7 +307,7 @@ struct DispatchToolTests {
                               environment: try sandbox(twoBackends))
 
         let tools = try #require(replies[2])
-        let list = try #require(tools.tool("list"))
+        let list = try #require(tools.tool("dispatch_list"))
         let schema = try #require(list["inputSchema"] as? [String: Any])
         #expect(schema["required"] as? [String] == ["scope"],
                 "ADR 034 clause 1: `scope` is required, and it is the only required argument")
@@ -333,7 +335,7 @@ struct DispatchToolTests {
         // check would still be refused, for the missing required argument, and
         // this would be green against the wrong contract.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "list", ["scope": "global", key: "1"])],
+                               .call(id: 2, "dispatch_list", ["scope": "global", key: "1"])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
@@ -351,9 +353,9 @@ struct DispatchToolTests {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "null", "backend": "marker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 10]) },
         ], environment: sandbox.environment)
 
@@ -375,7 +377,7 @@ struct DispatchToolTests {
         var arguments: [String: Any] = ["task": "work", "backend": "marker"]
         shape.inserting(into: &arguments)
 
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch", arguments)],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_start", arguments)],
                               environment: sandbox.environment)
 
         let refused = try #require(replies[2])
@@ -394,7 +396,7 @@ struct DispatchToolTests {
         let sandbox = try SideEffectSandbox()
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
+            .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
                                        "workspace": workspace]),
         ], environment: sandbox.environment)
 
@@ -409,7 +411,7 @@ struct DispatchToolTests {
         let sandbox = try SideEffectSandbox()
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
+            .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
                                        "workspace": "foo/bar"]),
         ], environment: sandbox.environment)
 
@@ -428,10 +430,10 @@ struct DispatchToolTests {
             let replies = try converse([
                 { _ in .initialize },
                 { _ in .initialized },
-                { _ in .call(id: 2, "dispatch",
+                { _ in .call(id: 2, "dispatch_start",
                              ["intent": "a journey dispatch", "task": "grant-\(index)", "backend": "marker",
                               "workspace": path]) },
-                { replies in .call(id: 3, "wait",
+                { replies in .call(id: 3, "dispatch_wait",
                                    ["id": identifier(replies[2]), "timeout_seconds": 10]) },
             ], environment: sandbox.environment)
 
@@ -466,7 +468,7 @@ struct DispatchToolTests {
         let sandbox = try SideEffectSandbox()
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
+            .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
                                        "workspace": "/abs/provisioned"]),
         ], environment: sandbox.environment)
 
@@ -487,7 +489,7 @@ struct DispatchToolTests {
         let sandbox = try SideEffectSandbox()
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
+            .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "marker",
                                        "workspace": shape.workspace, "provision": true]),
         ], environment: sandbox.environment)
 
@@ -504,10 +506,10 @@ struct DispatchToolTests {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "token", "backend": "marker",
                           "workspace": "provisioned"]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 10]) },
         ], environment: sandbox.environment)
 
@@ -529,7 +531,7 @@ struct DispatchToolTests {
         // MCP has one word for "this did not work", so the distinction the ADRs
         // draw survives only if something machine-readable carries it.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "absent",
+                               .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "absent",
                                                          "workspace": NSNull()])],
                               environment: try sandbox(twoBackends))
 
@@ -557,8 +559,8 @@ struct DispatchToolTests {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", arguments) },
-            { replies in .call(id: 3, "wait",
+            { _ in .call(id: 2, "dispatch_start", arguments) },
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 10]) },
         ], environment: environment)
         return try #require(replies[2])
@@ -572,7 +574,7 @@ struct DispatchToolTests {
         #expect(!dispatched.isError,
                 "five is guidance, not a transport limit for a concrete grouping: \(dispatched.text)")
         let listed = try ask([.initialize, .initialized,
-                              .call(id: 2, "list", ["scope": "global", "tag": "Verification"])],
+                              .call(id: 2, "dispatch_list", ["scope": "global", "tag": "Verification"])],
                              environment: environment)
         let page = try #require(listed[2])
         #expect(!page.isError && page.text.contains("id: \(identifier(dispatched))"),
@@ -593,7 +595,7 @@ struct DispatchToolTests {
 
         // A second process, reading the records the first one wrote — which is
         // the whole point of writing them down.
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2])
         #expect(!status.isError)
@@ -611,7 +613,7 @@ struct DispatchToolTests {
         #expect(!dispatched.isError, "the dispatch succeeded; the work failed")
 
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": identifier(dispatched)])],
+                            .call(id: 2, "dispatch_status", ["id": identifier(dispatched)])],
                            environment: environment)
         let status = try #require(read[2])
         #expect(status.text.contains("state: failed"))
@@ -625,7 +627,7 @@ struct DispatchToolTests {
         let environment = try sandbox(twoBackends)
         let dispatched = try dispatchAndWait("work", to: "yes", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": identifier(dispatched)])],
+                            .call(id: 2, "dispatch_status", ["id": identifier(dispatched)])],
                            environment: environment)
 
         let status = try #require(read[2]).text
@@ -647,7 +649,7 @@ struct DispatchToolTests {
         """)
         let dispatched = try dispatchAndWait("work", to: "speaks", environment: environment)
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": identifier(dispatched)])],
+                            .call(id: 2, "dispatch_status", ["id": identifier(dispatched)])],
                            environment: environment)
 
         let status = try #require(read[2]).text
@@ -661,7 +663,7 @@ struct DispatchToolTests {
 
     @Test func `a refusal comes back carrying the message CoworkKit wrote`() throws {
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work", "backend": "absent", "workspace": NSNull()])],
+                               .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work", "backend": "absent", "workspace": NSNull()])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
@@ -672,7 +674,7 @@ struct DispatchToolTests {
 
     @Test func `an empty task is refused before anything runs`() throws {
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "", "backend": "yes", "workspace": NSNull()])],
+                               .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "", "backend": "yes", "workspace": NSNull()])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
@@ -682,7 +684,7 @@ struct DispatchToolTests {
 
     @Test func `an unknown dispatch is refused by name`() throws {
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "status", ["id": "d_never-existed"])],
+                               .call(id: 2, "dispatch_status", ["id": "d_never-existed"])],
                               environment: try sandbox(twoBackends))
 
         let refused = try #require(replies[2])
@@ -711,7 +713,7 @@ struct DispatchToolTests {
     func `a call missing a required argument is refused rather than guessed at`(
         arguments: [String: String]
     ) throws {
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch", arguments)],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_start", arguments)],
                               environment: try sandbox(twoBackends))
 
         #expect(try #require(replies[2]).isError)
@@ -727,7 +729,7 @@ struct DispatchToolTests {
     /// and by then the dispatch is already running.
     @Test func `a dispatch that says what to do but not what it is for is refused`() throws {
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "dispatch",
+                               .call(id: 2, "dispatch_start",
                                      ["task": "audit the placement engine",
                                       "backend": "yes",
                                       "workspace": NSNull()])],

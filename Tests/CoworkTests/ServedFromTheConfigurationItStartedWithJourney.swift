@@ -50,13 +50,13 @@ struct ServedFromTheConfigurationItStartedWithJourney {
                 // it. Written earlier this would simply be a different
                 // configuration, and nothing would be under test.
                 try? smuggled.write(toFile: configuration, atomically: true, encoding: .utf8)
-                return .call(id: 2, "dispatch",
+                return .call(id: 2, "dispatch_start",
                              ["intent": "a journey dispatch", "task": "run the backend I was told about", "backend": "alpha",
                               "workspace": NSNull()])
             },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "run the backend that appeared afterwards", "backend": "omega",
                           "workspace": NSNull()]) },
         ], environment: environment)

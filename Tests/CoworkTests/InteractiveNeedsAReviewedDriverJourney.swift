@@ -50,10 +50,10 @@ struct InteractiveNeedsAReviewedDriverJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("a conversation this row cannot hold"),
                           "backend": "quiet", "workspace": NSNull(), "interactive": true]) },
-            { _ in .call(id: 3, "list", ["scope": "global"]) },
+            { _ in .call(id: 3, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         let refused = try #require(replies[2])
@@ -83,10 +83,10 @@ struct InteractiveNeedsAReviewedDriverJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("an ordinary one-shot task"),
                           "backend": "quiet", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -110,11 +110,11 @@ struct InteractiveNeedsAReviewedDriverJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("a driver nobody reviewed"),
                           "backend": "pretender", "workspace": NSNull(),
                           "interactive": true]) },
-            { _ in .call(id: 3, "list", ["scope": "global"]) },
+            { _ in .call(id: 3, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         let refused = try #require(replies[2])
@@ -164,12 +164,12 @@ struct InteractiveNeedsAReviewedDriverJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("say what you were given"),
                           "backend": "exposed", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
 
         let said = spokenOnStdout(try #require(replies[4]).text)

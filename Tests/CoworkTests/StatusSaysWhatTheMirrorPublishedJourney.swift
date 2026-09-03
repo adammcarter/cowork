@@ -176,7 +176,7 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
     private func statuses(of ids: [String]) throws -> [String: String] {
         var steps: [([Int: [String: Any]]) -> Message] = [{ _ in .initialize }, { _ in .initialized }]
         for (offset, id) in ids.enumerated() {
-            steps.append { _ in .call(id: 2 + offset, "status", ["id": id]) }
+            steps.append { _ in .call(id: 2 + offset, "dispatch_status", ["id": id]) }
         }
         let ran = try converse(steps, environment: try environment())
         var answers: [String: String] = [:]
@@ -266,10 +266,10 @@ struct StatusSaysWhatTheMirrorPublishedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "MIRROR JOURNEY: with rules", "backend": "rules",
                           "workspace": NSNull(), "standing": forged]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let minted = try #require(ran[2])

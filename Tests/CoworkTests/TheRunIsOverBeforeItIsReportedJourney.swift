@@ -27,10 +27,10 @@ struct TheRunIsOverBeforeItIsReportedJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "finish before you are reported", "backend": backend,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: try stage.configured(backends))
         return try #require(replies[3]).text
@@ -79,7 +79,7 @@ struct TheRunIsOverBeforeItIsReportedJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "start something that is not there", "backend": "absent",
                           "workspace": NSNull()]) },
         ], environment: try stage.configured("""

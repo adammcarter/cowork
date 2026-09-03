@@ -42,15 +42,15 @@ struct EvidenceIsSettledOnceJourney {
         let run = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -84,11 +84,11 @@ struct EvidenceIsSettledOnceJourney {
         let stopped = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "refuse to stop", "backend": "stubborn", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -117,19 +117,19 @@ struct EvidenceIsSettledOnceJourney {
         let stopped = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak then loiter", "backend": "speaker",
                           "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
             { replies in
                 // Long enough for the worker's own exit to reach the registry
                 // behind the cancellation. It arrives with nothing to say, and
                 // the record it meets is already settled.
                 usleep(500_000)
-                return .call(id: 4, "status", ["id": identifier(replies[2])])
+                return .call(id: 4, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 

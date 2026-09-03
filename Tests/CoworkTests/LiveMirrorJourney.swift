@@ -47,7 +47,7 @@ struct LiveMirrorJourney {
         var steps: [([Int: [String: Any]]) -> Message] = [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "exercise the live mirror", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -55,15 +55,15 @@ struct LiveMirrorJourney {
                 inspect(id, records, replies[2]?.text ?? "", environment)
                 switch finish {
                 case .cancel:
-                    return .call(id: 3, "cancel", ["id": id])
+                    return .call(id: 3, "dispatch_cancel", ["id": id])
                 case .settle:
-                    return .call(id: 3, "wait", ["id": id, "timeout_seconds": 30])
+                    return .call(id: 3, "dispatch_wait", ["id": id, "timeout_seconds": 30])
                 }
             },
         ]
         if case .cancel = finish {
             steps.append { replies in
-                .call(id: 4, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 4, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             }
         }
         return try converse(steps, environment: environment)

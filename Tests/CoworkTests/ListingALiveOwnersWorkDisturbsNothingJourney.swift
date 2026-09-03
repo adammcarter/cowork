@@ -49,7 +49,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
@@ -58,7 +58,7 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
                 alongside.before = storedRecord(id, under: records)
                 alongside.page = try? listedPage(from: environment, maxRows: 20)
                 alongside.after = storedRecord(id, under: records)
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
         ], environment: environment)
 
@@ -118,12 +118,12 @@ struct ListingALiveOwnersWorkDisturbsNothingJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: loiter until stopped",
                           "backend": "list_journey_loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 

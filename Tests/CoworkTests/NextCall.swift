@@ -66,7 +66,7 @@ enum NextCall {
 
     /// Hold for the ending: the work is running and nothing else moves it.
     static func waiting(on id: String) -> NextCallDirective {
-        NextCallDirective(tool: "wait", arguments: ["id": id])
+        NextCallDirective(tool: "dispatch_wait", arguments: ["id": id])
     }
 
     /// Fetch what the inline transcript did not carry.
@@ -76,7 +76,7 @@ enum NextCall {
     /// measurement proves today's inline output CAN be incomplete, not that an
     /// ending inherently requires another call.
     static func fetching(_ id: String, source: String = "stdout") -> NextCallDirective {
-        NextCallDirective(tool: "output", arguments: ["id": id, "source": source])
+        NextCallDirective(tool: "dispatch_output", arguments: ["id": id, "source": source])
     }
 
     /// Every state the vocabulary holds, LIVE and TERMINAL, spelt as the wire

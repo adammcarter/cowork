@@ -59,9 +59,9 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": workspace]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         return (try #require(replies[2]), replies[3] ?? [:])
@@ -77,10 +77,10 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .request(id: 2, method: "tools/list") },
-            { _ in .call(id: 3, "capabilities", ["backend": "claude"]) },
+            { _ in .call(id: 3, "backend_list", ["backend": "claude"]) },
         ], environment: environment)
 
-        #expect(try #require(replies[2]).toolNames.contains("dispatch"),
+        #expect(try #require(replies[2]).toolNames.contains("dispatch_start"),
                 "the real file loaded; a file cowork cannot read is a server that never serves")
 
         let answer = CapabilityAnswer(try #require(replies[3]))

@@ -79,7 +79,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .call(id: 2, tool, arguments) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": waitingSeconds]) },
         ], environment: environment)
         let reply = replies[2] ?? [:]
@@ -406,7 +406,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
                          ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [hook.path, "{workspace}"]]]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -431,7 +431,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
 
         // Off the DURABLE record, read by a second process, because that is what
         // makes the fact a settlement rather than a live frame.
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2]).text
         #expect(status.contains("teardown-hook-exit: 0"), "\(status)")

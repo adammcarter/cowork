@@ -151,7 +151,7 @@ func outputPage(from environment: [String: String], id: String, source: String,
     if let cursor { arguments["cursor"] = cursor }
     if let maxBytes { arguments["max_bytes"] = maxBytes }
     if let view { arguments["view"] = view }
-    let replies = try ask([.initialize, .initialized, .call(id: 2, "output", arguments)],
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_output", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return OutputPage(text: "", isError: true)

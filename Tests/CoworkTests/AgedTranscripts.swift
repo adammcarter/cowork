@@ -97,12 +97,12 @@ func ranAged(_ count: Int, to backend: String, in environment: [String: String],
                 do { try planting(identifier(replies[10 + (index - 1) * 2])) }
                 catch { plantingFault = plantingFault ?? error }
             }
-            return .call(id: call, "dispatch",
+            return .call(id: call, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "TTL JOURNEY: \(label), run \(index)",
                           "backend": backend, "workspace": NSNull()])
         }
         steps.append { replies in
-            .call(id: call + 1, "wait",
+            .call(id: call + 1, "dispatch_wait",
                   ["id": identifier(replies[call]), "timeout_seconds": 60])
         }
     }

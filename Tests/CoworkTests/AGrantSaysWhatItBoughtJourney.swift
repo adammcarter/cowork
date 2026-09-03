@@ -61,10 +61,10 @@ struct AGrantSaysWhatItBoughtJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say the word and stop", "backend": backend,
                           "workspace": workspace]) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 25]) },
         ], environment: environment)
         return replies[3]?.text ?? ""
@@ -106,7 +106,7 @@ struct AGrantSaysWhatItBoughtJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say the word and stop", "backend": "omlx/qwen",
                           "workspace": grant]) },
         ], environment: environment)

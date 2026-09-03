@@ -96,7 +96,7 @@ struct TheDirectiveIsAPureFunctionOfTheStateTests {
         let rendered = status(state).rendered
 
         #expect(directiveLine(in: rendered)
-                == #"{"tool":"wait","arguments":{"id":"\#(id.value)"}}"#, """
+                == #"{"tool":"dispatch_wait","arguments":{"id":"\#(id.value)"}}"#, """
         A caller holding this reply has a worker running, a record it will never \
         look at again, and — without this line — no signal that either is true. \
         One canonical serialisation, because round one finding 8 is right that \

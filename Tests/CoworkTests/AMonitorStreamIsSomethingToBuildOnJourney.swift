@@ -88,7 +88,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "be watched at two cadences", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -105,10 +105,10 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
                 while Date() < deadline { usleep(100_000) }
                 quick = fast?.stdout ?? ""
                 ordinary = slow?.stdout ?? ""
-                return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
             { replies in
-                .call(id: 4, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 4, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ], environment: environment)
 
@@ -167,7 +167,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "end while nobody wants progress", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -178,7 +178,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
                 _ = monitor?.waitForExit(within: 30)
                 observed = monitor?.stdout ?? ""
                 status = monitor?.status
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ], environment: environment)
@@ -238,7 +238,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "be watched for one class", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -249,10 +249,10 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
                 let deadline = Date().addingTimeInterval(4)
                 while Date() < deadline { usleep(100_000) }
                 observed = monitor?.stdout ?? ""
-                return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
             { replies in
-                .call(id: 4, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 4, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ], environment: environment)
 
@@ -295,7 +295,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "be read by a program", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -306,7 +306,7 @@ struct AMonitorStreamIsSomethingToBuildOnJourney {
                 _ = monitor?.waitForExit(within: 30)
                 observed = monitor?.stdout ?? ""
                 status = monitor?.status
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ], environment: environment)

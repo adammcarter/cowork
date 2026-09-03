@@ -79,8 +79,11 @@ struct ARoleIsServedAsItsOwnToolJourney {
     /// The thirteen this build serves, named here so "additive" is checked
     /// against a list rather than against a number that could move for any
     /// reason at all.
-    private static let core = ["cancel", "capabilities", "catalogue", "dispatch", "finish",
-                               "hands", "list", "output", "reply", "resume", "status", "tags", "wait"]
+    private static let core = ["backend_list", "backend_models", "backend_prove",
+                               "dispatch_cancel", "dispatch_finish", "dispatch_list",
+                               "dispatch_output", "dispatch_reply", "dispatch_resume",
+                               "dispatch_start", "dispatch_status", "dispatch_tags",
+                               "dispatch_wait"]
 
     // MARK: The tool exists, and it is additive
 
@@ -180,13 +183,13 @@ struct ARoleIsServedAsItsOwnToolJourney {
             { _ in .call(id: 2, "role_review",
                          ["intent": "a journey dispatch", "brief": "be exact", "target": "the parser",
                           "backend": "worker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             // `scope` is required now, so this names `global` rather than
             // nothing. The question this journey asks is "did the role expand
             // to exactly one dispatch", and that answer must not depend on
             // which cowork happened to start it.
-            { _ in .call(id: 4, "list", ["scope": "global"]) },
+            { _ in .call(id: 4, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         let accepted = try #require(replies[2])
@@ -249,7 +252,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
             { _ in .initialized },
             { _ in .call(id: 2, "role_review",
                          ["intent": "a journey dispatch", "brief": "be exact", "backend": "worker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -386,7 +389,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
         """)
         // And it did not refuse to serve: one bad template must not cost a user
         // every backend they have.
-        #expect(outcome.replies[2]?.toolNames.contains("dispatch") == true, """
+        #expect(outcome.replies[2]?.toolNames.contains("dispatch_start") == true, """
         a broken role stopped the server: \(outcome.replies[2]?.toolNames.sorted() ?? [])
         """)
         #expect(canaryIsAbsent)

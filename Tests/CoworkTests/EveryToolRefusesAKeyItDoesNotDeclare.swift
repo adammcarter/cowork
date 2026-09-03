@@ -33,8 +33,22 @@ struct EveryToolRefusesAKeyItDoesNotDeclare {
     /// check would still refuse a call missing a required argument, and every
     /// arm here would be green against the wrong contract.
     enum Call: String, CaseIterable, Sendable {
-        case dispatch, status, cancel, list, tags, capabilities, catalogue
-        case hands, wait, reply, finish, output, resume
+        // The case names are the jobs; the raw values are the served names, and
+        // they are two different things since the tools were grouped into the
+        // `dispatch_*` and `backend_*` families.
+        case dispatch = "dispatch_start"
+        case status = "dispatch_status"
+        case cancel = "dispatch_cancel"
+        case list = "dispatch_list"
+        case tags = "dispatch_tags"
+        case capabilities = "backend_list"
+        case catalogue = "backend_models"
+        case hands = "backend_prove"
+        case wait = "dispatch_wait"
+        case reply = "dispatch_reply"
+        case finish = "dispatch_finish"
+        case output = "dispatch_output"
+        case resume = "dispatch_resume"
 
         var tool: String { rawValue }
 

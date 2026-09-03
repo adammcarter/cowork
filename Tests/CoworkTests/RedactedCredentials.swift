@@ -505,18 +505,18 @@ func redactionEvidence(backend: String, task: String,
     var steps: [([Int: [String: Any]]) -> Message] = [
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch",
+        { _ in .call(id: 2, "dispatch_start",
                      ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
-        { replies in .call(id: 3, "wait", ["id": minted(replies, at: 2),
+        { replies in .call(id: 3, "dispatch_wait", ["id": minted(replies, at: 2),
                                            "timeout_seconds": waitingSeconds]) },
     ]
     for call in readBack {
         steps.append { replies in
-            .call(id: call.id, "output", ["id": minted(replies, at: 2),
+            .call(id: call.id, "dispatch_output", ["id": minted(replies, at: 2),
                                           "source": call.source, "view": call.view])
         }
     }
-    steps.append { replies in .call(id: 8, "status", ["id": minted(replies, at: 2)]) }
+    steps.append { replies in .call(id: 8, "dispatch_status", ["id": minted(replies, at: 2)]) }
 
     let replies = try converse(steps, environment: environment)
     let identifier = minted(replies, at: 2)
@@ -563,13 +563,13 @@ func whileTheWorkerRuns(
     return try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch",
+        { _ in .call(id: 2, "dispatch_start",
                      ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in
             inspect(minted(replies, at: 2), records)
-            return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+            return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
         },
-        { replies in .call(id: 4, "wait", ["id": minted(replies, at: 2),
+        { replies in .call(id: 4, "dispatch_wait", ["id": minted(replies, at: 2),
                                            "timeout_seconds": 30]) },
     ], environment: environment)
 }

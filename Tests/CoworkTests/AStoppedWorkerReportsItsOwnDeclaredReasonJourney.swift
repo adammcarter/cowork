@@ -67,13 +67,13 @@ struct AStoppedWorkerReportsItsOwnDeclaredReasonJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": name,
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
-            { _ in .call(id: 5, "dispatch",
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { _ in .call(id: 5, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "control",
                           "workspace": NSNull()]) },
         ], environment: environment)
