@@ -109,6 +109,19 @@ public struct SessionDriver: Equatable, Sendable {
         grammar: "turn=one-process;turn1=row-launch;reply=resume-args-and-task-delivery;"
             + "result=row-verdict-rule;handle=continuation-field;close=no-process")
 
+    /// Whether a turn under this driver is the ROW'S OWN LAUNCH — argv,
+    /// `model_args`, `effort_args` and all — or a launch through the driver's
+    /// own pipe that never runs the row's arrays.
+    ///
+    /// The distinction decides whether a model-aware row may hold a
+    /// conversation. Under `cowork-session-v1` a model named at dispatch has
+    /// nowhere to go, so configuration refuses the pair at load rather than
+    /// dropping the model silently. Under `resume-per-turn` every turn is a
+    /// one-shot launch of the row, so the model lands exactly where a plain
+    /// dispatch puts it, and refusing the pair would forbid a conversation on
+    /// every row that takes a model — which, once every row did, was every row.
+    public var launchesTheRow: Bool { identifier == Self.resumePerTurn.identifier }
+
     /// Every driver this build has reviewed. A list rather than a predicate, so
     /// a refusal can enumerate what was on offer.
     public static let reviewed: [SessionDriver] = [coworkSessionV1, resumePerTurn]

@@ -169,6 +169,51 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: session.a_model_aware_row_holds_a_conversation
+    title: A row that takes a model can hold a conversation, and every turn runs the model and effort the caller named
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-018, session, model, effort]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — an unsupported operation is refused by name ahead of every side effect, and a supported one is never refused by a rule written for a different mechanism"}
+          - {kind: defect, ref: "2026-09-03 — the guard refusing model_args beside a session driver was written for cowork-session-v1, which never runs the row's argv, and applied unchanged to resume-per-turn, whose every turn is the row's launch. Once every row took a model, dispatch_reply answered notASession everywhere; a 35-minute run was thrown away to correct one brief"}
+          - {kind: defect, ref: "2026-09-03 — a later turn resolved its backend by the full row/model id rather than the row, so every model-aware conversation ended at turn two with 'no longer a configured backend'; and it launched without the effort, so a continued turn thought less hard than the one it continued"}
+    actor: An orchestrating agent steering a worker on a row that takes a model and an effort at dispatch
+    intent: Correct a brief mid-run instead of cancelling and starting over, on the model and effort I chose.
+    preconditions:
+      - A row declaring `model_args`, `effort_args`, `continuation_field` and `resume_args`, selecting `driver = "resume-per-turn"`.
+    trigger: The agent dispatches `row/model` interactively with an effort, then answers the turn the record says is waiting.
+    scenarios:
+      - id: session.a_model_aware_row_holds_a_conversation.main
+        kind: steps
+        steps:
+          - Load a configuration whose model-aware row selects the per-turn driver.
+          - Dispatch `row/model` interactively naming an effort, wait for turn one, reply, wait for turn two, finish.
+          - Read back every turn's own record of the argv it was launched with.
+    observable_outcomes:
+      - The configuration loads; a model-aware row selecting `cowork-session-v1` is still refused, because that driver never runs the row's argv.
+      - The dispatch is admitted and opens `awaiting_input` naming turn 1.
+      - Turn two is launched, and can read back a value only turn one could have written.
+      - Every turn's argv carries the model AND the effort the caller named — not only the first.
+      - Status names the model and the effort of the whole conversation, and closes `succeeded`.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: session.a_turn_that_cannot_be_continued_ends_by_name
     title: A conversation that cannot be carried on says so, instead of quietly starting over
     lifecycle: active

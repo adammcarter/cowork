@@ -2236,10 +2236,19 @@ extension Dispatcher: SessionTurnLauncher {
         // secret is resolved at each launch rather than carried out of a
         // predecessor, and a row that has since become unrunnable refuses here
         // rather than being run from a snapshot nobody would recognise.
+        //
+        // BY THE ROW, never by the backend id. A model-aware dispatch is named
+        // `row/model`, and the record's `backend` is that whole id — which is
+        // not a key in the configuration and never was. Looking it up whole
+        // ended every conversation on a model-aware row at its second turn with
+        // "no longer a configured backend", while the row sat in the file
+        // unchanged. Measured 2026-09-03. The route split the id once, at
+        // dispatch, and is what a later turn reads it back from.
         var backend: Descriptor
+        let rowName = record.route.row ?? record.backend
         do {
-            guard let row = configuration.backends[record.backend] else {
-                return .failed("\(record.backend) is no longer a configured backend")
+            guard let row = configuration.backends[rowName] else {
+                return .failed("\(rowName) is no longer a configured backend")
             }
             backend = try admittingCLICredential(into: row, named: record.backend)
         } catch {
@@ -2278,7 +2287,12 @@ extension Dispatcher: SessionTurnLauncher {
         let liveDirectory = await registry.prepareLiveMirror(for: id)
         let invocation = Invocation.building(message, with: backend, in: granted,
                                              standingCarrier: nil, resuming: handle,
-                                             model: record.route.model)
+                                             model: record.route.model,
+                                             // Inherited, as a resume inherits it: a
+                                             // later turn that quietly ran at the
+                                             // harness default would think less hard
+                                             // than the turn it continues.
+                                             effort: record.effort)
         let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
                                 root: lineage.root, channel: channel,
