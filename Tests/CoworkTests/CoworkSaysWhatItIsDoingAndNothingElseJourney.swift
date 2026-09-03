@@ -52,15 +52,18 @@ struct CoworkSaysWhatItIsDoingAndNothingElseJourney {
         let outcome = try conversing([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch_start",
+            // ASKING IS WHAT STARTS IT. Cowork says nothing to a client that has
+            // not asked to hear, so this one call is the whole opt-in.
+            { _ in .request(id: 2, method: "logging/setLevel", params: ["level": "info"]) },
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a diagnostics journey", "task": Self.plantedTask,
                           "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "dispatch_wait",
-                               ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
+            { replies in .call(id: 4, "dispatch_wait",
+                               ["id": minted(replies, at: 3), "timeout_seconds": 30]) },
         ], environment: environment, draining: 3)
 
         let said = logLines(outcome)
-        let settled = try #require(outcome.replies[3]).text
+        let settled = try #require(outcome.replies[4]).text
 
         #expect(!said.isEmpty, """
         cowork said nothing at all. Every absence assertion below is then vacuously true, \
@@ -73,8 +76,8 @@ struct CoworkSaysWhatItIsDoingAndNothingElseJourney {
         and its ending is the second: \(events(said))
         """)
         #expect(events(said).contains("configuration.loaded"), """
-        and what this server is serving from is said once the handshake is over — three \
-        counts, which is what answers "why can I not see my backend": \(events(said))
+        and what this server is serving from is the first thing a client hears when it asks \
+        — three counts, which is what answers "why can I not see my backend": \(events(said))
         """)
         #expect(spokenOnStdout(settled).contains(Self.plantedOutput), """
         the worker really did print its line, so the plants were genuinely in cowork's \
@@ -114,7 +117,6 @@ struct CoworkSaysWhatItIsDoingAndNothingElseJourney {
         ], environment: environment, draining: 3)
 
         let said = logLines(outcome)
-        let chosen = said.filter { levelOf($0) != "info" || eventOf($0) != "configuration.loaded" }
 
         #expect(outcome.replies[2] != nil, """
         `logging/setLevel` was not answered at all. A server that declares the capability \
@@ -128,7 +130,10 @@ struct CoworkSaysWhatItIsDoingAndNothingElseJourney {
         and it is sent AT warning — a level is not decoration, it is what the gate compares \
         against: \(said)
         """)
-        for line in chosen {
+        // EVERY line, with nothing excused. `configuration.loaded` is `info` and
+        // is emitted by the very call this client made, so a gate that leaked
+        // anything below `warning` would be caught here first.
+        for line in said {
             #expect(!["debug", "info", "notice"].contains(levelOf(line) ?? ""), """
             \(eventOf(line) ?? "?") was sent at \(levelOf(line) ?? "?") to a client that \
             asked for warnings and above. A server that sends what a client asked not to \
@@ -138,32 +143,45 @@ struct CoworkSaysWhatItIsDoingAndNothingElseJourney {
         #expect(canaryIsAbsent)
     }
 
-    @Test func `nothing is said before the level is respected, and the transport still works`()
+    /// THE ARM THAT PROTECTS EVERY CLIENT THAT NEVER HEARD OF THIS FEATURE.
+    ///
+    /// Measured, at `info` by default: `TheAccountingKeepsItsFactsApartJourney`
+    /// failed with `Badly formed object around line 1, column 65538`. A reply
+    /// past the pipe's 64 KiB buffer cannot be written in one call, and
+    /// `StdioTransport.send` handles the short write by sleeping INSIDE the
+    /// actor — so it is re-entrant, and a notification sent while a large reply
+    /// is half-written splices itself through it.
+    ///
+    /// Cowork cannot fix the transport from here. What it can do is not be the
+    /// thing that triggers it: a client that has not asked for logs is written
+    /// to exactly as often as it was before this feature existed.
+    @Test func `a client that never asks to hear anything is written to only in answer`()
         throws
     {
         #expect(canaryIsAbsent)
-        // `emergency` is the quietest floor there is: cowork emits nothing at
-        // that level, so a client choosing it hears nothing from here on and
-        // every tool goes on answering exactly as before.
         let script = try stage.script("brief", "printf '%s\\n' 'done'")
         let environment = try stage.configured(stage.backend("brief", running: script))
 
         let outcome = try conversing([
             { _ in .initialize },
-            { _ in .request(id: 2, method: "logging/setLevel", params: ["level": "emergency"]) },
             { _ in .initialized },
-            { _ in .call(id: 3, "dispatch_start",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a diagnostics journey", "task": Self.plantedTask,
                           "backend": "brief", "workspace": NSNull()]) },
-            { replies in .call(id: 4, "dispatch_wait",
-                               ["id": minted(replies, at: 3), "timeout_seconds": 30]) },
+            { replies in .call(id: 3, "dispatch_wait",
+                               ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
         ], environment: environment, draining: 3)
 
-        let settled = try #require(outcome.replies[4]).text
+        let settled = try #require(outcome.replies[3]).text
 
         #expect(logLines(outcome).isEmpty, """
-        a client that asked to hear nothing but an emergency was sent something: \
-        \(logLines(outcome))
+        cowork wrote to a client that never asked it to. Asking for logs is asking for a \
+        second writer on the client's stream, and that is the client's decision to make \
+        rather than cowork's to make for it: \(logLines(outcome))
+        """)
+        #expect(outcome.notifications.isEmpty, """
+        and nothing else was sent either — the whole point is that this session's stdout is \
+        byte-for-byte the shape it was before diagnostics existed: \(outcome.notifications)
         """)
         #expect(fact("state", in: settled) == "succeeded", """
         and the work went on exactly as it always did — a level is about what cowork SAYS \

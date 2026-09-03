@@ -58,13 +58,34 @@ struct CoworkSaysWhatItIsDoingAndNeverWhatItWasToldTests {
         }
     }
 
-    @Test func `before a client says anything the floor is info, so debug is off`() {
+    @Test func `a client that has asked for nothing is sent nothing at all`() {
+        // NOT a floor of `emergency`, which would look like silence and still
+        // send an emergency. Nothing means nothing, at every level there is.
         let gate = DiagnosticGate()
+
+        #expect(gate.minimum == nil, """
+        the gate holds a level before the client has chosen one. There is no such level: \
+        asking for logs is asking for a second writer on the client's stream, and that is \
+        the client's decision to make rather than cowork's to make for it.
+        """)
+        for level in Self.severities {
+            #expect(!gate.admits(level), """
+            \(level.rawValue) would be sent to a client that never asked to hear anything. \
+            Measured: an unsolicited notification landing inside a reply larger than the \
+            pipe's buffer splices itself through that reply, and the client is handed a \
+            JSON document with another message in the middle of it.
+            """)
+        }
+    }
+
+    @Test func `one call is all it takes, and it is answered from that moment on`() {
+        let gate = DiagnosticGate()
+        gate.set(.info)
 
         #expect(gate.minimum == .info)
         #expect(!gate.admits(.debug), """
-        debug is opt-in. A server that debugs at every client by default is one whose \
-        logging gets turned off, after which it says nothing at all.
+        debug stays opt-in even then: a client asking to hear what cowork is doing is not \
+        asking for everything cowork could possibly say.
         """)
         #expect(gate.admits(.info) && gate.admits(.warning) && gate.admits(.error))
     }

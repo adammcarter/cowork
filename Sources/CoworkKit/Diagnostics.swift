@@ -147,11 +147,29 @@ public enum DiagnosticLevel: String, Comparable, CaseIterable, Sendable {
 /// matters. The protocol gives the client the choice; this holds the choice and
 /// answers one question about it.
 ///
-/// **`info` before the client has said anything**, which the specification
-/// permits and this build chooses. The alternative — silence until asked — makes
-/// the feature invisible to every client that never sends `logging/setLevel`,
-/// which is most of them. `debug` is off at the default, so the noisy half is
-/// opt-in and the quiet half is opt-out.
+/// **SILENT UNTIL ASKED, and that default was bought with a measured defect.**
+/// The specification says a server MAY log before the client sets a level, and
+/// this build first took it up at `info` so the feature would be visible to a
+/// client that never asks. Running the suite found what that costs:
+///
+/// ```
+///   TheAccountingKeepsItsFactsApartJourney
+///   "Badly formed object around line 1, column 65538"
+/// ```
+///
+/// A reply larger than the pipe's 64 KiB buffer cannot be written in one go, and
+/// `StdioTransport.send` handles the short write by sleeping inside the actor —
+/// which makes it RE-ENTRANT. A notification sent while a large reply is
+/// half-written lands in the middle of it, and the client is handed a JSON
+/// document with another message spliced through it. That is a fault in the
+/// transport rather than here, and cowork cannot fix it from this side; what it
+/// can do is not be the thing that triggers it.
+///
+/// So a client that never sends `logging/setLevel` is written to exactly as
+/// often as it was before diagnostics existed: only in answer to a request.
+/// **Asking for logs is asking for a second writer on the stream**, and that is
+/// the client's decision to make rather than cowork's to make for it. Nothing
+/// is lost by asking — one call, once, at any point in the session.
 ///
 /// Behind a lock rather than in an actor: it is read on the path that emits an
 /// event, which is synchronous by contract in the registry, and an actor would
@@ -159,9 +177,12 @@ public enum DiagnosticLevel: String, Comparable, CaseIterable, Sendable {
 /// there may suspend.
 public final class DiagnosticGate: @unchecked Sendable {
     private let lock = NSLock()
-    private var floor: DiagnosticLevel
+    /// `nil` until the client has chosen — which is not a level, and must not be
+    /// stored as one. A floor of `.emergency` would look like silence and would
+    /// still send an emergency; this sends nothing at all.
+    private var floor: DiagnosticLevel?
 
-    public init(minimum: DiagnosticLevel = .info) {
+    public init(minimum: DiagnosticLevel? = nil) {
         floor = minimum
     }
 
@@ -170,17 +191,22 @@ public final class DiagnosticGate: @unchecked Sendable {
         lock.withLock { floor = level }
     }
 
-    /// What the gate would admit right now, for a reader that wants to say so.
-    public var minimum: DiagnosticLevel {
+    /// What the gate would admit right now, or `nil` for a client that has not
+    /// asked to hear anything.
+    public var minimum: DiagnosticLevel? {
         lock.withLock { floor }
     }
 
     /// Whether an event this serious is sent.
     ///
     /// At least as serious as the floor, so a client asking for `warning` is
-    /// sent warnings, errors and everything above them, and nothing below.
+    /// sent warnings, errors and everything above them, and nothing below. A
+    /// client that has asked for nothing is sent nothing.
     public func admits(_ level: DiagnosticLevel) -> Bool {
-        lock.withLock { level >= floor }
+        lock.withLock {
+            guard let floor else { return false }
+            return level >= floor
+        }
     }
 
     /// The same question about a whole event, so no caller has to remember that

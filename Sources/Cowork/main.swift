@@ -1,4 +1,6 @@
 import CoworkKit
+// For `fcntl` and `F_SETNOSIGPIPE` on cowork's own stdout — see the call site.
+import Darwin
 import Foundation
 import MCP
 
@@ -399,24 +401,27 @@ func loggable(_ event: DiagnosticEvent) -> Value {
 await server.withMethodHandler(SetLoggingLevel.self) { parameters in
     // The transport's level and cowork's are the same eight words, and the
     // mapping is their spelling. A level cowork does not know cannot arrive —
-    // the transport refuses it while decoding — and `info` is the floor this
-    // build starts at, so an impossible value lands on the default rather than
-    // on silence.
+    // the transport refuses it while decoding — and `info` is what an
+    // impossible value would land on, because a client that asked to hear
+    // something must not be answered with silence.
     diagnosticGate.set(DiagnosticLevel(rawValue: parameters.level.rawValue) ?? .info)
-    return Empty()
-}
-
-/// What this server is serving from, said once the handshake is over.
-///
-/// The counts and nothing else. "Why can I not see my backend" is answered by
-/// three numbers — how many rows loaded, how many were refused, how many roles
-/// are being served — and the names would be configuration text on a channel
-/// that carries cowork's own facts.
-await server.onNotification(InitializedNotification.self) { _ in
+    // WHAT THIS SERVER IS SERVING FROM, said as the first thing a client hears.
+    //
+    // Here rather than on `initialized`, because until this call there is
+    // nobody to tell: the gate is silent until a client asks, so a
+    // configuration line emitted at the handshake would be dropped by every
+    // client and delivered to none. Asking to hear is the moment it becomes
+    // worth saying.
+    //
+    // The counts and nothing else. "Why can I not see my backend" is answered
+    // by three numbers — how many rows loaded, how many were refused, how many
+    // roles are served — and the names would be configuration text on a channel
+    // that carries cowork's own facts.
     diagnosticRelay.say(.configurationLoaded(
         backends: configuration.backends.count,
         unrunnable: configuration.unrunnableBackends.count,
         roles: roles.roles.count))
+    return Empty()
 }
 
 await registry.diagnose(with: diagnosticRelay)
@@ -2602,13 +2607,27 @@ func cancelled(_ arguments: [String: Value]) async -> CallTool.Result {
 /// observable. So the answer is thrown away rather than sent, here, where the
 /// fact that the caller left is still known.
 ///
-/// It is `dispatch_wait` and nothing else. Every other tool answers in about
-/// ten milliseconds, so a cancellation for one has almost certainly already
-/// been overtaken by its own reply — and cancellation is best-effort, which
-/// covers exactly that. `backend_prove` is the one other call that can run long,
-/// and it is deliberately left alone: it spawns a real worker to establish that
-/// a row can do work, and abandoning cowork's wait would leave that worker
-/// running with nobody holding its result.
+/// **It is `dispatch_wait` and nothing else, and the other long calls were
+/// looked at rather than assumed away.** Three of them can run for more than an
+/// instant:
+///
+/// ```
+///   backend_prove     up to 60s per attempt, two attempts
+///   backend_list      a bounded probe per row: a program run, or one GET
+///   backend_models    the same, for one row
+/// ```
+///
+/// None of them is made cancellable, and for one reason each time: each is
+/// already running something — a real worker, a program, a request — whose own
+/// bound is what stops it, and cowork abandoning its wait would leave that
+/// running with nobody holding the result. What a caller would gain is a reply
+/// suppressed; what it would cost is a probe nothing accounts for. `dispatch_wait`
+/// is different because it holds NOTHING: it is pure waiting, so stopping it
+/// costs exactly nothing and frees a slot that had no reader.
+///
+/// Every remaining tool answers in about ten milliseconds, so a cancellation for
+/// one has almost certainly been overtaken by its own reply — and cancellation
+/// is best-effort in the specification's own words, which covers exactly that.
 func waited(_ arguments: [String: Value]) async throws -> CallTool.Result {
     let tool = CoworkTool.wait.name
     // A key nobody declared is a key nobody reads, and on THIS tool the silence
@@ -2775,6 +2794,20 @@ _ = teardownRunner.sweepNeverSpawned(records: records)
 
 try await server.start(transport: StdioTransport())
 
+/// **Cowork may not die of a client that left.**
+///
+/// Until diagnostics, cowork wrote to stdout only in answer to a request, so a
+/// write always had a reader by construction. A log line does not: it is sent
+/// when something happens, and what happens may be the client exiting. A write
+/// to a pipe with no reader raises SIGPIPE, whose default action terminates the
+/// process — so a session ending in the ordinary way could take cowork down by
+/// signal while it was still draining its workers.
+///
+/// `F_SETNOSIGPIPE` turns that into `EPIPE` on this descriptor, which the send
+/// path already treats as an ordinary error. The same call the guardian's own
+/// writer makes, for the same reason, one descriptor over.
+_ = fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+
 /// The one thing that awaits the transport on a diagnostic's behalf.
 ///
 /// Started AFTER the transport is serving, because `server.log` on a server
@@ -2813,6 +2846,17 @@ let expiry = Task.detached(priority: .background) {
 
 await server.waitUntilCompleted()
 
+// COWORK STOPS TALKING WHEN THE CLIENT STOPS LISTENING, and it stops here
+// rather than at the end. The transport is finished, so the only thing left to
+// hear a diagnostic is a pipe whose other end has usually gone — and the drain
+// below commits an ending for every live dispatch, which is a burst of events
+// with nobody to read them. The reader is STOPPED rather than drained: a
+// diagnostic is for somebody who is listening, the endings it would describe
+// are in the records either way, and this is what keeps cowork's departure the
+// silent one it has always been.
+diagnostics.cancel()
+diagnosticQueue.continuation.finish()
+
 // The barrier, and the reason `main` does not simply return. Cowork's workers
 // are its own children: leaving without ending them would hand every live
 // dispatch to nobody, and a record left `running` with its owner gone is work
@@ -2827,8 +2871,6 @@ await registry.shutdown()
 // live long enough, which is not a rule at all.
 await expiry.value
 
-// Last, so the endings the drain committed have somewhere to go. Finishing the
-// queue is what ends the reader; without it the process would wait on a stream
-// nobody will ever add to again.
-diagnosticQueue.continuation.finish()
+// And the reader, which was stopped above and is joined here so nothing is
+// left running when `main` returns.
 await diagnostics.value

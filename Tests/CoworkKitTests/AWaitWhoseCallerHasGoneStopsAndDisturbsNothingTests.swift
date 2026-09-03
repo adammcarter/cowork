@@ -66,7 +66,14 @@ struct AWaitWhoseCallerHasGoneStopsAndDisturbsNothingTests {
         let held = await waiting.value
         let elapsed = ContinuousClock.now - started
 
-        #expect(elapsed < .seconds(5), """
+        // A THIRD of the limit, not a tenth. The property is "it stops rather
+        // than waiting the limit out", and the failure mode it discriminates
+        // against takes the whole thirty seconds — so ten leaves the assertion
+        // decisive while leaving room for a machine running several test suites
+        // at once. Measured: at five seconds this arm passed alone in under a
+        // second and failed once inside a full parallel run, which is a test
+        // measuring the machine rather than the code.
+        #expect(elapsed < .seconds(10), """
         the wait went on after its caller had gone. Nothing is lost when that happens — the \
         dispatch is fine — but the call occupies a slot for a reader that will never read \
         it, until a limit nobody is waiting on runs out. \(elapsed)
