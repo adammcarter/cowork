@@ -21,14 +21,27 @@ import MCP
 //   cowork stdio       ONE session, on this process's own stdin and stdout.
 //                      what cowork has always been, and what the journey
 //                      suite drives.
+//   cowork serve       THE DAEMON. one per configuration, on a socket beside
+//                      it, serving every session on the machine.
+//   cowork connect     the shim a client actually launches — and what a BARE
+//                      invocation means, so `~/.claude.json` needs no edit.
 // ```
+//
+// Bare is `connect` and the test mode has a name, rather than the other way
+// round. A word on a command cannot leak; an environment variable can, and a
+// leaked one would silently return the owner's machine to one server per
+// session with nothing anywhere saying so.
 let commandArguments = Array(CommandLine.arguments.dropFirst())
 
 switch commandArguments.first {
 case "monitor":
     exit(MonitorDirective.run(arguments: commandArguments))
-default:
+case "stdio":
     await serveOneSessionOverStdio()
+case "serve":
+    await serveManySessionsOverASocket()
+default:
+    await connectOneSessionThroughTheDaemon()
 }
 
 /// One session, on this process's own stdin and stdout — cowork as it has always
