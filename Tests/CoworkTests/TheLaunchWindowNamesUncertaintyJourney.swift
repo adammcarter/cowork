@@ -45,11 +45,11 @@ struct TheLaunchWindowNamesUncertaintyJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -85,7 +85,7 @@ struct TheLaunchWindowNamesUncertaintyJourney {
         let refused = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent", "workspace": NSNull()]) },
         ], environment: environment)
 
@@ -140,11 +140,11 @@ struct TheLaunchWindowNamesUncertaintyJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -170,7 +170,7 @@ struct TheLaunchWindowNamesUncertaintyJourney {
         // A second cowork over the same root: it holds none of the first one's
         // memory and has only the record to go on, which is exactly the reader
         // the launch window exists for.
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let reconciled = try #require(later[2]).text
 

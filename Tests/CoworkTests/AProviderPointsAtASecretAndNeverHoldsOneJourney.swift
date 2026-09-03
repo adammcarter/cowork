@@ -180,7 +180,7 @@ func dispatchedOnce(task: String, backend: String = "omlx/qwen",
     try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch",
+        { _ in .call(id: 2, "dispatch_start",
                      ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
     ], environment: environment)[2] ?? [:]
 }

@@ -45,6 +45,15 @@ struct CatalogueRow {
     /// Duplicates are KEPT: a provider listing one id twice is what the endpoint
     /// said, and filtering it would be cowork editing the answer.
     let modelIDs: [String]
+    /// Every `model-effort` this row rendered, in order. Repeated like
+    /// `model-id` and read the same way — an effort is a value a caller pastes
+    /// back into `dispatch`, so it is exact bytes on a line of its own.
+    let efforts: [String]
+    /// Every `printed-line`, in the order the PROGRAM printed them. Kept apart
+    /// from `modelIDs` on purpose: this reader must not be able to mistake a
+    /// program's own sentence for an identifier, because that is the whole
+    /// distinction the answer draws.
+    let printedLines: [String]
     /// This row's own lines, verbatim, so a claim about what a row does NOT
     /// carry can be made against the row rather than against the whole answer.
     let raw: String
@@ -75,6 +84,18 @@ struct CatalogueRow {
     /// What the row CLAIMS it listed, as a number rather than as text, so a
     /// journey comparing it against the ids it can see is comparing two counts.
     var modelCount: Int? { fields["model-count"].flatMap(Int.init) }
+
+    /// What the row CLAIMS it transcribed. A DIFFERENT key from `model-count`,
+    /// so a reader cannot be handed a number of sentences and told it is a
+    /// number of models.
+    var printedLineCount: Int? { fields["printed-line-count"].flatMap(Int.init) }
+
+    /// Which model a bare dispatch to this backend runs, where the source said.
+    var defaultModel: String? { fields["default-model-id"] }
+
+    /// The effort this row runs at unasked, where the source said. Single-valued
+    /// per model; a journey reading a multi-model row asks the raw lines.
+    var defaultEffort: String? { fields["model-default-effort"] }
 }
 
 /// One whole answer: its rows and the raw text, so a failure can quote what
@@ -101,23 +122,29 @@ struct CatalogueAnswer {
         var rows: [CatalogueRow] = []
         var fields: [String: String] = [:]
         var ids: [String] = []
+        var efforts: [String] = []
+        var printed: [String] = []
         var lines: [String] = []
         func close() {
             guard !fields.isEmpty else { return }
-            rows.append(CatalogueRow(fields: fields, modelIDs: ids,
+            rows.append(CatalogueRow(fields: fields, modelIDs: ids, efforts: efforts,
+                                     printedLines: printed,
                                      raw: lines.joined(separator: "\n")))
             fields = [:]
             ids = []
+            efforts = []
+            printed = []
             lines = []
         }
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let field = catalogueField(String(line)) else { continue }
             if field.key == "backend-id" { close() }
             lines.append(String(line))
-            if field.key == "model-id" {
-                ids.append(field.value)
-            } else {
-                fields[field.key] = field.value
+            switch field.key {
+            case "model-id": ids.append(field.value)
+            case "model-effort": efforts.append(field.value)
+            case "printed-line": printed.append(field.value)
+            default: fields[field.key] = field.value
             }
         }
         close()
@@ -146,13 +173,18 @@ private func catalogueField(_ line: String) -> (key: String, value: String)? {
 /// see — indistinguishable from a build that never emitted it.
 private let catalogueKeys: Set<String> = [
     "backend-id", "listing", "listing-fault", "listing-fault-value",
-    "model-count", "model-id",
+    "model-count", "model-id", "model-effort", "model-default-effort",
+    "default-model-id", "printed-line-count", "printed-line",
 ]
 
-/// The three words a `listing` may be, and nothing else is a state. Written out
+/// The four words a `listing` may be, and nothing else is a state. Written out
 /// so a journey asserting the vocabulary is closed has something to assert
 /// against.
-let catalogueStates: Set<String> = ["catalogue", "unavailable", "not_queried"]
+///
+/// `transcribed` is the one that carries a judgement: the program answered and
+/// COWORK DID NOT PARSE IT, so what is beneath the row is its own words under
+/// `printed-line` and never an identifier under `model-id`.
+let catalogueStates: Set<String> = ["catalogue", "unavailable", "not_queried", "transcribed"]
 
 /// Why a listing did not happen, in COWORK'S OWN words.
 ///
@@ -184,6 +216,12 @@ enum CatalogueFault {
     static let incompleteListing = "incomplete_listing"
     static let identifierNotRenderable = "identifier_not_renderable"
     static let responseTooLarge = "response_too_large"
+    /// Cowork could not START the program. Nothing ran.
+    static let notStarted = "not_started"
+    /// It ran and ended without succeeding, and the value is the ending.
+    static let commandFailed = "command_failed"
+    /// It ran, it did not fail, and the answer never came.
+    static let noAnswer = "no_answer"
     static let hostNotFound = "host_not_found"
     static let connectionRefused = "connection_refused"
     static let connectionLost = "connection_lost"
@@ -192,7 +230,8 @@ enum CatalogueFault {
     static let every = [credentialMissing, credentialUnusable, noModelsPath, httpStatus,
                         malformedBody, timeout, transportFault, incompleteListing,
                         identifierNotRenderable, hostNotFound, connectionRefused,
-                        connectionLost, responseTooLarge]
+                        connectionLost, responseTooLarge, notStarted, commandFailed,
+                        noAnswer]
 }
 
 // MARK: Asking
@@ -215,7 +254,7 @@ func catalogueAnswer(from environment: [String: String],
 func catalogueAnswer(from environment: [String: String],
                      arguments: [String: Any]) throws -> CatalogueAnswer {
     let replies = try ask([.initialize, .initialized,
-                           .call(id: 2, "catalogue", arguments)],
+                           .call(id: 2, "backend_models", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return CatalogueAnswer(text: "", isError: true)

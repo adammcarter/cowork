@@ -30,22 +30,22 @@ struct ReplyAdmitsRatherThanDeliversJourney {
         return try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "admits",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
-            { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
             // The identical call again. A caller whose response was lost cannot
             // tell that from a reply that was never admitted, and retrying must
             // not quietly become exactly-once by minting a second turn.
-            { replies in .call(id: 6, "reply",
+            { replies in .call(id: 6, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
-            { replies in .call(id: 7, "wait",
+            { replies in .call(id: 7, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
     }

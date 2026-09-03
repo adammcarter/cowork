@@ -306,8 +306,12 @@ public final class TeardownRunner: @unchecked Sendable {
         let boundedBy = TeardownRunner.hookOutputBytes
         let said = Channel(bound: boundedBy)
         let heard = Channel(bound: boundedBy)
-        Task.detached { Self.drain(stdio.output.fileHandleForReading, into: said) }
-        Task.detached { Self.drain(stdio.errors.fileHandleForReading, into: heard) }
+        // On threads of their own rather than detached tasks: a blocking
+        // `read(2)` on a cooperative thread starves the pool that this stage's
+        // own `Task.sleep` is scheduled on, and two teardowns settling at once
+        // is four of them. See `BoundedChannel.draining`.
+        BoundedChannel.draining(stdio.output.fileHandleForReading, into: said)
+        BoundedChannel.draining(stdio.errors.fileHandleForReading, into: heard)
 
         // The deadline. A hook is cleanup, not a second worker: one that
         // outlives the bound is killed — the whole group, so a helper it
@@ -406,43 +410,16 @@ public final class TeardownRunner: @unchecked Sendable {
                                  fault: fault)
     }
 
-    /// One of the hook's channels as it fills: a bounded slice of what has
-    /// been said so far, and whether the channel has ended.
+    /// One of the hook's channels as it fills, and the loop that fills it.
     ///
-    /// Readable from the stage at any moment, which is the point — a channel
-    /// something the hook backgrounded still holds never ends, and a stage
-    /// that could only read it by joining would be a stage nothing can end.
-    private final class Channel: @unchecked Sendable {
-        private let lock = NSLock()
-        private let bound: Int
-        private var kept = Data()
-        private var finished = false
+    /// `BoundedChannel` in its own file now, because the models listing needs
+    /// exactly this and a second private copy is how two readers come to
+    /// disagree about what a bound means. The two aliases keep this file's own
+    /// prose reading as it did.
+    private typealias Channel = BoundedChannel
 
-        init(bound: Int) { self.bound = bound }
-
-        var captured: Data { lock.withLock { kept } }
-        var ended: Bool { lock.withLock { finished } }
-
-        func append(_ chunk: Data) {
-            lock.withLock {
-                guard kept.count < bound else { return }
-                kept.append(chunk.prefix(bound - kept.count))
-            }
-        }
-
-        func end() { lock.withLock { finished = true } }
-    }
-
-    /// Read this channel to EOF into `channel`, keeping no more than its
-    /// bound. The excess is dropped, never blocked on — a hook is not a
-    /// transcript source — and the read continues to EOF so a hook is never
-    /// wedged on a full pipe.
     private static func drain(_ handle: FileHandle, into channel: Channel) {
-        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
-            channel.append(chunk)
-        }
-        try? handle.close()
-        channel.end()
+        BoundedChannel.drain(handle, into: channel)
     }
 
     /// The records-driven startup pass (risk R3): roll back every ROOT-LEVEL

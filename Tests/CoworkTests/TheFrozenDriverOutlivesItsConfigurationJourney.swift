@@ -58,10 +58,10 @@ struct TheFrozenDriverOutlivesItsConfigurationJourney {
         let held = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "frozen",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             { replies in
                 let id = dispatched(replies, at: 2)
@@ -75,23 +75,23 @@ struct TheFrozenDriverOutlivesItsConfigurationJourney {
 
                 let second = try? ask([
                     .initialize, .initialized,
-                    .call(id: 2, "status", ["id": id]),
-                    .call(id: 3, "reply", ["id": id, "expected_turn_id": 1,
+                    .call(id: 2, "dispatch_status", ["id": id]),
+                    .call(id: 3, "dispatch_reply", ["id": id, "expected_turn_id": 1,
                                            "message": sessionPayload("from a stranger")]),
-                    .call(id: 4, "capabilities", [:]),
+                    .call(id: 4, "backend_list", [:]),
                 ], environment: environment)
                 alongside.status = second?[2]?.text
                 alongside.refusedReply = second?[3]
                 alongside.capabilities = second?[4]?.text
 
-                return .call(id: 4, "capabilities", [:])
+                return .call(id: 4, "backend_list", [:])
             },
-            { replies in .call(id: 5, "reply",
+            { replies in .call(id: 5, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": sessionPayload("turn two")]) },
-            { replies in .call(id: 6, "wait",
+            { replies in .call(id: 6, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { _ in .call(id: 7, "list", ["scope": "global"]) },
+            { _ in .call(id: 7, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
         return (held, alongside)
     }

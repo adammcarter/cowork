@@ -49,12 +49,12 @@ struct AnInterruptedTransferIsNeverCalledCompleteJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "interrupted",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": message]) },
         ], environment: environment)
@@ -68,7 +68,7 @@ struct AnInterruptedTransferIsNeverCalledCompleteJourney {
         #expect(fact("reply-admission", in: try #require(held[4]).text) == "committed",
                 "there was an admitted transfer to be uncertain about")
 
-        let after = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let after = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         return try #require(after[2]).text
     }

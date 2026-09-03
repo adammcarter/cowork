@@ -40,10 +40,10 @@ struct ReadingBackWhatTheWorkerSaidJourney {
         let first = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "answer, and warn", "backend": "speaker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
         let id = identifier(first.replies[2])
@@ -52,7 +52,7 @@ struct ReadingBackWhatTheWorkerSaidJourney {
         let second = try ask([
             .initialize,
             .initialized,
-            .call(id: 2, "status", ["id": id]),
+            .call(id: 2, "dispatch_status", ["id": id]),
         ], environment: environment)
         let status = try #require(second[2]).text
 
@@ -80,10 +80,10 @@ struct ReadingBackWhatTheWorkerSaidJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "take your time", "backend": "slow",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let status = try #require(replies[3]).text
@@ -105,10 +105,10 @@ struct ReadingBackWhatTheWorkerSaidJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say more than can be kept", "backend": "verbose",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 

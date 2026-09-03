@@ -37,10 +37,10 @@ struct TheOutputToolServesSealedPagesJourney {
         let replies = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: say a page and a half", "backend": backend,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment).replies
         return identifier(replies[2])
@@ -53,7 +53,7 @@ struct TheOutputToolServesSealedPagesJourney {
                               environment: try speaker("served"))
 
         let tools = try #require(replies[2])
-        let output = try #require(tools.tool("output"), """
+        let output = try #require(tools.tool("dispatch_output"), """
         a caller holding an identifier has no way to read past the status budget without \
         `output`. served instead: \(tools.toolNames)
         """)
@@ -81,7 +81,7 @@ struct TheOutputToolServesSealedPagesJourney {
         // Accepting one and quietly ignoring it is how a caller believes it is
         // watching a live worker while reading a frozen page.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "output",
+                               .call(id: 2, "dispatch_output",
                                      ["id": "d_never-existed", "source": "stdout", key: "1"])],
                               environment: try speaker("closed"))
 
@@ -101,7 +101,7 @@ struct TheOutputToolServesSealedPagesJourney {
         // observed an ordering across two descriptors. A build that answered
         // `both` would be inventing the interleaving ADR 020 clause 2 forbids.
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "output",
+                               .call(id: 2, "dispatch_output",
                                      ["id": "d_never-existed", "source": source])],
                               environment: try speaker("channels"))
 

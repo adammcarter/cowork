@@ -35,15 +35,15 @@ struct RecordOutlivesItsWriterJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "boil the kettle", "backend": "talker",
                           "workspace": granted.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let found = try #require(later[2]).text
 
@@ -70,11 +70,11 @@ struct RecordOutlivesItsWriterJourney {
         let stopped = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -82,7 +82,7 @@ struct RecordOutlivesItsWriterJourney {
         defer { stopSurvivors(processesRecorded(in: pids)) }
         #expect(try #require(stopped[3]).text.contains("state: cancelled"))
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let read = try #require(later[2]).text
 
@@ -107,9 +107,9 @@ struct RecordOutlivesItsWriterJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         watching.stop()

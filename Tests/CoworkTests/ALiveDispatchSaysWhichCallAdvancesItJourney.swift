@@ -41,7 +41,7 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("dispatch names what advances it"),
                           "backend": "loiterer", "workspace": NSNull()]) },
         ], environment: environment)
@@ -84,10 +84,10 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("status names what advances it"),
                           "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -127,12 +127,12 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("no rush"), "backend": "unhurried",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 1]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 40]) },
         ], environment: environment)
 
@@ -167,12 +167,12 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("the first half"), "backend": "continuing",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "resume",
+            { replies in .call(id: 4, "dispatch_resume",
                                ["intent": "a journey dispatch", "id": minted(replies, at: 2),
                                 "task": nextCallPayload("the second half")]) },
         ], environment: environment)
@@ -217,17 +217,17 @@ struct ALiveDispatchSaysWhichCallAdvancesItJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "chatty",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": minted(replies, at: 2), "expected_turn_id": 1,
                                 "message": nextCallPayload("turn two")]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 6, "finish",
+            { replies in .call(id: 6, "dispatch_finish",
                                ["id": minted(replies, at: 2), "expected_turn_id": 2]) },
         ], environment: environment)
 

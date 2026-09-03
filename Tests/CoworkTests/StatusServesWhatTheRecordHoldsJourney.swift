@@ -83,9 +83,9 @@ struct StatusServesWhatTheRecordHoldsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "say something", "backend": "talker",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "say something", "backend": "talker",
                                              "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
         ], environment: environment)
         return identifier(replies[2])
@@ -105,7 +105,7 @@ struct StatusServesWhatTheRecordHoldsJourney {
 
     /// What a SECOND cowork, holding nothing but this store, tells a caller.
     private func servedStatus(of id: String, in environment: [String: String]) throws -> String {
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                               environment: environment)
         return replies[2]?.text ?? ""
     }
@@ -176,11 +176,11 @@ struct StatusServesWhatTheRecordHoldsJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer",
                                              "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -282,13 +282,13 @@ struct StatusServesWhatTheRecordHoldsJourney {
         let run = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "work in the directory I named",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "work in the directory I named",
                                              "backend": "talker", "workspace": granted.path]) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": "work wherever cowork is",
+            { _ in .call(id: 4, "dispatch_start", ["intent": "a journey dispatch", "task": "work wherever cowork is",
                                              "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
+            { replies in .call(id: 5, "dispatch_wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 20]) },
         ], environment: environment)
 

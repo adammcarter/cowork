@@ -38,11 +38,11 @@ struct UnestablishedFactsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "take a moment", "backend": "deliberate",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 3, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
@@ -77,14 +77,14 @@ struct UnestablishedFactsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "just finish", "backend": "measured", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say why you stopped", "backend": "spoken",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -128,11 +128,11 @@ struct UnestablishedFactsJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -145,7 +145,7 @@ struct UnestablishedFactsJourney {
 
         // A second cowork over the same root: it holds none of the first one's
         // memory and has only the records to go on.
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let reconciled = try #require(later[2]).text
 

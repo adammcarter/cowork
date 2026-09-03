@@ -37,7 +37,7 @@ struct CommitmentAttestedFromOutsideJourney {
     {
         let id = try aDispatchThatFinished()
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: try environment())
         #expect(try #require(later[2]).text.contains("output: complete"),
                 "a later reader can prove this survived, rather than merely seeing it")
@@ -61,7 +61,7 @@ struct CommitmentAttestedFromOutsideJourney {
         // reads, not how it came to be absent.
         try FileManager.default.removeItem(at: marker(id, generation))
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: try environment())
         let read = try #require(later[2]).text
 
@@ -85,7 +85,7 @@ struct CommitmentAttestedFromOutsideJourney {
         try FileManager.default.moveItem(at: marker(id, generation),
                                          to: marker(id, generation + 1))
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: try environment())
         #expect(try #require(later[2]).text.contains("output: persistence_uncertain"),
                 "which bytes a proof is about is never a guess")
@@ -105,10 +105,10 @@ struct CommitmentAttestedFromOutsideJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "boil the kettle", "backend": "talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try environment())
         #expect(try #require(ran[3]).text.contains("output: complete"),

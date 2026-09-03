@@ -51,14 +51,14 @@ struct ACallerMayStopObservingAndOwesNothingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("job A"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("job B"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 5, "status", ["id": minted(replies, at: 3)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": minted(replies, at: 3)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -90,11 +90,11 @@ struct ACallerMayStopObservingAndOwesNothingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("I may change my mind"),
                           "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "cancel", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         let told = try #require(replies[2]).text
@@ -134,12 +134,12 @@ struct ACallerMayStopObservingAndOwesNothingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("I will not wait"), "backend": "unhurried",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 40]) },
         ], environment: environment)
 

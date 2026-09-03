@@ -81,10 +81,10 @@ struct OneEndingAcrossTwoProcessesJourney {
                          "cowork answered the handshake")
         cowork.post(.initialized)
 
-        cowork.post(.call(id: 2, "dispatch",
+        cowork.post(.call(id: 2, "dispatch_start",
                           ["intent": "a journey dispatch", "task": "loiter", "backend": "held", "workspace": NSNull()]))
         let guarded = identifier(try #require(cowork.reply(to: 2, within: patience)))
-        cowork.post(.call(id: 3, "dispatch",
+        cowork.post(.call(id: 3, "dispatch_start",
                           ["intent": "a journey dispatch", "task": "loiter", "backend": "free", "workspace": NSNull()]))
         let unguarded = identifier(try #require(cowork.reply(to: 3, within: patience)))
         #expect(guarded.hasPrefix("d_") && unguarded.hasPrefix("d_"),
@@ -95,7 +95,7 @@ struct OneEndingAcrossTwoProcessesJourney {
         // inside the same window the guarded one is judged against — otherwise
         // a silence later could be cowork being slow rather than cowork being
         // excluded, and the whole test would be measuring the machine.
-        cowork.post(.call(id: 4, "cancel", ["id": unguarded]))
+        cowork.post(.call(id: 4, "dispatch_cancel", ["id": unguarded]))
         let freely = try #require(cowork.reply(to: 4, within: patience),
                                   "with nobody holding the record, a cancel answers")
         #expect(freely.text.contains("state: cancelled"))
@@ -116,7 +116,7 @@ struct OneEndingAcrossTwoProcessesJourney {
         #expect(waitForFile(holder.announcement.path),
                 "the foreign shared lock is HELD — not requested, held — before the claim is made")
 
-        cowork.post(.call(id: 5, "cancel", ["id": guarded]))
+        cowork.post(.call(id: 5, "dispatch_cancel", ["id": guarded]))
         #expect(cowork.reply(to: 5, within: patience) == nil,
                 """
                 another process holds a shared lock on this record, so an exclusive \
@@ -181,9 +181,9 @@ struct OneEndingAcrossTwoProcessesJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -192,7 +192,7 @@ struct OneEndingAcrossTwoProcessesJourney {
         // A different process, asking for an ending that was decided before it
         // ever started. It is entitled to an answer, and the answer is the
         // ending that won rather than a refusal or a silence.
-        let late = try ask([.initialize, .initialized, .call(id: 2, "cancel", ["id": id])],
+        let late = try ask([.initialize, .initialized, .call(id: 2, "dispatch_cancel", ["id": id])],
                            environment: environment)
         let told = try #require(late[2])
 
@@ -222,11 +222,11 @@ struct OneEndingAcrossTwoProcessesJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
         let id = identifier(held[2])
@@ -236,7 +236,7 @@ struct OneEndingAcrossTwoProcessesJourney {
         let collected = Readings()
         let racers = (0..<processes).map { _ in
             Thread {
-                let read = try? ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                let read = try? ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                                     environment: environment)[2]?.text
                 collected.add(read ?? "")
             }

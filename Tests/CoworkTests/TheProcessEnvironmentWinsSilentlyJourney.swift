@@ -4,20 +4,27 @@ import Testing
 
 /// The journey for `credential.source.the_process_environment_wins_silently`.
 ///
-/// ADR 032 clause 2, and it is a decision rather than an accident. A stale but
-/// still-valid exported credential shadows the file's correct one, authorises
-/// against the wrong account, and — being valid — produces no rejection anywhere
-/// to reveal it. Refusing on disagreement was put to the user with that argument
-/// and declined in favour of keeping a per-run override.
+/// **THE ORDER REVERSED ON 2026-09-03 AND THIS ROW MOVED WITH IT.** ADR 032
+/// clause 2 gave the environment the higher precedence and stated the exposure
+/// it accepted: a stale but still-valid exported credential shadows the file's
+/// correct one, authorises against the wrong account, and produces no rejection
+/// anywhere to reveal it. That is precisely what happened — a key set once with
+/// `launchctl setenv`, in no shell profile, beat the working one its owner had
+/// written into the file, and every dispatch failed naming the ENVIRONMENT
+/// VARIABLE as its source, which reads as the file being wrong.
 ///
-/// So the row pins BOTH halves, because the second is the one a later reader
-/// will be tempted to improve away:
+/// So the row pins both halves, with the first half turned over:
 ///
 /// ```
-///   THE ENVIRONMENT WINS      the exported value travels; the file's does not
+///   THE FILE WINS             the written value travels; the exported one does
+///                             not, and the fallback is kept for a name the
+///                             file does not carry
 ///   AND COWORK SAYS NOTHING   no rendering, no record and no refusal states
 ///                             which source answered, or that they disagreed
 /// ```
+///
+/// The second half is unchanged and is the one a later reader will be tempted
+/// to improve away.
 ///
 /// Clause 20 is the same fact seen from identity's side: a fingerprint,
 /// configuration digest or capability row carries the credential REFERENCE, and
@@ -35,7 +42,7 @@ struct TheProcessEnvironmentWinsSilentlyJourney {
         try endpoint.start()
     }
 
-    @Test func `an exported value wins over the file's`() throws {
+    @Test func `the file's value wins over an exported one`() throws {
         #expect(canaryIsAbsent)
         #expect(endpoint.isUp, "the stub never bound its port: \(endpoint.trouble)")
         var environment = try stage.credentialStation(port: endpoint.port)
@@ -46,13 +53,13 @@ struct TheProcessEnvironmentWinsSilentlyJourney {
 
         #expect(!answer.reply.isError, "\(answer.reply.text.prefix(400))")
         #expect(endpoint.request["Authorization"]
-            == "Bearer \(CredentialPayload.fromEnvironment)", """
-        the file's value was used while the launch environment held one. The environment has \
-        the higher precedence, so a per-run export must still be what a run uses: \
-        \(endpoint.request.summary)
+            == "Bearer \(CredentialPayload.fromFile)", """
+        an exported value was used while the credential file held one. The file is the one \
+        place a person edits on purpose, and a key a launcher exported once — invisible in \
+        every dotfile — must not silently beat it: \(endpoint.request.summary)
         """)
-        #expect(!endpoint.received.contains(CredentialPayload.fromFile), """
-        the file's value reached the wire as well as the exported one: \
+        #expect(!endpoint.received.contains(CredentialPayload.fromEnvironment), """
+        the exported value reached the wire as well as the file's: \
         \(endpoint.request.summary)
         """)
         #expect(canaryIsAbsent)

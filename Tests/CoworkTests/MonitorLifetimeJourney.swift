@@ -46,7 +46,7 @@ struct MonitorLifetimeJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "keep the monitor alive past its old bound", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -64,20 +64,20 @@ struct MonitorLifetimeJourney {
                 linesAfterMinute = monitor?.stdout.split(separator: "\n").count ?? 0
                 let emitted = (try? String(contentsOfFile: emissions, encoding: .utf8)) ?? ""
                 emissionsAfterMinute = emitted.split(separator: "\n").count
-                return .call(id: 3, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)])
             },
             { replies in
                 statusAfterMinute = replies[3]?.text ?? ""
-                return .call(id: 4, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 4, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
             { replies in
-                .call(id: 5, "wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
+                .call(id: 5, "dispatch_wait", ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
             { replies in
                 exitedAfterSettlement = monitor?.waitForExit(within: 5) == true
                 observed = monitor?.stdout ?? ""
                 exitStatus = monitor?.status
-                return .call(id: 6, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 6, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 
@@ -126,7 +126,7 @@ struct MonitorLifetimeJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "leave an unreconciled running record", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
@@ -135,7 +135,7 @@ struct MonitorLifetimeJourney {
                     rendering: replies[2]?.text ?? "",
                     writingTo: URL(fileURLWithPath: stage.path("\(name)-output")),
                     unbounded: true)
-                return .call(id: 3, "status", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)])
             },
         ], environment: environment)
 

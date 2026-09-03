@@ -45,11 +45,11 @@ struct OwnerLossEndsCancelledJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -65,7 +65,7 @@ struct OwnerLossEndsCancelledJourney {
         // A second cowork over the same root, which is the actor the row is
         // about: it holds none of the first one's memory and has only the
         // records to go on.
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let reconciled = try #require(later[2]).text
 
@@ -92,9 +92,9 @@ struct OwnerLossEndsCancelledJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -114,7 +114,7 @@ struct OwnerLossEndsCancelledJourney {
         try JSONSerialization.data(withJSONObject: stored, options: [.sortedKeys])
             .write(to: recordFile(of: id, under: records))
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         let reconciled = try #require(later[2]).text
 

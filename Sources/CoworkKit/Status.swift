@@ -518,12 +518,13 @@ public extension DispatchStatus {
         lines.append("task-bound-by: \(head.boundBy.rawValue)")
         // THE CALL that fetches the exact text, ready to send, in the grammar
         // `next:` already uses. Prose a caller has to compose a call FROM is how
-        // two callers compose two different calls. It names `status` however this
-        // reply was produced, because `status` is the tool that answers — prior
+        // two callers compose two different calls. It names `dispatch_status`
+        // however this reply was produced, because that is the tool that answers
+        // — prior
         // art for a reply naming another tool is the monitor's terminal block at
         // `LiveMirror.swift:413`.
         lines.append("task-info: "
-            + Self.call("status", ["id": id.value,
+            + Self.call(CoworkTool.status.name, ["id": id.value,
                                    "detail": TaskDetail.withFullTask.rawValue]))
         // The conversation, before the ending, because a caller reading a live
         // session is reading it to decide what to say next.
@@ -1070,10 +1071,10 @@ public extension DispatchStatus {
             // a directive here would be an instruction no agent could carry out.
             // The requirement is stated instead, as its own line.
             guard state != .awaitingInput else { return nil }
-            return Self.call("wait", ["id": id.value])
+            return Self.call(CoworkTool.wait.name, ["id": id.value])
         }
         guard let remaining = unfetchedSource else { return nil }
-        return Self.call("output", ["id": id.value, "source": remaining])
+        return Self.call(CoworkTool.output.name, ["id": id.value, "source": remaining])
     }
 
     /// Which channel still has bytes the caller is not holding, or `nil` when

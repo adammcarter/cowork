@@ -16,13 +16,32 @@ public struct Catalogue: Sendable {
 
     /// What one row came to.
     public enum Listing: String, Sendable {
-        /// Asked, and the endpoint answered with a listing.
+        /// Asked, and the source answered with a listing cowork could read as
+        /// one: exact identifiers, and whatever the source said about how each
+        /// may be run.
         case catalogue
         /// Asked, and it did not answer with one. The fault says which stop.
         case unavailable
-        /// A CLI row. Says what cowork DID — it did not ask — and deliberately
-        /// not that the program has nothing to offer: `opencode models` exists,
-        /// and cowork simply does not query CLI transports.
+        /// Asked, the program answered, and COWORK DID NOT PARSE IT.
+        ///
+        /// The word exists because the alternatives are both lies. Three
+        /// programs on one machine print three shapes — a bulleted list,
+        /// `id - description` pairs, a markdown table — and cowork holds a rule
+        /// about none of them, on purpose: a row that could declare a separator
+        /// or a marker to strip would be configuration authoring how an answer
+        /// is read, which is one step from authoring the answer. Guessing
+        /// instead is worse, because a caller pastes what they read straight
+        /// into `dispatch` and a WRONG identifier sends them at a model that
+        /// does not exist while cowork says it does.
+        ///
+        /// So the lines come back as the program's own, under `printed-line`
+        /// rather than `model-id`, and a reader is never left guessing whether
+        /// they hold an identifier or a sentence.
+        case transcribed
+        /// Says what cowork DID — it did not ask — and deliberately not that
+        /// the program has nothing to offer. A row reaches this by declaring no
+        /// `[cli.<name>.models]` table at all, or by having been refused at
+        /// load, in which case there is no program for cowork to run.
         case notQueried = "not_queried"
     }
 
@@ -39,7 +58,29 @@ public struct Catalogue: Sendable {
         case credentialUnusable = "credential_unusable"
         case noModelsPath = "no_models_path"
         case httpStatus = "http_status"
+        /// What came back is not the format the source names — an HTTP body
+        /// that is not a listing, a reply cowork could not read, or output that
+        /// is not valid UTF-8. One word, because they are one fix: whatever
+        /// answered is not something cowork can read as a listing.
         case malformedBody = "malformed_body"
+        /// COWORK COULD NOT START THE PROGRAM. Its own word, and neither
+        /// `command_failed` (which says a program ran and ended badly) nor
+        /// `no_answer` (which says one ran and never answered): nothing ran,
+        /// and the fix is about the file at the row's pathname rather than
+        /// about anything the program does.
+        case notStarted = "not_started"
+        /// It ran and ENDED WITHOUT SUCCEEDING — a non-zero exit, or a signal.
+        /// The detail is the ending in cowork's own words. A program that says
+        /// its own run failed has not given cowork a listing, whatever it
+        /// printed on the way, and rendering that output would be cowork
+        /// overruling the program about its own success.
+        case commandFailed = "command_failed"
+        /// It ran, it did not fail, and the answer cowork asked for never came:
+        /// the conversation ended, the channel closed mid-reply, or the reply
+        /// carried an error object. Distinct from `timeout` on purpose — cowork
+        /// OBSERVED this stop, and waiting out a bound it had already passed
+        /// would report a fact it knew as one it did not.
+        case noAnswer = "no_answer"
         /// The body said there are more pages. This build does not follow them
         /// and will not call a first page the catalogue.
         case incompleteListing = "incomplete_listing"
@@ -48,9 +89,13 @@ public struct Catalogue: Sendable {
         /// a perfectly legal id, and blaming the provider for cowork's own rule
         /// would state something cowork has not established.
         case identifierNotRenderable = "identifier_not_renderable"
-        /// The body crossed the ingress bound and cowork stopped its own
-        /// receive. Its own word, because the cancellation that follows is
-        /// cowork's and reporting it as a transport fault names the wrong actor.
+        /// What was coming back crossed the bound cowork reads under, and
+        /// cowork stopped its own receive — an HTTP body past the ingress
+        /// bound, or a program past `ModelsBound.outputBytes`. Its own word,
+        /// because the cancellation that follows is cowork's and reporting it
+        /// as a transport fault, or as the program failing, names the wrong
+        /// actor. A FAULT and never a truncation: a listing cut in the middle,
+        /// rendered as an answer, is a caller told a model does not exist.
         case responseTooLarge = "response_too_large"
         case timeout
         case hostNotFound = "host_not_found"
@@ -65,10 +110,31 @@ public struct Catalogue: Sendable {
         public let listing: Listing
         public let fault: Fault?
         public let detail: String?
-        public let models: [String]
+        /// What the source structurally identified. Empty for every listing
+        /// that is not a `catalogue`.
+        public let models: [ListedModel]
+        /// Which model a bare dispatch to this backend runs, where the source
+        /// says. A fact about the ROW rather than about any one model, so it
+        /// lives in the head — and absent where nothing said, because a default
+        /// cowork picked would be a claim nobody made.
+        public let defaultModel: String?
+        /// The program's own lines. Non-empty only for a `transcribed` listing.
+        public let lines: [String]
 
-        /// Everything about the row EXCEPT its models, with `count` standing
-        /// for how many of them will actually appear beneath it.
+        init(backend: String, listing: Listing, fault: Fault? = nil, detail: String? = nil,
+             models: [ListedModel] = [], defaultModel: String? = nil, lines: [String] = []) {
+            self.backend = backend
+            self.listing = listing
+            self.fault = fault
+            self.detail = detail
+            self.models = models
+            self.defaultModel = defaultModel
+            self.lines = lines
+        }
+
+        /// Everything about the row EXCEPT its models or its printed lines,
+        /// with `count` standing for how many of them will actually appear
+        /// beneath it.
         ///
         /// The count is rendered here rather than from `models.count` because
         /// the two can differ: the answer is bounded, and a count that
@@ -87,33 +153,72 @@ public struct Catalogue: Sendable {
                 lines.append("listing-fault: \(fault.rawValue)")
                 if let detail { lines.append("listing-fault-value: \(detail)") }
             }
-            if listing == .catalogue {
+            switch listing {
+            case .catalogue:
                 lines.append("model-count: \(count)")
+                // AFTER the count and before the models, so a reader meets the
+                // row's own facts before its list. Rendered even when the
+                // budget showed no models: which model runs by default is
+                // something cowork established, and dropping it because the
+                // lines did not fit would lose a fact to a byte bound.
+                if let defaultModel { lines.append("default-model-id: \(defaultModel)") }
+            case .transcribed:
+                // A DIFFERENT KEY from `model-count`, deliberately. A reader
+                // who matched on `model-count` would otherwise be handed a
+                // number of sentences and told it was a number of models.
+                lines.append("printed-line-count: \(count)")
+            case .unavailable, .notQueried:
+                break
             }
             return lines.joined(separator: "\n")
         }
 
         var text: String { rendering(atMost: Int.max).text }
 
-        /// This row inside a byte budget: every model line whole, or none.
+        /// One model as the lines that describe it, kept together.
+        ///
+        /// A BLOCK rather than a line, because the qualifying lines belong to
+        /// the identifier above them: a budget that cut between `model-id` and
+        /// its efforts would attach them to the previous model, which is worse
+        /// than dropping both.
+        ///
+        /// Every value on a line of its own, and that is the same promise
+        /// `model-id` already makes — an effort is a value a caller feeds back
+        /// into `dispatch`, so it is exact bytes rather than an item inside a
+        /// separated list nobody can unambiguously split.
+        private func block(for model: ListedModel) -> [String] {
+            var lines = ["model-id: \(model.id)"]
+            if let effort = model.defaultEffort {
+                lines.append("model-default-effort: \(effort)")
+            }
+            lines += model.efforts.map { "model-effort: \($0)" }
+            return lines
+        }
+
+        /// This row inside a byte budget: every model's block whole, or none of
+        /// it; every printed line whole, or none of it.
         func rendering(atMost budget: Int) -> (text: String, spent: Int) {
-            guard listing == .catalogue else {
+            let units: [[String]]
+            switch listing {
+            case .catalogue: units = models.map(block(for:))
+            case .transcribed:
+                units = lines.map { ["printed-line: \(HostileScalars.escaping($0))"] }
+            case .unavailable, .notQueried:
                 let head = head(showing: 0)
                 return (head, head.utf8.count)
             }
-            // How many lines fit is decided BEFORE the head is written, because
-            // the head has to state that number and cannot be revised after it.
+            // How many fit is decided BEFORE the head is written, because the
+            // head has to state that number and cannot be revised after it.
             var shown = 0
-            var spent = head(showing: models.count).utf8.count
-            for model in models {
-                let line = "\nmodel-id: \(model)"
-                guard spent + line.utf8.count <= budget else { break }
-                spent += line.utf8.count
+            var spent = head(showing: units.count).utf8.count
+            for unit in units {
+                let text = unit.map { "\n" + $0 }.joined()
+                guard spent + text.utf8.count <= budget else { break }
+                spent += text.utf8.count
                 shown += 1
             }
             let head = head(showing: shown)
-            let text = ([head] + models.prefix(shown).map { "model-id: \($0)" })
-                .joined(separator: "\n")
+            let text = ([head] + units.prefix(shown).flatMap { $0 }).joined(separator: "\n")
             return (text, text.utf8.count)
         }
     }
@@ -134,6 +239,11 @@ public struct Catalogue: Sendable {
 
     private let configuration: Configuration
     private let ask: @Sendable (Provider, String?) async -> EndpointRelay.Received
+    /// What one PROGRAM's listing may cost. Carried rather than reached for, so
+    /// a test can prove the bound is what stopped a program instead of waiting
+    /// twenty seconds to find out.
+    private let programBytes: Int
+    private let programWait: Duration
 
     public init(configuration: Configuration) {
         self.init(configuration: configuration) { provider, credential in
@@ -147,10 +257,19 @@ public struct Catalogue: Sendable {
 
     /// The same, with the asking substituted — for tests that must prove a
     /// question was never asked at all.
+    /// The ENDPOINT asking is a seam and the PROGRAM asking is not, which is a
+    /// decision rather than an omission: a fake program is a real script at a
+    /// real path, so the program path is tested through the spawn seam it
+    /// actually uses. A substituted asker there would prove that cowork can
+    /// call a closure.
     init(configuration: Configuration,
-         ask: @escaping @Sendable (Provider, String?) async -> EndpointRelay.Received) {
+         ask: @escaping @Sendable (Provider, String?) async -> EndpointRelay.Received,
+         programBytes: Int = ModelsBound.outputBytes,
+         programWait: Duration = ModelsBound.wait) {
         self.configuration = configuration
         self.ask = ask
+        self.programBytes = programBytes
+        self.programWait = programWait
     }
 
     /// Every configured backend's listing, or exactly the one asked about.
@@ -193,12 +312,21 @@ public struct Catalogue: Sendable {
             }
         }
         var rows: [Row] = []
-        // One order, decided before any question is asked, so which endpoints
+        // One order, decided before any question is asked, so which sources
         // cowork chose to contact never depends on who answered first.
+        //
+        // A row this build cannot run has no program to ask, so it says what it
+        // always said. `not_queried` keeps its exact meaning here: cowork did
+        // not ask, and never that the program has nothing to offer.
+        var askable: [(backend: String, descriptor: Descriptor)] = []
         for backend in (Array(cli) + Array(rejected)).sorted() where name == nil || name == backend {
-            rows.append(Row(backend: backend, listing: .notQueried, fault: nil,
-                            detail: nil, models: []))
+            guard let descriptor = configuration.backends[backend], descriptor.models != nil else {
+                rows.append(Row(backend: backend, listing: .notQueried))
+                continue
+            }
+            askable.append((backend, descriptor))
         }
+        rows += await asked(askable, credentials)
         for backend in providers.keys.sorted() where name == nil || name == backend {
             rows.append(await listed(backend, providers[backend]!, credentials))
         }
@@ -206,12 +334,115 @@ public struct Catalogue: Sendable {
         return bounded(rows)
     }
 
+    /// Every askable program's listing, several at a time.
+    ///
+    /// **Bounded concurrency, and both halves of the bound matter.** One at a
+    /// time makes the answer the SUM of four cold starts, which is the whole
+    /// reason a caller stops using the tool; all at once is cowork deciding to
+    /// start every agent CLI on somebody's laptop at the same moment for a
+    /// question nobody is in a hurry about. `ModelsBound.concurrentSources` is
+    /// the middle, and the rows are sorted by the caller afterwards, so which
+    /// answer arrived first changes nothing about what is rendered.
+    private func asked(_ askable: [(backend: String, descriptor: Descriptor)],
+                       _ credentials: some Credentials) async -> [Row] {
+        guard !askable.isEmpty else { return [] }
+        // Each credential is resolved on THIS side of the task group, in the
+        // caller's own order, so a resolution never depends on which program
+        // answered first — and a row whose credential cannot be resolved never
+        // starts a process at all.
+        var admitted: [(backend: String, descriptor: Descriptor,
+                        environment: [String: String])] = []
+        var refused: [Row] = []
+        for (backend, descriptor) in askable {
+            switch descriptor.admittingCredential(from: credentials) {
+            case let .declaring(environment):
+                admitted.append((backend, descriptor, environment))
+            case let .halfDeclared(key), let .protectedDestination(key):
+                refused.append(Row(backend: backend, listing: .unavailable,
+                                   fault: .credentialUnusable, detail: key))
+            case let .missing(reference):
+                refused.append(Row(backend: backend, listing: .unavailable,
+                                   fault: .credentialMissing, detail: Self.spelled(reference)))
+            case let .faulted(reference, _):
+                // The reference and never the fault's own prose: a source fault
+                // carries a path and a line number, and neither belongs in an
+                // answer a caller may paste anywhere.
+                refused.append(Row(backend: backend, listing: .unavailable,
+                                   fault: .credentialUnusable, detail: Self.spelled(reference)))
+            }
+        }
+
+        let bytes = programBytes
+        let wait = programWait
+        var answered: [Row] = refused
+        await withTaskGroup(of: Row.self) { group in
+            var next = 0
+            func start() {
+                guard next < admitted.count else { return }
+                let (backend, descriptor, environment) = admitted[next]
+                next += 1
+                // Read back off the DESTINATION key, which is exactly where
+                // this row's secret was just placed and the same rule
+                // `Descriptor.resolvedCredential` keeps. Everything else in
+                // this environment came out of the configuration file, and a
+                // config file is not a place a secret may be (ADR 006 clause
+                // 1) — which is what makes this narrow rather than a scanner.
+                let redaction = CredentialRedaction.resolved(
+                    descriptor.credentialEnvironmentKey.flatMap { environment[$0] })
+                group.addTask {
+                    Self.read(backend: backend, await ProgramModels.asked(
+                        descriptor.models!, running: descriptor.executable,
+                        identity: descriptor.executableIdentity, declaring: environment,
+                        redacting: redaction, bytes: bytes, within: wait))
+                }
+            }
+            for _ in 0..<min(ModelsBound.concurrentSources, admitted.count) { start() }
+            for await row in group {
+                answered.append(row)
+                start()
+            }
+        }
+        return answered
+    }
+
+    /// One program's answer as a row, with cowork's own rendering rule applied
+    /// to every identifier in it.
+    ///
+    /// The rule is the one an endpoint's identifiers already keep, and it now
+    /// covers efforts too — an effort is a value a caller feeds back into
+    /// `dispatch`, so an effort cowork cannot render exactly is exactly as
+    /// dangerous as an identifier it cannot.
+    private static func read(backend: String, _ answer: ProgramModels.Answer) -> Row {
+        switch answer {
+        case let .fault(fault, detail):
+            return Row(backend: backend, listing: .unavailable, fault: fault, detail: detail)
+        case let .transcript(lines):
+            // NOT put through `renderable`. A transcript announces itself as
+            // the program's own words under a key of its own, so a hostile
+            // scalar is shown as a visible escape rather than failing the whole
+            // row — the `task-display` distinction `HostileScalars` already
+            // draws. Refusing here would lose twenty-eight good lines over one.
+            return Row(backend: backend, listing: .transcribed, lines: lines)
+        case let .catalogue(models, defaultModel):
+            let renderable = models.allSatisfy { model in
+                Self.renderable(model.id)
+                    && model.efforts.allSatisfy(Self.renderable)
+                    && (model.defaultEffort.map(Self.renderable) ?? true)
+            } && (defaultModel.map(Self.renderable) ?? true)
+            guard renderable else {
+                return Row(backend: backend, listing: .unavailable,
+                           fault: .identifierNotRenderable)
+            }
+            return Row(backend: backend, listing: .catalogue,
+                       models: models, defaultModel: defaultModel)
+        }
+    }
+
     /// One provider row, asked and judged.
     private func listed(_ backend: String, _ provider: Provider,
                         _ credentials: some Credentials) async -> Row {
         func failed(_ fault: Fault, _ detail: String? = nil) -> Row {
-            Row(backend: backend, listing: .unavailable, fault: fault,
-                detail: detail, models: [])
+            Row(backend: backend, listing: .unavailable, fault: fault, detail: detail)
         }
         guard provider.modelsPath != nil else { return failed(.noModelsPath) }
         let credential: String?
@@ -250,8 +481,12 @@ public struct Catalogue: Sendable {
             guard ids.allSatisfy(Self.renderable) else {
                 return failed(.identifierNotRenderable)
             }
-            return Row(backend: backend, listing: .catalogue, fault: nil,
-                       detail: nil, models: ids)
+            // An identifier and nothing beside it. A models listing says
+            // nothing about how hard a model may be asked to think, and a
+            // default effort invented for an endpoint would be a claim the
+            // endpoint never made.
+            return Row(backend: backend, listing: .catalogue,
+                       models: ids.map { ListedModel(id: $0) })
         }
     }
 
@@ -391,7 +626,12 @@ enum ModelsBody {
     /// A scan of the decoded key TEXT rather than of raw bytes, so
     /// `"has_more"` and `"has_more"` are recognised as the same key — a
     /// raw-token scanner would pass the obvious test and miss exactly that.
-    private static func duplicated(in data: Data) -> Bool {
+    ///
+    /// Internal rather than private because `ProgramModels` runs the same scan
+    /// over a JSON-RPC reply, where `nextCursor` is the member with `has_more`'s
+    /// hazard exactly. One scanner, so two readers cannot come to disagree
+    /// about what a repeated key means.
+    static func duplicated(in data: Data) -> Bool {
         var scanner = JSONKeyScan(data)
         return scanner.hasDuplicate()
     }

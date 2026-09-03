@@ -182,17 +182,29 @@ public struct EnvironmentCredentials: Credentials {
     }
 }
 
-/// The environment first, then the file beside the configuration.
+/// The file beside the configuration first, then the environment.
 ///
-/// ADR 032 clause 2: the process environment has the higher precedence and
-/// cowork says nothing when it shadows the file. The exposure that accepts is
-/// stated rather than overlooked — a stale but still-valid exported credential
-/// authorises against the wrong account and, being valid, produces no rejection
-/// anywhere to reveal it. Refusing on disagreement was put to the user with
-/// that argument and declined in favour of keeping a per-run override.
+/// **THIS ORDER WAS REVERSED ON 2026-09-03, AND THE COST IT WAS ACCEPTED FOR
+/// CAME DUE FIRST.** ADR 032 clause 2 gave the process environment the higher
+/// precedence to keep a per-run override, and stated the exposure plainly: a
+/// stale but still-valid exported credential authorises against the wrong
+/// account and, being valid, produces no rejection anywhere to reveal it.
 ///
-/// Clause 3 is the narrowing that keeps the claim honest: what this makes
-/// launcher-independent is the FALLBACK, not the effective credential.
+/// That is what happened. A key set once with `launchctl setenv` — in no shell
+/// profile, so invisible to anyone reading their dotfiles — shadowed the working
+/// key its owner had deliberately written into the file. Every dispatch on that
+/// row failed with the harness's own "the provided API key is invalid", which
+/// names the ENVIRONMENT VARIABLE as the source and so reads as the file being
+/// wrong. Two sessions measured it independently before the cause was found.
+///
+/// So the file wins. It is the one place a person edits on purpose, and losing
+/// to something a launcher exported makes writing it pointless.
+///
+/// The environment is KEPT as the fallback rather than removed. A name the file
+/// does not carry still resolves from the launch environment, which is what a
+/// machine with no credential file, a container, and a one-off run with a
+/// variable in front of the command all rely on. What is gone is a silent
+/// override of a value somebody wrote down.
 public struct ResolvedCredentials: Credentials {
     private let launch: EnvironmentCredentials
     private let file: CredentialFile?
@@ -203,11 +215,13 @@ public struct ResolvedCredentials: Credentials {
     }
 
     public func value(of reference: CredentialReference) throws(CredentialFault) -> String? {
-        // Asked FIRST and answered outright: a name the environment supplies
-        // can never reach the file, so the file's state is none of cowork's
-        // business for that name — at resolution exactly as at preflight.
-        if let exported = launch.supplied(reference) { return exported }
-        guard let file else { return nil }
-        return try file.value(of: reference)
+        // The FILE is asked first, and a fault reading it is thrown rather than
+        // swallowed: a file that exists and cannot be trusted is a different
+        // answer from one carrying nothing, and falling through to the
+        // environment would turn "your credential file is wrong" into a run
+        // against whatever was exported — this same failure wearing a hat.
+        if let file, let written = try file.value(of: reference) { return written }
+        // Only where the file said nothing at all.
+        return launch.supplied(reference)
     }
 }

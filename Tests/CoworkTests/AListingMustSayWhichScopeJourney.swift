@@ -48,7 +48,7 @@ struct AListingMustSayWhichScopeJourney {
     /// about a call that sends none.
     private func listing(_ arguments: [String: Any],
                          from environment: [String: String]) throws -> ListedPage {
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_list", arguments)],
                               environment: environment)
         guard let reply = replies[2] else { return ListedPage(text: "", isError: true) }
         return ListedPage(reply)
@@ -141,12 +141,12 @@ struct AListingMustSayWhichScopeJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "SCOPE JOURNEY: say something inert",
                           "backend": "scope_journey_talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "list", ["scope": "session"]) },
+            { _ in .call(id: 4, "dispatch_list", ["scope": "session"]) },
         ], environment: environment)
         let id = identifier(ran[2])
 
@@ -168,10 +168,10 @@ struct AListingMustSayWhichScopeJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "SCOPE JOURNEY: work its starter will not outlive",
                           "backend": "scope_journey_talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -208,10 +208,10 @@ struct AListingMustSayWhichScopeJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "SCOPE JOURNEY: work a sibling cowork shares",
                           "backend": "scope_journey_talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -290,7 +290,7 @@ struct AListingMustSayWhichScopeJourney {
                                .request(id: 2, method: "tools/list")],
                               environment: try stagedEnvironment())
         let tools = try #require(replies[2])
-        let list = try #require(tools.tool("list"), "no `list` tool in the listing")
+        let list = try #require(tools.tool("dispatch_list"), "no `list` tool in the listing")
         let schema = try #require(list["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
 

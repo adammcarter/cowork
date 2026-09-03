@@ -21,10 +21,10 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report lineage", "backend": "lineage",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 120]) },
         ], environment: environment)
         let id = identifier(replies[2])
@@ -48,7 +48,7 @@ struct LineageIsDerivedAndCannotBeForgedJourney {
         let reply = try #require(try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "must be refused", "backend": "worker",
                           "workspace": NSNull(), field: "forged"] as [String: Any]) },
         ], environment: environment)[2])

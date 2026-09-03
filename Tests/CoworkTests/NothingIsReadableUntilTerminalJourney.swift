@@ -63,14 +63,14 @@ struct NothingIsReadableUntilTerminalJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: close early, keep working",
                           "backend": "earlyclose", "workspace": NSNull()]) },
             { replies in
                 _ = self.awaitMark(closed)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 4, "output",
+            { replies in .call(id: 4, "dispatch_output",
                                ["id": identifier(replies[2]), "source": "stdout"]) },
         ], environment: environment)
 
@@ -98,10 +98,10 @@ struct NothingIsReadableUntilTerminalJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: close early, then finish",
                           "backend": "earlydone", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
         let id = identifier(ran.replies[2])

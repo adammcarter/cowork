@@ -34,24 +34,24 @@ struct AConversationTakesTurnsJourney {
         return try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "chatty",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": sessionPayload("turn two")]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 6, "reply",
+            { replies in .call(id: 6, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 2,
                                 "message": sessionPayload("turn three")]) },
-            { replies in .call(id: 7, "wait",
+            { replies in .call(id: 7, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 8, "finish",
+            { replies in .call(id: 8, "dispatch_finish",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 3]) },
-            { replies in .call(id: 9, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 9, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
     }
 
@@ -125,10 +125,10 @@ struct AConversationTakesTurnsJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("no conversation here"), "backend": "brief",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 

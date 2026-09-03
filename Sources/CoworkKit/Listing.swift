@@ -399,7 +399,7 @@ public struct DispatchRow: Equatable, Sendable {
             switch self {
             case .reservedNotInstalled:
                 "reserved, and its record is not installed yet; a fresh "
-                    + "traversal or `status` reads whatever comes of it"
+                    + "traversal or `dispatch_status` reads whatever comes of it"
             case let .overProjectionLimit(bytes, limit):
                 "the record is \(bytes) bytes, over the \(limit)-byte "
                     + "limit a projection will read; nothing cowork writes is that large"

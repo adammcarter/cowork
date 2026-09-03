@@ -81,8 +81,8 @@ struct ACapabilityRowKeepsTheConfigurationsVerdictJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in change(); return .call(id: 3, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in change(); return .call(id: 3, "backend_list", [:]) },
         ], environment: try configured())
         return (CapabilityAnswer(replies[2] ?? [:]), CapabilityAnswer(replies[3] ?? [:]))
     }

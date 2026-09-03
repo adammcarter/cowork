@@ -141,8 +141,8 @@ struct AResumeCarriesTheStandingItIsGivenJourney {
         let replies = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "resume", arguments) },
-            { replies in .call(id: 3, "wait",
+            { _ in .call(id: 2, "dispatch_resume", arguments) },
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment).replies
         let reply = replies[2] ?? [:]
@@ -152,7 +152,7 @@ struct AResumeCarriesTheStandingItIsGivenJourney {
     @Test func `declares standing among the arguments a caller may send`() throws {
         let environment = try stage.configured(
             wiredRow("agent", running: try worker("schema")))
-        let tool = try #require(try toolList(in: environment).tool("resume"),
+        let tool = try #require(try toolList(in: environment).tool("dispatch_resume"),
                                 "resume is not in the tool list at all")
         let schema = try #require(tool["inputSchema"] as? [String: Any],
                                   "a tool with no declared schema is one a client must guess at")

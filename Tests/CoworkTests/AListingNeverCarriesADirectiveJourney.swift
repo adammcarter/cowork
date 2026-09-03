@@ -38,14 +38,14 @@ struct AListingNeverCarriesADirectiveJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": nextCallPayload("one"),
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": nextCallPayload("one"),
                                              "backend": "loiterer", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch", ["intent": "a journey dispatch", "task": nextCallPayload("two"),
+            { _ in .call(id: 3, "dispatch_start", ["intent": "a journey dispatch", "task": nextCallPayload("two"),
                                              "backend": "loiterer", "workspace": NSNull()]) },
-            { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": nextCallPayload("three"),
+            { _ in .call(id: 4, "dispatch_start", ["intent": "a journey dispatch", "task": nextCallPayload("three"),
                                              "backend": "loiterer", "workspace": NSNull()]) },
-            { _ in .call(id: 5, "list", ["scope": "global"]) },
-            { replies in .call(id: 6, "status", ["id": minted(replies, at: 2)]) },
+            { _ in .call(id: 5, "dispatch_list", ["scope": "global"]) },
+            { replies in .call(id: 6, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -86,12 +86,12 @@ struct AListingNeverCarriesADirectiveJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("something to page over"),
                           "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "output",
+            { replies in .call(id: 3, "dispatch_output",
                                ["id": minted(replies, at: 2), "source": "stdout"]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }

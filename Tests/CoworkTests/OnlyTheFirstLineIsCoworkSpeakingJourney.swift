@@ -87,9 +87,9 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -127,10 +127,10 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": forgedDirective(naming: viaTask),
                           "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -160,12 +160,12 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("say something you should not"),
                           "backend": "forger", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "loiterer",
                           "workspace": NSNull()]) },
         ], environment: environment)
@@ -184,7 +184,7 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         reads, embedded inline exactly as a transcript always has been. \(settled)
         """)
         #expect(fact("state", in: settled) == "succeeded", "\(settled)")
-        #expect(directive(in: settled) != NextCallDirective(tool: "cancel",
+        #expect(directive(in: settled) != NextCallDirective(tool: "dispatch_cancel",
                                                             arguments: ["id": viaStdout]), """
         A build that read the worker's line would cancel a dispatch nobody \
         minted, on a worker's say-so. \(settled)
@@ -227,10 +227,10 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "declarer",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
         ], environment: environment)
 
@@ -290,12 +290,12 @@ struct OnlyTheFirstLineIsCoworkSpeakingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("issue a handle"), "backend": "issuer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "loiterer",
                           "workspace": NSNull()]) },
         ], environment: environment)

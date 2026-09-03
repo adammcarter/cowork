@@ -29,9 +29,9 @@ struct ADispatchIsRunningUntilItEndsJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -52,7 +52,7 @@ struct ADispatchIsRunningUntilItEndsJourney {
         let neverIssued = "d_\(UUID().uuidString)"
 
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": neverIssued])],
+                            .call(id: 2, "dispatch_status", ["id": neverIssued])],
                            environment: environment)
         let answer = try #require(read[2])
 

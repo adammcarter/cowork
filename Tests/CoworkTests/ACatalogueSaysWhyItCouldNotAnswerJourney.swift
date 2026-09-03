@@ -110,7 +110,7 @@ struct ACatalogueSaysWhyItCouldNotAnswerJourney {
                 // Mode 0644: one read bit for the rest of the world, and
                 // otherwise a perfectly valid file that is right there.
                 do { try self.stage.plantCredential(mode: 0o644) } catch { planting = error }
-                return .call(id: 2, "catalogue", [:])
+                return .call(id: 2, "backend_models", [:])
             },
         ], environment: environment)
         #expect(planting == nil, "the fixture could not be staged: \(String(describing: planting))")

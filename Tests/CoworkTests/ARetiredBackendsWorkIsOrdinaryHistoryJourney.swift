@@ -34,10 +34,10 @@ struct ARetiredBackendsWorkIsOrdinaryHistoryJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "FILTER JOURNEY: work the old courier carried",
                           "backend": "filter_journey_retired", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: yesterday)
         let id = identifier(ran[2])

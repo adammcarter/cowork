@@ -59,10 +59,10 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "look for yourself", "backend": "witness",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
@@ -89,7 +89,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                 // work is already being accepted.
                 try? FileManager.default.setAttributes([.posixPermissions: 0o500],
                                                        ofItemAtPath: self.records)
-                return .call(id: 2, "dispatch",
+                return .call(id: 2, "dispatch_start",
                              ["intent": "a journey dispatch", "task": "record me", "backend": "helper", "workspace": NSNull()])
             },
         ], environment: environment)
@@ -175,7 +175,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
             { _ in .initialized },
             // A dispatch that IS recorded, and whose worker is still running —
             // so its own monitor token is on disk and has not been swept.
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "stay up", "backend": "patient", "workspace": NSNull()]) },
             { [self] _ in
                 whileLive.value = try? monitored()
@@ -185,7 +185,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
                 // write this arm is about is one the filesystem still permits.
                 try? FileManager.default.setAttributes([.posixPermissions: 0o500],
                                                        ofItemAtPath: self.records)
-                return .call(id: 3, "dispatch",
+                return .call(id: 3, "dispatch_start",
                              ["intent": "a journey dispatch", "task": "record me", "backend": "helper",
                               "workspace": NSNull()])
             },
@@ -239,7 +239,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
         let first = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "outlive your owner", "backend": "patient",
                           "workspace": NSNull()]) },
         ], environment: environment)
@@ -252,7 +252,7 @@ struct TheRecordIsDurableBeforeAnyProcessJourney {
         let second = try ask([
             .initialize,
             .initialized,
-            .call(id: 2, "status", ["id": id]),
+            .call(id: 2, "dispatch_status", ["id": id]),
         ], environment: environment)
 
         let status = try #require(second[2]).text

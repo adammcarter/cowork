@@ -16,8 +16,14 @@ import Testing
 /// sequence and not a mechanism — replying to a live worker is also following
 /// up, in ordinary English — and the whole point of the pair is that one of them
 /// keeps the worker alive and the other does not. So this suite pins BOTH halves:
-/// `resume` is served, and `follow_up` is refused by name like any other tool
-/// nobody ever declared.
+/// `dispatch_resume` is served, and `follow_up` is refused rather than answered.
+///
+/// **What the refusal SAYS has since moved.** Clause 4 left a caller reading
+/// `no such tool`, which is true and no help — it has to go back to `tools/list`
+/// and work out which word replaced its one. Since the tools were grouped into
+/// families, every retired spelling is refused with the tool that replaced it
+/// named exactly. Removed still means removed: the arm runs nothing and mints
+/// nothing.
 ///
 /// The schema is the other half. Every tool in this build refuses a key nobody
 /// declared, by name, for the reason ADR 016 clause 4 gives: a caller who
@@ -81,7 +87,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
     @Test func `serves thirteen tools, with resume among them and follow_up gone`() throws {
         let listed = try toolList(in: try world())
 
-        #expect(listed.toolNames.contains("resume"),
+        #expect(listed.toolNames.contains("dispatch_resume"),
                 "a tool nobody lists is a tool no agent can find: \(listed.toolNames)")
         #expect(!listed.toolNames.contains("follow_up"), """
         the old name is REMOVED, not aliased (ADR 031 clause 4). A surface serving both \
@@ -94,7 +100,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
                 added or lost by accident is a failing test rather than a surprise: \
                 \(listed.toolNames.sorted())
                 """)
-        #expect((listed.tool("capabilities")?["description"] as? String)?
+        #expect((listed.tool("backend_list")?["description"] as? String)?
             .contains("no endpoint is contacted") == false,
             "the served capabilities description still denies its live probes")
     }
@@ -119,14 +125,17 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         `follow_up` was REMOVED, not aliased. A build that still answers it serves two \
         spellings of one tool, which is the thing clause 4 exists to stop: \(old.text)
         """)
-        #expect(old.text.contains("no such tool"), """
-        and it is refused as an unknown tool, exactly as any other name nobody declared — \
-        not as a follow-up that failed for some reason of its own: \(old.text)
+        #expect(old.text.contains("dispatch_resume"), """
+        and the refusal NAMES the tool that replaced it. Clause 4 removed the old spelling \
+        and left a caller reading `no such tool`, which is true and no help: it has to go \
+        back to `tools/list` and work out which word replaced its one. Removed still means \
+        removed — this arm runs nothing and mints nothing — but it costs one sentence to \
+        say where the work went: \(old.text)
         """)
     }
 
     @Test func `declares id and task as required and the acknowledgement as optional`() throws {
-        let tool = try #require(try toolList(in: try world()).tool("resume"),
+        let tool = try #require(try toolList(in: try world()).tool("dispatch_resume"),
                                 "resume is not in the tool list at all")
         let schema = try #require(tool["inputSchema"] as? [String: Any],
                                   "a tool with no declared schema is a tool a client must guess at")
@@ -158,7 +167,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         let strayed = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "resume",
+            { _ in .call(id: 2, "dispatch_resume",
                          ["intent": "a journey dispatch", "id": first.id, "task": followUpPayload("\(subject), stray"),
                           "acknowledge_backend_changed": true]) },
         ], environment: environment)[2] ?? [:]
@@ -180,7 +189,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         let bare = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "resume",
+            { _ in .call(id: 2, "dispatch_resume",
                          ["intent": "a journey dispatch", "id": first.id, "task": followUpPayload("\(subject), bare"),
                           FollowUpRefusal.override: true]) },
         ], environment: environment)[2] ?? [:]
@@ -206,12 +215,12 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         let declaring = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+            { _ in .call(id: 2, "backend_list", ["backend": "agent"]) },
         ], environment: try world())[2]?.text ?? ""
         let silent = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+            { _ in .call(id: 2, "backend_list", ["backend": "agent"]) },
         ], environment: try world(declaringTheContract: false))[2]?.text ?? ""
 
         #expect(!declaring.contains("resume: not_declared"),
@@ -245,7 +254,7 @@ struct TheTenthToolIsServedWithADeclaredSchemaJourney {
         let answered = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", ["backend": "agent"]) },
+            { _ in .call(id: 2, "backend_list", ["backend": "agent"]) },
         ], environment: try world(declaringOnly: half))[2]?.text ?? ""
 
         #expect(answered.contains("resume: "), """

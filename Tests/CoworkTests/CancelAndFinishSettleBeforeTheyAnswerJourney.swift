@@ -49,11 +49,11 @@ struct CancelAndFinishSettleBeforeTheyAnswerJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("stop me"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "status", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 4, "cancel", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 3, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_cancel", ["id": minted(replies, at: 2)]) },
         ], environment: environment)
 
         let survivors = processesRecorded(in: pids)
@@ -84,12 +84,12 @@ struct CancelAndFinishSettleBeforeTheyAnswerJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("turn one"), "backend": "chatty",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "finish",
+            { replies in .call(id: 4, "dispatch_finish",
                                ["id": minted(replies, at: 2), "expected_turn_id": 1]) },
         ], environment: environment)
 

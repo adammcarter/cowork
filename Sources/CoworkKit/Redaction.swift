@@ -132,6 +132,26 @@ public struct CredentialRedaction: Equatable, Sendable {
     /// The longest pattern, which is the size of the window a stream has to
     /// hold back before it can publish a byte.
     var longest: Int { patterns.first?.count ?? 0 }
+
+    /// The same replacement over bytes that have ALL arrived.
+    ///
+    /// The streaming redactor's carry exists because a worker chooses where to
+    /// pause, and a value written in two deliveries must not slip between them.
+    /// A caller holding the whole of what a program said has no such boundary
+    /// to defend, so this is `consume` immediately followed by `flush` — the
+    /// same patterns, the same marker, the same resume-at-the-match rule, and
+    /// no window to get wrong.
+    ///
+    /// Its own method rather than the two calls at each site, because "consume
+    /// then flush" is a sequence somebody eventually writes as just the first
+    /// half — and the half that is missing is the tail, which is exactly where
+    /// a value a program appended last would be.
+    public func applied(to bytes: Data) -> Data {
+        guard let redactor = CredentialRedactor(self) else { return bytes }
+        var published = redactor.consume(bytes)
+        published.append(redactor.flush())
+        return published
+    }
 }
 
 /// One channel's replacement, performed on the way IN, across chunk boundaries.

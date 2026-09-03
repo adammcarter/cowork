@@ -580,8 +580,11 @@ private struct Monitor {
                     // real: this stream carried no bytes at all, so its reader
                     // is holding none of the transcript whatever the record says
                     // about completeness.
-                    say("next: \(DispatchStatus.call("output", ["id": id.value, "source": "stdout"]))",
-                        json: ["tool": "output", "id": HostileScalars.escaping(id.value),
+                    let call = DispatchStatus.call(
+                        CoworkTool.output.name, ["id": id.value, "source": "stdout"])
+                    say("next: \(call)",
+                        json: ["tool": CoworkTool.output.name,
+                               "id": HostileScalars.escaping(id.value),
                                "source": "stdout"],
                         at: now)
                     return status

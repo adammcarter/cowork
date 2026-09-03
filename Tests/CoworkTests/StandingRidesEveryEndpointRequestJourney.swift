@@ -127,15 +127,15 @@ struct StandingRidesEveryEndpointRequestJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "first", "backend": "omlx/qwen",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "first", "backend": "omlx/qwen",
                                              "workspace": NSNull(),
                                              "standing": conspicuousProse]) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 25]) },
-            { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": "second", "backend": "omlx/qwen",
+            { _ in .call(id: 4, "dispatch_start", ["intent": "a journey dispatch", "task": "second", "backend": "omlx/qwen",
                                              "workspace": NSNull(),
                                              "standing": conspicuousProse]) },
-            { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
+            { replies in .call(id: 5, "dispatch_wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 25]) },
         ], environment: environment)
 

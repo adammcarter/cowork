@@ -37,14 +37,14 @@ struct TheDirectiveNamesTheDispatchItIsAboutJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("the first"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("the second"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 2)]) },
-            { replies in .call(id: 5, "status", ["id": minted(replies, at: 3)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": minted(replies, at: 3)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -90,15 +90,15 @@ struct TheDirectiveNamesTheDispatchItIsAboutJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("the one being impersonated"),
                           "backend": "loiterer", "workspace": NSNull()]) },
             // B's task NAMES A. Composed from the reply, so it is A's real
             // identifier and not something identifier-shaped.
-            { replies in .call(id: 3, "dispatch",
+            { replies in .call(id: 3, "dispatch_start",
                                ["intent": "a journey dispatch", "task": "\(nextCallPayload("about")) \(minted(replies, at: 2))",
                                 "backend": "loiterer", "workspace": NSNull()]) },
-            { replies in .call(id: 4, "status", ["id": minted(replies, at: 3)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": minted(replies, at: 3)]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }

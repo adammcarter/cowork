@@ -33,14 +33,14 @@ struct TheFirstEndingIsTheEndingJourney {
         let stopped = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 4, "cancel", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 4, "dispatch_cancel", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         defer { stopSurvivors(processesRecorded(in: pids)) }
@@ -71,15 +71,15 @@ struct TheFirstEndingIsTheEndingJourney {
         let raced = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "finish soon", "backend": "brief", "workspace": NSNull()]) },
             { replies in
                 usleep(400_000)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 5, "status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": identifier(replies[2])]) },
         ], environment: environment)
 
         let settled = try #require(raced[4]).text

@@ -40,7 +40,7 @@ struct WhichSourceAnsweredEntersNoIdentityJourney {
         try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)[2]?.text ?? ""
     }
 

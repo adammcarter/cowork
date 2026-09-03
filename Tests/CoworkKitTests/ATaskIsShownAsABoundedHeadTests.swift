@@ -11,7 +11,7 @@ import Testing
 ///   task-characters: <the RAW Character count of the whole task>
 ///   task-elided-characters: <the exact number not represented>
 ///   task-bound-by: none | characters | bytes
-///   task-info: {"tool":"status","arguments":{"id":"…","detail":"with_full_task"}}
+///   task-info: {"tool":"dispatch_status","arguments":{"id":"…","detail":"with_full_task"}}
 /// ```
 ///
 /// Until `7d0ec2d`, `Status.swift` rendered `lines.append("task: \(task)")` — the
@@ -471,7 +471,7 @@ struct ATaskIsShownAsABoundedHeadTests {
         // suite can disagree with the build about the grammar. A pointer built by
         // the same code it is checked against proves only that the code is
         // consistent with itself.
-        let expected = #"{"tool":"status","arguments":{"id":"\#(id.value)","detail":"with_full_task"}}"#
+        let expected = #"{"tool":"dispatch_status","arguments":{"id":"\#(id.value)","detail":"with_full_task"}}"#
         #expect(field(Self.pointerKey, in: rendered) == expected, """
             the pointer is not a call a caller can send. Prose it has to compose a call FROM is \
             how two callers compose two different calls: \(rendered)

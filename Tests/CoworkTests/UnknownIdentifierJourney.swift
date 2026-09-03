@@ -53,10 +53,10 @@ struct UnknownIdentifierJourney {
             stage.backend("any", running: try stage.script("any", "printf 'done'")))
 
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "status", ["id": "d_nobody-issued-this"]),
-                               .call(id: 3, "wait",
+                               .call(id: 2, "dispatch_status", ["id": "d_nobody-issued-this"]),
+                               .call(id: 3, "dispatch_wait",
                                      ["id": "d_nobody-issued-this", "timeout_seconds": 5]),
-                               .call(id: 4, "cancel", ["id": "d_nobody-issued-this"])],
+                               .call(id: 4, "dispatch_cancel", ["id": "d_nobody-issued-this"])],
                               environment: environment)
 
         for reply in [2, 3, 4] {
@@ -78,7 +78,7 @@ struct UnknownIdentifierJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "keep going", "backend": "slow", "workspace": NSNull()]) },
             { replies in
                 // STAGED BEFORE THE FIRST READ, and the bracket is the point.
@@ -97,10 +97,10 @@ struct UnknownIdentifierJourney {
                 // `ARecordChangesOnlyWhenItsDispatchDoesJourney` already carries,
                 // and which this file was missed out of when that one was fixed.
                 Self.waitForMirror(of: identifier(replies[2]), in: environment)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 30]) },
         ], environment: environment)
 
@@ -160,10 +160,10 @@ struct UnknownIdentifierJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "something worth losing", "backend": "quick",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -174,7 +174,7 @@ struct UnknownIdentifierJourney {
         try "{ this was a record once".write(to: record, atomically: true, encoding: .utf8)
 
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": id])],
+                            .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
 
         let answer = try #require(read[2])
@@ -200,10 +200,10 @@ struct UnknownIdentifierJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "something worth losing", "backend": "quick",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -224,7 +224,7 @@ struct UnknownIdentifierJourney {
         // hold a caller against damage.
         let started = Date()
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "wait", ["id": id, "timeout_seconds": 300])],
+                            .call(id: 2, "dispatch_wait", ["id": id, "timeout_seconds": 300])],
                            environment: environment)
 
         let answer = try #require(read[2])
@@ -267,7 +267,7 @@ struct UnknownIdentifierJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "run long enough to be interrupted", "backend": "patient",
                           "workspace": NSNull()]) },
             { replies in
@@ -279,11 +279,11 @@ struct UnknownIdentifierJourney {
                 sabotage.noteRunning(runningOnDisk(id, under: records))
                 damageRecord(of: id, under: records, after: 1.5, into: sabotage)
                 clock.start()
-                return .call(id: 3, "wait", ["id": id, "timeout_seconds": 6])
+                return .call(id: 3, "dispatch_wait", ["id": id, "timeout_seconds": 6])
             },
             { replies in
                 clock.stop()
-                return .call(id: 4, "status", ["id": identifier(replies[2])])
+                return .call(id: 4, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -330,12 +330,12 @@ struct UnknownIdentifierJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "wait",
+            { _ in .call(id: 2, "dispatch_wait",
                          ["id": "d_nobody-issued-this", "timeout_seconds": 5]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "something ordinary", "backend": "quick",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 20]) },
         ], environment: environment)
 

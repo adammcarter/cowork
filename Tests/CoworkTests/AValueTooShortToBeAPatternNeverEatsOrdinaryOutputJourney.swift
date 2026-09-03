@@ -45,15 +45,15 @@ struct AValueTooShortToBeAPatternNeverEatsOrdinaryOutputJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "REDACTION-006: speak ordinary english",
                           "backend": "tiny", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait", ["id": minted(replies, at: 2),
+            { replies in .call(id: 3, "dispatch_wait", ["id": minted(replies, at: 2),
                                                "timeout_seconds": 30]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "REDACTION-006: say back what you were given",
                           "backend": "credited", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait", ["id": minted(replies, at: 4),
+            { replies in .call(id: 5, "dispatch_wait", ["id": minted(replies, at: 4),
                                                "timeout_seconds": 30]) },
         ], environment: environment)
 

@@ -47,9 +47,9 @@ struct LeavingTakesEveryWorkerJourney {
         let departure = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "long job one", "backend": "one", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "long job two", "backend": "two", "workspace": NSNull()]) },
             { replies in
                 // Both workers must genuinely exist before the pipe closes.
@@ -57,7 +57,7 @@ struct LeavingTakesEveryWorkerJourney {
                 // takes its workers with it.
                 _ = processesRecorded(in: first)
                 _ = processesRecorded(in: second)
-                return .call(id: 4, "status", ["id": identifier(replies[2])])
+                return .call(id: 4, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -74,8 +74,8 @@ struct LeavingTakesEveryWorkerJourney {
         // point of writing the records down at all.
         let identifiers = [2, 3].map { identifier(departure.replies[$0]) }
         let read = try ask([.initialize, .initialized,
-                            .call(id: 2, "status", ["id": identifiers[0]]),
-                            .call(id: 3, "status", ["id": identifiers[1]])],
+                            .call(id: 2, "dispatch_status", ["id": identifiers[0]]),
+                            .call(id: 3, "dispatch_status", ["id": identifiers[1]])],
                            environment: environment)
 
         for reply in [2, 3] {

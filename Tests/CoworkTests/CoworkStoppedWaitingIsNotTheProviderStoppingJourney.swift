@@ -56,20 +56,20 @@ struct CoworkStoppedWaitingIsNotTheProviderStoppingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.task, "backend": "omlx/qwen",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": Self.task, "backend": "omlx/qwen",
                                              "workspace": NSNull()]) },
             { replies in
                 dispatchID = identifier(replies[2])
                 // Long enough for the request to have gone out and nowhere near
                 // the six seconds the stub holds its answer for.
                 Thread.sleep(forTimeInterval: 1.5)
-                return .call(id: 3, "cancel", ["id": dispatchID])
+                return .call(id: 3, "dispatch_cancel", ["id": dispatchID])
             },
             { _ in
                 // Past the stub's delay, so the whole completion has been
                 // delivered by the time this asks.
                 Thread.sleep(forTimeInterval: 8)
-                return .call(id: 4, "status", ["id": dispatchID])
+                return .call(id: 4, "dispatch_status", ["id": dispatchID])
             },
         ], environment: environment)
         return (stopped: replies[3]?.text ?? "", settled: replies[4]?.text ?? "", id: dispatchID)
@@ -185,17 +185,17 @@ struct CoworkStoppedWaitingIsNotTheProviderStoppingJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.task, "backend": "omlx/qwen",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": Self.task, "backend": "omlx/qwen",
                                              "workspace": NSNull()]) },
             { replies in
                 dispatchID = identifier(replies[2])
-                return .call(id: 3, "wait", ["id": dispatchID, "timeout_seconds": 25])
+                return .call(id: 3, "dispatch_wait", ["id": dispatchID, "timeout_seconds": 25])
             },
             // The dispatch is over and settled by here: `wait` has returned its
             // ending. This is a caller cancelling work that finished while they
             // were deciding to.
-            { _ in .call(id: 4, "cancel", ["id": dispatchID]) },
-            { _ in .call(id: 5, "status", ["id": dispatchID]) },
+            { _ in .call(id: 4, "dispatch_cancel", ["id": dispatchID]) },
+            { _ in .call(id: 5, "dispatch_status", ["id": dispatchID]) },
         ], environment: station)
         answering.stop()
 

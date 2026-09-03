@@ -93,7 +93,7 @@ struct AServerSaysWhetherItsSnapshotIsStillOnDiskJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
             { _ in
                 switch edit {
                 case .untouched:
@@ -104,7 +104,7 @@ struct AServerSaysWhetherItsSnapshotIsStillOnDiskJourney {
                     try? (original + stage.backend("arrived", running: worker))
                         .write(toFile: file, atomically: true, encoding: .utf8)
                 }
-                return .call(id: 3, "capabilities", [:])
+                return .call(id: 3, "backend_list", [:])
             },
         ], environment: environment)
 

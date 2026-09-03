@@ -35,15 +35,15 @@ struct ATerminalDeclarationEndsTheSessionJourney {
         return try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": name,
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": sessionPayload("answering a worker that has gone")]) },
-            { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
     }
 
