@@ -1678,7 +1678,15 @@ public struct Dispatcher: Sendable {
             // records nothing rather than half a pair, and `noteWorker` says so.
             if sinks != nil {
                 await registry.noteWorker(id, await guardian.recordedWorker,
-                                          deadline: await guardian.deadlineUnixSeconds)
+                                          deadline: await guardian.deadlineUnixSeconds,
+                                          // The secret the run's own statement
+                                          // is sealed with. Without it an
+                                          // adopted `declared_result` worker
+                                          // would be judged by its exit code —
+                                          // a worker that declared a failure
+                                          // and exited zero settling as a
+                                          // success.
+                                          declarationToken: channel?.token)
             }
             break
         case let .terminateBecause(ending):

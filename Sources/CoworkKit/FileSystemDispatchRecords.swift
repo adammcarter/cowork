@@ -240,7 +240,8 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
     /// better place than a file for a fact that dies with that process anyway.
     @discardableResult
     public func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
-                           deadline: Int? = nil, owner: Epoch? = nil) throws -> Durability {
+                           deadline: Int? = nil, declarationToken: String? = nil,
+                           owner: Epoch? = nil) throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -253,7 +254,8 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                     \(id.value) is \(existing.state.rawValue); no worker was recorded
                     """)
             }
-            return try install(existing.observing(worker, deadline: deadline)
+            return try install(existing
+                .observing(worker, deadline: deadline, declarationToken: declarationToken)
                 .owned(by: owner ?? existing.owner))
         }
     }
@@ -1177,6 +1179,10 @@ private struct Stored: Codable {
     /// this existed ran under.
     let verdictRule: String?
     let outputKind: String?
+    /// The secret this run's declaration channel is sealed with — see
+    /// `DispatchRecord.declarationToken`. Absent on every attached record and
+    /// on every record written before this existed.
+    let declarationToken: String?
     /// The digest of the configuration snapshot that admitted this dispatch
     /// (ADR 005 clause 8), birth-frozen. One flat field, on this file's own
     /// habit: a person reading `record.json` sees which snapshot authorised the
@@ -1345,6 +1351,7 @@ private struct Stored: Codable {
         deadlineUnixSeconds = record.deadline
         verdictRule = record.verdictRule?.rawValue
         outputKind = record.outputKind?.rawValue
+        declarationToken = record.declarationToken
     }
 
     /// Decoded by hand, because the synthesised decoder would refuse every
@@ -1487,6 +1494,7 @@ private struct Stored: Codable {
         deadlineUnixSeconds = try stored.decodeIfPresent(Int.self, forKey: .deadlineUnixSeconds)
         verdictRule = try stored.decodeIfPresent(String.self, forKey: .verdictRule)
         outputKind = try stored.decodeIfPresent(String.self, forKey: .outputKind)
+        declarationToken = try stored.decodeIfPresent(String.self, forKey: .declarationToken)
         // **The version gates the DEMAND and never the contradiction**, the one
         // rule this decoder exists for.
         //
@@ -1724,7 +1732,8 @@ private struct Stored: Codable {
                       // record that named no rule — and a rule invented here
                       // would judge a worker by a contract nobody wrote.
                       verdictRule: verdictRule.flatMap(Descriptor.VerdictRule.init(rawValue:)),
-                      outputKind: outputKind.flatMap(Descriptor.Output.init(rawValue:)))
+                      outputKind: outputKind.flatMap(Descriptor.Output.init(rawValue:)),
+                      declarationToken: declarationToken)
             // Put back what was written, and NOTHING for a record that carries
             // no usage keys at all. A rebuild that supplied `not_reported` here
             // would hand every pre-feature record an observation nobody made.

@@ -269,6 +269,25 @@ public struct DispatchRecord: Equatable, Sendable {
     public private(set) var verdictRule: Descriptor.VerdictRule?
     public private(set) var outputKind: Descriptor.Output?
 
+    /// The secret this run's declaration channel is sealed with, for a DETACHED
+    /// run alone.
+    ///
+    /// **Without it an adopted `declared_result` worker is judged by its exit
+    /// code**, which is the silent wrong answer this whole rule exists to
+    /// prevent: a worker that declared `failed` and exited zero would settle
+    /// `succeeded`. The channel verifies the token before it will believe a
+    /// statement, so a later process holding only the record cannot read one
+    /// without it.
+    ///
+    /// What the token IS worth is worth saying exactly, because it is less than
+    /// it looks: it tells this dispatch's statement from a leftover channel or a
+    /// worker that wrote to the wrong path. It is NOT a defence against a
+    /// hostile sibling — every worker here runs as the same user, so a token in
+    /// a file is a bearer token any of them can read — and writing it into the
+    /// record changes nothing about that, because an attacker who can read the
+    /// record already owns the store outright.
+    public private(set) var declarationToken: String?
+
     /// The store version whose records name what the dispatch is for. Bumped in
     /// the same commit that adds the field, on the rule every version before it
     /// states: a field added without moving the version leaves nothing able to
@@ -344,7 +363,8 @@ public struct DispatchRecord: Equatable, Sendable {
                 /// `verdictRule`. `nil` on every attached record, which judges
                 /// through the guardian that holds it.
                 verdictRule: Descriptor.VerdictRule? = nil,
-                outputKind: Descriptor.Output? = nil) {
+                outputKind: Descriptor.Output? = nil,
+                declarationToken: String? = nil) {
         self.attachment = attachment
         // Nothing has been spawned, so there is no worker to name and no
         // ceiling anchored to one. Both arrive with the spawn, from the process
@@ -354,6 +374,7 @@ public struct DispatchRecord: Equatable, Sendable {
         self.deadline = nil
         self.verdictRule = verdictRule
         self.outputKind = outputKind
+        self.declarationToken = declarationToken
         self.origin = origin
         self.tags = tags
         self.intent = intent
@@ -477,10 +498,16 @@ public struct DispatchRecord: Equatable, Sendable {
     ///
     /// `deadline` is absent for a row that declared no ceiling, and absent means
     /// no ceiling — never a distant one.
-    func observing(_ worker: RecordedWorker?, deadline: Int?) -> DispatchRecord {
+    func observing(_ worker: RecordedWorker?, deadline: Int?,
+                   declarationToken: String? = nil) -> DispatchRecord {
         var observing = self
         observing.worker = worker
         observing.deadline = deadline
+        // Kept where one already is, rather than cleared: this write happens at
+        // the spawn and again at every adoption, and an adopter that passed
+        // nothing must not take away the secret the run's own statement is
+        // sealed with.
+        observing.declarationToken = declarationToken ?? observing.declarationToken
         return observing
     }
 
@@ -489,13 +516,15 @@ public struct DispatchRecord: Equatable, Sendable {
     /// written, and `attached` for bytes that named nothing.
     func carrying(attachment: WorkerAttachment, worker: RecordedWorker?,
                   deadline: Int?, verdictRule: Descriptor.VerdictRule?,
-                  outputKind: Descriptor.Output?) -> DispatchRecord {
+                  outputKind: Descriptor.Output?,
+                  declarationToken: String?) -> DispatchRecord {
         var carrying = self
         carrying.attachment = attachment
         carrying.worker = worker
         carrying.deadline = deadline
         carrying.verdictRule = verdictRule
         carrying.outputKind = outputKind
+        carrying.declarationToken = declarationToken
         return carrying
     }
 

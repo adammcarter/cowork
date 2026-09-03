@@ -162,6 +162,10 @@ public final class Ownership: Sendable {
         /// The absolute second its ceiling passes, from the record. A bound set
         /// by a process that has since died is still the bound.
         public let deadline: Int?
+        /// The secret this run's declaration channel is sealed with, so an
+        /// adopter can read what the worker said about its own ending rather
+        /// than judging it by an exit code.
+        public let declarationToken: String?
     }
 
     /// The sweep, and the detached records it did NOT settle.
@@ -266,8 +270,10 @@ public final class Ownership: Sendable {
         // the record carries THIS process's epoch, which this process holds for
         // its whole life — so no other cowork will find it unclaimed, and the
         // ordinary owner-loss rules cover it again the moment this one dies.
-        _ = try? store.noteWorker(id, worker, deadline: record.deadline, owner: epoch)
-        return Adoptable(id: id, worker: worker, deadline: record.deadline)
+        _ = try? store.noteWorker(id, worker, deadline: record.deadline,
+                                  declarationToken: record.declarationToken, owner: epoch)
+        return Adoptable(id: id, worker: worker, deadline: record.deadline,
+                         declarationToken: record.declarationToken)
     }
 
     /// Take away every standing carrier whose dispatch nobody is answerable for

@@ -218,6 +218,67 @@ struct AWorkerCanOutliveTheSessionThatStartedItJourney {
             """)
     }
 
+    @Test func `a detached worker still running when the next cowork starts is observed to its end`()
+        throws {
+        // THE OTHER HALF OF ADOPTION, and the one the startup settle never
+        // reaches: a worker still going when the next cowork arrives is watched
+        // by it, through a poll, and settled when it ends. Without this the poll
+        // loop has never run at all.
+        let pids = marker("running-pids")
+        let trail = marker("running-trail")
+        let environment = try stage.configured(
+            try backend("beater", pids: pids, marker: trail))
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a still-running journey dispatch", "task": "beat", "backend": "beater",
+             "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+        let worker = try #require(processesRecorded(in: pids).first)
+        defer { stopSurvivors([worker]) }
+        // STILL GOING when the next cowork is asked — that is the precondition,
+        // and asserting it is what stops this quietly becoming the test above.
+        #expect(stillRunning(worker),
+                "the worker had already finished, so this proves nothing the startup settle does not")
+
+        let settled = try settling(started.id, environment: environment)
+        #expect(settled.contains("state: succeeded"), """
+            a worker still running at adoption was never observed to its end: \(settled)
+            """)
+        #expect(text(trail).contains("THE WORKER FINISHED"),
+                "the worker did not finish while the adopting cowork watched it")
+    }
+
+    @Test func `an adopted worker's own statement outranks its exit code`() throws {
+        // A worker that DECLARES it is blocked and then exits ZERO. Absent the
+        // declaration a clean exit is `succeeded`, so an adopter that could not
+        // reopen the channel would settle this run as a success — and the
+        // caller would never learn the work stopped for want of a grant.
+        //
+        // The channel lives under the records store for a detached run, and the
+        // secret it is sealed with is on the record, precisely so this read is
+        // possible from a process that was not there.
+        let declaring = """
+        printf '%s' '{"stop":"blocked","reason":"THE WORKER SAID IT WAS BLOCKED",\
+        "token":"'"$COWORK_DECLARE_TOKEN"'"}' > "$COWORK_DECLARE_PATH"
+        exit 0
+        """
+        let environment = try stage.configured(
+            stage.backend("declarer", running: try stage.script("declarer", declaring)))
+
+        let started = try killingTheSessionAfterDispatching(
+            ["intent": "a declaring journey dispatch", "task": "declare", "backend": "declarer",
+             "workspace": NSNull(), "workers": "detached"],
+            environment: environment)
+
+        let settled = try settling(started.id, environment: environment)
+        #expect(settled.contains("state: blocked"), """
+            an adopted worker's own statement was lost, and its clean exit was published as a \
+            success: \(settled)
+            """)
+        #expect(settled.contains("THE WORKER SAID IT WAS BLOCKED"),
+                "the reason the worker gave did not survive the adoption: \(settled)")
+    }
+
     /// Ask a FRESH cowork about this dispatch until it stops saying `running`.
     ///
     /// Each ask is its own server, because that is the actor under test: the

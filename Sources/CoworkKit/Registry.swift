@@ -321,9 +321,10 @@ public actor Registry {
     /// `Guardian.recordedWorker` for when that is honest.
     @discardableResult
     func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
-                    deadline: Int?) -> Durability {
+                    deadline: Int?, declarationToken: String?) -> Durability {
         guard let worker else { return .notCommitted("no worker was witnessed at the spawn") }
-        return (try? records.noteWorker(id, worker, deadline: deadline, owner: owner))
+        return (try? records.noteWorker(id, worker, deadline: deadline,
+                                        declarationToken: declarationToken, owner: owner))
             ?? .notCommitted("the worker could not be recorded")
     }
 

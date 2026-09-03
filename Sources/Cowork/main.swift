@@ -292,7 +292,10 @@ if !adoptable.isEmpty {
     // What is still going is watched OUTSIDE the handshake: it may have hours
     // left, and nothing about serving the first tool should wait for it.
     if !stillRunning.isEmpty {
-        Task { [stillRunning] in await observer.observe(stillRunning) }
+        // DETACHED, so the poll loop does not inherit the main actor top-level
+        // code runs on. Inheriting it would put a loop that sleeps and wakes
+        // for hours on the same executor the serve loop uses.
+        Task.detached { [stillRunning] in await observer.observe(stillRunning) }
     }
 }
 

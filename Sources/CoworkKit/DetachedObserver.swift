@@ -121,7 +121,25 @@ public struct DetachedObserver: Sendable {
             // measuring from the spawn exists to prevent. Whether it has already
             // passed is asked of the wall clock, below, once.
             bound: .unbounded,
-            mark: taken.id, channel: nil, control: control, events: events(),
+            mark: taken.id,
+            // THE WORKER'S OWN STATEMENT, reopened from where it was written.
+            // A worker that declares it is BLOCKED and then exits zero is
+            // `blocked`, not `succeeded` — absent a declaration a clean exit is
+            // a success, so an adopter passing no channel here would publish
+            // one, and the caller would never learn the work stopped for want
+            // of a grant.
+            //
+            // It is readable at all only because a detached run's channel lives
+            // under the records store rather than in a temporary directory
+            // named after a pid that no longer exists, and because the secret it
+            // is sealed with was written into the record. `nil` for a record
+            // carrying no token, which is every run whose channel could not be
+            // made.
+            channel: taken.declarationToken.map {
+                DeclarationChannel(directory: DetachedSinks.directory(of: taken.id, under: root)
+                    .appendingPathComponent("declare"), token: $0)
+            },
+            control: control, events: events(),
             discovery: discovery,
             // The row's rules, off the RECORD. What admitted this launch is
             // what judges its ending — this process's configuration may have

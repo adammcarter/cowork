@@ -71,7 +71,7 @@ public protocol DispatchRecords: Sendable {
     /// outlives neither and needs no file.
     @discardableResult
     func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int?,
-                    owner: Epoch?) throws -> Durability
+                    declarationToken: String?, owner: Epoch?) throws -> Durability
     @discardableResult
     func settle(_ id: DispatchID, as verdict: Verdict, with output: RetainedOutput?) throws -> Durability
     /// The same ending, naming the epoch answerable for the record.
@@ -182,7 +182,7 @@ public extension DispatchRecords {
     /// can ever settle.
     @discardableResult
     func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int?,
-                    owner: Epoch?) throws -> Durability {
+                    declarationToken: String?, owner: Epoch?) throws -> Durability {
         .notCommitted("this store does not record which worker a dispatch is answerable for")
     }
 

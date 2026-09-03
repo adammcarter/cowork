@@ -123,6 +123,7 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
     /// because the run is over and there is no worker for anybody to find.
     @discardableResult
     public func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?, deadline: Int? = nil,
+                           declarationToken: String? = nil,
                            owner: Epoch? = nil) throws -> Durability {
         try lock.withLock {
             guard let existing = byID[id.value] else { throw DispatchRecordRefusal.noSuchRecord(id) }
@@ -130,7 +131,8 @@ public final class InMemoryDispatchRecords: DispatchRecords, @unchecked Sendable
                 return .notCommitted(
                     "\(id.value) is \(existing.state.rawValue); no worker was recorded")
             }
-            return install(existing.observing(worker, deadline: deadline)
+            return install(existing
+                .observing(worker, deadline: deadline, declarationToken: declarationToken)
                 .owned(by: owner ?? existing.owner))
         }
     }
