@@ -263,6 +263,10 @@ let listing = Listing(records: records, owner: ownership.epoch)
 /// The bytes live under the same root the records do — one records root is one
 /// trust domain, ownership- and symlink-checked before a single tool is served.
 let pages = OutputPages(records: records, root: URL(fileURLWithPath: recordsPath))
+/// The same bytes, at an address. It is handed the SAME `pages` rather than
+/// building its own, which is what makes "the two doors agree" structural: one
+/// slicer, two renderings, and nowhere to put a second copy of the arithmetic.
+let transcripts = TranscriptResources(records: records, pages: pages)
 /// Built from the same snapshot every other tool is served from (ADR 005 clause
 /// 2), which is what entitles a capability row to report the reader's verdict
 /// verbatim: a second read here could contradict the configuration this server
@@ -328,10 +332,27 @@ for rejection in roles.rejected {
 
 let providerCredentials = ResolvedCredentials(launch: launchEnvironment, file: credentialFile)
 
+/// WHAT THIS SERVER OFFERS, and what it deliberately does not.
+///
+/// `resources` is declared with BOTH notification flags explicitly false rather
+/// than absent, because each is a decision somebody made:
+///
+/// ```
+///   subscribe    there is nothing to report. a transcript is not readable
+///                until it seals, and a sealed generation never changes again
+///                — so a subscription could only ever fire once, saying a
+///                thing the read already says.
+///   listChanged  one notification per worker ending AND per reclaim. on a
+///                machine running six lanes that is a firehose, and it buys a
+///                client a re-listing it did not ask for — while an address it
+///                already holds goes on working and one it does not it can
+///                build from the template.
+/// ```
 let server = Server(
     name: "cowork",
     version: coworkReleaseVersion,
-    capabilities: .init(tools: .init())
+    capabilities: .init(resources: .init(subscribe: false, listChanged: false),
+                        tools: .init())
 )
 
 /// The four schema fragments a role tool shares with `dispatch`, written ONCE.
@@ -2625,6 +2646,77 @@ await server.withMethodHandler(CallTool.self) { request in
     // outside.
     default: failed("refused", "no such tool: \(request.name)")
     }
+}
+
+// MARK: What a worker produced, at an address
+//
+// Translation and nothing else, exactly like every tool above it: the address
+// grammar, the bound, the four answers and the listing walk all live in
+// `TranscriptResources`, where a test can reach them without a transport.
+
+await server.withMethodHandler(ListResources.self) { request in
+    let page: TranscriptResources.Page
+    do {
+        page = try transcripts.page(after: request.cursor)
+    } catch let refusal as TranscriptResources.Refused {
+        throw MCPError.serverError(code: refusal.code, message: refusal.message)
+    }
+    return ListResources.Result(
+        resources: page.resources.map {
+            Resource(name: $0.name, uri: $0.uri, title: $0.title,
+                     description: $0.description, mimeType: $0.mimeType)
+        },
+        nextCursor: page.nextCursor)
+}
+
+await server.withMethodHandler(ListResourceTemplates.self) { _ in
+    let template = TranscriptResources.template
+    return ListResourceTemplates.Result(templates: [
+        Resource.Template(uriTemplate: template.uriTemplate, name: template.name,
+                          title: template.title, description: template.description,
+                          mimeType: template.mimeType),
+    ])
+}
+
+await server.withMethodHandler(ReadResource.self) { request in
+    let read: TranscriptResources.Read
+    do {
+        read = try transcripts.read(request.uri)
+    } catch let refusal as TranscriptResources.Refused {
+        // The CODE carries the distinction, not only the English: a client
+        // branches on -32002 (there is no such transcript) differently from
+        // -32602 (that is not an address), and a build that answered both the
+        // same would send a caller back to check its URI grammar over a
+        // dispatch that had simply been forgotten.
+        throw MCPError.serverError(code: refusal.code, message: refusal.message)
+    }
+    // COWORK'S OWN ACCOUNT FIRST, ALWAYS, AND THE BYTES SECOND.
+    //
+    // Two content items rather than one with the facts in `_meta`, because a
+    // client is free to ignore `_meta` and a model reading this will not see
+    // it — and the fact most worth not missing is `whole: false`. A truncated
+    // transcript a reader takes for the whole one is the silent loss this
+    // surface exists to refuse.
+    var contents: [Resource.Content] = [
+        .text(read.header, uri: read.uri, mimeType: TranscriptResources.textMimeType,
+              _meta: .init(additionalFields: ["cowork.dev/part": .string("header")])),
+    ]
+    switch read.payload {
+    case let .text(text):
+        contents.append(.text(text, uri: read.uri, mimeType: TranscriptResources.textMimeType,
+                              _meta: .init(additionalFields:
+                                  ["cowork.dev/part": .string("payload")])))
+    case let .bytes(bytes):
+        contents.append(.binary(bytes, uri: read.uri, mimeType: TranscriptResources.byteMimeType,
+                                _meta: .init(additionalFields:
+                                    ["cowork.dev/part": .string("payload")])))
+    case .none:
+        // Deliberately nothing. An empty payload beside `state: purged` invites
+        // a reader to treat the emptiness as the answer, and "the bytes were
+        // taken away" is not "the worker said nothing".
+        break
+    }
+    return ReadResource.Result(contents: contents)
 }
 
 /// The never-spawned pass (risk R3), BEFORE a single tool is served.

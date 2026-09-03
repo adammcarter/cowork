@@ -1,0 +1,234 @@
+schema_version: 1
+# WHAT A WORKER PRODUCED, AT AN ADDRESS.
+#
+# Cowork has served two MCP methods since it existed — `tools/list` and
+# `tools/call` — and reading a worker's transcript therefore cost a tool call
+# and a cursor walk. A transcript is not a call: it is a durable object with a
+# name, which is what the protocol's RESOURCES are for.
+#
+#   cowork://dispatch/{id}/{channel}
+#
+# The rules that already govern those bytes are not renegotiated here. They are
+# obeyed, and the way they are obeyed is structural rather than promised:
+#
+#   ONE SLICER, TWO DOORS.  `dispatch_output` and `resources/read` both go
+#                           through `OutputPages.read`. There is nowhere to put
+#                           a second copy of the arithmetic, so the two cannot
+#                           drift apart about what a worker said.
+#
+#   REDACTION IS UPSTREAM.  a credential cowork resolved is replaced before the
+#                           generation is sealed. a second reader of sealed
+#                           bytes is not a way around clause 7, structurally.
+#
+#   BYTES STAY BYTES.       MCP resource contents distinguish text from binary.
+#                           invalid UTF-8 is the ordinary case in a worker's
+#                           output, and it travels as a blob rather than being
+#                           lossily converted.
+#
+# WHAT IS DELIBERATELY ABSENT. No subscriptions and no list-changed
+# notification. A transcript is unreadable until it seals and immutable once it
+# has, so a subscription could only fire once to say what the read already
+# says — and `listChanged` would fire per seal AND per reclaim, which on a
+# machine running six lanes is a notification per worker ending, buying a client
+# a re-listing it never asked for.
+feature:
+  id: dispatch.resources
+  name: Reading a worker's transcript by address
+  summary: >-
+    A finished worker's sealed transcript has an address a client can hold, read
+    and re-read — one per channel, listed while it is readable, and reachable
+    from a template when it is not listed. The bytes are the same bytes
+    `dispatch_output` serves, out of the same generation, because both doors
+    share one slicer.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: dispatch.resources.a_transcript_is_readable_by_its_address
+    title: A worker's transcript reads at its address, and agrees byte for byte with the paging tool
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, output, resources, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "MCP Swift SDK 0.12.1 Sources/MCP/Server/Resources.swift — ReadResource, and Resource.Content distinguishing text from blob"}
+          - {kind: code, ref: "OutputPages.read — the one place a slice is decided, now that there are two renderings of it"}
+          - {kind: adr, ref: "ADR 020 clause 5 — loss is never silent; a bounded read says what it withheld"}
+    actor: An orchestrating agent reading back what a worker did
+    intent: Read a worker's output without spending a tool call and walking a cursor.
+    preconditions:
+      - A backend is configured and a dispatch has run to completion and sealed.
+    trigger: The caller reads `cowork://dispatch/<id>/<channel>`.
+    scenarios:
+      - id: dispatch.resources.a_transcript_is_readable_by_its_address.main
+        kind: steps
+        steps:
+          - Read a small transcript at its address and compare it byte for byte against `dispatch_output` for the same generation.
+          - Read a transcript larger than the bound and compare the same two, where the slice is a tail rather than the whole channel.
+          - Read both channels of one dispatch at their two addresses.
+          - Read the capability the handshake declares.
+    observable_outcomes:
+      - The bytes at the address are exactly the bytes `dispatch_output` serves for the same generation, and both name the same generation.
+      - A transcript past the bound is served as its tail, says `whole: false`, gives an exact withheld count, and carries the `next:` call that pages the rest.
+      - A transcript inside the bound says `whole: true` and offers no continuation.
+      - Each channel has its own address and neither carries the other's bytes; there is no merged view.
+      - The handshake declares resources with subscriptions and list-changed notifications both explicitly off.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.resources.an_address_answers_honestly_or_not_at_all
+    title: A missing dispatch, a purged one, an empty channel and a live worker are four different answers
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, resources, truthfulness, purge]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 001 clause 7 — cowork reports what it observed; an absence is never filled in with a reassuring value"}
+          - {kind: design, ref: "purge design — only the output bytes die: the record and its address outlive the transcript"}
+          - {kind: code, ref: "OutputPages.read — `purged`/`generation_deleted` rather than the end of a traversal"}
+    actor: A client resolving an address it was handed or has kept
+    intent: Know which of "never existed", "was taken away", "said nothing" and "not yet" it is looking at.
+    preconditions:
+      - A records root holds sealed, purged and still-running dispatches.
+    trigger: The caller reads an address.
+    scenarios:
+      - id: dispatch.resources.an_address_answers_honestly_or_not_at_all.main
+        kind: steps
+        steps:
+          - Read a string that is not an address cowork mints, including one carrying path traversal in the identifier segment.
+          - Read a well-formed address for a dispatch that was never written down.
+          - Read an address whose generation the retention ceiling reclaimed, having first read it while the bytes were still there.
+          - Read the channel of a worker that only ever wrote to the other one.
+          - Read the address of a worker that is still running.
+    observable_outcomes:
+      - A string that could not be an identifier cowork minted is refused as a malformed request, and no path is built out of it.
+      - An address for a dispatch nobody wrote down is refused with the resource-not-found code and names the identifier it could not find.
+      - A reclaimed generation is answered, not refused — `state: purged`, `reason: generation_deleted` — and carries no payload at all.
+      - A channel the worker never used is answered `available` with zero bytes AND an empty payload, which is what tells it apart from a purge.
+      - A worker that has not sealed reads `not_ready`; nothing about a live worker's output is published.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.resources.a_transcript_resource_serves_bytes_not_prose
+    title: A worker's bytes survive as bytes, its credentials do not survive at all, and its prose never reaches a label
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, resources, redaction, adr-006, adr-020]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 9 — lossy replacement without a marker is forbidden; the SDK's text/blob distinction is what makes replacement unnecessary here"}
+          - {kind: adr, ref: "ADR 006 clause 7 — a resolved credential is replaced before the bytes are persisted, and the fact recorded without the value"}
+          - {kind: code, ref: "Listing.RenderedField — display values are escaped for a reader; a resource label has no such escaper and carries no caller prose at all"}
+    actor: A client rendering what an untrusted worker produced
+    intent: Read what the worker actually wrote, with nothing added and nothing leaked.
+    preconditions:
+      - A backend is configured and a credential reference is declared on its row.
+    trigger: The caller reads a transcript address, or lists the transcripts.
+    scenarios:
+      - id: dispatch.resources.a_transcript_resource_serves_bytes_not_prose.main
+        kind: steps
+        steps:
+          - Read a channel carrying every one of the 256 byte values.
+          - Read a channel carrying ordinary text, including non-ASCII.
+          - Read a channel carrying escape bytes, a bell and a right-to-left override.
+          - Read a channel a credited worker printed a resolved credential into.
+          - List the transcripts of a dispatch started with hostile prose in its intent and its tags.
+    observable_outcomes:
+      - Bytes that are not valid text arrive as a base64 blob under an octet-stream type, byte for byte, rather than as replacement characters.
+      - Bytes that are valid text arrive as text rather than as base64.
+      - Escape bytes and hostile scalars the worker wrote reach the payload exactly as written; the payload is the operational value and cowork edits nobody's bytes.
+      - No run of a credential cowork resolved survives anywhere in the answer, and the fact of the replacement travels as a count with no sample of the value.
+      - No prose written by a worker or by the caller that started it appears in any resource name, title or description, or in the read's header.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.resources.the_listing_is_bounded_and_says_what_it_left_out
+    title: The listing carries one bounded page of what can be read, and a template for everything it did not carry
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, resources, enumeration]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: code, ref: "Listing.page — the enumerate/validate/sort/seek walk and its byte and examination budgets, which resources/list has no arguments to let a caller choose"}
+          - {kind: code, ref: "MCP Swift SDK 0.12.1 — ListResources.Result.nextCursor and ListResourceTemplates, the spec's own answer to an enumeration too large to serve whole"}
+    actor: A client discovering what this machine can show it
+    intent: Find readable transcripts without asking for a machine's whole history at once.
+    preconditions:
+      - A records root holds sealed dispatches, unsealed ones, and a live worker.
+    trigger: The caller lists resources, or lists resource templates.
+    scenarios:
+      - id: dispatch.resources.the_listing_is_bounded_and_says_what_it_left_out.main
+        kind: steps
+        steps:
+          - List the resources of a root holding several sealed dispatches, and read the addresses it published.
+          - List while a worker is still running.
+          - List a root holding one more transcript than a page carries, and follow the continuation.
+          - List a root of unsealed work, where a page carries nothing and the walk must still advance.
+          - Hand back a continuation minted against another root, and one nothing minted.
+          - List the resource templates.
+    observable_outcomes:
+      - Every sealed dispatch is listed under both its channels, each address appears once, and each one reads.
+      - A worker that has not sealed is not listed, and its address is still a real address.
+      - A page carries at most the bound and offers a continuation exactly when transcripts remain; the traversal neither repeats nor omits.
+      - A page that found nothing still advances under its own continuation rather than walking the whole root or reporting the end.
+      - A continuation cowork did not mint, or minted against another root, is refused by name rather than restarted or followed.
+      - The template teaches the address grammar this build actually parses, names both channels, and says a listed address may still read purged.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
