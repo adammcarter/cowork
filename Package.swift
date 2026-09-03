@@ -32,7 +32,7 @@ let package = Package(
                           dependencies: ["CoworkKit", "CoworkWire",
                                          .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "CoworkKitTests", dependencies: ["CoworkKit"]),
-        .testTarget(name: "CoworkWireTests", dependencies: ["CoworkWire"]),
+        .testTarget(name: "CoworkWireTests", dependencies: ["CoworkWire", "CoworkKit"]),
         // Drives the BUILT BINARY over real stdio. It imports nothing from
         // `Cowork`: the subject is the wire, and a test that reached inside
         // would stop being one.
