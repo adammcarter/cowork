@@ -75,8 +75,8 @@ use_cases:
           - Read the capability the handshake declares.
     observable_outcomes:
       - The bytes at the address are exactly the bytes `dispatch_output` serves for the same generation, and both name the same generation.
-      - A transcript past the bound is served as its tail, says `whole: false`, gives an exact withheld count, and carries the `next:` call that pages the rest.
-      - A transcript inside the bound says `whole: true` and offers no continuation.
+      - "A transcript past the bound is served as its tail, says `whole: false`, gives an exact withheld count, and carries the `next:` call that pages the rest."
+      - "A transcript inside the bound says `whole: true` and offers no continuation."
       - Each channel has its own address and neither carries the other's bytes; there is no merged view.
       - The handshake declares resources with subscriptions and list-changed notifications both explicitly off.
     host_applicability:
@@ -123,7 +123,7 @@ use_cases:
     observable_outcomes:
       - A string that could not be an identifier cowork minted is refused as a malformed request, and no path is built out of it.
       - An address for a dispatch nobody wrote down is refused with the resource-not-found code and names the identifier it could not find.
-      - A reclaimed generation is answered, not refused — `state: purged`, `reason: generation_deleted` — and carries no payload at all.
+      - "A reclaimed generation is answered, not refused — `state: purged`, `reason: generation_deleted` — and carries no payload at all."
       - A channel the worker never used is answered `available` with zero bytes AND an empty payload, which is what tells it apart from a purge.
       - A worker that has not sealed reads `not_ready`; nothing about a live worker's output is published.
     host_applicability:
