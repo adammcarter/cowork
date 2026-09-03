@@ -39,7 +39,29 @@ public struct Catalogue: Sendable {
         case credentialUnusable = "credential_unusable"
         case noModelsPath = "no_models_path"
         case httpStatus = "http_status"
+        /// What came back is not the format the source names — an HTTP body
+        /// that is not a listing, a reply cowork could not read, or output that
+        /// is not valid UTF-8. One word, because they are one fix: whatever
+        /// answered is not something cowork can read as a listing.
         case malformedBody = "malformed_body"
+        /// COWORK COULD NOT START THE PROGRAM. Its own word, and neither
+        /// `command_failed` (which says a program ran and ended badly) nor
+        /// `no_answer` (which says one ran and never answered): nothing ran,
+        /// and the fix is about the file at the row's pathname rather than
+        /// about anything the program does.
+        case notStarted = "not_started"
+        /// It ran and ENDED WITHOUT SUCCEEDING — a non-zero exit, or a signal.
+        /// The detail is the ending in cowork's own words. A program that says
+        /// its own run failed has not given cowork a listing, whatever it
+        /// printed on the way, and rendering that output would be cowork
+        /// overruling the program about its own success.
+        case commandFailed = "command_failed"
+        /// It ran, it did not fail, and the answer cowork asked for never came:
+        /// the conversation ended, the channel closed mid-reply, or the reply
+        /// carried an error object. Distinct from `timeout` on purpose — cowork
+        /// OBSERVED this stop, and waiting out a bound it had already passed
+        /// would report a fact it knew as one it did not.
+        case noAnswer = "no_answer"
         /// The body said there are more pages. This build does not follow them
         /// and will not call a first page the catalogue.
         case incompleteListing = "incomplete_listing"
@@ -48,9 +70,13 @@ public struct Catalogue: Sendable {
         /// a perfectly legal id, and blaming the provider for cowork's own rule
         /// would state something cowork has not established.
         case identifierNotRenderable = "identifier_not_renderable"
-        /// The body crossed the ingress bound and cowork stopped its own
-        /// receive. Its own word, because the cancellation that follows is
-        /// cowork's and reporting it as a transport fault names the wrong actor.
+        /// What was coming back crossed the bound cowork reads under, and
+        /// cowork stopped its own receive — an HTTP body past the ingress
+        /// bound, or a program past `ModelsBound.outputBytes`. Its own word,
+        /// because the cancellation that follows is cowork's and reporting it
+        /// as a transport fault, or as the program failing, names the wrong
+        /// actor. A FAULT and never a truncation: a listing cut in the middle,
+        /// rendered as an answer, is a caller told a model does not exist.
         case responseTooLarge = "response_too_large"
         case timeout
         case hostNotFound = "host_not_found"
@@ -391,7 +417,12 @@ enum ModelsBody {
     /// A scan of the decoded key TEXT rather than of raw bytes, so
     /// `"has_more"` and `"has_more"` are recognised as the same key — a
     /// raw-token scanner would pass the obvious test and miss exactly that.
-    private static func duplicated(in data: Data) -> Bool {
+    ///
+    /// Internal rather than private because `ProgramModels` runs the same scan
+    /// over a JSON-RPC reply, where `nextCursor` is the member with `has_more`'s
+    /// hazard exactly. One scanner, so two readers cannot come to disagree
+    /// about what a repeated key means.
+    static func duplicated(in data: Data) -> Bool {
         var scanner = JSONKeyScan(data)
         return scanner.hasDuplicate()
     }

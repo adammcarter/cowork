@@ -306,8 +306,12 @@ public final class TeardownRunner: @unchecked Sendable {
         let boundedBy = TeardownRunner.hookOutputBytes
         let said = Channel(bound: boundedBy)
         let heard = Channel(bound: boundedBy)
-        Task.detached { Self.drain(stdio.output.fileHandleForReading, into: said) }
-        Task.detached { Self.drain(stdio.errors.fileHandleForReading, into: heard) }
+        // On threads of their own rather than detached tasks: a blocking
+        // `read(2)` on a cooperative thread starves the pool that this stage's
+        // own `Task.sleep` is scheduled on, and two teardowns settling at once
+        // is four of them. See `BoundedChannel.draining`.
+        BoundedChannel.draining(stdio.output.fileHandleForReading, into: said)
+        BoundedChannel.draining(stdio.errors.fileHandleForReading, into: heard)
 
         // The deadline. A hook is cleanup, not a second worker: one that
         // outlives the bound is killed — the whole group, so a helper it

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// One channel of a short-lived helper process as it fills: a bounded slice of
@@ -57,11 +58,51 @@ final class BoundedChannel: @unchecked Sendable {
     /// A caller that must not read a gigabyte can watch `overflowedTheBound`
     /// and stop the process itself; this loop's job is only to never be the
     /// thing that blocks.
+    ///
+    /// **`read(2)` itself, and NOT `FileHandle.read(upToCount:)`.** That method
+    /// does not mean what its name suggests on a pipe: it blocks until it has
+    /// the whole count OR the channel ends, so `read(upToCount: 65536)` against
+    /// a program that is still running hands back NOTHING until the program
+    /// exits. Measured 2026-09-03, and it is the difference between a source
+    /// that works and one that cannot exist: a conversation has to see a reply
+    /// while the program is alive, by definition, and this call made every one
+    /// of them look like silence. Everything that only ever reads a program
+    /// AFTER it has ended — the teardown hook — could not tell the two apart,
+    /// which is exactly why the wrong call survived here.
     static func drain(_ handle: FileHandle, into channel: BoundedChannel) {
-        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
-            channel.append(chunk)
+        let descriptor = handle.fileDescriptor
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let got = buffer.withUnsafeMutableBytes {
+                Darwin.read(descriptor, $0.baseAddress, $0.count)
+            }
+            // Interrupted by a signal is not an ending. Anything else that
+            // fails is: a channel cowork can no longer read is one whose
+            // remainder nobody will see, and looping on it would spin.
+            if got < 0, errno == EINTR { continue }
+            guard got > 0 else { break }
+            channel.append(Data(buffer[0..<got]))
         }
         try? handle.close()
         channel.end()
+    }
+
+    /// The same read, on a thread of its OWN.
+    ///
+    /// **Never `Task.detached`, and this is not a preference.** `drain` blocks
+    /// in `read(2)`, and a detached task blocks a COOPERATIVE thread — of which
+    /// there are as many as the machine has cores. Two channels per program and
+    /// four programs at once is eight of them held for as long as the slowest
+    /// program takes, and once the pool is empty the `Task.sleep` that paces
+    /// every wait here can never resume. Measured 2026-09-03: twenty-five
+    /// fixtures under the test runner's own parallelism deadlocked outright —
+    /// every program blocked on a `read` cowork was no longer able to perform,
+    /// and the whole run wedged rather than failing.
+    ///
+    /// A real thread is the right tool for a blocking read: it is what is
+    /// actually happening, it costs one stack, and it cannot starve the pool
+    /// that everything else on this server is scheduled on.
+    static func draining(_ handle: FileHandle, into channel: BoundedChannel) {
+        Thread.detachNewThread { drain(handle, into: channel) }
     }
 }
