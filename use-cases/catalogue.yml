@@ -384,3 +384,183 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: catalogue.a_cli_rows_models_are_listed
+    title: A caller sees which models a CLI row's own program offers, not just which endpoints exist
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, catalogue, cli]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "the per-model CLI rows collapsed on 2026-09-02: the model moved into the backend id and the effort became its own dispatch argument, leaving a caller two free strings and nothing saying which strings exist"}
+          - {kind: measurement, ref: "2026-09-03, four configured programs on this machine: one answers a structured listing of 7 models over stdio JSON-RPC in 0.13s; two print listings of 7 and 221 lines in 1.22s and 0.97s; the fourth has no models subcommand at all"}
+    actor: A caller — a person or an orchestrating model — choosing which backend to dispatch to
+    intent: Find out what a configured CLI row can actually run, rather than guessing a model name.
+    preconditions:
+      - "A configuration holds a `[cli.*]` row whose `[cli.*.models]` table selects a reviewed source."
+    trigger: A caller asks what each configured backend offers.
+    scenarios:
+      - id: catalogue.a_cli_rows_models_are_listed.main
+        kind: steps
+        steps:
+          - "Ask for the catalogue against a snapshot holding a row whose program answers a structured listing."
+          - "Read the row's `model-count` and the `model-id` lines beneath it."
+          - "Ask again against a row whose program only PRINTS its listing, and read what the row is called."
+          - "Ask against a configuration holding both a program row and an endpoint row."
+    observable_outcomes:
+      - "A row whose source structurally identifies models renders `listing: catalogue` with one `model-id` per model, in the order the source gave them."
+      - "Every `model-id` is exact bytes a caller pastes into `dispatch` as `<backend>/<model-id>`; an identifier cowork cannot render exactly fails the whole backend rather than being escaped or dropped."
+      - "The `model-count` equals the number of `model-id` lines beneath it."
+      - "A row whose program only prints renders `listing: transcribed` with `printed-line` values — the program's own words, under a key that says so, never `model-id`."
+      - "A `default-model-id` names which model a bare dispatch to the row runs, where the source says so and never otherwise."
+      - "One call answers about programs and endpoints together, and the endpoint path is unchanged."
+      - "Narrowing to one backend runs that row's program and starts no other."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_models_accepted_efforts_are_listed_where_the_source_says
+    title: A caller sees which efforts each model accepts, so a dispatch does not invent one
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, catalogue, cli]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-09-03: a real program reports six efforts for its default model — low, medium, high, xhigh, max, ultra — and four for an older one, so a set that fits one model is wrong for its neighbour"}
+          - {kind: defect, ref: "`effort` became a free dispatch argument with no vocabulary attached to it, and an agent has no way to tell `xhigh` from `max` for a given model without being told"}
+    actor: A caller deciding how hard to ask a model to think
+    intent: Name an effort the model actually accepts.
+    preconditions:
+      - "A configuration holds a row whose source reports per-model efforts."
+    trigger: A caller asks what a backend offers before dispatching with an effort.
+    scenarios:
+      - id: catalogue.a_models_accepted_efforts_are_listed_where_the_source_says.main
+        kind: steps
+        steps:
+          - "Ask for the catalogue against a row whose source declares efforts for one model and none for another."
+          - "Read the `model-effort` and `model-default-effort` lines beneath each `model-id`."
+          - "Ask against a row whose source is a printed listing, which names no efforts at all."
+    observable_outcomes:
+      - "Each model carries one `model-effort` line per effort its source declared, in the order declared, each on its own line as exact bytes."
+      - "A `model-default-effort` names what runs when a dispatch names none, where the source says."
+      - "A model whose source said nothing about efforts carries none, because absent means the source said nothing and never that the answer is no."
+      - "An effort cowork cannot render exactly fails the whole backend, on the same rule an identifier keeps, because an effort is a value a caller pastes back into `dispatch`."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_row_declaring_no_models_source_says_not_queried
+    title: A row that names no models source still says only that cowork did not ask
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, catalogue, cli]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 007 clause 5 — configuration selects a reviewed identifier and authors nothing; a row that selects none is a row cowork has no way to ask"}
+          - {kind: defect, ref: "`not_queried` has always meant `cowork did not ask` and never `this program has nothing to offer`; a build that quietly reused the word for a program that failed would erase the distinction the word exists for"}
+    actor: Anyone reading a catalogue for a configuration that predates the models table
+    intent: Tell a row nobody has configured a source for from a row whose source failed.
+    preconditions:
+      - "A configuration holds a `[cli.*]` row with no `[cli.*.models]` table."
+    trigger: A caller asks what each configured backend offers.
+    scenarios:
+      - id: catalogue.a_row_declaring_no_models_source_says_not_queried.main
+        kind: steps
+        steps:
+          - "Ask for the catalogue against a row that declares no models table, and read its listing word."
+          - "Confirm the row carries no count of any kind and no lines beneath it."
+          - "Ask against a row the configuration reader refused, which has no program to run."
+    observable_outcomes:
+      - "A row declaring no models source renders `listing: not_queried` and nothing beneath it."
+      - "No program is started for such a row."
+      - "A row the reader refused says the same thing, because there is no program for cowork to ask."
+      - "Every configuration written before the models table existed keeps loading and keeps answering exactly as it did."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: catalogue.a_models_source_that_fails_names_the_stop
+    title: A models source that fails says which stop it reached, in cowork's own word
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, catalogue, cli, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 4 — a refusal a caller cannot branch on without parsing English is not a refusal"}
+          - {kind: measurement, ref: "2026-09-03: a real row whose credential resolved to a stale exported value came back `command_failed` with `exit:1`, and the same row with no credential anywhere came back `credential_missing` in 0.01s with no process started"}
+          - {kind: defect, ref: "a program is free to print the credential it was handed; without replacement at the read boundary a transcript is a route for a resolved secret back out of cowork"}
+    actor: Anyone whose configured program cannot answer
+    intent: Know which fix to apply, without reading English and without being shown anything the program wrote as though it were cowork's own words.
+    preconditions:
+      - "A configuration holds rows whose programs fail in different ways."
+    trigger: A caller asks what each configured backend offers.
+    scenarios:
+      - id: catalogue.a_models_source_that_fails_names_the_stop.main
+        kind: steps
+        steps:
+          - "Ask against a program that prints a plausible listing and then exits non-zero."
+          - "Ask against a program that never ends, and time how long the answer takes."
+          - "Ask against a program that says more than the byte bound allows."
+          - "Ask against a row whose declared credential resolves to nothing."
+    observable_outcomes:
+      - "A program that ends without succeeding renders `command_failed` with its ending as the value, and nothing it printed is rendered — cowork does not overrule a program about its own success."
+      - "A program that hangs is stopped by cowork's own bound and renders `timeout`; the whole process group goes, so a helper it started does not outlive the question."
+      - "A program past the byte bound renders `response_too_large` rather than a shortened listing, because a listing cut in the middle is a caller told a model does not exist."
+      - "A credential that resolves to nothing renders `credential_missing` with the reference cowork was given, and no program is started at all."
+      - "The resolved credential appears nowhere in the answer, including inside a transcript of what the program itself printed."
+      - "Every fault word is from cowork's own closed vocabulary; no fault carries text a program chose."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -384,3 +384,71 @@ credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
 #   # turn_seconds       = 1800
 #   # input_wait_seconds = 3600
 #   # total_seconds      = 86400
+
+
+# WHICH MODELS A ROW CAN ACTUALLY RUN — `[cli.<name>.models]`
+# ==========================================================
+#
+# `catalogue` asks each configured ENDPOINT what it serves. Until a row declares
+# this table it asks a CLI row nothing at all and says `not_queried` — which
+# means exactly "cowork did not ask" and never "this program has nothing to
+# offer". That was fine while a backend id named one model; it stopped being
+# fine when the model moved INTO the backend id (`codex/gpt-5.6-sol`) and the
+# effort became its own dispatch argument, because a caller then has two free
+# strings and nothing telling them which strings are real.
+#
+# TWO KEYS, AND NEITHER OF THEM IS A GRAMMAR.
+#
+#   source  which reviewed format the program speaks. A closed set, exactly as
+#           `output` and `verdict` are closed: configuration SELECTS a reviewed
+#           unit and authors nothing. There is no `separator`, no `strip`, no
+#           `field`, no pattern — a file that can describe how an answer is read
+#           is one step from a file that can describe the answer.
+#   args    the arguments that make the program speak it. The PROGRAM is the
+#           row's own `executable`; this table cannot name another, which is
+#           what stops it becoming a way to run something an operator never
+#           reviewed. Required, and allowed to be empty for a program that
+#           lists its models on a bare invocation.
+#
+# THE TWO REVIEWED SOURCES
+#
+#   command_output            run the program and read what it PRINTS. Cowork
+#                             does not parse it: the row comes back as
+#                             `listing: transcribed` with one `printed-line`
+#                             per line, said to be the program's own words.
+#                             Three real programs print three different shapes,
+#                             and a WRONG model id is worse than none at all —
+#                             it sends an agent at a model that does not exist
+#                             while cowork says it does.
+#
+#   stdio_jsonrpc_model_list  open a JSON-RPC conversation on the program's
+#                             stdin and stdout: `initialize`, then `model/list`.
+#                             Structured, so the row comes back as
+#                             `listing: catalogue` with exact `model-id` values,
+#                             a `model-effort` line for every effort THAT model
+#                             accepts, `model-default-effort`, and the row's own
+#                             `default-model-id`.
+#
+# WHAT IT COSTS. One process per row, at most twenty seconds and 256 KiB of
+# output; crossing either kills the whole process group and is reported as
+# cowork's own stop rather than as something the program did. Four rows are
+# asked at once. The program gets the row's environment and its credential and
+# nothing else — no task, no workspace, no model, no effort — and its working
+# directory is cowork's own. A credential cowork resolved is replaced with the
+# redaction marker before anything the program printed is read, because a
+# program is free to print what it was handed.
+#
+#   [cli.zen.models]
+#   source = "stdio_jsonrpc_model_list"
+#   args   = ["app-server"]
+#
+#   [cli.oak.models]
+#   source = "command_output"
+#   args   = ["models"]
+#
+# LEAVE THE TABLE OUT for a row whose "models" argument is not a subcommand at
+# all. Measured 2026-09-03: one agent CLI on this machine has no models
+# subcommand, so `<program> models` starts a whole coding session that reads the
+# word as a PROMPT — it spends tokens, answers from a cached table after 43
+# seconds, and reaches cowork as a `timeout`. A row that declares nothing says
+# `not_queried`, which is the honest answer for it.

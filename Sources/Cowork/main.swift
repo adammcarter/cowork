@@ -1144,21 +1144,28 @@ await server.withMethodHandler(ListTools.self) { _ in
              and never an operational value.
              """),
         ToolVocabulary.catalogue.serving("""
-             Which models each configured ENDPOINT says it offers. Like the \
-             reachability observation in `capabilities`, this CONTACTS those \
-             endpoints — one plain GET each, live, no cache — but this tool \
-             reads and validates the listing. `listing: catalogue` means the \
-             endpoint answered; `unavailable` means it did not, with cowork's own word \
-             for which stop it was beside it; `not_queried` is a CLI row and \
-             says only that cowork did not ask, never that the program has \
-             nothing to offer. A LISTING IS WHAT A SERVICE OFFERS AND NEVER \
+             WHICH MODELS AND EFFORTS EACH BACKEND ACTUALLY TAKES. Endpoints \
+             and CLI rows both: an endpoint gets one plain GET, a CLI row has \
+             its own program run, live, no cache. Four words for what came \
+             back. `catalogue` means cowork read a real listing — every \
+             `model-id` beneath it is exact bytes to paste into a `dispatch` \
+             backend as `<backend>/<model-id>`, with `model-effort` lines \
+             naming every effort THAT model accepts and `model-default-effort` \
+             the one it runs at unasked; `default-model-id` in the head is the \
+             model a bare dispatch to the row reaches. `transcribed` means the \
+             program answered and COWORK DID NOT PARSE IT: the `printed-line` \
+             values are its own words, so read them as you would a page of \
+             help, and never as identifiers — a wrong id is worse than no id. \
+             `unavailable` is a stop, with cowork's own word for which one. \
+             `not_queried` still means only that cowork did not ask, because \
+             the row names no models source, never that the program has \
+             nothing to offer. A LISTING IS WHAT A SOURCE OFFERS AND NEVER \
              WHAT YOU CAN RUN: entitlement, billing and whether a key exists on \
              this machine are all invisible to a model list and surface only by \
-             dispatching. Every `model-id` is the endpoint's exact bytes, never \
-             escaped and never truncated, because it is the value you feed back \
-             into `dispatch` — an identifier cowork cannot render exactly fails \
-             its whole backend instead. Nothing the endpoint wrote is carried \
-             out: no response body, no header, no URL.
+             dispatching. An identifier or an effort cowork cannot render \
+             exactly fails its whole backend instead. Nothing a source wrote is \
+             carried out as cowork's own words: no response body, no header, no \
+             URL, and no fault text a program chose.
              """),
         ToolVocabulary.hands.serving("""
              Whether one named backend can actually WRITE A FILE — proved by \
