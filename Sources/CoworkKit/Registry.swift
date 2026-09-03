@@ -320,6 +320,33 @@ public actor Registry {
     /// Nothing is written for a run with no worker to name; see
     /// `Guardian.recordedWorker` for when that is honest.
     @discardableResult
+    /// Hold an ADOPTED worker: take the live slot for it, and hold its guardian.
+    ///
+    /// **A live slot is what makes a worker visible to everything that counts
+    /// them**, and an adopted run never passes through `authorizeLaunch` — the
+    /// launch it belongs to happened in a process that has since died. So
+    /// without this the registry holds a guardian for a worker that is running,
+    /// reports `liveCount` zero, and a daemon draining on that count retires out
+    /// from under work that had just survived one death. Measured: the drain
+    /// read zero with the observer watching a live worker.
+    ///
+    /// The slot is given up the ordinary way, by `relinquishIfSettled` when the
+    /// ending AND its evidence have arrived — the same rule every other
+    /// dispatch's slot keeps, so an adopted run cannot hold the drain open past
+    /// its own settlement.
+    ///
+    /// The ceiling is NOT ceded here, unlike a launched dispatch's: this
+    /// guardian holds no `ContinuousClock` deadline to enforce, because the
+    /// bound was anchored at a spawn in another process, and the observer asks
+    /// the wall clock instead.
+    func holdAdopted(_ guardian: Guardian, for id: DispatchID) {
+        guardians[id] = guardian
+        // A token nobody registers against. The launch it would have authorised
+        // is over; what the slot says here is only "this process is answerable
+        // for a worker that is running", which is exactly what the drain counts.
+        live[id] = LaunchToken()
+    }
+
     func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
                     deadline: Int?, declarationToken: String?) -> Durability {
         guard let worker else { return .notCommitted("no worker was witnessed at the spawn") }

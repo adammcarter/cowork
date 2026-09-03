@@ -225,10 +225,16 @@ struct Ground: Sendable {
         /// the task began would let a retire decided in that window find nothing
         /// live and exit under it.
         await attachments?.attach(adopted)
+        /// AND THE SLOTS, taken here rather than inside the task below. The slot
+        /// is what the drain counts, so taking it in the task would leave an
+        /// interval — attach to first run — in which an adopted worker is
+        /// running and the count reads zero, and a retire decided in that
+        /// interval would exit under it.
+        let held = await observer.holding(stillRunning)
         /// DETACHED, so a poll loop that sleeps and wakes for hours does not
         /// inherit the executor the serve loop runs on.
         Task.detached { [adopted] in
-            await observer.observe(stillRunning)
+            await observer.observe(held)
             /// The adopted work is done, so this registry stops holding the
             /// drain open. Detaching is what lets a retiring daemon finally
             /// leave; without it a daemon that adopted one worker could never

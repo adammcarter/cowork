@@ -85,7 +85,7 @@ public struct DetachedObserver: Sendable {
         for taken in adoptable {
             if taken.worker.isPast(deadline: taken.deadline, at: now) {
                 guard let guardian = await adopting(taken) else { continue }
-                await registry.attach(guardian, to: taken.id)
+                await registry.holdAdopted(guardian, for: taken.id)
                 await registry.overranWhileNobodyWatched(taken.id)
                 continue
             }
@@ -100,6 +100,29 @@ public struct DetachedObserver: Sendable {
             await observe(taken)
         }
         return running
+    }
+
+    /// Take the live slot for every worker still running, BEFORE anybody starts
+    /// watching them.
+    ///
+    /// **The window this closes is small and real.** The slot is what the drain
+    /// counts, and taking it inside the watch task leaves an interval — from the
+    /// registry being attached to the task first running — in which an adopted
+    /// worker is running and `liveDispatches` reads zero. A retire decided in
+    /// that interval finds nothing live and the daemon exits under the worker.
+    /// Measured with a bounded wait in the test: the count really does start at
+    /// zero and climb.
+    ///
+    /// So the slots are taken synchronously, on the caller's turn, and the watch
+    /// that follows only observes what is already held.
+    public func holding(_ adoptable: [Ownership.Adoptable]) async -> [Ownership.Adoptable] {
+        var held: [Ownership.Adoptable] = []
+        for taken in adoptable {
+            guard let guardian = await adopting(taken) else { continue }
+            await registry.holdAdopted(guardian, for: taken.id)
+            held.append(taken)
+        }
+        return held
     }
 
     /// Take on every adopted record, each in its own task.
@@ -176,7 +199,10 @@ public struct DetachedObserver: Sendable {
     /// One adopted record, watched to its ending and settled.
     public func observe(_ taken: Ownership.Adoptable) async {
         guard let guardian = await adopting(taken) else { return }
-        await registry.attach(guardian, to: taken.id)
+        // Held again rather than assumed: `settlingWhatIsOver` reaches this for
+        // a worker that has already ended without going through `holding`, and
+        // holding one twice is an idempotent write of the same two facts.
+        await registry.holdAdopted(guardian, for: taken.id)
 
         while await guardian.adoptedWorkerIsStillThere() {
             try? await Task.sleep(for: beat)
