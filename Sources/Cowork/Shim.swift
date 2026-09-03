@@ -33,7 +33,7 @@ func connectOneSessionThroughTheDaemon() async -> Never {
     // holding a session forever.
     let attemptCeiling = 4 * 60 * 60 * 4      // four hours at 250 ms
     var attempts = 0
-    var starting = false
+    var starting: Process?
     while attempts < attemptCeiling {
         attempts += 1
         guard let connection = socket.connect() else {
@@ -44,9 +44,27 @@ func connectOneSessionThroughTheDaemon() async -> Never {
             // a cowork every 250 ms while a daemon was still binding its socket
             // would put a burst of losing processes on the machine for no
             // reason — every one of them takes the lock, loses, and exits.
-            if !starting {
-                starting = true
-                startADaemon(socketDirectory: socket.directory)
+            // **A COWORK THAT CANNOT START IS SAID, NOT WAITED FOR.** A
+            // configuration it refuses, a records root that is not its to
+            // serve — every one of those is permanent, and a shim that went on
+            // asking would hold a session for hours over a fault whose whole
+            // explanation had already been written to a log nobody knows about.
+            // The daemon's own exit status is this session's.
+            if let daemon = starting, !daemon.isRunning, daemon.terminationStatus != 0 {
+                let logPath = socket.directory.appendingPathComponent("cowork.log").path
+                let status = daemon.terminationStatus
+                let said = "cowork: the cowork that serves this machine could not "
+                    + "start (exit \(status)). Its reason is in \(logPath), or run "
+                    + "`cowork serve` to see it.\n"
+                FileHandle.standardError.write(Data(said.utf8))
+                exit(daemon.terminationStatus)
+            }
+            // Started ONCE per absence, not once per tick. A shim that spawned
+            // a cowork every 250 ms while a daemon was still binding its socket
+            // would put a burst of losing processes on the machine for no
+            // reason — every one of them takes the lock, loses, and exits.
+            if starting == nil {
+                starting = startADaemon(socketDirectory: socket.directory)
             }
             try? await Task.sleep(for: .milliseconds(250))
             continue
@@ -59,7 +77,7 @@ func connectOneSessionThroughTheDaemon() async -> Never {
         }
         switch readGreeting(from: connection) {
         case let .serving(notes):
-            starting = false
+            starting = nil
             for note in notes { FileHandle.standardError.write(Data("\(note)\n".utf8)) }
             await carryBytes(between: connection)
         case let .retiring(reason):
@@ -91,7 +109,8 @@ func connectOneSessionThroughTheDaemon() async -> Never {
 /// daemon serves every session on the machine and must not die with whichever
 /// one started it. Its stdio is closed rather than inherited — a daemon writing
 /// into one session's pipe would be writing into a protocol.
-private func startADaemon(socketDirectory: URL) {
+@discardableResult
+private func startADaemon(socketDirectory: URL) -> Process? {
     let executable = URL(fileURLWithPath: CommandLine.arguments[0])
         .resolvingSymlinksInPath()
     let daemon = Process()
@@ -104,6 +123,12 @@ private func startADaemon(socketDirectory: URL) {
     // client never sees the end of its own error stream — and every later
     // session's complaints would arrive in the terminal of whoever happened to
     // start the daemon first.
+    // The run directory may not exist yet — the daemon makes it — so its log is
+    // opened best-effort here and the daemon's own exit status is what a session
+    // is told when there is nothing to open.
+    try? FileManager.default.createDirectory(at: socketDirectory,
+                                             withIntermediateDirectories: true,
+                                             attributes: [.posixPermissions: 0o700])
     let log = socketDirectory.appendingPathComponent("cowork.log")
     if !FileManager.default.fileExists(atPath: log.path) {
         FileManager.default.createFile(atPath: log.path, contents: nil,
@@ -114,7 +139,12 @@ private func startADaemon(socketDirectory: URL) {
         return handle
     } ?? FileHandle.nullDevice
     daemon.currentDirectoryURL = URL(fileURLWithPath: "/")
-    try? daemon.run()
+    do {
+        try daemon.run()
+    } catch {
+        return nil
+    }
+    return daemon
 }
 
 /// STDIN TO THE DAEMON, THE DAEMON TO STDOUT, and the honest ending.
