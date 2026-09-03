@@ -47,7 +47,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
     private func handsAnswer(from environment: [String: String],
                              backend: String) throws -> HandsWireAnswer {
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "hands", ["backend": backend])],
+                               .call(id: 2, "backend_prove", ["backend": backend])],
                               environment: environment)
         guard let reply = replies[2] else {
             return HandsWireAnswer(text: "", isError: true)
@@ -408,7 +408,7 @@ struct ABackendThatWritesTheNamedFileIsProvenJourney {
         let listed = try ask([.initialize, .initialized,
                               .request(id: 2, method: "tools/list")],
                              environment: environment)[2] ?? [:]
-        let description = listed.tool("capabilities")?["description"] as? String ?? ""
+        let description = listed.tool("backend_list")?["description"] as? String ?? ""
         #expect(description.contains("no process is started"), """
         the capabilities description no longer promises it starts nothing: \(description.prefix(300))
         """)

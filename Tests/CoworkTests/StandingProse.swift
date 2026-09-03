@@ -392,14 +392,14 @@ func standingDispatch(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": task, "backend": backend,
+        { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": task, "backend": backend,
                                          "workspace": workspace, "standing": prose]) },
         { replies in
             interfering?()
-            return .call(id: 3, "wait", ["id": identifier(replies[2]),
+            return .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                          "timeout_seconds": waitingSeconds])
         },
-        { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
+        { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
     ], environment: environment)
     return StandingDispatch(id: identifier(replies[2]), dispatched: replies[2] ?? [:],
                             status: replies[4]?.text ?? "")
@@ -436,22 +436,22 @@ func twoStandingDispatches(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
+        { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
                                          "workspace": NSNull(), "standing": first.prose]) },
         // B while A is still going. The optional gate lets a journey hold here
         // until A's worker has actually started, so the overlap is a fact rather
         // than a hope about scheduling.
         { _ in
             settling?()
-            return .call(id: 3, "dispatch", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
+            return .call(id: 3, "dispatch_start", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
                                              "workspace": NSNull(), "standing": second.prose])
         },
-        { replies in .call(id: 4, "wait", ["id": identifier(replies[2]),
+        { replies in .call(id: 4, "dispatch_wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
-        { replies in .call(id: 5, "wait", ["id": identifier(replies[3]),
+        { replies in .call(id: 5, "dispatch_wait", ["id": identifier(replies[3]),
                                            "timeout_seconds": waitingSeconds]) },
-        { replies in .call(id: 6, "status", ["id": identifier(replies[2])]) },
-        { replies in .call(id: 7, "status", ["id": identifier(replies[3])]) },
+        { replies in .call(id: 6, "dispatch_status", ["id": identifier(replies[2])]) },
+        { replies in .call(id: 7, "dispatch_status", ["id": identifier(replies[3])]) },
     ], environment: environment)
     return (first: StandingDispatch(id: identifier(replies[2]), dispatched: replies[2] ?? [:],
                                     status: replies[6]?.text ?? ""),
@@ -530,7 +530,7 @@ func everyFileUnder(_ directory: URL) -> [String: Data] {
 /// a build that never emitted one. A journey whose whole claim is a new field
 /// cannot be written through a reader that cannot see the field.
 func capabilityRowsRaw(from environment: [String: String]) throws -> [String: String] {
-    let replies = try ask([.initialize, .initialized, .call(id: 2, "capabilities", [:])],
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "backend_list", [:])],
                           environment: environment)
     let text = replies[2]?.text ?? ""
     var rows: [String: String] = [:]

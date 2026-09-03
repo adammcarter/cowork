@@ -45,7 +45,7 @@ struct TheEleventhToolIsServedWithADeclaredSchemaJourney {
         #expect(canaryIsAbsent)
         let listed = try toolList()
 
-        #expect(listed.toolNames.contains("catalogue"), """
+        #expect(listed.toolNames.contains("backend_models"), """
         a tool nobody lists is a tool no agent can find: \(listed.toolNames.sorted())
         """)
         #expect(listed.toolNames.count == 13, """
@@ -57,7 +57,7 @@ struct TheEleventhToolIsServedWithADeclaredSchemaJourney {
 
     @Test func `declares backend as the one optional argument and closes the schema`() throws {
         #expect(canaryIsAbsent)
-        let tool = try #require(try toolList().tool("catalogue"),
+        let tool = try #require(try toolList().tool("backend_models"),
                                 "catalogue is not in the tool list at all")
         let schema = try #require(tool["inputSchema"] as? [String: Any],
                                   "a tool with no declared schema is one a client must guess at")

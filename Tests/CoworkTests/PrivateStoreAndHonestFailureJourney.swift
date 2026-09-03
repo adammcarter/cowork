@@ -35,10 +35,10 @@ struct PrivateStoreAndHonestFailureJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "nobody else's business", "backend": "talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -80,9 +80,9 @@ struct PrivateStoreAndHonestFailureJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "speak", "backend": "talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -92,7 +92,7 @@ struct PrivateStoreAndHonestFailureJourney {
         try Data("this record was deliberately ruined by a journey".utf8)
             .write(to: recordFile(of: id, under: records))
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let answer = try #require(read[2])
         #expect(answer.isError)

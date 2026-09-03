@@ -497,9 +497,9 @@ func credentialDispatch(in environment: [String: String],
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
+        { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                          "backend": backend, "workspace": NSNull()]) },
-        { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+        { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
     ], environment: environment)
     let reply = replies[2] ?? [:]
@@ -529,7 +529,7 @@ func credentialDispatchAfterPlanting(
             // Planted between the handshake and the call, so cowork is
             // demonstrably serving before the file exists.
             do { try plant() } catch { trouble = error }
-            return .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": CredentialPayload.task,
+            return .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": CredentialPayload.task,
                                              "backend": backend, "workspace": NSNull()])
         },
     ], environment: environment)

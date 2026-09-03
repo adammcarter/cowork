@@ -45,10 +45,10 @@ struct EveryDispatchInTheRootIsListedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: say something inert",
                           "backend": "list_journey_talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -81,10 +81,10 @@ struct EveryDispatchInTheRootIsListedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": task, "backend": "list_journey_talker",
                           "workspace": granted.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])
@@ -178,10 +178,10 @@ struct EveryDispatchInTheRootIsListedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "LIST JOURNEY: run me nowhere in particular",
                           "backend": "list_journey_talker", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(ran[2])

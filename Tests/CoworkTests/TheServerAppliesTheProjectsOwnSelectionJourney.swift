@@ -113,10 +113,10 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in .call(id: 3, "catalogue", [:]) },
-            { _ in .call(id: 4, "hands", ["backend": "secret"]) },
-            { _ in .call(id: 5, "hands", ["backend": "alpha"]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in .call(id: 3, "backend_models", [:]) },
+            { _ in .call(id: 4, "backend_prove", ["backend": "secret"]) },
+            { _ in .call(id: 5, "backend_prove", ["backend": "alpha"]) },
         ], environment: environment)
 
         let capabilities = CapabilityAnswer(try #require(outcome.replies[2],
@@ -170,21 +170,21 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": Self.canaryTask, "backend": "secret",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": Self.canaryTask, "backend": "secret",
                                              "workspace": NSNull()]) },
             // Whatever the dispatch answered, give the run every chance to
             // happen before anything is concluded from an absent marker. A
             // refusal answers immediately and this waits on an identifier that
             // does not exist; an ADMITTED dispatch is waited out properly, so
             // "the worker never ran" is never a statement about timing.
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 20]) },
             // THE CONTROL, in the SAME process: the backend the profile does
             // name must still run, or masking is indistinguishable from a
             // server that refuses everything.
-            { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": "summarise the release notes",
+            { _ in .call(id: 4, "dispatch_start", ["intent": "a journey dispatch", "task": "summarise the release notes",
                                              "backend": "alpha", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
+            { replies in .call(id: 5, "dispatch_wait", ["id": identifier(replies[4]),
                                                "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -226,7 +226,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)
 
         let capabilities = CapabilityAnswer(try #require(outcome.replies[2],
@@ -250,7 +250,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)
 
         #expect(outcome.exitStatus == 78, """
@@ -294,7 +294,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let inherited = try conversing(in: inner, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)
         let fromTheParent = CapabilityAnswer(try #require(inherited.replies[2],
                                                           "capabilities answered nothing at all"))
@@ -313,7 +313,7 @@ struct TheServerAppliesTheProjectsOwnSelectionJourney {
         let own = try conversing(in: inner, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)
         let fromItself = CapabilityAnswer(try #require(own.replies[2],
                                                        "capabilities answered nothing at all"))

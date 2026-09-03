@@ -37,11 +37,11 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         let stopped = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -68,9 +68,9 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         let overran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "run too long", "backend": "slow", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
 
@@ -92,9 +92,9 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "be quick", "backend": "prompt", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 25]) },
         ], environment: environment)
 
@@ -117,7 +117,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         let departure = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { _ in
                 _ = processesRecorded(in: pids)
@@ -129,7 +129,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         #expect(departure.exitStatus == 0)
         #expect(allGone(processesRecorded(in: pids)))
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let after = try #require(read[2]).text
         #expect(after.contains("state: cancelled"))
@@ -147,7 +147,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
         let refused = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
@@ -158,7 +158,7 @@ struct EndingsAreCommittedBeforeTheKillJourney {
                 try? FileManager.default.setAttributes(
                     [.posixPermissions: 0o500],
                     ofItemAtPath: records.appendingPathComponent(identifier(replies[2])).path)
-                return .call(id: 3, "cancel", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 

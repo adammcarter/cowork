@@ -103,10 +103,10 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "status", ["id": id]) },
+            { _ in .call(id: 2, "dispatch_status", ["id": id]) },
             { _ in
                 Thread.sleep(forTimeInterval: gap)
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
         ], environment: environment)
         return (ran[2]?.text ?? "", ran[3]?.text ?? "")
@@ -130,10 +130,10 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
         let started = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CHANGES JOURNEY: brief work", "backend": "changes_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: environment)
         let id = identifier(started[2])
@@ -264,17 +264,17 @@ struct ARecordChangesOnlyWhenItsDispatchDoesJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "CHANGES JOURNEY: with rules", "backend": "rules",
                           "workspace": NSNull(), "standing": forged]) },
             { replies in
                 let id = identifier(replies[2])
                 published = waitForMirrorPublication(of: id, under: self.records)
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
             { replies in
                 Thread.sleep(forTimeInterval: Self.gap)
-                return .call(id: 4, "status", ["id": identifier(replies[2])])
+                return .call(id: 4, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 

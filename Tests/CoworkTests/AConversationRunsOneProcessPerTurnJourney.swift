@@ -48,24 +48,24 @@ struct AConversationRunsOneProcessPerTurnJourney {
         return try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("turn one"),
                           "backend": "resumable", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": turnPayload("turn two")]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 6, "reply",
+            { replies in .call(id: 6, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 2,
                                 "message": turnPayload("turn three")]) },
-            { replies in .call(id: 7, "wait",
+            { replies in .call(id: 7, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 8, "finish",
+            { replies in .call(id: 8, "dispatch_finish",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 3]) },
-            { replies in .call(id: 9, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 9, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
     }
 
@@ -168,8 +168,8 @@ struct AConversationRunsOneProcessPerTurnJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in .call(id: 3, "list", ["scope": "global"]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in .call(id: 3, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         let offered = try #require(replies[2]).text
@@ -202,15 +202,15 @@ struct AConversationRunsOneProcessPerTurnJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("a long turn"),
                           "backend": "busy", "workspace": NSNull(), "interactive": true]) },
             // No wait: the worker is still going, so the session is `running`
             // and the turn genuinely is in flight.
-            { replies in .call(id: 3, "reply",
+            { replies in .call(id: 3, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": turnPayload("answering too early")]) },
-            { replies in .call(id: 4, "cancel", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_cancel", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
 
         let refused = try #require(replies[3])
@@ -227,16 +227,16 @@ struct AConversationRunsOneProcessPerTurnJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("nobody answers"),
                           "backend": "resumable", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             // The first wait returns on `awaiting_input`. The second holds
             // until the bound that is now running expires.
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 5, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
 
         let expired = try #require(replies[5]).text

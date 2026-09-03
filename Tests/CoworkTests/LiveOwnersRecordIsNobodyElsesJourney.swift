@@ -59,15 +59,15 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
                 _ = processesRecorded(in: pids)
                 alongside.status = try? ask(
-                    [.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+                    [.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                     environment: environment)[2]?.text
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
         ], environment: environment)
 
@@ -87,7 +87,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         // nothing on its way out — and the same second-process read reaches the
         // opposite answer. The contrast is the evidence: what changed is that
         // the lease became available, not that time passed.
-        let after = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let after = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         #expect(try #require(after[2]).text.contains("state: cancelled"),
                 "only once the lease can actually be taken is the work reconcilable")
@@ -115,7 +115,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 let id = identifier(replies[2])
@@ -123,9 +123,9 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
                 // A second cowork, alive at the same moment as the first, asking
                 // to end work it does not own.
                 alongside.status = try? ask(
-                    [.initialize, .initialized, .call(id: 2, "cancel", ["id": id])],
+                    [.initialize, .initialized, .call(id: 2, "dispatch_cancel", ["id": id])],
                     environment: environment)[2]?.text
-                return .call(id: 3, "status", ["id": id])
+                return .call(id: 3, "dispatch_status", ["id": id])
             },
         ], environment: environment)
 
@@ -156,9 +156,9 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "one", "backend": "one", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "two", "backend": "two", "workspace": NSNull()]) },
             { _ in
                 _ = processesRecorded(in: first)
@@ -178,8 +178,8 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
             .write(to: recordFile(of: damaged, under: records))
 
         let later = try ask([.initialize, .initialized,
-                             .call(id: 2, "status", ["id": damaged]),
-                             .call(id: 3, "status", ["id": intact])],
+                             .call(id: 2, "dispatch_status", ["id": damaged]),
+                             .call(id: 3, "dispatch_status", ["id": intact])],
                             environment: environment)
 
         let unreadable = try #require(later[2])
@@ -199,11 +199,11 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         let held = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "loiter", "backend": "loiterer", "workspace": NSNull()]) },
             { replies in
                 _ = processesRecorded(in: pids)
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -221,7 +221,7 @@ struct LiveOwnersRecordIsNobodyElsesJourney {
         try JSONSerialization.data(withJSONObject: stored, options: [.sortedKeys])
             .write(to: recordFile(of: id, under: records))
 
-        let later = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let later = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                             environment: environment)
         #expect(try #require(later[2]).text.contains("state: running"),
                 "inventing an owner would let this build settle the live work of an older one")

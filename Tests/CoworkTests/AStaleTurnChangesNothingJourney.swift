@@ -41,18 +41,18 @@ struct AStaleTurnChangesNothingJourney {
         try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "strict",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": sessionPayload("turn two")]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             stale,
-            { replies in .call(id: 7, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 7, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: try configuredEnvironment())
     }
 
@@ -116,7 +116,7 @@ struct AStaleTurnChangesNothingJourney {
         // message would be telling a caller to go and re-read a conversation
         // whose turn numbering they had simply got wrong.
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": turn,
                                    "message": sessionPayload("nowhere")])
         }
@@ -130,7 +130,7 @@ struct AStaleTurnChangesNothingJourney {
         // and dressing it up as a turn cause would invent a conversation fact
         // out of a missing argument.
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "message": sessionPayload("nowhere")])
         }
         try refusedWithout(moving: replies, carrying: nil,
@@ -152,7 +152,7 @@ struct AStaleTurnChangesNothingJourney {
         // are answering — which is the ambiguity the expected turn exists to
         // remove, reintroduced as a convenience.
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": shortcut,
                                    "message": sessionPayload("nowhere")])
         }
@@ -164,7 +164,7 @@ struct AStaleTurnChangesNothingJourney {
 
     @Test func `a reply answering a turn the session has left is refused by name`() throws {
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": 1,
                                    "message": sessionPayload("answering turn one, far too late")])
         }
@@ -174,7 +174,7 @@ struct AStaleTurnChangesNothingJourney {
 
     @Test func `a finish closing a turn the caller never saw is refused`() throws {
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "finish", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_finish", ["id": dispatched(replies, at: 2),
                                     "expected_turn_id": 1])
         }
         try refusedWithout(moving: replies, carrying: "staleTurn",
@@ -189,7 +189,7 @@ struct AStaleTurnChangesNothingJourney {
         // echoes every frame it is handed and `status` renders whatever of that
         // has been collected.
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": 1,
                                    "message": sessionPayload("must never reach the worker")])
         }
@@ -211,7 +211,7 @@ struct AStaleTurnChangesNothingJourney {
         // already keep in front of the record walk.
         let enormous = sessionPayload(String(repeating: "H", count: 4 * 1024 * 1024))
         let replies = try afterAnInterveningTurn { replies in
-            .call(id: 6, "reply", ["id": dispatched(replies, at: 2),
+            .call(id: 6, "dispatch_reply", ["id": dispatched(replies, at: 2),
                                    "expected_turn_id": 2, "message": enormous])
         }
         let refused = try #require(replies[6])

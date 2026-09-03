@@ -55,10 +55,10 @@ struct RedactionHappensBeforeTheTranscriptIsCutJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "REDACTION-006: say a great deal, with a key in the middle",
                           "backend": "straddle", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait", ["id": minted(replies, at: 2),
+            { replies in .call(id: 3, "dispatch_wait", ["id": minted(replies, at: 2),
                                                "timeout_seconds": 30]) },
         ], environment: environment)
 

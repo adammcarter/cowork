@@ -388,9 +388,9 @@ func dispatchedAndSettled(task: String, backend: String, workspace: Any = NSNull
     let replies = try drain([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch",
+        { _ in .call(id: 2, "dispatch_start",
                      ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": workspace]) },
-        { replies in .call(id: 3, "wait",
+        { replies in .call(id: 3, "dispatch_wait",
                            ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies
     return (identifier(replies[2]), replies[3]?.text ?? "")
@@ -412,8 +412,8 @@ func followedUp(_ predecessor: String, task: String,
     let replies = try drain([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "resume", arguments) },
-        { replies in .call(id: 3, "wait",
+        { _ in .call(id: 2, "dispatch_resume", arguments) },
+        { replies in .call(id: 3, "dispatch_wait",
                            ["id": identifier(replies[2]), "timeout_seconds": 20]) },
     ], environment: environment).replies
     let reply = replies[2] ?? [:]
@@ -439,7 +439,7 @@ func statusOf(_ id: String, in environment: [String: String],
     return try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "status", arguments) },
+        { _ in .call(id: 2, "dispatch_status", arguments) },
     ], environment: environment)[2]?.text ?? ""
 }
 
@@ -458,7 +458,7 @@ func dispatchIDsListed(in environment: [String: String]) throws -> [String] {
     let page = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "list", ["scope": "global"]) },
+        { _ in .call(id: 2, "dispatch_list", ["scope": "global"]) },
     ], environment: environment)[2]?.text ?? ""
     return page.split(separator: "\n", omittingEmptySubsequences: false).compactMap {
         $0.hasPrefix("id: ") ? String($0.dropFirst(4)) : nil

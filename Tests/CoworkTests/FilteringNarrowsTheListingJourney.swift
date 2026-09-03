@@ -169,7 +169,7 @@ struct FilteringNarrowsTheListingJourney {
                                .request(id: 2, method: "tools/list")],
                               environment: try stagedEnvironment())
         let tools = try #require(replies[2])
-        let list = try #require(tools.tool("list"), "no `list` tool in the listing")
+        let list = try #require(tools.tool("dispatch_list"), "no `list` tool in the listing")
         let schema = try #require(list["inputSchema"] as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
 
@@ -218,7 +218,7 @@ struct FilteringNarrowsTheListingJourney {
     @Test func `catalogues current tags before a caller chooses one`() throws {
         _ = try plantThreeDistinctRecords()
         let replies = try ask([.initialize, .initialized,
-                               .call(id: 2, "tags", ["scope": "global"])],
+                               .call(id: 2, "dispatch_tags", ["scope": "global"])],
                               environment: try stagedEnvironment())
         let answer = try #require(replies[2])
 

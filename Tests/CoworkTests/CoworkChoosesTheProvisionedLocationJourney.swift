@@ -132,7 +132,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "location",
                           "workspace": relative]) },
         ], environment: try configured())
@@ -140,7 +140,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let refusal = try #require(replies[2])
         #expect(refusal.isError)
         #expect(refusal.text == """
-            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            refused: dispatch_start needs workspace as null, "provisioned", or an absolute path \
             beginning with "/"; relative and "~" paths are not expanded
             """)
         #expect(dispatchDirectories(under: records).isEmpty,
@@ -169,7 +169,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "location",
                           "workspace": named]) },
         ], environment: try configured())
@@ -204,10 +204,10 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the granted location", "backend": "location",
                           "workspace": sibling.path]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
@@ -239,7 +239,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": "provisioned"]) },
         ], environment: try configured())
@@ -273,7 +273,7 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": granted.path]) },
         ], environment: try configured())
@@ -308,10 +308,10 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "omlx/qwen",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
@@ -342,18 +342,18 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the first location", "backend": "location",
                           "workspace": "provisioned"]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { _ in .call(id: 5, "dispatch",
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { _ in .call(id: 5, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the second location", "backend": "location",
                           "workspace": "provisioned"]) },
-            { replies in .call(id: 6, "wait",
+            { replies in .call(id: 6, "dispatch_wait",
                                ["id": identifier(replies[5]), "timeout_seconds": 20]) },
-            { replies in .call(id: 7, "status", ["id": identifier(replies[5])]) },
+            { replies in .call(id: 7, "dispatch_status", ["id": identifier(replies[5])]) },
         ], environment: try configured())
 
         let firstAccepted = try #require(replies[2])
@@ -420,10 +420,10 @@ struct CoworkChoosesTheProvisionedLocationJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the location", "backend": "location",
                           "workspace": "provisioned"]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 

@@ -74,12 +74,12 @@ struct AnEndingDirectsToOutputOnlyWhenBytesRemainJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("say more than fits"), "backend": name,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 60]) },
-            { replies in .call(id: 4, "output",
+            { replies in .call(id: 4, "dispatch_output",
                                ["id": minted(replies, at: 2), "source": "stdout"]) },
         ], environment: environment)
 
@@ -132,15 +132,15 @@ struct AnEndingDirectsToOutputOnlyWhenBytesRemainJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("say something short"), "backend": "brisk",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": nextCallPayload("still going"), "backend": "loiterer",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 5, "output",
+            { replies in .call(id: 5, "dispatch_output",
                                ["id": minted(replies, at: 2), "source": "stdout"]) },
         ], environment: environment)
 

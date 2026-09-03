@@ -254,7 +254,7 @@ func catalogueAnswer(from environment: [String: String],
 func catalogueAnswer(from environment: [String: String],
                      arguments: [String: Any]) throws -> CatalogueAnswer {
     let replies = try ask([.initialize, .initialized,
-                           .call(id: 2, "catalogue", arguments)],
+                           .call(id: 2, "backend_models", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return CatalogueAnswer(text: "", isError: true)

@@ -59,14 +59,14 @@ struct MonitorCommandJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "render the monitor", "backend": name,
                           "workspace": NSNull()]) },
             { replies in
                 rendering = replies[2]?.text ?? ""
-                return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 30]) },
         ], environment: environment)
         return rendering
@@ -155,7 +155,7 @@ struct MonitorCommandJourney {
         _ = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "run the quoted monitor", "backend": "space-command",
                           "workspace": NSNull()]) },
             { replies in
@@ -163,7 +163,7 @@ struct MonitorCommandJourney {
                     renderedCommand = String(line.dropFirst("monitor: ".count))
                     outcome = try? runCommand(renderedCommand ?? "", timeout: 25)
                 }
-                return .call(id: 3, "wait",
+                return .call(id: 3, "dispatch_wait",
                              ["id": minted(replies, at: 2), "timeout_seconds": 30])
             },
         ], environment: environment)

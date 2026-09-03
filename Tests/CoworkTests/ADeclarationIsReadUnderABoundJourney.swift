@@ -37,10 +37,10 @@ struct ADeclarationIsReadUnderABoundJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: abuse the declaration path", "backend": name,
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 40]) },
         ], environment: environment)
         return (try #require(replies[3]).text, Date().timeIntervalSince(started))
@@ -243,10 +243,10 @@ struct ADeclarationIsReadUnderABoundJourney {
         let ran = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "OUTPUT JOURNEY: bury my own record", "backend": "unlistable",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment)
         let id = identifier(ran.replies[2])

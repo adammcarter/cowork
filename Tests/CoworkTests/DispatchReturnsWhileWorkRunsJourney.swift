@@ -31,12 +31,12 @@ struct DispatchReturnsWhileWorkRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in clock.started = Date(); return .call(id: 2, "dispatch",
+            { _ in clock.started = Date(); return .call(id: 2, "dispatch_start",
                                                         ["intent": "a journey dispatch", "task": "take your time", "backend": "slow",
                                                          "workspace": NSNull()]) },
             { replies in
                 clock.answered = Date()
-                return .call(id: 3, "status", ["id": identifier(replies[2])])
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
             },
         ], environment: environment)
 
@@ -67,17 +67,17 @@ struct DispatchReturnsWhileWorkRunsJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "one", "backend": "counter", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "two", "backend": "counter", "workspace": NSNull()]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "three", "backend": "counter", "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 6, "wait",
+            { replies in .call(id: 6, "dispatch_wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 20]) },
-            { replies in .call(id: 7, "wait",
+            { replies in .call(id: 7, "dispatch_wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: environment)
 

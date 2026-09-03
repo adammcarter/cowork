@@ -169,7 +169,7 @@ struct AWorkspaceFilterHasThreeShapesJourney {
 
         #expect(page.isError)
         #expect(page.raw == """
-            refused: list filters recorded absolute workspace paths; provisioned is a dispatch \
+            refused: dispatch_list filters recorded absolute workspace paths; provisioned is a dispatch \
             selection, not a stored path
             """)
         #expect(page.rows.isEmpty, "a refusal never returns a plausible empty match set")

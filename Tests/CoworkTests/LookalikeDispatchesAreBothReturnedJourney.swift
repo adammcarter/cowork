@@ -50,15 +50,15 @@ struct LookalikeDispatchesAreBothReturnedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.one, "backend": "list_journey_talker",
                           "workspace": granted.path]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.other, "backend": "list_journey_talker",
                           "workspace": granted.path]) },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[3]), "timeout_seconds": 20]) },
         ], environment: environment)
         let first = identifier(ran[2])
@@ -91,10 +91,10 @@ struct LookalikeDispatchesAreBothReturnedJourney {
         let ran = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": Self.one, "backend": "list_journey_talker",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
             // THE CALL CHANGED, AND THE CLAIM DID NOT.
             //
@@ -105,7 +105,7 @@ struct LookalikeDispatchesAreBothReturnedJourney {
             // exact text is somewhere a caller can GO for it — and `status` is
             // still that one place. The row promises a caller has somewhere to
             // go, not that it arrives there without asking.
-            { replies in .call(id: 4, "status",
+            { replies in .call(id: 4, "dispatch_status",
                                ["id": identifier(replies[2]), "detail": "with_full_task"]) },
         ], environment: environment)
 
@@ -118,7 +118,7 @@ struct LookalikeDispatchesAreBothReturnedJourney {
         // NEW, and it is what keeps "somewhere a caller can go" from resting on
         // the caller having read the tool description: the call that gets there
         // is IN the reply it already holds.
-        #expect(fact("task-info", in: read)?.contains(#""tool":"status""#) == true,
+        #expect(fact("task-info", in: read)?.contains(#""tool":"dispatch_status""#) == true,
                 "the reply does not carry the call that fetches the exact text: \(read)")
         #expect(canaryIsAbsent, "a journey's worker created the canary path")
     }

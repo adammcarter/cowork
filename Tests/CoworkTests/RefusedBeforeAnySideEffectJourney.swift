@@ -52,17 +52,17 @@ struct RefusedBeforeAnySideEffectJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "", "backend": "alpha", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": hostile, "backend": "alphaa", "workspace": NSNull()]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "\(hostile)\u{0}injected", "backend": "alpha",
                           "workspace": NSNull()]) },
-            { _ in .call(id: 5, "dispatch",
+            { _ in .call(id: 5, "dispatch_start",
                          ["intent": "a journey dispatch", "task": hostile, "backend": "alpha\u{0}beta",
                           "workspace": NSNull()]) },
-            { _ in .call(id: 6, "dispatch",
+            { _ in .call(id: 6, "dispatch_start",
                          ["intent": "a journey dispatch", "task": hostile, "backend": "alpha"]) },
         ], environment: try configured())
 
@@ -83,7 +83,7 @@ struct RefusedBeforeAnySideEffectJourney {
                     "a NUL ends a C string, so a truncated path is a different programme")
         }
         #expect(try #require(replies[6]).text == """
-            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            refused: dispatch_start needs workspace as null, "provisioned", or an absolute path \
             beginning with "/"; relative and "~" paths are not expanded
             """)
 
@@ -99,9 +99,9 @@ struct RefusedBeforeAnySideEffectJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "work", "backend": "gamma", "workspace": NSNull()]) },
-            { _ in .call(id: 3, "status", ["id": "d_never-minted"]) },
+            { _ in .call(id: 3, "dispatch_status", ["id": "d_never-minted"]) },
         ], environment: try configured())
 
         #expect(try #require(replies[2]).isError)

@@ -129,14 +129,14 @@ struct AMintedMonitorCommandIsOneThatWorksJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "MONITOR-MINT JOURNEY: is there anything to watch",
                           "backend": kind.backend, "workspace": NSNull()]) },
             { replies in
                 resolved = self.tokenResolves(minted(replies, at: 2))
-                return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 40]) },
         ], environment: environment)
 
@@ -203,14 +203,14 @@ struct AMintedMonitorCommandIsOneThatWorksJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "MONITOR-MINT JOURNEY: settle, then be watched too late",
                           "backend": "mint-sleeper", "workspace": NSNull()]) },
             { replies in
                 copied = replies[2]?.text
-                return .call(id: 3, "cancel", ["id": minted(replies, at: 2)])
+                return .call(id: 3, "dispatch_cancel", ["id": minted(replies, at: 2)])
             },
-            { replies in .call(id: 4, "wait",
+            { replies in .call(id: 4, "dispatch_wait",
                                ["id": minted(replies, at: 2), "timeout_seconds": 40]) },
         ], environment: environment)
 

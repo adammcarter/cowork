@@ -104,12 +104,12 @@ struct AKeyCoworkDidNotStateReadsAsAbsentJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": "ABSENT-KEY JOURNEY: say two keys",
+            { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": "ABSENT-KEY JOURNEY: say two keys",
                                              "backend": name, "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+            { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                                "timeout_seconds": 30]) },
-            { replies in .call(id: 4, "status", ["id": identifier(replies[2])]) },
-            { replies in .call(id: 5, "output", ["id": identifier(replies[2]),
+            { replies in .call(id: 4, "dispatch_status", ["id": identifier(replies[2])]) },
+            { replies in .call(id: 5, "dispatch_output", ["id": identifier(replies[2]),
                                                  "source": "stdout", "view": "text"]) },
         ], environment: environment)
 

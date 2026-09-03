@@ -33,18 +33,18 @@ struct AWaitingSessionIsFoundByItsStateJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("an ordinary one-shot"), "backend": "done",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "waiting",
                           "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 4), "timeout_seconds": 20]) },
-            { _ in .call(id: 6, "list", ["scope": "global", "state": "awaiting_input"]) },
-            { _ in .call(id: 7, "list", ["scope": "global", "state": "needs_input"]) },
+            { _ in .call(id: 6, "dispatch_list", ["scope": "global", "state": "awaiting_input"]) },
+            { _ in .call(id: 7, "dispatch_list", ["scope": "global", "state": "needs_input"]) },
         ], environment: environment)
         return replies
     }

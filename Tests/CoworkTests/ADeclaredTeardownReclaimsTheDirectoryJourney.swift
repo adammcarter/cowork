@@ -79,11 +79,11 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let outcome = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [probe, "{workspace}"]]]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -107,7 +107,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
 
         // A SECOND process reads the fact off the durable record — which is
         // the whole point of writing it down.
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2]).text
         #expect(status.contains("teardown-hook-exit: 0"), "\(status)")
@@ -165,11 +165,11 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let outcome = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [remover, "{workspace}"]]]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -191,7 +191,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             tree to work on and this test stages nothing — marker: \(took ?? "never written")
             """)
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2]).text
         try #require(status.contains("teardown-hook-exit: 0"), """
@@ -260,11 +260,11 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let outcome = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "report the location", "backend": "worker",
                           "workspace": "provisioned",
                           "teardown": ["command": [probe, "{workspace}"]]]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -285,7 +285,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
             marker: \(spoken ?? "never written")
             """)
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2]).text
         #expect(status.contains("teardown-reclaim: removed"), """
@@ -325,7 +325,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let outcome = try drain([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "keep going", "backend": "lingerer",
                           "workspace": "provisioned",
                           "teardown": ["command": [slow, "{workspace}"],
@@ -344,7 +344,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
                     atPath: workspaces.appendingPathComponent(id).path),
                 "and the reclaim behind it ran too, rather than going with the process")
 
-        let read = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let read = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                            environment: environment)
         let status = try #require(read[2]).text
         #expect(fact("state", in: status) == "cancelled", "\(status)")
@@ -370,11 +370,11 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": sessionPayload("turn one"), "backend": "chatty",
                           "workspace": "provisioned", "interactive": true,
                           "teardown": ["command": ["/usr/bin/true", "{workspace}"]]]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
             { [workspaces] replies in
                 // Between turns, from inside the live session: the worker is
@@ -383,10 +383,10 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
                     .appendingPathComponent(dispatched(replies, at: 2), isDirectory: true)
                 presentBetweenTurns.value =
                     FileManager.default.fileExists(atPath: directory.path)
-                return .call(id: 4, "finish",
+                return .call(id: 4, "dispatch_finish",
                              ["id": dispatched(replies, at: 2), "expected_turn_id": 1])
             },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 
@@ -424,7 +424,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         """)
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "dispatch",
+            .call(id: 2, "dispatch_start",
                   ["intent": "a journey dispatch", "task": "work", "backend": "worker", "workspace": "provisioned",
                    "teardown": ["on": ["succeeded", "failed"]]]),
         ], environment: environment)
@@ -509,7 +509,7 @@ struct ADeclaredTeardownReclaimsTheDirectoryJourney {
         """)
         let replies = try ask([
             .initialize, .initialized,
-            .call(id: 2, "resume",
+            .call(id: 2, "dispatch_resume",
                   ["intent": "a journey dispatch", "id": "d_nobody", "task": "more",
                    "teardown": ["command": ["/usr/bin/true"]]]),
         ], environment: environment)

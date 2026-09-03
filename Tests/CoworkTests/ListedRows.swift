@@ -203,7 +203,7 @@ func listedPage(from environment: [String: String], after cursor: String? = nil,
     var arguments: [String: Any] = ["scope": scope]
     if let cursor { arguments["cursor"] = cursor }
     if let maxRows { arguments["max_rows"] = maxRows }
-    let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_list", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return ListedPage(text: "", isError: true)
@@ -250,7 +250,7 @@ func filteredListedPage(from environment: [String: String], filter: [String: Any
     if arguments["scope"] == nil { arguments["scope"] = scope }
     if let cursor { arguments["cursor"] = cursor }
     if let maxRows { arguments["max_rows"] = maxRows }
-    let replies = try ask([.initialize, .initialized, .call(id: 2, "list", arguments)],
+    let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_list", arguments)],
                           environment: environment)
     guard let reply = replies[2] else {
         return ListedPage(text: "", isError: true)

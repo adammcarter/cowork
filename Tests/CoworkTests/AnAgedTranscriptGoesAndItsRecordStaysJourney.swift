@@ -46,7 +46,7 @@ struct AnAgedTranscriptGoesAndItsRecordStaysJourney {
     }
 
     private func status(_ id: String, in environment: [String: String]) throws -> String {
-        let replies = try ask([.initialize, .initialized, .call(id: 2, "status", ["id": id])],
+        let replies = try ask([.initialize, .initialized, .call(id: 2, "dispatch_status", ["id": id])],
                               environment: environment)
         return replies[2]?.text ?? ""
     }

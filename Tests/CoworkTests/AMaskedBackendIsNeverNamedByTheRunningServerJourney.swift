@@ -86,7 +86,7 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
     /// A name nobody configured, for the alternatives half of clause 10.
     private static let typo = "keptt"
     /// The three tools clause 10 names, spelled as they travel on the wire.
-    private static let tools = ["capabilities", "catalogue", "hands"]
+    private static let tools = ["backend_list", "backend_models", "backend_prove"]
 
     // MARK: The fixture
 
@@ -212,14 +212,14 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in .call(id: 3, "catalogue", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in .call(id: 3, "backend_models", [:]) },
             // `hands` takes a required backend and never enumerates (ADR 016
             // clause 13 forbids fleet tools), so the visible row is what it is
             // asked about here. It is also the CONTROL for the whole test: a
             // server that refused everything would satisfy every assertion below
             // about what is absent.
-            { _ in .call(id: 4, "hands", ["backend": "kept"]) },
+            { _ in .call(id: 4, "backend_prove", ["backend": "kept"]) },
         ], environment: environment)
 
         let capabilities = CapabilityAnswer(try #require(outcome.replies[2],
@@ -284,8 +284,8 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
         let outcome = try conversing(in: project, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in .call(id: 3, "catalogue", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in .call(id: 3, "backend_models", [:]) },
         ], environment: environment)
 
         let capabilities = CapabilityAnswer(try #require(outcome.replies[2],
@@ -325,13 +325,13 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
             in: try narrowedProject(), [
                 { _ in .initialize },
                 { _ in .initialized },
-                { _ in .call(id: 2, "capabilities", [:]) },
+                { _ in .call(id: 2, "backend_list", [:]) },
             ], environment: environment).replies[2], "capabilities answered nothing at all"))
         let unfiltered = CapabilityAnswer(try #require(try conversing(
             in: try projectDirectory("bare-account", selecting: nil), [
                 { _ in .initialize },
                 { _ in .initialized },
-                { _ in .call(id: 2, "capabilities", [:]) },
+                { _ in .call(id: 2, "backend_list", [:]) },
             ], environment: environment).replies[2], "capabilities answered nothing at all"))
 
         // The CONTROL first: without it every assertion below is satisfied by a
@@ -491,10 +491,10 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
         let outcome = try conversing(in: try narrowedProject(), [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "hands", ["backend": "hushed"]) },
+            { _ in .call(id: 2, "backend_prove", ["backend": "hushed"]) },
             { _ in
                 afterTheMaskedCall = dispatchDirectories(under: records)
-                return .call(id: 3, "hands", ["backend": "kept"])
+                return .call(id: 3, "backend_prove", ["backend": "kept"])
             },
         ], environment: environment)
 
@@ -582,8 +582,8 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
         let narrowed = try conversing(in: try narrowedProject(), [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
-            { _ in .call(id: 3, "catalogue", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
+            { _ in .call(id: 3, "backend_models", [:]) },
         ], environment: environment)
 
         let listing = CatalogueAnswer(try #require(narrowed.replies[3],
@@ -617,7 +617,7 @@ struct AMaskedBackendIsNeverNamedByTheRunningServerJourney {
         _ = try conversing(in: try projectDirectory("bare-endpoint", selecting: nil), [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "capabilities", [:]) },
+            { _ in .call(id: 2, "backend_list", [:]) },
         ], environment: environment)
 
         #expect(veiled.request.count >= 1, """

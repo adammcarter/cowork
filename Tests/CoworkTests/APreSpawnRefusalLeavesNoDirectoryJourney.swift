@@ -97,7 +97,7 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent",
                           "workspace": "provisioned"]) },
         ], environment: try configured())
@@ -185,7 +185,7 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
                             at: workspaces, withDestinationURL: elsewhere)) != nil)
                 return .initialized
             },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent",
                           "workspace": "provisioned"]) },
         ], environment: environment)
@@ -385,7 +385,7 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { [self] _ in .call(id: 2, "dispatch",
+            { [self] _ in .call(id: 2, "dispatch_start",
                                 ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent",
                                  "workspace": requested(arm, granting: granted)]) },
         ], environment: try configured())
@@ -453,7 +453,7 @@ struct APreSpawnRefusalLeavesNoDirectoryJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "never delivered", "backend": "absent",
                           "workspace": "provisioned"]) },
         ], environment: environment)

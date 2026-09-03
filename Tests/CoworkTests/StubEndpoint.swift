@@ -485,11 +485,11 @@ func endpointEnding(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch",
+        { _ in .call(id: 2, "dispatch_start",
                      ["intent": "a journey dispatch", "task": task, "backend": backend, "workspace": NSNull()]) },
         { replies in
             refused = replies[2]?.isError ?? false
-            return .call(id: 3, "wait", ["id": identifier(replies[2]),
+            return .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                          "timeout_seconds": waitingSeconds])
         },
     ], environment: environment)
@@ -515,13 +515,13 @@ func twoEndpointEndings(
     let replies = try converse([
         { _ in .initialize },
         { _ in .initialized },
-        { _ in .call(id: 2, "dispatch", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
+        { _ in .call(id: 2, "dispatch_start", ["intent": "a journey dispatch", "task": first.task, "backend": first.backend,
                                          "workspace": NSNull()]) },
-        { replies in .call(id: 3, "wait", ["id": identifier(replies[2]),
+        { replies in .call(id: 3, "dispatch_wait", ["id": identifier(replies[2]),
                                            "timeout_seconds": waitingSeconds]) },
-        { _ in .call(id: 4, "dispatch", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
+        { _ in .call(id: 4, "dispatch_start", ["intent": "a journey dispatch", "task": second.task, "backend": second.backend,
                                          "workspace": NSNull()]) },
-        { replies in .call(id: 5, "wait", ["id": identifier(replies[4]),
+        { replies in .call(id: 5, "dispatch_wait", ["id": identifier(replies[4]),
                                            "timeout_seconds": waitingSeconds]) },
     ], environment: environment)
     return (first: (id: identifier(replies[2]), status: replies[3]?.text ?? ""),

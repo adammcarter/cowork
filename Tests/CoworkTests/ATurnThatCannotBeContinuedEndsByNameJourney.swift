@@ -46,12 +46,12 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("open a conversation"),
                           "backend": "forgetful", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 4, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
 
         let ended = try #require(replies[4]).text
@@ -72,12 +72,12 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("open a conversation"),
                           "backend": "forgetful", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": turnPayload("carry on")]) },
         ], environment: environment)
@@ -110,10 +110,10 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("nowhere to put a handle"),
                           "backend": "contractless", "workspace": NSNull(), "interactive": true]) },
-            { _ in .call(id: 3, "list", ["scope": "global"]) },
+            { _ in .call(id: 3, "dispatch_list", ["scope": "global"]) },
         ], environment: environment)
 
         let refused = try #require(replies[2])
@@ -149,18 +149,18 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("open it"),
                           "backend": "lingering", "workspace": NSNull(), "interactive": true]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
-            { replies in .call(id: 4, "reply",
+            { replies in .call(id: 4, "dispatch_reply",
                                ["id": dispatched(replies, at: 2), "expected_turn_id": 1,
                                 "message": turnPayload("a turn nobody waits for")]) },
             // Straight after the admission, which is deliberately the moment the
             // spawn may not have happened yet.
-            { replies in .call(id: 5, "cancel", ["id": dispatched(replies, at: 2)]) },
-            { replies in .call(id: 6, "status", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 5, "dispatch_cancel", ["id": dispatched(replies, at: 2)]) },
+            { replies in .call(id: 6, "dispatch_status", ["id": dispatched(replies, at: 2)]) },
         ], environment: environment)
 
         let ended = try #require(replies[6]).text
@@ -191,10 +191,10 @@ struct ATurnThatCannotBeContinuedEndsByNameJourney {
         let replies = try liveSession([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": turnPayload("an ordinary question"),
                           "backend": "contractless", "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": dispatched(replies, at: 2), "timeout_seconds": 20]) },
         ], environment: environment)
 

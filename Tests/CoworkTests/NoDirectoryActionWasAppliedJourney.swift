@@ -36,10 +36,10 @@ struct NoDirectoryActionWasAppliedJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 3, "wait",
+            { replies in .call(id: 3, "dispatch_wait",
                                ["id": identifier(replies[2]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
@@ -57,7 +57,7 @@ struct NoDirectoryActionWasAppliedJourney {
         let replies = try converse([
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch",
+            { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say nothing about where", "backend": "reporter"]) },
         ], environment: try configured())
 
@@ -65,7 +65,7 @@ struct NoDirectoryActionWasAppliedJourney {
         #expect(answer.isError)
         #expect(answer.text.hasPrefix("refused: "), "the caller's to correct, not cowork's fault")
         #expect(answer.text == """
-            refused: dispatch needs workspace as null, "provisioned", or an absolute path \
+            refused: dispatch_start needs workspace as null, "provisioned", or an absolute path \
             beginning with "/"; relative and "~" paths are not expanded
             """, "the refusal pins the complete workspace union contract")
         #expect(answer.text.contains("relative and \"~\" paths are not expanded"),
@@ -77,17 +77,17 @@ struct NoDirectoryActionWasAppliedJourney {
             { _ in .initialize },
             { _ in .initialized },
             { _ in .request(id: 2, method: "tools/list") },
-            { _ in .call(id: 3, "dispatch",
+            { _ in .call(id: 3, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "say nothing about where", "backend": "reporter"]) },
-            { _ in .call(id: 4, "dispatch",
+            { _ in .call(id: 4, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "start wherever cowork is", "backend": "reporter",
                           "workspace": NSNull()]) },
-            { replies in .call(id: 5, "wait",
+            { replies in .call(id: 5, "dispatch_wait",
                                ["id": identifier(replies[4]), "timeout_seconds": 20]) },
         ], environment: try configured())
 
         let served = try #require(replies[2])
-        let schema = "\(try #require(served.tool("dispatch")))"
+        let schema = "\(try #require(served.tool("dispatch_start")))"
         #expect(schema.contains("Null applies no directory action"),
                 "the schema describes what cowork does, not what the worker may reach")
         #expect(schema.contains("None is a sandbox"))

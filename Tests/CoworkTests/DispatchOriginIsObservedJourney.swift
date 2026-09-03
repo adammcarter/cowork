@@ -52,7 +52,8 @@ struct DispatchOriginIsObservedJourney {
             .request(id: 2, method: "tools/list"),
         ], environment: fixture.environment)[2])
 
-        for toolName in ["dispatch", "resume", "role_origin_guard", "hands"] {
+        for toolName in ["dispatch_start", "dispatch_resume", "role_origin_guard",
+                         "backend_prove"] {
             let tool = try #require(listed.tool(toolName), "\(toolName) was not served")
             let schema = try #require(tool["inputSchema"] as? [String: Any])
             let properties = try #require(schema["properties"] as? [String: Any])
@@ -70,14 +71,14 @@ struct DispatchOriginIsObservedJourney {
             "startedAt": ["seconds": 1, "microseconds": 1],
         ]
         let calls: [(id: Int, tool: String, arguments: [String: Any])] = [
-            (2, "dispatch", [
+            (2, "dispatch_start", [
                 "intent": "Forge ordinary attribution",
                 "task": "must be refused",
                 "backend": "worker",
                 "workspace": NSNull(),
                 "origin": forged,
             ]),
-            (3, "resume", [
+            (3, "dispatch_resume", [
                 "id": "d_nobody",
                 "intent": "Forge resumed attribution",
                 "task": "must be refused",
@@ -90,7 +91,7 @@ struct DispatchOriginIsObservedJourney {
                 "workspace": NSNull(),
                 "origin": forged,
             ]),
-            (5, "hands", [
+            (5, "backend_prove", [
                 "backend": "worker",
                 "origin": forged,
             ]),
@@ -124,13 +125,13 @@ struct DispatchOriginIsObservedJourney {
         let outcome = try conversing(in: stage.root.path, [
             { _ in .initialize },
             { _ in .initialized },
-            { _ in .call(id: 2, "dispatch", [
+            { _ in .call(id: 2, "dispatch_start", [
                 "intent": "Record real dispatch origin",
                 "task": "report the accepting cowork",
                 "backend": "worker",
                 "workspace": NSNull(),
             ]) },
-            { replies in .call(id: 3, "wait", [
+            { replies in .call(id: 3, "dispatch_wait", [
                 "id": identifier(replies[2]),
                 "timeout_seconds": 120,
             ]) },
