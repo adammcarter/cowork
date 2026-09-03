@@ -693,6 +693,14 @@ public actor Registry {
     /// live work, shutdown most of all, asks this rather than the record,
     /// because a record cannot say whether THIS process is the one holding the
     /// worker.
+    /// How many dispatches this session is still holding — exactly the set
+    /// `shutdown` would end.
+    ///
+    /// It exists for one rule: a daemon may not leave while any dispatch is
+    /// live. Read off `live` rather than counted a second way, so "nothing dies
+    /// if this process exits now" and "this number is zero" cannot come apart.
+    public var liveCount: Int { live.count }
+
     public func isLive(_ id: DispatchID) -> Bool {
         live[id] != nil
     }

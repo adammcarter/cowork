@@ -97,8 +97,12 @@ config="${COWORK_CONFIG:-$prefix/config.toml}"
 # request from a file therefore produces silence, which is indistinguishable
 # from the binary having been killed. A real client holds the pipe; so does this.
 hello='{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"install","version":"1"}}}'
+# `stdio` AND NOT A BARE INVOCATION. A bare cowork is the shim: it would find
+# or START the daemon that serves this machine, and an install script must not
+# leave a daemon running as a side effect of proving a binary answers. `stdio`
+# is one session on these pipes, which is exactly the claim being made here.
 answer="$( { printf '%s\n' "$hello"; sleep 2; } \
-    | COWORK_CONFIG="$config" COWORK_RECORDS="$records" "$bin/cowork" 2>/dev/null || true)"
+    | COWORK_CONFIG="$config" COWORK_RECORDS="$records" "$bin/cowork" stdio 2>/dev/null || true)"
 
 case "$answer" in
     *'"serverInfo"'*) ;;

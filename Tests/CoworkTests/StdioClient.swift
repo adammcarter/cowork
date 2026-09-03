@@ -220,6 +220,23 @@ private final class Diagnostics {
     }
 }
 
+/// The same conversation, through the SHIM and whatever daemon is serving.
+///
+/// It is the only harness that drives cowork the way a client actually does,
+/// and every journey that uses it names its own `COWORK_CONFIG` — which is what
+/// gives it a socket, a lock and a daemon of its own, and keeps it off the one
+/// serving the person running the suite.
+func attaching(
+    _ steps: [([Int: [String: Any]]) -> Message],
+    environment: [String: String],
+    currentDirectory: String? = nil,
+    draining settling: TimeInterval = 0
+) throws -> Outcome {
+    try session(steps, environment: environment, inheriting: true,
+                currentDirectory: currentDirectory, capturingStandardError: true,
+                thenClosingInput: false, draining: settling, mode: "connect")
+}
+
 /// Runs the built `cowork` and returns only its replies — the common case.
 func ask(
     _ messages: [Message],
@@ -317,10 +334,17 @@ private func session(
     currentDirectory: String?,
     capturingStandardError: Bool,
     thenClosingInput: Bool,
-    draining settling: TimeInterval = 0
+    draining settling: TimeInterval = 0,
+    mode: String = "stdio"
 ) throws -> Outcome {
     let cowork = Process()
     cowork.executableURL = try coworkBinary()
+    // THE MODE IS NAMED. A bare invocation is the shim now — it would find or
+    // START the one cowork on this machine, which is the owner's, and file this
+    // journey's work into somebody else's records root. `stdio` is what these
+    // journeys have always driven: one session, on this process's own pipes,
+    // sharing nothing with anybody.
+    cowork.arguments = [mode]
     // Not inheriting is how a daemon is started — launchd hands a process
     // almost nothing — and a worker launched from there must still be given a
     // coherent environment rather than an empty one.
@@ -487,6 +511,12 @@ func run(
 ) throws -> Outcome {
     let cowork = Process()
     cowork.executableURL = try coworkBinary()
+    // THE MODE IS NAMED. A bare invocation is the shim now — it would find or
+    // START the one cowork on this machine, which is the owner's, and file this
+    // journey's work into somebody else's records root. `stdio` is what these
+    // journeys have always driven: one session, on this process's own pipes,
+    // sharing nothing with anybody.
+    cowork.arguments = ["stdio"]
     cowork.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
 
     let stdin = Pipe(), stdout = Pipe()
@@ -623,8 +653,17 @@ final class PostedClient {
     private let input = Pipe()
     private let answers = Answers()
 
-    init(environment: [String: String]) throws {
+    /// `mode` is how a journey chooses between one session on these pipes and
+    /// one session ATTACHED to the cowork serving this configuration. It
+    /// defaults to `stdio`, so no journey acquires a daemon by accident.
+    init(environment: [String: String], mode: String = "stdio") throws {
         cowork.executableURL = try coworkBinary()
+    // THE MODE IS NAMED. A bare invocation is the shim now — it would find or
+    // START the one cowork on this machine, which is the owner's, and file this
+    // journey's work into somebody else's records root. `stdio` is what these
+    // journeys have always driven: one session, on this process's own pipes,
+    // sharing nothing with anybody.
+        cowork.arguments = [mode]
         cowork.environment = ProcessInfo.processInfo.environment
             .merging(environment) { _, new in new }
         let output = Pipe()

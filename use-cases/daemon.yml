@@ -1,0 +1,276 @@
+schema_version: 1
+# ONE COWORK ON A MACHINE, AND EVERY SESSION ATTACHED TO IT.
+#
+# Measured 2026-09-03: seven cowork servers were running on one machine, one per
+# session, each holding the binary and the configuration snapshot it started
+# with. A fix installed at 15:57 reached none of them. A configuration change
+# reached none of them. One session's `dispatch_reply` was refused for hours
+# because its server was still holding a snapshot taken at 02:08. Every session
+# was an island, and nothing about that was visible from inside one.
+#
+# The rows here are about the SHAPE that replaces it — one daemon, many thin
+# shims — and about the two things that shape can silently destroy: which session
+# a record says it came from, and whether installing a binary is allowed to kill
+# somebody's running worker. Both would look perfectly healthy while being wrong,
+# which is why they are rows rather than notes.
+#
+# WHAT THESE ROWS DELIBERATELY DO NOT CLAIM, said here because the row schema
+# has nowhere for it and it is worth reading rather than validating:
+#
+#   * Nothing re-adopts a worker whose cowork died. Workers go with their
+#     session exactly as they always have, and a daemon dying takes them all.
+#   * Nothing reloads the configuration under a session that has already
+#     attached. One session, one snapshot, unchanged (ADR 005 clause 2).
+#   * Nothing hot-swaps the binary under a running daemon. The old one drains
+#     and the new one waits, which is the whole of the upgrade design.
+#   * One daemon serves one records root. A session expecting another is
+#     refused by name rather than quietly filed somewhere it will not look.
+feature:
+  id: infra.daemon
+  name: One cowork serves every session
+  summary: >-
+    Every session on a machine attaches to one cowork over a socket, so a fix or
+    a configuration edit reaches all of them at once — while each session's
+    records still say which session made them, and a new build waits for running
+    work rather than replacing it.
+metadata:
+  owner: cowork
+  lifecycle: planned
+
+use_cases:
+  - id: infra.daemon.one_cowork_serves_every_session
+    title: Sessions share one cowork and still own their own work
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, measured, daemon, identity, listing]
+    actor: Two agent sessions on one machine
+    intent: Each session runs its own work and sees its own work, out of one cowork.
+    preconditions:
+      - No cowork is serving this configuration yet.
+    trigger: A client launches cowork with no arguments, which is the shim.
+    scenarios:
+      - id: infra.daemon.one_cowork_serves_every_session.shared
+        kind: steps
+        steps:
+          - A session attaches, starting the daemon, and dispatches work.
+          - A second session with its own host marks attaches to the same daemon and dispatches work.
+          - Each asks `dispatch_list` for `session` and then for `global`.
+      - id: infra.daemon.one_cowork_serves_every_session.origin
+        kind: steps
+        steps:
+          - Two sessions in turn dispatch through one daemon.
+          - Read `origin-process-id` off each dispatch's status.
+    observable_outcomes:
+      - The second session attaches without starting a second cowork, which is only possible because the first left one running.
+      - 'Each session''s `scope: session` listing holds its own dispatch and not the other''s.'
+      - 'The `scope: global` listing holds both, so the two really did share one records root.'
+      - Two sessions' records carry two different origins, and neither is the daemon's own.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.a_configuration_edit_reaches_the_next_session
+    title: An edit to the configuration reaches the next session without restarting anything
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, measured, daemon, configuration]
+    actor: Someone who has just edited their cowork configuration
+    intent: Have the change take effect without hunting down every client on the machine.
+    preconditions:
+      - A cowork is serving, and at least one session has attached to it.
+    trigger: The file is edited, and a new session attaches.
+    scenarios:
+      - id: infra.daemon.a_configuration_edit_reaches_the_next_session.edited
+        kind: steps
+        steps:
+          - Attach a session and read `backend_list`.
+          - Add a backend to the configuration file.
+          - Attach a second session and read `backend_list`.
+      - id: infra.daemon.a_configuration_edit_reaches_the_next_session.broken
+        kind: steps
+        steps:
+          - Replace the configuration with text that is not valid TOML.
+          - Attach a session and read `backend_list`.
+    observable_outcomes:
+      - The session that attaches after the edit sees the added backend.
+      - A configuration that will not load neither stops the daemon nor replaces the snapshot it holds.
+      - The session that met the broken file is served from the last configuration that loaded, and is told so by name.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.a_new_build_waits_for_running_work
+    title: Installing a new cowork never kills a worker that is already running
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, daemon, upgrade, drain]
+    actor: Someone installing a new cowork while the machine is busy
+    intent: Get the new build serving, without any running worker paying for it.
+    preconditions:
+      - A cowork is serving and at least one session has a dispatch live.
+    trigger: A session started from the newly installed binary attaches.
+    scenarios:
+      - id: infra.daemon.a_new_build_waits_for_running_work.holds
+        kind: steps
+        steps:
+          - Attach a session and put a dispatch in flight.
+          - A session whose build differs asks the daemon to retire.
+          - Ask whether the daemon may leave.
+      - id: infra.daemon.a_new_build_waits_for_running_work.releases
+        kind: steps
+        steps:
+          - The session holding the live dispatch hangs up.
+          - Ask again whether the daemon may leave.
+    observable_outcomes:
+      - A daemon nobody has retired never leaves, however idle it is.
+      - A retired daemon with a dispatch live stays, and says so to the session that asked it to go.
+      - Live work on any one session holds the whole daemon, because there is one process.
+      - A retired daemon with nothing live goes, and the newly installed build serves the next session.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.one_message_is_written_at_a_time
+    title: A log line never lands in the middle of a reply
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, measured, daemon, transport]
+    actor: A client reading one connection
+    intent: Read every message cowork sends as the message cowork sent.
+    preconditions:
+      - A connection is open and cowork has something large to say.
+    trigger: A reply larger than the socket buffer is sent while a notification is sent too.
+    scenarios:
+      - id: infra.daemon.one_message_is_written_at_a_time.concurrent
+        kind: steps
+        steps:
+          - Send a reply far larger than any socket buffer and a notification at the same moment.
+          - Read the newline-delimited frames that actually reached the wire.
+    observable_outcomes:
+      - Both messages arrive whole, each on its own line.
+      - Many concurrent large sends all arrive whole, and none arrives twice.
+      - A reader that is slow still receives a whole message rather than a spliced one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.exactly_one_cowork_holds_the_socket
+    title: One cowork holds the socket, and a dead one's leftovers never lock anybody out
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, daemon, socket]
+    actor: Two sessions starting at the same moment
+    intent: End up attached to one cowork, whatever was left lying around.
+    preconditions:
+      - Possibly a socket file from a cowork that has since died.
+    trigger: Both sessions look for a cowork, find none, and try to start one.
+    scenarios:
+      - id: infra.daemon.exactly_one_cowork_holds_the_socket.race
+        kind: steps
+        steps:
+          - Two coworks try to take the lock at once.
+          - The winner binds the socket; the loser asks again.
+      - id: infra.daemon.exactly_one_cowork_holds_the_socket.stale
+        kind: steps
+        steps:
+          - Leave a socket file behind with nobody serving through it.
+          - Start a cowork.
+    observable_outcomes:
+      - Exactly one cowork holds the lock; the other is refused by name and connects instead.
+      - A socket file left by a dead cowork is replaced rather than refused forever.
+      - The socket is owner-only, in a run directory that is refused by name if anybody else can reach it.
+      - Two configurations get two sockets, so a session naming its own configuration gets a cowork of its own.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: infra.daemon.a_cowork_that_dies_is_said_by_name
+    title: A session is told by name when its cowork goes away, and is never left waiting
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, daemon, honesty]
+    actor: A session waiting on a call when its cowork dies
+    intent: Find out what happened rather than wait forever for a reply nobody will send.
+    preconditions:
+      - A session is attached and has a dispatch running.
+    trigger: The cowork serving the machine dies.
+    scenarios:
+      - id: infra.daemon.a_cowork_that_dies_is_said_by_name.told
+        kind: steps
+        steps:
+          - Start a worker and then call `dispatch_wait` on it.
+          - Kill the cowork serving the session while that call is outstanding.
+          - Read what the session receives.
+      - id: infra.daemon.a_cowork_that_dies_is_said_by_name.after
+        kind: steps
+        steps:
+          - Attach a new session afterwards and list every dispatch in the root.
+    observable_outcomes:
+      - Every request the session was waiting on is answered, by name, rather than left hanging.
+      - The answer says the cowork went away and that its workers went with it.
+      - A request that had already been answered is not answered a second time.
+      - The next session starts a fresh cowork, and the records the dead one left are reported by the durability rules already in force.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
