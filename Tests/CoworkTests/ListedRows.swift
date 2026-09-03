@@ -116,6 +116,15 @@ struct ListedPage {
     /// page does not carry the line — which is the contract for an unfiltered
     /// page, and a defect for a filtered one.
     let advanced: Int?
+    /// The three lines a filtered page states about its own search, so that a
+    /// page of zero rows can never be read as "nothing matches anywhere":
+    /// `matched` counts the confirmed matches ON THIS PAGE, `examined` the
+    /// candidates this call decoded or began evaluating, and `more-remain`
+    /// whether ground is left. `nil` on an unfiltered page, exactly as
+    /// `advanced` is.
+    let matched: Int?
+    let examined: Int?
+    let moreRemain: Bool?
     let isError: Bool
     let raw: String
 
@@ -133,6 +142,9 @@ struct ListedPage {
         var rows: [ListedRow] = []
         var cursor: String?
         var advanced: Int?
+        var matched: Int?
+        var examined: Int?
+        var moreRemain: Bool?
         var current: (id: String, fields: [String: String])?
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let field = keyed(String(line)) else { continue }
@@ -142,6 +154,12 @@ struct ListedPage {
                 cursor = value
             case "advanced-this-page":
                 advanced = Int(value)
+            case "matched":
+                matched = Int(value)
+            case "examined":
+                examined = Int(value)
+            case "more-remain":
+                moreRemain = value == "true" ? true : (value == "false" ? false : nil)
             case "id":
                 if let current { rows.append(ListedRow(id: current.id, fields: current.fields)) }
                 current = (value, [:])
@@ -153,6 +171,9 @@ struct ListedPage {
         self.rows = rows
         self.cursor = cursor
         self.advanced = advanced
+        self.matched = matched
+        self.examined = examined
+        self.moreRemain = moreRemain
     }
 }
 
@@ -173,16 +194,18 @@ private func keyed(_ line: String) -> (key: String, value: String)? {
 /// they are removed from the wire, not aliased, and a parser that quietly kept
 /// accepting them would be the compatibility path the design forbids.
 ///
-/// The last three are the 2026-08-05 filtering design's additions:
+/// The last six are the filtering design's additions:
 /// `filter-membership` and `filter-unknown-fields` on a row whose membership
-/// cowork could not establish, and `advanced-this-page` once per filtered
-/// page as the observable progress count.
+/// cowork could not establish, and `advanced-this-page`, `matched`, `examined`
+/// and `more-remain` once per filtered page — the progress count and the three
+/// lines that say what the search actually did.
 private let rowKeys: Set<String> = [
     "id", "backend-display", "state", "generation", "verdict", "containment",
     "settlement", "persistence", "intent-display", "task-display", "task-bytes",
     "task-truncated",
     "workspace-display", "workspace-truncated", "error", "detail", "cursor",
     "filter-membership", "filter-unknown-fields", "advanced-this-page",
+    "matched", "examined", "more-remain",
 ]
 
 // MARK: Asking for a page

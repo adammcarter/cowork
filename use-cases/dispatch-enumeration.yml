@@ -1017,8 +1017,54 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: dispatch.enumeration.a_filter_keeps_looking_until_it_has_something_to_say
+    title: Asking what is running returns the running work on page one, and an empty page says how much it looked at
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: frequent
+    tags:
+      - traced
+      - scar
+      - enumeration
+      - filtering
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - kind: defect
+            ref: measured on a live store of 1,263 records — an agent asked what was running, the first page returned zero rows with a cursor, and the three running workers were on page two; the agent answered "nothing is running" and was wrong
+    actor: A caller asking a live question over a store mostly full of finished work
+    intent: Get the records that match, not a bounded slice of the history in front of them.
+    preconditions:
+      - A records root holds far more non-matching history than matching work, and the matches fall late in the walk's lexical order.
+    trigger: The caller filters the listing by a column and reads the first page.
+    scenarios:
+      - id: dispatch.enumeration.a_filter_keeps_looking_until_it_has_something_to_say.main
+        kind: steps
+        steps:
+          - Filter a thousand-record store by state where every match sits past the first few hundred candidates, and read page one.
+          - Filter the same store for something nothing carries, and read the page.
+          - Read the same answer's structured content beside its text.
+    observable_outcomes:
+      - Page one carries every matching record rather than an empty page and a cursor — a filtered call keeps examining until it has rows, the page budget is spent, the candidates run out, or the per-call examination ceiling is reached.
+      - A page with zero rows states `matched: 0`, the number of candidates it `examined`, and whether `more-remain`, so it can never be read as "nothing matches anywhere".
+      - The three lines appear identically in the text and in the structured content, and an unfiltered listing carries none of them.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers:
+            - journey
+          minimum_count: 1
+    approval_policy:
+      mode: none
   - id: dispatch.enumeration.filtered_paging_proves_its_own_progress
-    title: A filtered page proves its progress — advanced-this-page counts candidates the cursor crossed, an empty page with a cursor is provable progress, and an examined-but-unfitted row is not counted
+    title: A filtered page proves its progress — advanced-this-page counts candidates the cursor crossed, an empty page with a cursor means the examination ceiling was reached, and an examined-but-unfitted row is not counted
     lifecycle: active
     value_tier: critical
     journey_role: edge
@@ -1050,13 +1096,13 @@ use_cases:
         kind: steps
         steps:
           - Walk a filtered traversal and read the advanced-this-page line on every page.
-          - Walk a flood of definite non-matches with one match at the end, and the same flood with a needle nothing carries.
+          - Walk a flood of definite non-matches LARGER THAN THE EXAMINATION CEILING with one match at the end, and the same flood with a needle nothing carries.
           - Walk maximum-size matching rows past the byte budget's cuts.
           - Mutate the store between pages and read the resumed page's count.
     observable_outcomes:
       - Every filtered page carries `advanced-this-page`; any page with a cursor has a strictly positive count and its cursor strictly after the input position.
       - A discarded definite non-match is crossed and counted; a row appended is crossed and counted; a candidate decoded and evaluated whose row did not fit the remaining budget is NOT counted and opens the next page.
-      - A page may return zero rows WITH a cursor only while crossing definitively false candidates, its positive count the observable difference from the forbidden stall; one call over a large no-match root decodes no more than the examination budget.
+      - A page returns zero rows WITH a cursor only when the per-call examination CEILING stopped it — never as a small budget giving up on ground it could have crossed — and it says so with `matched: 0`, its `examined` count and `more-remain: true`; one call over a large no-match root decodes no more than the ceiling.
       - The final page of a finite unchanged no-match traversal has zero rows, no cursor, and a page-local count; repeated resumption strictly advances and terminates.
       - Row, byte and examination stops each leave the cursor exactly where the returned rows end; a maximum matching row first on a fresh page always fits.
       - The count is page-local evidence under weak consistency — insertions and deletions between pages change no earlier page's reported value.

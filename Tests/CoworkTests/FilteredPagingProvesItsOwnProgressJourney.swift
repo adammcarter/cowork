@@ -13,11 +13,18 @@ import Testing
 /// before the cursor because its row did not fit — is NOT advanced, because a
 /// count that included it would assert progress that had not happened.
 ///
-/// The examination budget bounds decoding and evaluation, NOT enumeration or
-/// sorting — so a large no-match root is crossed a bounded slice per call, and
-/// the flood fixture below assumes the budget is set WELL below its 1200
-/// candidates; a green build whose budget exceeds that has effectively
-/// unbounded the scan and should fail here.
+/// What an empty page MEANS changed with the examination ceiling. A filtered
+/// call no longer stops after a small slice of non-matching ground: it keeps
+/// examining until it has something to say, and the only examination stop is a
+/// per-call CEILING far above any real store. So an empty page with a cursor is
+/// the ceiling, not a budget — it means "I looked at 4,096 records and none of
+/// them matched", and the flood fixture below has to exceed the ceiling to
+/// produce one at all. It still bounds decoding and evaluation only, NOT
+/// enumeration or sorting.
+///
+/// A build whose ceiling exceeded the flood below would return the needle on
+/// page one and fail here, which is the point: the ceiling is what stops one
+/// call swallowing an unbounded root.
 @Suite
 struct FilteredPagingProvesItsOwnProgressJourney {
     private let stage: JourneyStage
@@ -87,26 +94,29 @@ struct FilteredPagingProvesItsOwnProgressJourney {
                     """)
     }
 
-    @Test func `returns an empty page with a cursor only as provable progress`() throws {
-        // 1200 candidates that definitively do not match, then one that does.
-        // The examination budget must stop a call long before the end — a page
-        // of zero rows WITH a cursor and a positive count, which is exactly
-        // the shape v6 forbade and this slice re-permits as observable
-        // progress.
-        for rank in 1...1200 {
+    @Test func `returns an empty page with a cursor only when the ceiling stopped it`() throws {
+        // More chaff than one call may examine, then one candidate that
+        // matches. The ceiling must stop the first call short of the needle —
+        // a page of zero rows WITH a cursor and a positive count, which is the
+        // shape v6 forbade and this slice permits ONLY as the ceiling's
+        // signature. Below the ceiling the walk keeps looking and returns the
+        // match; that claim is
+        // `dispatch.enumeration.a_filter_keeps_looking_until_it_has_something_to_say`.
+        let flood = ceilingFloodCount
+        for rank in 1...flood {
             try plant(PlantedRecord(id: plantedIdentifier(rank),
                                     task: "FILTER JOURNEY: chaff \(rank)"), under: records)
         }
-        try plant(PlantedRecord(id: plantedIdentifier(1201),
+        try plant(PlantedRecord(id: plantedIdentifier(flood + 1),
                                 task: "FILTER JOURNEY: the one auth needle"), under: records)
         let environment = try stagedEnvironment()
 
         let first = try filteredListedPage(from: environment, filter: ["task": "auth"])
         #expect(first.rows.isEmpty,
                 """
-                    the first call crossed only chaff — a page that reached the 1201st \
-                    candidate decoded 1200 records in one call, and the examination \
-                    budget is not a budget: \(first.raw.prefix(300))
+                    the first call crossed only chaff — a page that reached the needle \
+                    decoded \(flood) records in one call, and the examination ceiling \
+                    is not a ceiling: \(first.raw.prefix(300))
                     """)
         let cursor = try #require(first.cursor,
                                   "zero rows mid-traversal MUST carry a continuation: \(first.raw)")
@@ -114,11 +124,18 @@ struct FilteredPagingProvesItsOwnProgressJourney {
         #expect(advanced > 0,
                 "an empty page with a cursor is distinguishable from the old stall: \(first.raw)")
         #expect(cursor != first.raw, "sanity: the cursor is a token, not the page")
+        // And it says in words what it did, so nobody reads the empty page as
+        // an empty store.
+        #expect(first.matched == 0 && first.moreRemain == true,
+                "the empty page states its own emptiness and that ground remains: \(first.raw)")
+        let examined = try #require(first.examined, "\(first.raw)")
+        #expect(examined > 256,
+                "the ceiling, not the retired 256-candidate budget, is what stopped it: \(examined)")
 
         // Every continuation strictly advances, and the walk finds the needle
         // and ends — finite termination over an unchanged root.
         let pages = try everyFilteredListedPage(from: environment, filter: ["task": "auth"])
-        #expect(pages.flatMap(\.identifiers) == [plantedIdentifier(1201)],
+        #expect(pages.flatMap(\.identifiers) == [plantedIdentifier(flood + 1)],
                 "the whole traversal returns exactly the one match: \(pages.count) pages")
         #expect(pages.last?.cursor == nil, "and terminates")
         for page in pages.dropLast() {
@@ -131,11 +148,19 @@ struct FilteredPagingProvesItsOwnProgressJourney {
         let noMatch = try everyFilteredListedPage(from: environment,
                                                   filter: ["task": "matches nothing at all"])
         let last = try #require(noMatch.last)
-        #expect(last.rows.isEmpty && last.cursor == nil,
+        #expect(last.rows.isEmpty && last.cursor == nil && last.moreRemain == false,
                 "an exhausted no-match traversal ends honestly empty: \(last.raw)")
-        #expect((last.advanced ?? -1) >= 0 && (last.advanced ?? 0) <= 1201,
+        #expect((last.advanced ?? -1) >= 0 && (last.advanced ?? 0) <= flood + 1,
                 "the count is page-local, never the traversal total: \(last.raw)")
     }
+
+    /// Enough non-matching candidates that one call cannot cross them all.
+    ///
+    /// Spelled here rather than read from the build: a fixture that took the
+    /// ceiling from the code under test would stay green no matter what the
+    /// ceiling became, and the claim is that the ceiling is a REAL number a
+    /// caller can be told. Raise this if the ceiling ever rises past it.
+    private var ceilingFloodCount: Int { 4200 }
 
     @Test func `leaves an unfitted matching row before the cursor`() throws {
         // Twelve maximum rows, every one matching: the page BYTE budget stops
