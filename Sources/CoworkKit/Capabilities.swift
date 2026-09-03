@@ -286,6 +286,10 @@ public struct Capabilities: Sendable {
                 .init("reachability-basis", .string),
                 .init("reachability-observed-at", .string),
                 .init("model", .string, required: true),
+                // Beside the model, and optional for the same reason its value
+                // is: only a CLI row reports one, so an endpoint row states it
+                // nowhere rather than stating a word about a thing it has not.
+                .init("effort", .string),
                 .init("interactive", .string, required: true),
                 .init("resume", .string, required: true),
                 .init("session-driver-display", .string),
@@ -406,7 +410,11 @@ public struct Capabilities: Sendable {
             // Not `not_checked`: a CLI backend is never contacted, so claiming a
             // contact was even possible would be about nothing.
             .field("reachability", .exact("not_applicable")),
-            Self.model(descriptor.takesModel ? .required : .notDeclared),
+            Self.model(descriptor.takesModel ? .accepted : .notDeclared),
+            // Beside the model and read the same way. A dispatcher choosing a
+            // backend needs to know an effort is takeable BEFORE it names one,
+            // because naming one against a row that declares none is refused.
+            Self.effort(descriptor.takesEffort ? .accepted : .notDeclared),
         ]
             + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
             + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired)))
@@ -579,16 +587,29 @@ public struct Capabilities: Sendable {
     /// the value says what a caller must DO, and `true`/`false` would leave
     /// "does it take one, or does it need one?" to be guessed.
     private enum Model: String {
-        /// The row declares the mechanism, so a bare dispatch is refused and a
-        /// model is not optional.
-        case required
+        /// The row declares the mechanism, so a caller MAY name a model and the
+        /// harness chooses when nobody does.
+        ///
+        /// This said `required` until 2026-09-03, when a bare dispatch to such
+        /// a row stopped being refused — and the word had gone stale in the one
+        /// way that matters, because a caller reading it would believe they had
+        /// to name a model they did not have.
+        case accepted
         /// The row declares none, so naming one is a mistake rather than an
         /// extra.
         case notDeclared = "not_declared"
+        /// An endpoint IS `provider/model`, so there is no dispatch without one.
+        case required
     }
 
     private static func model(_ model: Model) -> Answer.Entry {
         .field("model", .exact(model.rawValue))
+    }
+
+    /// Read exactly as the model beside it, and sharing its vocabulary because
+    /// the question is the same one: may a caller name this, and must they.
+    private static func effort(_ effort: Model) -> Answer.Entry {
+        .field("effort", .exact(effort.rawValue))
     }
 
     private static func standing(_ standing: Standing) -> [Answer.Entry] {

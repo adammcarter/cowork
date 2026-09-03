@@ -15,8 +15,8 @@ import Testing
 /// `key: value` grammar.
 ///
 /// ```
-///   model: required        the row declares `model_args`; a bare dispatch to it
-///                          is refused, so a model is not optional
+///   model: accepted        the row declares `model_args`; a caller MAY name a
+///                          model, and the harness chooses when nobody does
 ///   model: not_declared    the row declares none; `row/model` against it is
 ///                          refused, so naming one is a mistake
 /// ```
@@ -36,7 +36,7 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
     /// The key a caller branches on.
     private static let key = "model"
     /// The row takes a dispatch-time model, and refuses a bare dispatch.
-    private static let required = "required"
+    private static let accepted = "accepted"
     /// The row takes none, and refuses one that is offered.
     private static let notDeclared = "not_declared"
 
@@ -116,14 +116,18 @@ struct ACapabilityRowSaysWhetherARowTakesAModelTests {
 
     // MARK: What each shape of row says
 
-    @Test func `a row declaring a model mechanism says a model is required`() async throws {
+    /// It said `required` until 2026-09-03, when a bare dispatch to such a row
+    /// stopped being refused. The word had gone stale in the one way that
+    /// matters: a caller reading it would believe they had to name a model they
+    /// may not have, which is what kept rows pinned to a single one.
+    @Test func `a row declaring a model mechanism says a model is accepted`() async throws {
         let rows = try await rows(of: try snapshot)
         let zen = try #require(rows["zen"], "no row for the model-aware backend: \(rows.keys)")
 
-        #expect(value(Self.key, in: zen) == Self.required, """
-            an agent reading this row cannot tell that `zen` alone will be refused and \
-            `zen/<model>` is what it must name. Both refusals this slice adds are then \
-            discoverable only by tripping over them: \(zen)
+        #expect(value(Self.key, in: zen) == Self.accepted, """
+            an agent reading this row cannot tell that `zen/<model>` is available to it, nor \
+            that `zen` alone is fine — and a row reported as demanding something it does not \
+            is worse than one saying nothing: \(zen)
             """)
     }
 
