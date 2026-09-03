@@ -43,6 +43,13 @@ use_cases:
               worker alive, and setsid is not.
           - kind: measurement
             ref: >-
+              2026-09-03, under the daemon. `attach(guardian:)` records a
+              guardian but takes no live slot, so an adopted worker was running
+              while the drain counted zero and a retiring daemon would have
+              exited under it. `holdAdopted` takes the slot; the ordinary
+              settlement path gives it back.
+          - kind: measurement
+            ref: >-
               2026-09-03 mutation. Putting the pipes back for a detached run
               makes the survival journey go red while the attached control stays
               green. Removing setsid alone does NOT — it is non-discriminating
@@ -68,6 +75,7 @@ use_cases:
       - The next cowork settles the detached run at its own terminal state, `succeeded` for a worker that succeeded and `failed` for one that failed, rather than reporting finished work as abandoned.
       - "Its transcript comes back through the ordinary transcript tool, complete, with `end: eof` — a caller cannot tell it from an attached run's."
       - "`dispatch_status` says which mode the run was under, on every dispatch."
+      - A worker this daemon adopted counts toward the drain, so a daemon retiring for a new build waits for it rather than exiting under work that had just survived one death.
     host_applicability:
       - host_surface: claude.cli
         supported: true
