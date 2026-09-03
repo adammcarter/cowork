@@ -378,6 +378,10 @@ func backendArgument(_ preamble: String = "") -> Value {
         + "for an endpoint provider, `claude/opus` for a CLI agent whose row "
         + "declares `model_args`. Everything after the FIRST slash is the "
         + "model's own name, slashes and all.\n\n"
+        + "An ENDPOINT PROVIDER is never named bare: `omlx` alone is refused "
+        + "`dispatch.model_required`, because a provider row is a host and a "
+        + "credential and has no model until you choose one. A CLI row runs at "
+        + "its own default when you name none.\n\n"
         + "`backend_list` is every id this project may name, and each row says "
         + "`model: required` when it takes one and `model: not_declared` when "
         + "it does not. `backend_models` prints the model half exactly as it "
@@ -1214,9 +1218,10 @@ await server.withMethodHandler(ListTools.self) { _ in
              the reader's own verdict on the row, reported word for word, and \
              `launch-preflight` is what a filesystem look at the frozen \
              pathname could establish at that instant — never a promise that a \
-             dispatch will succeed. `model:` says whether the row takes a model \
-             inside its id — `required`, and the id is then `row/model`, or \
-             `not_declared`. `interactive` says whether the row selects \
+             dispatch will succeed. `model: required` says the row has a model \
+             slot and its id may be `row/model` — compulsory for an endpoint \
+             provider, whose bare name is refused, and optional for a CLI row, \
+             which runs at its own default. `interactive` says whether the row selects \
              a reviewed session driver and stays `declared_unverified`, because \
              a look is not a handshake; the row's own `resume:` is a separate \
              fact and one never implies the other. Every `*-display` field is a rendering of \

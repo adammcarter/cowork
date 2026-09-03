@@ -16,8 +16,14 @@ import Testing
 /// sequence and not a mechanism — replying to a live worker is also following
 /// up, in ordinary English — and the whole point of the pair is that one of them
 /// keeps the worker alive and the other does not. So this suite pins BOTH halves:
-/// `resume` is served, and `follow_up` is refused by name like any other tool
-/// nobody ever declared.
+/// `dispatch_resume` is served, and `follow_up` is refused rather than answered.
+///
+/// **What the refusal SAYS has since moved.** Clause 4 left a caller reading
+/// `no such tool`, which is true and no help — it has to go back to `tools/list`
+/// and work out which word replaced its one. Since the tools were grouped into
+/// families, every retired spelling is refused with the tool that replaced it
+/// named exactly. Removed still means removed: the arm runs nothing and mints
+/// nothing.
 ///
 /// The schema is the other half. Every tool in this build refuses a key nobody
 /// declared, by name, for the reason ADR 016 clause 4 gives: a caller who
