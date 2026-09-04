@@ -118,7 +118,16 @@ public struct DeclarationChannel: Sendable, Equatable {
 
     /// Exactly what the worker is given, and nothing else.
     public var environment: [String: String] {
-        ["COWORK_DECLARE_PATH": file.path, "COWORK_DECLARE_TOKEN": token]
+        ["COWORK_DECLARE_PATH": file.path, "COWORK_DECLARE_TOKEN": token,
+         // WHERE A WORKER SPEAKS WITHOUT STOPPING — see `WorkerMessages`. It is
+         // handed to every worker rather than only to a session's, because
+         // saying something is not a turn: a one-shot worker has as much reason
+         // to report a finding as an interactive one, and the journal is
+         // created with the directory either way.
+         //
+         // Sealed with the SAME token as the declaration. One secret, one trust
+         // question, one thing to leak.
+         "COWORK_MESSAGE_PATH": messageFile.path]
     }
 
     /// The same, plus the turn channel — and ONLY for an interactive dispatch.

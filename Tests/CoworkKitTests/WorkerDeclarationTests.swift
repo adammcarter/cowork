@@ -156,14 +156,22 @@ struct WorkerDeclarationTests {
 
     // MARK: What the worker is told
 
-    @Test func `the worker is handed a path and a secret, never a dispatch identity`() {
+    @Test func `the worker is handed two paths and a secret, never a dispatch identity`() {
         // There is no identifier here for a worker to edit, so there is no
         // sibling it could declare for. The store root never travels either — a
         // worker that could reach it could rewrite any dispatch's record.
         let offered = channel().environment
 
         #expect(offered["COWORK_DECLARE_PATH"] == channel().file.path)
+        // WHERE IT SPEAKS WITHOUT STOPPING, added 2026-09-04. It is a second
+        // path in the same directory under the same secret, so it widens what a
+        // worker can SAY and not what it can reach: the identity argument above
+        // is untouched by it.
+        #expect(offered["COWORK_MESSAGE_PATH"] == channel().messageFile.path)
         #expect(offered["COWORK_DECLARE_TOKEN"] == "the-supervisor's-secret")
-        #expect(offered.count == 2, "exactly what the channel is, and nothing else")
+        // One secret for both channels, deliberately: a second token would be a
+        // second thing to leak and a second thing to check, for one trust
+        // question that is already answered.
+        #expect(offered.count == 3, "exactly what the channel is, and nothing else")
     }
 }

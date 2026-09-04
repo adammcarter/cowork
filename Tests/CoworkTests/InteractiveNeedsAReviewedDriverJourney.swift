@@ -176,9 +176,15 @@ struct InteractiveNeedsAReviewedDriverJourney {
         let keys = Set(said.split(separator: "\n").compactMap {
             $0.split(separator: "=", maxSplits: 1).first.map(String.init)
         })
+        // `COWORK_MESSAGE_PATH` joined the shipped set on 2026-09-04: it is
+        // where a worker speaks WITHOUT stopping, it is handed to every worker
+        // rather than only an interactive one, and it is sealed with the
+        // declaration's own token. Named here rather than counted, for the
+        // reason this assertion exists at all.
         #expect(keys == ["PATH", "HOME", "USER", "LANG",
                          "COWORK_DISPATCH_ID", "COWORK_ROOT_ID",
                          "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
+                         "COWORK_MESSAGE_PATH",
                          "COWORK_TURN_PATH"], """
         the shipped set for a row that declares no env of its own, plus the turn \
         channel, and nothing else: \(said)
