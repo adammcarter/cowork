@@ -182,6 +182,11 @@ public actor Registry {
     /// on disk this process put there, there must still be something able to
     /// take it away.
     private var carriers: [DispatchID: StandingCarrier] = [:]
+    /// The MCP config file each live dispatch was given, held so whatever ends
+    /// the dispatch is the same thing that takes the file away. Beside
+    /// `carriers` and swept by the same three paths, because the two files have
+    /// exactly one thing in common and it is their lifetime.
+    private var toolServerConfigs: [DispatchID: CarriedFile] = [:]
 
     /// The task waiting out each dispatch's ceiling.
     ///
@@ -487,6 +492,15 @@ public actor Registry {
         case refused(String)
     }
 
+    /// What claiming an MCP config for one dispatch came to. A refusal carries
+    /// its reason because the dispatch ends on it: a worker launched without the
+    /// tool servers its caller asked for would be working with tools nobody
+    /// chose, and silently fewer than were named.
+    public enum ToolServerConfigClaim: Equatable, Sendable {
+        case claimed(path: String)
+        case refused(String)
+    }
+
     /// Claim this dispatch's standing carrier under the records root, and write
     /// the caller's prose into it verbatim.
     ///
@@ -517,6 +531,53 @@ public actor Registry {
         }
     }
 
+    /// Claim this dispatch's MCP config file under the records root and write
+    /// the named servers into it.
+    ///
+    /// Here rather than in the dispatcher for the reason `claimStanding` is
+    /// here: the file's life is the dispatch's, and this actor owns endings —
+    /// whoever writes the file has to be the same thing that later takes it
+    /// away, or a settlement would be reaching into somebody else's resource.
+    ///
+    /// The claimed PATH comes back rather than the file, because the path is
+    /// all a launch needs: it is substituted into the row's `mcp_args` and
+    /// nothing else about the file is any of the dispatcher's business.
+    public func claimToolServerConfig(
+        _ id: DispatchID, servers: [(name: String, server: ToolServer)]
+    ) -> ToolServerConfigClaim {
+        guard let outputRoot else {
+            return .refused("""
+                this station keeps no records root, so there is nowhere cowork owns to put \
+                an MCP config — and the one place it may never go is the caller's own tree
+                """)
+        }
+        // ONE FILE PER DISPATCH, not one per launch. A `resume-per-turn`
+        // conversation launches the row again on every turn and each of those
+        // needs the same path; claiming a second time would meet its own
+        // `O_EXCL` and fail a turn over a file that is already exactly right.
+        if let held = toolServerConfigs[id] { return .claimed(path: held.path) }
+        switch ToolServerConfig.claiming(servers,
+                                         under: outputRoot.appendingPathComponent(id.value)) {
+        case let .claimed(file):
+            toolServerConfigs[id] = file
+            return .claimed(path: file.path)
+        case let .refused(because):
+            return .refused(because)
+        }
+    }
+
+    /// Take this dispatch's MCP config away, if it has one.
+    ///
+    /// Unrecorded, unlike the standing carrier's cleanup, and deliberately: this
+    /// file's location is cowork's own per-dispatch directory rather than
+    /// anywhere a row could name, so no later dispatch can read one left behind
+    /// and no station has to identify one to remove it safely. The removal is
+    /// tidiness; the standing carrier's is a correctness claim, and only the
+    /// second earns durable evidence.
+    func releaseToolServerConfig(_ id: DispatchID) {
+        _ = toolServerConfigs.removeValue(forKey: id)?.relinquish()
+    }
+
     /// Write down what cowork did about this dispatch's standing prose.
     ///
     /// Returned rather than swallowed because the caller acts on it: a carrier
@@ -540,6 +601,7 @@ public actor Registry {
     /// goes at settlement, where the outcome is recorded.
     func abandonStanding(_ id: DispatchID) {
         _ = carriers.removeValue(forKey: id)?.relinquish()
+        releaseToolServerConfig(id)
     }
 
     /// Take this dispatch's carrier away now, wherever it is in its life, and
@@ -550,6 +612,7 @@ public actor Registry {
     /// could write down. Prose left on disk by one of those is the same orphan
     /// a crash leaves, and this process is still here to prevent it.
     func settleStanding(_ id: DispatchID) {
+        releaseToolServerConfig(id)
         guard let carrier = carriers.removeValue(forKey: id) else { return }
         let outcome = carrier.relinquish()
         guard let current = try? records.record(id), let standing = current.standing else { return }
@@ -2691,6 +2754,10 @@ public actor Registry {
             _ = try? records.noteStanding(id, standing.cleanedUp(carrier.relinquish()),
                                           owner: owner)
         }
+        // And the MCP config, on the same rule and at the same moment: while
+        // there is still a worker draining into this record there may still be a
+        // harness holding the file open.
+        releaseToolServerConfig(id)
         // The guardian goes with the slot, on the same rule. While there is
         // still a worker this process is answerable for, there must still be
         // something able to stop it.

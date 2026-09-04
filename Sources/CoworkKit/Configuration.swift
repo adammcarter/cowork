@@ -188,6 +188,37 @@ public struct Configuration: Equatable, Sendable {
         /// that asked for detached workers gets attached ones and nothing says
         /// so until a session dies and takes the work with it.
         case unknownWorkerAttachment(table: String, named: String)
+        /// An `[mcp.<name>]` name that cannot be one server everywhere it has to
+        /// appear — a JSON object key, a segment of a dotted TOML path, and part
+        /// of an `mcp__<name>` allowlist entry, all at once. `name` is already
+        /// `HostileScalars.escaping(...)`.
+        case toolServerNameCannotBeOneServer(table: String, name: String)
+        /// A row declares the flag that points a worker at its per-dispatch MCP
+        /// config file and never names the file in it. Refused at LOAD beside
+        /// `resumeArgsNameNoHandle` and `modelArgsNameNoModel`, and for the same
+        /// reason: such a row satisfies "the key is present" perfectly well and
+        /// then hands the worker a flag pointing at whatever came next.
+        case mcpArgsNameNoConfig(table: String)
+        /// A per-server fragment with no `{mcp_name}` in it. Repeated once per
+        /// named server it would produce N identical elements — a fragment that
+        /// cannot say which server it is about.
+        case mcpServerArgsNameNoServer(table: String)
+        /// An environment fragment that cannot carry one entry: it names no
+        /// server, no key, or no value.
+        case mcpEnvArgsNameNoEntry(table: String)
+        /// An environment fragment with no per-server fragment beside it — an
+        /// environment for servers this row could never load.
+        case mcpEnvArgsWithoutServerArgs(table: String)
+        /// A row that could PERMIT a tool server and never LOAD one.
+        ///
+        /// There are exactly two ways to load: a config file cowork writes
+        /// (`mcp_args`), or a per-server fragment naming `{mcp_command}`. A row
+        /// with neither — `mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]`
+        /// alone, say — allowlists a server nothing ever started, and the worker
+        /// then looks like a model being unhelpful about a tool that was never
+        /// there. That is the exact failure this whole mechanism exists to
+        /// remove, so it is refused where it was written.
+        case mcpServersCannotBeLoaded(table: String)
     }
 
     public let backends: [String: Descriptor]
@@ -246,6 +277,19 @@ public struct Configuration: Equatable, Sendable {
     /// Cowork's own properties, as opposed to any one backend's — the
     /// `[general]` table. The standing settings when the file names none.
     public let general: GeneralSettings
+    /// The MCP tool servers this user declared, by name — the `[mcp.*]` tables.
+    ///
+    /// EMPTY IS THE STANDING ANSWER, and a dispatch that names no server gets
+    /// none. There is no built-in set and cowork invents none: a server reaches
+    /// a worker because the owner wrote it down and a dispatch named it, and
+    /// never because cowork thought it would help.
+    public let toolServers: [String: ToolServer]
+    /// Servers the user declared whose command could not be frozen to an
+    /// absolute pathname, and why. Kept as its own map for the reason
+    /// `unrunnableBackends` is: the NAME exists in the user's own file, so a
+    /// dispatch naming it should be told what is wrong with it rather than that
+    /// it does not exist.
+    public let unrunnableToolServers: [String: String]
 
     public init(
         general: GeneralSettings = .default,
@@ -258,8 +302,12 @@ public struct Configuration: Equatable, Sendable {
         selection: ProfileSelection = .absent,
         unimplemented: [Unimplemented] = [],
         retention: RetentionBudget = .default,
-        trustedRoleProjects: [String] = []
+        trustedRoleProjects: [String] = [],
+        toolServers: [String: ToolServer] = [:],
+        unrunnableToolServers: [String: String] = [:]
     ) {
+        self.toolServers = toolServers
+        self.unrunnableToolServers = unrunnableToolServers
         self.general = general
         self.trustedRoleProjects = trustedRoleProjects
         self.retention = retention
@@ -375,6 +423,17 @@ public struct Configuration: Equatable, Sendable {
         // CLI credential pair: where to READ the secret, and which child-env
         // KEY to write it under. Both are acted on at dispatch (ADR 006 clause 9).
         "credential", "credential_env",
+        // HOW THIS HARNESS IS HANDED AN MCP TOOL SERVER. Three fragments, each
+        // repeated over a different thing, because the harnesses genuinely
+        // differ and one substitution token cannot stretch across them:
+        //
+        //   mcp_args         once per dispatch      {mcp_config}
+        //   mcp_server_args  once per named server  {mcp_name} {mcp_command} {mcp_arguments}
+        //   mcp_env_args     once per env entry     {mcp_name} {mcp_env_key} {mcp_env_value}
+        //
+        // A row declares whichever its own program takes, and no row declares
+        // what a server IS — that is `[mcp.<name>]`, and it is the owner's.
+        "mcp_args", "mcp_server_args", "mcp_env_args",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -471,7 +530,7 @@ public struct Configuration: Equatable, Sendable {
     /// misspelling or a table this build has never heard of, and either way it
     /// would take effect as silence.
     private static let topLevelTables: Set<String> = ["general", "cli", "provider", "profile",
-                                                      "retention", "roles"]
+                                                      "retention", "roles", "mcp"]
 
     public static func read(_ document: [String: CoworkTOML.Value]) throws(Invalid) -> Configuration {
         // The boundary the rest of this only matters inside: without it a
@@ -488,6 +547,27 @@ public struct Configuration: Equatable, Sendable {
         var declaredProviderPaths: [String: String] = [:]
         var profiles: [Profile] = []
         var unimplemented: [Unimplemented] = []
+        var toolServers: [String: ToolServer] = [:]
+        var unrunnableToolServers: [String: String] = [:]
+
+        // BEFORE the rows, because a row's `mcp_*` keys are about these and a
+        // file is easier to reason about read top-down. Nothing here depends on
+        // a row and nothing in a row depends on one of these: a server is
+        // declared whether any row can carry it, and a row declares its
+        // harness's grammar whether any server exists.
+        for (name, value) in document["mcp"]?.table ?? [:] {
+            guard ToolServer.canBeOneServer(name) else {
+                throw .toolServerNameCannotBeOneServer(
+                    table: "mcp", name: HostileScalars.escaping(name))
+            }
+            guard let table = value.table else {
+                throw .wrongType(table: "mcp", key: name, wanted: "a table")
+            }
+            switch try toolServer(named: name, from: table) {
+            case let .declared(server): toolServers[name] = server
+            case let .unrunnable(because): unrunnableToolServers[name] = because
+            }
+        }
 
         for (name, value) in document["cli"]?.table ?? [:] {
             try refuseIfBackendNameCannotBeOneRow(name, table: "cli")
@@ -548,7 +628,92 @@ public struct Configuration: Equatable, Sendable {
                                  profiles: profiles.sorted { $0.name < $1.name },
                                  unimplemented: unimplemented.sorted(),
                                  retention: try retention(document["retention"]),
-                                 trustedRoleProjects: try trustedRoleProjects(document["roles"]))
+                                 trustedRoleProjects: try trustedRoleProjects(document["roles"]),
+                                 toolServers: toolServers,
+                                 unrunnableToolServers: unrunnableToolServers)
+    }
+
+    /// What reading one `[mcp.<name>]` table came to.
+    ///
+    /// A command that cannot be frozen leaves the server out of `toolServers`
+    /// and named in `unrunnableToolServers` with its reason — the FILE still
+    /// loads, exactly as it does for a `[cli.*]` row whose executable is absent.
+    /// A user with two servers must not lose the one that works because the
+    /// other names a command that is not there.
+    private enum ToolServerRead {
+        case declared(ToolServer)
+        case unrunnable(because: String)
+    }
+
+    /// One `[mcp.<name>]` table: a server the OWNER declared, whole.
+    ///
+    /// Closed like every other table here. There is no `url`, and that is a
+    /// statement rather than a gap — see `ToolServer.keys`.
+    private static func toolServer(
+        named name: String,
+        from table: [String: CoworkTOML.Value]
+    ) throws(Invalid) -> ToolServerRead {
+        let source = "mcp.\(name)"
+        for key in table.keys.sorted() where !ToolServer.keys.contains(key) {
+            throw .unknownKey(table: source, key: key)
+        }
+
+        guard let declared = table["command"] else {
+            throw .missingKey(table: source, key: "command")
+        }
+        guard let command = declared.string else {
+            throw .wrongType(table: source, key: "command", wanted: "a string")
+        }
+
+        // OPTIONAL and empty by default: a great many servers are a bare
+        // command, and a required-but-allowed-to-be-empty key would be
+        // ceremony rather than a decision anybody makes.
+        var arguments: [String] = []
+        if let declared = table["args"] {
+            guard let argv = declared.strings else {
+                throw .wrongType(table: source, key: "args", wanted: "a list of strings")
+            }
+            arguments = argv
+        }
+
+        // THE SERVER'S environment, not the worker's — and through exactly the
+        // locks a `[cli.*.env]` entry goes through, spelled the same way so the
+        // two can never come to differ. Clause 6 keeps a declaration from
+        // deciding what runs; clause 1 keeps a literal secret out of a file the
+        // user may commit, which matters more here than anywhere else: an MCP
+        // server's environment is precisely where a token would be written.
+        var environment: [String: String] = [:]
+        if let declared = table["env"] {
+            guard let entries = declared.table else {
+                throw .wrongType(table: source, key: "env", wanted: "a table")
+            }
+            for key in entries.keys.sorted() {
+                guard !ChildEnvironment.isProtected(key) else {
+                    throw .protectedEnvironmentKey(table: "\(source).env", key: key)
+                }
+                guard !CredentialShapedName.isACredentialEnvironmentName(key) else {
+                    throw .environmentCarriesASecret(
+                        table: "\(source).env", key: key,
+                        instead: CredentialShapedName.theCredentialPair(naming: key))
+                }
+                guard let string = entries[key]?.string else {
+                    throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
+                }
+                environment[key] = string
+            }
+        }
+
+        // The same freeze a `[cli.*]` executable gets, and for the same reason
+        // (ADR 007 clause 10): the pathname a launch is given is the one the
+        // snapshot looked at, never a name resolved a second time under a search
+        // path a worker has had the whole dispatch to change.
+        switch ExecutableResolution.resolving(command) {
+        case let .frozen(pathname, identity):
+            return .declared(ToolServer(command: pathname, commandIdentity: identity,
+                                        arguments: arguments, environment: environment))
+        case let .refused(refusal):
+            return .unrunnable(because: refusal.reason)
+        }
     }
 
     /// The `[general]` table: cowork's own properties, or the standing ones when
@@ -1004,6 +1169,82 @@ public struct Configuration: Equatable, Sendable {
             effortArguments = arguments
         }
 
+        // The three MCP fragments. Each one is refused at LOAD if it cannot do
+        // its own job, beside `resume_args` that names no `{resume}` and
+        // `model_args` that names no `{model}` — a row whose meaning cannot be
+        // established should never reach a launch (ADR 005 clause 2).
+        var mcpArguments: [String] = []
+        if let declared = table["mcp_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "mcp_args", wanted: "a list of strings")
+            }
+            // SUBSTRING, like `{standing_file}` and for the identical reason:
+            // `["--mcp-config={mcp_config}"]` is an ordinary spelling of the
+            // same flag, and a whole-element check would refuse it and be wrong.
+            guard arguments.contains(where: { $0.contains(Invocation.mcpConfigToken) }) else {
+                throw .mcpArgsNameNoConfig(table: source)
+            }
+            mcpArguments = arguments
+        }
+
+        var mcpServerArguments: [String] = []
+        if let declared = table["mcp_server_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "mcp_server_args",
+                                 wanted: "a list of strings")
+            }
+            // Without the name, repeating this fragment once per server would
+            // produce N identical elements: a fragment that cannot say which
+            // server it is about is not a per-server fragment.
+            guard arguments.contains(where: { $0.contains(Invocation.mcpNameToken) }) else {
+                throw .mcpServerArgsNameNoServer(table: source)
+            }
+            mcpServerArguments = arguments
+        }
+
+        var mcpEnvironmentArguments: [String] = []
+        if let declared = table["mcp_env_args"] {
+            guard let arguments = declared.strings else {
+                throw .wrongType(table: source, key: "mcp_env_args",
+                                 wanted: "a list of strings")
+            }
+            // All three, because one entry is a (server, key, value) and a
+            // fragment missing any of them delivers the wrong thing silently:
+            // no name sets it on some other server, no key or no value sets
+            // nothing at all while the flag still goes out.
+            guard arguments.contains(where: { $0.contains(Invocation.mcpNameToken) }),
+                  arguments.contains(where: { $0.contains(Invocation.mcpEnvironmentKeyToken) }),
+                  arguments.contains(where: { $0.contains(Invocation.mcpEnvironmentValueToken) })
+            else {
+                throw .mcpEnvArgsNameNoEntry(table: source)
+            }
+            // An environment for servers this row could never load. Its own
+            // refusal rather than a silent no-op, because the key otherwise
+            // looks like it works.
+            guard !mcpServerArguments.isEmpty else {
+                throw .mcpEnvArgsWithoutServerArgs(table: source)
+            }
+            mcpEnvironmentArguments = arguments
+        }
+
+        // THE ONE THAT MATTERS MOST, and last of the three so it sees all of
+        // them. A row may take a tool server only if it has a way to LOAD one,
+        // and there are exactly two: the config file cowork writes, or a
+        // per-server fragment that names the command.
+        //
+        // A row with only `["--allowed-tools", "mcp__{mcp_name}"]` permits a
+        // server nothing ever started. Measured 2026-09-04 on a real claude
+        // worker: with a server loaded but not allowlisted, all 75 of its tools
+        // were listed and none could be called. The mirror image — allowlisted
+        // and never loaded — is worse, because there is nothing to list either,
+        // and what the caller sees is a model being unhelpful about a tool that
+        // was never there.
+        let loadsAServer = !mcpArguments.isEmpty
+            || mcpServerArguments.contains(where: { $0.contains(Invocation.mcpCommandToken) })
+        if !mcpServerArguments.isEmpty || !mcpEnvironmentArguments.isEmpty, !loadsAServer {
+            throw .mcpServersCannotBeLoaded(table: source)
+        }
+
         // Credential: a reference, and the variable the worker receives it in.
         // A protected destination is refused at load as the first lock (dispatch
         // re-checks with `ChildEnvironment.isProtected`).
@@ -1248,6 +1489,9 @@ public struct Configuration: Equatable, Sendable {
                            resumeArguments: resumeArguments,
                            modelArguments: modelArguments,
                            effortArguments: effortArguments,
+                           mcpArguments: mcpArguments,
+                           mcpServerArguments: mcpServerArguments,
+                           mcpEnvironmentArguments: mcpEnvironmentArguments,
                            models: models,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey,

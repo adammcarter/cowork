@@ -326,7 +326,7 @@ struct ARoleCarriesTheDispatchChoicesItIsGivenJourney {
         let ruledProperties = (ruled["inputSchema"] as? [String: Any])
             .flatMap { $0["properties"] as? [String: Any] }?.keys.sorted() ?? []
         #expect(ruledProperties == ["backend", "brief", "effort", "intent", "interactive", "tags",
-                                    "teardown", "workspace"],
+                                    "teardown", "tool_servers", "workspace"],
                 """
                 a role that carries its own rules still advertised `standing`, so a caller reads \
                 a schema offering something the call will refuse: \(ruledProperties)

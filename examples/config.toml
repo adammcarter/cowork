@@ -117,6 +117,28 @@ verdict = "declared_result"
 # none of the host's. A row that omits this key keeps the two-state vocabulary and says
 # so (`cli.declare-not-wired`) rather than reporting a capability it never had.
 declare_args = ["--mcp-config", "{declare_config}"]
+# HOW THIS BINARY IS HANDED THE TOOL SERVERS A DISPATCH NAMES. Two keys, because
+# this harness needs two things done and a build that did only the first ships
+# tools nobody can call.
+#
+#   mcp_args         once per dispatch, pointing at the file cowork writes —
+#                    the server's whole definition, including its environment,
+#                    at 0600 under cowork's own records and removed when the
+#                    dispatch settles.
+#   mcp_server_args  once per NAMED server. Here that is the allowlist entry.
+#
+# Measured 2026-09-04 against this binary: with a server loaded and NOT
+# allowlisted, the worker could list all 75 of its tools and call none —
+# "the call was blocked before it ran, because the session is in don't ask
+# permission mode and that tool isn't on the allowlist". One entry, and the same
+# worker called it. A second `--allowed-tools` MERGES with the first rather than
+# replacing it, so the `Read`/`Write` above survive.
+#
+# `mcp__<name>` permits that whole server, which beats naming seventy-five tools.
+# The `mcp__` prefix is this program's spelling and lives in the row: cowork
+# knows formats and never products.
+mcp_args = ["--mcp-config", "{mcp_config}"]
+mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]
 
   [cli.claude.session]
   protocol = "stream_json"
@@ -171,6 +193,38 @@ task_delivery = "stdin_raw"
 workspace_args = ["-C", "{workspace}"]
 output = "raw"
 verdict = "exit_code"
+# THE OTHER SHAPE. This program takes no config file: it takes one repeated flag
+# per server, so there is nothing for a `{mcp_config}` to point at and the row
+# declares no `mcp_args` at all.
+#
+#   mcp_server_args  emitted once per named server
+#   mcp_env_args     emitted once per ENVIRONMENT ENTRY of each named server
+#
+# The third repetition level is not tidiness. Measured 2026-09-04 against this
+# binary: `-c 'mcp_servers.s.env={"K":"v"}'` exits 1 with `Error loading
+# config.toml: invalid type: string`, because a JSON object is not a TOML value;
+# `-c 'mcp_servers.s.env.K="v"'` works and the variable reaches the server
+# process. A key that could only carry a whole environment could not carry one.
+#
+# Cowork renders `{mcp_command}`, `{mcp_arguments}` and `{mcp_env_value}` as
+# JSON with slashes unescaped, which is what lets ONE rendering serve both this
+# row and the file above: a JSON string is a TOML basic string and a JSON array
+# of strings is a TOML array of strings. Escaped slashes are not a legal TOML
+# escape and make this binary exit 1 before anything spawns.
+#
+# THE PRICE OF THIS ROUTE, stated where somebody copying it will read it: the
+# values go in ARGV, which every process running as this user can see. That is
+# tolerable only because a credential can never be here — `[mcp.*.env]` refuses
+# a credential-shaped key at load, exactly as `[cli.*.env]` does. A server whose
+# environment must stay off the command line belongs on a harness that takes a
+# file.
+#
+# There is no allowlist fragment because this row does not need one: it runs
+# under `--dangerously-bypass-approvals-and-sandbox`, and the tool was called
+# and answered with nothing but the two flags below.
+mcp_server_args = ["-c", "mcp_servers.{mcp_name}.command={mcp_command}",
+                   "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}"]
+mcp_env_args    = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
 
   # An explicit, user-authored credential seed. Cowork never copies a credential
   # on its own initiative: this line is the only reason the worker's throwaway
@@ -472,3 +526,65 @@ credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
 # word as a PROMPT — it spends tokens, answers from a cached table after 43
 # seconds, and reaches cowork as a `timeout`. A row that declares nothing says
 # `not_queried`, which is the honest answer for it.
+
+
+# ===========================================================================
+# MCP TOOL SERVERS
+#
+# What a worker can DO, chosen at dispatch rather than baked into a row. One
+# worker gets Oracle, the next gets the Xcode bridge, and there is no row per
+# combination — the same argument the model and the effort already are.
+#
+#   dispatch_start(backend: "claude", tool_servers: ["oracle"])
+#
+# THE DEFAULT IS EMPTY. A dispatch that names no server gets whatever its row
+# already declares, which for every row above is nothing. Cowork ships no set of
+# its own and invents none.
+#
+# A DISPATCH NAMES A SERVER; IT NEVER DEFINES ONE. Everything below is the
+# owner's, written in the owner's own file. The dispatch argument carries names
+# and cannot carry a command, an argument list or an environment — if it could,
+# anything able to dispatch, including an agent that has just read a poisoned
+# file, could make cowork run any program as this user. It is the answer ADR 006
+# clause 1 gives to credentials (configuration stores REFERENCES) and ADR 007
+# clause 5 gives to verdicts (a row SELECTS a reviewed rule and can never author
+# one), said a third time. An unknown name is refused BY NAME, before anything
+# spawns, and the refusal says which names exist.
+#
+# WHAT A SERVER IS, and the whole of it: a command, its arguments, and the
+# environment the SERVER process gets — not the worker's.
+#
+#   command   REQUIRED. An explicit path, frozen to an absolute pathname when
+#             the snapshot loads, exactly as a `[cli.*]` executable is. A
+#             command that cannot be resolved leaves the server named and
+#             unrunnable rather than taking the whole file down, and a dispatch
+#             naming it is told what is wrong with it rather than that it does
+#             not exist.
+#   args      Optional, empty by default. A great many servers are a bare
+#             command.
+#   env       Optional. Through exactly the locks a `[cli.*.env]` entry goes
+#             through: a key that decides what runs is refused (ADR 006 clause
+#             6), and so is a credential-shaped key (clause 1) — a literal
+#             secret in a file the user may commit is refused where it was
+#             written, and `[mcp.*]` is precisely where a token would be put.
+#
+# There is no `url`, and the absence is a statement rather than a gap: this
+# build carries STDIO servers, whose universal shape is those three things. A
+# remote server is a different shape with a different set of things that can go
+# wrong with it, and it arrives when it has been reviewed. Until then it is
+# refused by name, so nobody writes one and believes it took.
+#
+# A NAME HAS TO BE ONE SERVER in three places at once — a key in a JSON object,
+# a segment of a dotted TOML path, and part of `mcp__<name>` in an allowlist —
+# so the alphabet is letters, digits, `_` and `-`. A dot or a space would mean
+# something different in each of the three, and is refused where it was written.
+
+[mcp.oracle]
+command = "/opt/homebrew/bin/oracle"
+args    = []
+
+  [mcp.oracle.env]
+  ORACLE_TRUST_MODE = "unsigned-dev"
+
+[mcp.xcode]
+command = "~/.local/bin/xcode-mcp-bridge"

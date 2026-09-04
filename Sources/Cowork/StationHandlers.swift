@@ -150,6 +150,42 @@ extension Station {
                                    "\(tool) needs effort as a string, or not at all"))
         }
 
+        // WHICH TOOL SERVERS, by name. Read the same way every other dispatch
+        // choice is read, so `dispatch` and every role tool cannot come to
+        // differ about what an absent key means — absent is NO servers, and
+        // cowork invents none.
+        let toolServers: [String]
+        switch arguments["tool_servers"] {
+        case .none: toolServers = []
+        case let .array(values)?:
+            var named: [String] = []
+            for value in values {
+                guard case let .string(name) = value else {
+                    return .refused(failed("refused",
+                                           "\(tool) needs tool_servers as an array of the NAMES "
+                                           + "of servers declared in your configuration"))
+                }
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    return .refused(failed("refused",
+                                           "\(tool) has a blank tool server name; omit "
+                                           + "tool_servers when the worker needs none"))
+                }
+                named.append(trimmed)
+            }
+            toolServers = named
+        default:
+            // An OBJECT is the mistake worth naming, because it is the mistake a
+            // capable caller makes: they know what an MCP server definition looks
+            // like and reach for one. The answer is that cowork will not take a
+            // definition from a dispatch at all — see the argument's description.
+            return .refused(failed("refused",
+                                   "\(tool) needs tool_servers as an array of NAMES, or not at "
+                                   + "all. A dispatch names a server your configuration already "
+                                   + "declares; it never defines one, so a command, an argument "
+                                   + "list or an environment sent here is refused rather than run"))
+        }
+
         let standing: String?
         switch standingProse(in: arguments, for: tool) {
         case let .prose(read): standing = read
@@ -229,7 +265,8 @@ extension Station {
         }
 
         return .choices(DispatchChoices(backend: backend, workspace: workspace,
-                                        interactive: interactive, effort: effort, standing: standing,
+                                        interactive: interactive, effort: effort,
+                                        toolServers: toolServers, standing: standing,
                                         teardown: teardown, intent: intent, workers: workers,
                                         tags: tags))
     }
@@ -261,6 +298,7 @@ extension Station {
                                                                   workspace: made.workspace,
                                                                   interactive: made.interactive,
                                                                   effort: made.effort,
+                                                                  toolServers: made.toolServers,
                                                                   standing: made.standing,
                                                                   teardown: made.teardown,
                                                                   intent: made.intent,
@@ -351,6 +389,10 @@ extension Station {
                                                    workspace: made.workspace,
                                                    interactive: made.interactive,
                                                    effort: made.effort,
+                                                   // The caller's, always. A role
+                                                   // composes a task and never
+                                                   // chooses a worker's tools.
+                                                   toolServers: made.toolServers,
                                                    // The role's own, where it has
                                                    // any — and the refusal above
                                                    // guarantees these are never both
