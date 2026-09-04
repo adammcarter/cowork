@@ -1,4 +1,4 @@
-//: @use-case:dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project
+//: @use-case:dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project#journey
 import Foundation
 import Testing
 
@@ -187,4 +187,4 @@ struct ADispatchPointsAServerAtItsOwnProjectJourney {
         #expect(text.contains("REFUSED BY NAME"), "the refusal is not stated")
     }
 }
-//: @use-case:end dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project
+//: @use-case:end dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project#journey
