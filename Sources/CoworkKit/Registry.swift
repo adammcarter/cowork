@@ -205,6 +205,20 @@ public actor Registry {
     /// and in the same place, so the three cannot drift apart.
     private var sessions: [DispatchID: Task<Void, Never>] = [:]
 
+    /// The task watching each live dispatch for a question its worker has
+    /// STOPPED on.
+    ///
+    /// Its own table beside the session's, and started for EVERY dispatch
+    /// rather than only a conversation's. A one-shot worker is the one most
+    /// likely to hit a fork nobody anticipated, and it has `ask_parent` for
+    /// exactly that; a watcher only sessions got would leave every one-shot
+    /// worker's question sitting in a journal with nothing releasing the
+    /// caller who could answer it.
+    ///
+    /// It is given up with the slot, the guardian and the ceiling, on the same
+    /// rule and in the same place, so the four cannot drift apart.
+    private var questionWatchers: [DispatchID: Task<Void, Never>] = [:]
+
     /// What each `resume-per-turn` conversation is holding between its turns:
     /// the handle the last one issued, the bounds it runs under, and everything
     /// its turns have said so far.
@@ -1519,6 +1533,26 @@ public actor Registry {
     public func held(_ id: DispatchID, for limit: Duration) async -> Held {
         guard let current = try? records.record(id) else { return Held(record: nil, expiry: nil) }
         guard !isFinished(current) else { return Held(record: current, expiry: nil) }
+        // THE FOURTH CLAUSE, and the reason it is not shaped like the third.
+        //
+        // A dispatch whose worker has stopped on a question can make no further
+        // progress without THIS caller, which is the sentence `wait` keeps —
+        // and the state is still `running`, so nothing else here would notice.
+        // Sleeping on it is the deadlock: the child waits for the parent, the
+        // parent waits for the child, and the only thing that ends it is this
+        // call's own ceiling running out on work that was never going to move.
+        //
+        // It returns AT ONCE, where a call that BEGINS in `awaiting_input`
+        // deliberately waits. The difference is what the caller has already
+        // learned: it reached `awaiting_input` by its own act — it replied, or a
+        // previous wait told it — so a wait beginning there is asking what
+        // happens next. Nothing a caller did caused its worker to ask, so a wait
+        // beginning on an outstanding question has learned nothing yet, and
+        // making it wait would be the deadlock with one extra step. The reply
+        // carries the question, its number and how to answer it.
+        if askedOfTheCaller(id, in: current) != nil {
+            return Held(record: current, expiry: nil)
+        }
 
         let ticket = nextTicket
         nextTicket += 1
@@ -2731,6 +2765,11 @@ public actor Registry {
         // loop left polling a settled record is a resident server growing all
         // day for no reader's benefit.
         sessions.removeValue(forKey: id)?.cancel()
+        // And the question watcher, on the same rule as all four above: there
+        // is no worker left to ask anything once the dispatch is genuinely
+        // over, and a loop polling a settled dispatch's journal is a resident
+        // server growing all day for no reader's benefit.
+        questionWatchers.removeValue(forKey: id)?.cancel()
     }
 
     /// Whether this dispatch is genuinely OVER: the ending AND its evidence.
@@ -2806,5 +2845,164 @@ public actor Registry {
         ranOut.insert(ticket)
         waitsRunOut[id, default: 0] += 1
         continuation.resume()
+    }
+}
+
+// MARK: - A worker that stopped to ask, and the caller who can answer
+
+/// THE OTHER WAY A DISPATCH CAN NEED ITS CALLER, and it is not a session.
+///
+/// A conversation waits between turns and says so in the record: the state
+/// becomes `awaiting_input`, `superviseSession` releases the waiters, and every
+/// reader knows what is going on. A one-shot worker that calls `ask_parent` does
+/// none of that. It is still `running` — it holds its context and its process,
+/// and it is going to carry on the moment somebody tells it a thing — so the
+/// record cannot say it is waiting without lying about what it is.
+///
+/// So the question lives in the journal rather than in the state, and this is
+/// the half that makes it act like a state anyway: a watcher that releases the
+/// waiters, and an answer path that writes where the worker is looking. Kept in
+/// its own section because the session's machinery is not being extended — a
+/// question is not a turn, it has no driver, it frames nothing, and a build that
+/// routed one through `admitReply` would be delivering it as a conversation
+/// message no worker's protocol expects.
+extension Registry {
+    /// Start watching this dispatch for a question its worker stops on.
+    ///
+    /// Started beside the ceiling and the session watcher, for every dispatch,
+    /// because any worker may have been given the child tool surface and a
+    /// one-shot worker is the one most likely to hit a fork nobody anticipated.
+    ///
+    /// Nothing is watched for a dispatch this registry no longer holds a worker
+    /// for, or for a cowork with no durable root to hold a journal — in the
+    /// second case the worker was never given a journal it could ask through,
+    /// so there is nothing to watch by construction.
+    ///
+    /// `bounds` are the row's, handed down from the launch exactly as the
+    /// session watcher's are. Only `inputWait` is read here, and only where a
+    /// row declared one: a bound nobody chose is absent, never enormous, and
+    /// nothing below may produce a `timed_out` for a limit nobody set.
+    public func beginWatchingForQuestions(of id: DispatchID,
+                                          bounds: SessionBounds = .unbounded) {
+        guard live[id] != nil, let journal = workerJournal(for: id) else { return }
+        questionWatchers[id] = Task { [weak self] in
+            await self?.watchForQuestions(of: id, in: journal, bounds: bounds)
+        }
+    }
+
+    /// The question this dispatch's worker is stopped on and waiting for its
+    /// caller to answer, or `nil`.
+    ///
+    /// Gated on the record NOT being terminal, and that is not belt and braces.
+    /// The journal outlives the run, so a dispatch that ended with a question
+    /// outstanding has one in its journal for ever — and a `wait` released by it
+    /// would return instantly, for ever, on a dispatch nobody can answer.
+    func askedOfTheCaller(_ id: DispatchID, in record: DispatchRecord) -> WorkerQuestion? {
+        guard !record.state.isTerminal else { return nil }
+        return workerJournal(for: id)?.pending
+    }
+
+    /// Watch one dispatch's journal, and release its waiters when it asks.
+    ///
+    /// **Released once per question and never once per pass.** A loop that
+    /// released on every beat while a question stood would turn `dispatch_wait`
+    /// into a busy poll for every caller on the machine — and the ONE number
+    /// that tells one question from the next is the question's own, which is
+    /// cowork's to mint precisely so this comparison is possible.
+    private func watchForQuestions(of id: DispatchID, in journal: WorkerJournal,
+                                   bounds: SessionBounds) async {
+        /// The question the waiters have already been released for.
+        var released: Int?
+        /// When it was first seen, for the row's own input bound.
+        var asking: ContinuousClock.Instant?
+
+        while !Task.isCancelled {
+            // A HUNDRED MILLISECONDS, where the session watcher beats every
+            // twenty-five. A turn result is machine-paced and the next turn
+            // cannot start until it is read; a question is answered by a person
+            // and the difference between 25ms and 100ms of notice is nothing
+            // against that, while the cost is paid by every live dispatch on a
+            // resident server rather than by the conversations alone.
+            try? await Task.sleep(for: .milliseconds(100))
+            // An absent or terminal record has nothing left to watch. Unlike
+            // the session watcher this does NOT tolerate unreadable reads: it
+            // enforces at most one bound and holds nothing, so the worst a
+            // stopped watcher costs is a caller waiting out its own ceiling —
+            // where a stopped session watcher would leave three bounds
+            // unenforced.
+            guard let current = try? records.record(id), !current.state.isTerminal else { return }
+
+            guard let pending = journal.pending else {
+                // Answered, or never asked. The worker is going again, so the
+                // bound stops being measured — a person's thinking time is
+                // charged only while somebody is actually being waited for.
+                released = nil
+                asking = nil
+                continue
+            }
+            if released != pending.number {
+                released = pending.number
+                asking = .now
+                // Released here, because a worker stopped on a question is a
+                // point at which the dispatch can make no further progress
+                // without the caller — which is the sentence `wait` keeps, and
+                // the same sentence `superviseSession` releases on when a turn
+                // completes.
+                release(id)
+            }
+            // THE ROW'S OWN BOUND, measured from the question and from nothing
+            // else, and only where a row declared one. `input_wait_seconds` is
+            // already the bound on how long cowork will wait for a person, and
+            // reaching for a second number here would be inventing a limit
+            // nobody chose for exactly the case the owner said must not have a
+            // default. A row that declares none waits for ever, which is what
+            // `ask_parent` promises its worker.
+            if let inputWait = bounds.inputWait, let asking,
+               asking.duration(to: .now) >= inputWait
+            {
+                // A human is slow, not a hang — the same reading the session's
+                // own input bound gives, and the same ending, so a caller that
+                // has met one meets the other under the word it already knows.
+                _ = await end(id, Self.expired(.inputWait), causing: .timedOut)
+                return
+            }
+        }
+    }
+
+    /// A caller answers the question its worker stopped on.
+    ///
+    /// **Every refusal happens before a byte moves**, on the rule the journal's
+    /// own writes keep: a worker that found half an answer would carry on with
+    /// it, and the caller would have been told the call failed.
+    ///
+    /// Nothing here is durable in the record and nothing needs to be. A turn is
+    /// admitted durably because the conversation's numbering has to survive this
+    /// process; a question's number is minted by the worker's own journal, which
+    /// is on disk already and is the same file both sides read.
+    public func answerWorkerQuestion(_ id: DispatchID, answering number: Int,
+                                     with message: String)
+        -> Result<WorkerQuestion, QuestionRefusal>
+    {
+        guard let current = try? records.record(id) else {
+            return .failure(.noJournal(id))
+        }
+        guard !current.state.isTerminal else {
+            return .failure(.workerHasGone(id, state: current.state))
+        }
+        guard let journal = workerJournal(for: id) else {
+            return .failure(.noJournal(id))
+        }
+        guard let pending = journal.pending else {
+            return .failure(.notAsking(id))
+        }
+        guard pending.number == number else {
+            return .failure(.noSuchQuestion(named: number, outstanding: pending.number))
+        }
+        do {
+            try journal.answer(message, to: number)
+        } catch {
+            return .failure(.couldNotBeWritten("\(error)"))
+        }
+        return .success(pending)
     }
 }

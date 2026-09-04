@@ -741,7 +741,33 @@ extension ToolVocabulary {
                 "description": .string(
                     "The turn this answers, exactly as `dispatch_status` or "
                     + "`dispatch_wait` reported it. The initial task is turn 1; "
-                    + "there is no absent, zero, wildcard or latest turn."),
+                    + "there is no absent, zero, wildcard or latest turn. Give "
+                    + "this OR `answers_question`, never both and never "
+                    + "neither."),
+            ])),
+            // THE OTHER THING A REPLY CAN BE ANSWERING, and it is not a turn.
+            //
+            // A worker that called `ask_parent` has stopped where it stands
+            // with its context intact and the dispatch still `running`. It has
+            // no conversation, no driver and no turn — so naming its question
+            // under `expected_turn_id` would put two different counters under
+            // one key, and the acknowledgement would report a turn that does
+            // not exist.
+            //
+            // It is an argument on THIS tool rather than a fourteenth tool,
+            // which is the ruling `status`'s `detail` already made and
+            // `ToolSchemas` states in as many words. Answering a question is
+            // replying to a dispatch: one verb, one tool, and the thing being
+            // answered named exactly.
+            ("answers_question", .object([
+                "type": .string("integer"),
+                "description": .string(
+                    "The question this answers, exactly as `dispatch_status` or "
+                    + "`dispatch_wait` reported it under `worker-question-id`. "
+                    + "For a worker that stopped on `ask_parent` and is waiting "
+                    + "for you; there is no absent, zero, wildcard or latest "
+                    + "question. Give this OR `expected_turn_id`, never both "
+                    + "and never neither."),
             ])),
             ("message", .object([
                 "type": .string("string"),
@@ -751,10 +777,17 @@ extension ToolVocabulary {
                     + "displayed, so nothing about it is escaped."),
             ])),
         ],
-        // Every one REQUIRED. State gating is not enough: a delayed request
-        // whose expected turn were optional would pass the state check and land
-        // in a conversation that had moved on.
-        required: ["id", "expected_turn_id", "message"])
+        // The identifier and the message REQUIRED, and EXACTLY ONE of the two
+        // things a reply can be answering — enforced in the handler, because a
+        // JSON Schema `oneOf` is a shape this vocabulary does not carry and a
+        // half-stated rule is worse than one stated only where it is applied.
+        //
+        // Neither is optional in the sense that matters. State gating is not
+        // enough: a delayed request naming nothing would pass the state check
+        // and land in a conversation that had moved on, or answer a question
+        // the caller never saw. What changed is only that there are now two
+        // things a reply may name, not that it may name none.
+        required: ["id", "message"])
 
     static let finish = ToolVocabulary(
         tool: CoworkTool.finish.name,

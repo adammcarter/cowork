@@ -1714,6 +1714,15 @@ public struct Dispatcher: Sendable {
         await registry.beginSupervisingSession(
             of: id, bounds: backend.session?.bounds ?? .unbounded,
             continuationField: backend.continuationField)
+        // AND THE WATCH FOR A QUESTION, for every dispatch and not only a
+        // conversation's. A worker that calls `ask_parent` stops where it
+        // stands with the record still saying `running`, so nothing else
+        // started here would notice — and a parent waiting on it would sleep
+        // through the one event that needs it. The row's bounds travel with the
+        // launch for the same reason the session's do: only `input_wait_seconds`
+        // is read from them, and only where the row declared one.
+        await registry.beginWatchingForQuestions(
+            of: id, bounds: backend.session?.bounds ?? .unbounded)
         // The run now outlives this call, so the commitment travels with it
         // rather than being given back on the way out of here.
         holdingCommitment = false

@@ -320,6 +320,54 @@ public struct FileSystemWorkerJournalReader: WorkerJournalReader {
     }
 }
 
+/// Why an answer was not delivered.
+///
+/// Typed and named, on the rule `TurnRefusal` keeps: every one of these is a
+/// different thing for the caller to do about it, and a single "refused" would
+/// send somebody looking for a question that is there under a number they got
+/// wrong, or waiting for a worker that has gone.
+public enum QuestionRefusal: Error, Equatable, Sendable {
+    /// The worker is not waiting on anything. Its own case rather than
+    /// `noSuchQuestion`, because there is no number that would have worked.
+    case notAsking(DispatchID)
+    /// A number that is not the one outstanding. There is no absent, zero,
+    /// wildcard or latest question: a delayed answer naming the wrong one would
+    /// release a worker holding the answer to something else, and the worker
+    /// would carry on with it.
+    case noSuchQuestion(named: Int, outstanding: Int)
+    /// The dispatch has ended. The journal outlives the run, so a question is
+    /// still in it after the worker has gone — and writing an answer there
+    /// would be cowork accepting a reply for a process that exited and telling
+    /// its caller it landed.
+    case workerHasGone(DispatchID, state: DispatchState)
+    /// This cowork has no durable root, so it has no journal to write into.
+    /// Cowork's own limitation and never the caller's mistake.
+    case noJournal(DispatchID)
+    /// The answer could not be written. Its own case for the reason
+    /// `TurnRefusal.couldNotBeRecorded` has one: nothing about what the caller
+    /// asked for was wrong.
+    case couldNotBeWritten(String)
+
+    public var message: String {
+        switch self {
+        case let .notAsking(id):
+            "notAsking: dispatch \(id.value) has no question outstanding; its worker is "
+                + "not waiting for anybody"
+        case let .noSuchQuestion(named, outstanding):
+            "noSuchQuestion: question \(named) is not the one outstanding; this worker is "
+                + "waiting on question \(outstanding), and there is no latest or wildcard"
+        case let .workerHasGone(id, state):
+            "workerHasGone: dispatch \(id.value) is \(state.rawValue); the question in its "
+                + "journal is history and there is nobody left to answer"
+        case let .noJournal(id):
+            "noJournal: this cowork has no durable records root, so dispatch \(id.value) "
+                + "has no journal to answer into"
+        case let .couldNotBeWritten(why):
+            "couldNotBeWritten: \(why)"
+        }
+    }
+}
+
 /// One question a worker STOPPED to ask.
 ///
 /// It is a different thing from a message and gets a different journal, for the
