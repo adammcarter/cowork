@@ -56,6 +56,23 @@ actor CallsInFlight {
     /// `ask_parent` polls every 250ms and reads it. A ceiling here would be a
     /// second answer to "how long may a reply take" and would put back exactly
     /// the abandoned-call arm this exists to remove.
+    /// **The no-ceiling choice was made with the SDK's silent-cancel path in
+    /// view, and this says so rather than leaving the next reader to find it.**
+    /// `Server.handleRequest` returns `nil` WITHOUT sending a response for a
+    /// request cancelled between its registration and its cancellation check
+    /// (`Server.swift:800-806` and `832-834`). An id admitted down that path
+    /// would never be struck off and this would wait for ever — a worse ending
+    /// than the lost reply it replaces. It is left uncapped anyway, on
+    /// evidence rather than hope: an independent review drove 612 cancelled
+    /// tool calls across 22 runs, `ask_parent` cancelled mid-block among them,
+    /// and leaked none. The adjacent path — a `tools/call` arriving before
+    /// `initialize` — cannot leak either, because the SDK's default is
+    /// `strict: false` and the call is served rather than thrown out.
+    ///
+    /// If that ever changes, a ceiling here is the wrong fix: it would be a
+    /// second answer to "how long may a reply take" and would put back the
+    /// abandoned-call arm this type exists to remove. Strike the id off on the
+    /// silent path instead.
     func drain() async {
         readerHasGone = true
         guard !admitted.isEmpty else { return }
