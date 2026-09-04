@@ -1138,6 +1138,11 @@ private struct Stored: Codable {
     /// at every version and decoded the same way the handle above is, so an
     /// older reader ignores it rather than refusing the record.
     let effort: String?
+    /// WHICH TOOL SERVERS this dispatch's worker was given, by NAME and in the
+    /// order the caller named them. Optional at every version and decoded the
+    /// way the effort above is, so an older reader ignores it rather than
+    /// refusing the record. Names only — see `DispatchRecord.toolServers`.
+    let toolServers: [String]?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran. Three flat
     /// fields, on this file's own habit: a person reading `record.json` sees
     /// which kind of backend ran, which row, and on which model, without
@@ -1367,6 +1372,10 @@ private struct Stored: Codable {
         continuationHandle = record.continuationHandle
         deliverables = record.deliverables.isEmpty ? nil : record.deliverables
         effort = record.effort
+        // Absent rather than empty for a dispatch that named none, so a record
+        // written before this field existed and one written after it are the
+        // same bytes.
+        toolServers = record.toolServers.isEmpty ? nil : record.toolServers
         route = record.route.storedWord
         routeRow = record.route.storedRow
         routeModel = record.route.storedModel
@@ -1499,6 +1508,8 @@ private struct Stored: Codable {
         // Same contract, same reason: a record sealed before an effort could be
         // named has none, and demanding one would refuse every record on disk.
         effort = try stored.decodeIfPresent(String.self, forKey: .effort)
+        // Same contract, same reason once more.
+        toolServers = try stored.decodeIfPresent([String].self, forKey: .toolServers)
         // Read as STRINGS, exactly as the cause fields are, and validated in
         // `record()` — the two absences mean different things and only the
         // version can tell them apart, which is a judgement and not a decode.
@@ -1580,6 +1591,7 @@ private struct Stored: Codable {
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace,
                                      effort: effort,
+                                     toolServers: toolServers ?? [],
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration,
                                      lineage: lineage,

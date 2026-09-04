@@ -245,7 +245,46 @@ public struct Capabilities: Sendable {
         return Answer([.field("configuration-snapshot-revision", .exact(snapshotRevision)),
                        .field("configuration-file", .exact(Self.said(lookAtTheFile?())))]
             + unimplementedAccount(visibleTo: visible)
+            + declaredToolServers()
             + [.list("backends", rows.map(\.answer))])
+    }
+
+    /// WHICH MCP TOOL SERVERS this configuration declares, by name.
+    ///
+    /// A RESPONSE-LEVEL block rather than a per-row one, because a server is a
+    /// fact about the FILE and not about any backend: the same `oracle` is
+    /// available to every row that declares a way to carry one, and repeating
+    /// the list under each row would invite a reader to think otherwise.
+    ///
+    /// **Names, and only names.** The command a server runs and the environment
+    /// it is given are the owner's business, and printing them here would put a
+    /// path and a set of variables into an answer a dispatching agent reads —
+    /// wider than the question, and one copy-paste away from somebody trying to
+    /// send a definition back.
+    ///
+    /// **Said even when it is zero**, on the rule the unimplemented count keeps:
+    /// a caller that has to infer "there are none" from silence cannot tell that
+    /// from a build that forgot to say. And it does NOT narrow with a project
+    /// profile: a server is not a backend, so nothing masks one.
+    ///
+    /// A declared server whose command could not be resolved is named here too,
+    /// beside a word saying so. Leaving it out would tell a caller the name does
+    /// not exist when it is in the owner's file — sending them to fix the wrong
+    /// line, which is exactly what `tool_server_unrunnable` exists to prevent at
+    /// dispatch.
+    private func declaredToolServers() -> [Answer.Entry] {
+        let runnable = configuration.toolServers.keys.sorted()
+        let unrunnable = configuration.unrunnableToolServers.keys.sorted()
+        return [.field("tool-server-count", .count(runnable.count + unrunnable.count)),
+                .list("tool-servers", runnable.map { name in
+                    Answer([RenderedField(name, within: Bound.backendBytes)
+                                .displayEntry("tool-server"),
+                            .field("tool-server-state", .exact("declared"))])
+                } + unrunnable.map { name in
+                    Answer([RenderedField(name, within: Bound.backendBytes)
+                                .displayEntry("tool-server"),
+                            .field("tool-server-state", .exact("unrunnable"))])
+                })]
     }
 
     /// WHAT `backend_list` ANSWERS WITH, as data.
@@ -266,6 +305,11 @@ public struct Capabilities: Sendable {
                       .string),
                 .init("configuration-unimplemented-backend-display", .string),
                 .init("configuration-unimplemented-backend-reason-display", .string),
+            ])), required: true),
+            .init("tool-server-count", .number, required: true),
+            .init("tool-servers", .list(AnswerSchema([
+                .init("tool-server-display", .string, required: true),
+                .init("tool-server-state", .string, required: true),
             ])), required: true),
             .init("backends", .list(AnswerSchema([
                 .init("backend-display", .string, required: true),
@@ -290,6 +334,10 @@ public struct Capabilities: Sendable {
                 // is: only a CLI row reports one, so an endpoint row states it
                 // nowhere rather than stating a word about a thing it has not.
                 .init("effort", .string),
+                // Beside the effort, and optional for the same reason: only a
+                // CLI row can be handed a tool server, so an endpoint row states
+                // nothing rather than a word about a thing it has not.
+                .init("tool-servers", .string),
                 .init("interactive", .string, required: true),
                 .init("resume", .string, required: true),
                 .init("session-driver-display", .string),
@@ -415,6 +463,11 @@ public struct Capabilities: Sendable {
             // backend needs to know an effort is takeable BEFORE it names one,
             // because naming one against a row that declares none is refused.
             Self.effort(descriptor.takesEffort ? .accepted : .notDeclared),
+            // WHETHER THIS ROW CAN CARRY A TOOL SERVER, read exactly as the two
+            // above are and for the same reason: naming one against a row that
+            // declares no `mcp_*` fragment is refused, so a caller choosing a
+            // backend has to be able to see it BEFORE it names one.
+            Self.toolServers(descriptor.takesToolServers ? .accepted : .notDeclared),
         ]
             + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
             + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired)))
@@ -610,6 +663,12 @@ public struct Capabilities: Sendable {
     /// the question is the same one: may a caller name this, and must they.
     private static func effort(_ effort: Model) -> Answer.Entry {
         .field("effort", .exact(effort.rawValue))
+    }
+
+    /// Read exactly as the model and the effort beside it, sharing their
+    /// vocabulary because the question is the same one: may a caller name this.
+    private static func toolServers(_ servers: Model) -> Answer.Entry {
+        .field("tool-servers", .exact(servers.rawValue))
     }
 
     private static func standing(_ standing: Standing) -> [Answer.Entry] {

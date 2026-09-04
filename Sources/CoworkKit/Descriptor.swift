@@ -169,6 +169,59 @@ public struct Descriptor: Equatable, Sendable {
     /// than dropped. Separate from `modelArguments` because the two choices are
     /// independent, and a row that had to bake either was a row per pair.
     public let effortArguments: [String]
+    /// The arguments that point this harness at the per-dispatch MCP config
+    /// file cowork writes, with `{mcp_config}` standing where the path goes.
+    ///
+    /// Rendered ONCE per dispatch, when the dispatch names at least one tool
+    /// server. Substring, like `{standing_file}` and for the same reason:
+    /// `["--mcp-config={mcp_config}"]` is an ordinary spelling of the flag.
+    ///
+    /// This is one of the two ways a server is LOADED. The file carries the
+    /// server's whole definition — its command, its arguments and its
+    /// environment — which is why an environment carrying anything sensitive
+    /// belongs on this route rather than the other: a file at 0600 under
+    /// cowork's own records is not readable by `ps`.
+    public let mcpArguments: [String]
+    /// The arguments repeated ONCE PER NAMED SERVER, with `{mcp_name}` for the
+    /// server's name, `{mcp_command}` for its program and `{mcp_arguments}` for
+    /// its argument array.
+    ///
+    /// Two quite different jobs share this one key, and which one a row is doing
+    /// is decided by whether the fragment names `{mcp_command}`:
+    ///
+    /// ```
+    ///   claude   ["--allowed-tools", "mcp__{mcp_name}"]           PERMITS
+    ///   codex    ["-c", "mcp_servers.{mcp_name}.command={mcp_command}",
+    ///             "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}"]  LOADS
+    /// ```
+    ///
+    /// One key rather than two because both are the same operation — a fragment
+    /// emitted once per server — and a row that had to say which of the two it
+    /// meant would be answering a question about cowork's internals rather than
+    /// about its own program. What matters operationally is only whether the row
+    /// can load a server at all, and `loadsToolServers` reads that off the
+    /// fragment itself.
+    public let mcpServerArguments: [String]
+    /// The arguments repeated ONCE PER ENVIRONMENT ENTRY of each named server,
+    /// with `{mcp_name}`, `{mcp_env_key}` and `{mcp_env_value}`.
+    ///
+    /// A third repetition level exists because it had to. Measured 2026-09-04
+    /// against the real `codex` binary: `-c 'mcp_servers.s.env={"K":"v"}'` is
+    /// refused (`Error loading config.toml: invalid type: string`), because a
+    /// JSON object is not a TOML value; `-c 'mcp_servers.s.env.K="v"'` works and
+    /// the variable reaches the server process. So a harness that takes its
+    /// servers as repeated flags takes their environments one entry at a time,
+    /// and a key that could only carry a whole environment could not carry one
+    /// at all.
+    ///
+    /// **This route puts the value in argv**, where any process running as this
+    /// user can read it. That is tolerable only because a credential can never
+    /// be here: `[mcp.*.env]` goes through
+    /// `CredentialShapedName.isACredentialEnvironmentName` at load, exactly as
+    /// `[cli.*.env]` does, so a secret is refused where it was written (ADR 006
+    /// clause 1). A row with a config file carries the environment in the file
+    /// instead and needs none of this.
+    public let mcpEnvironmentArguments: [String]
     /// Which reviewed format this row's program speaks when asked what models
     /// it offers, and the arguments that make it speak — or `nil` for a row
     /// that declares no `[cli.<name>.models]` table.
@@ -243,6 +296,9 @@ public struct Descriptor: Equatable, Sendable {
         resumeArguments: [String] = [],
         modelArguments: [String] = [],
         effortArguments: [String] = [],
+        mcpArguments: [String] = [],
+        mcpServerArguments: [String] = [],
+        mcpEnvironmentArguments: [String] = [],
         models: ModelsSelection? = nil,
         credential: CredentialReference? = nil,
         credentialEnvironmentKey: String? = nil,
@@ -254,6 +310,9 @@ public struct Descriptor: Equatable, Sendable {
         self.resumeArguments = resumeArguments
         self.modelArguments = modelArguments
         self.effortArguments = effortArguments
+        self.mcpArguments = mcpArguments
+        self.mcpServerArguments = mcpServerArguments
+        self.mcpEnvironmentArguments = mcpEnvironmentArguments
         self.credential = credential
         self.credentialEnvironmentKey = credentialEnvironmentKey
         self.executable = executable
@@ -306,6 +365,42 @@ public struct Descriptor: Equatable, Sendable {
     /// `takesModel` is, and refused the same way when one is named against a
     /// row that declares none.
     public var takesEffort: Bool { !effortArguments.isEmpty }
+
+    /// Whether this row can be handed a tool server at all.
+    ///
+    /// Any of the three fragments, because a row declaring one and not the
+    /// others is a row whose harness needs only that one — claude needs a file
+    /// and a permit and no environment flag, codex needs no file. A tool server
+    /// named against a row with none of them is refused rather than dropped, on
+    /// the rule every dispatch choice here keeps.
+    public var takesToolServers: Bool {
+        !mcpArguments.isEmpty || !mcpServerArguments.isEmpty
+    }
+
+    /// Whether this row can LOAD a server, as opposed to merely permitting one
+    /// that something else loaded.
+    ///
+    /// Two routes and no third: the config file cowork writes, or a per-server
+    /// fragment that names the command. Read off the fragment rather than
+    /// declared, so a row cannot claim it. `Configuration` refuses a row that
+    /// takes servers and can load none, so a descriptor that exists and takes
+    /// them satisfies this — the property is here for the reader who wants to
+    /// know WHICH route, and for the environment rule below.
+    public var loadsToolServers: Bool {
+        !mcpArguments.isEmpty
+            || mcpServerArguments.contains { $0.contains(Invocation.mcpCommandToken) }
+    }
+
+    /// Whether this row can carry a server's ENVIRONMENT to the harness.
+    ///
+    /// The file carries it when there is a file; otherwise the per-entry
+    /// fragment must. A server with an environment dispatched to a row with
+    /// neither is refused by name rather than launched with the environment
+    /// silently dropped — a server started without the variables it needs fails
+    /// inside the worker, where the failure looks like the tool being broken.
+    public var carriesToolServerEnvironment: Bool {
+        !mcpArguments.isEmpty || !mcpEnvironmentArguments.isEmpty
+    }
 
     /// This row with one thing changed: the environment its worker is given.
     ///

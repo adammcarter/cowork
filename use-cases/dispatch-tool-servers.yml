@@ -1,0 +1,153 @@
+schema_version: 1
+# THE TOOLS BELONG TO THE DISPATCH — one `[cli.*]` row, whichever MCP servers
+# this piece of work needs.
+#
+# The same argument the model and the effort already are. A row per combination
+# was refused before, in those words: "I specifically DO NOT want model specific
+# clis". Tools are the same argument, so tools are chosen the same way.
+feature:
+  id: dispatch.tool_servers
+  name: A dispatch chooses which MCP tool servers its worker gets
+  summary: >-
+    One worker runs with Oracle and the next with the Xcode bridge, without a
+    backend row per combination. The owner declares each server whole in his own
+    global file — a command, its arguments and its environment — and a dispatch
+    NAMES one. It never defines one: an argument that could carry a command
+    would let anything able to dispatch, including an agent that has read a
+    poisoned file, run any program as the user. The harnesses differ in how they
+    take a server, so a row declares the fragments its own program takes, and a
+    row that could permit a server it can never load is refused where it was
+    written.
+
+use_cases:
+  - id: dispatch.tool_servers.the_owner_declares_a_server_and_a_dispatch_only_names_it
+    title: The owner declares a tool server whole, and a dispatch can only name it
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tool-servers, configuration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "006 clause 1 — configuration stores credential REFERENCES and refuses literal values"}
+          - {kind: adr, ref: "007 clause 5 — a row SELECTS a reviewed verdict rule and can never author one, because configuration that can define success can lie"}
+    actor: The owner writing his own global configuration
+    intent: Declare a tool server once, and keep the power to define one out of every dispatch.
+    preconditions:
+      - A global config file with an `[mcp.<name>]` table.
+    trigger: Cowork loads the file.
+    scenarios:
+      - id: dispatch.tool_servers.the_owner_declares_a_server_and_a_dispatch_only_names_it.main
+        kind: steps
+        steps:
+          - Declare a server with a command, arguments and an environment, and read it back.
+          - Misspell a key, name a server that cannot be one server, and write a credential-shaped environment key.
+    observable_outcomes:
+      - A declared server carries its command, its arguments and its environment.
+      - A key the table does not hold is refused by name, and so is a name that cannot be one server everywhere it must appear.
+      - A server's environment goes through the locks a `[cli.*.env]` entry goes through — a protected key and a credential-shaped key are both refused where they were written.
+      - A server whose command cannot be resolved keeps its name and its reason instead of taking the file down.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.tool_servers.each_harness_is_handed_a_server_the_way_it_takes_one
+    title: Each harness is handed a server the way that harness takes one
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, tool-servers, invocation]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: scar
+        sources:
+          - {kind: defect, ref: "2026-09-04 — with a server loaded and not allowlisted, a real claude worker listed all 75 of its tools and could call none: the call was blocked before it ran. One allowlist entry and the same worker called it. A build with one output ships tools nobody can call"}
+          - {kind: defect, ref: "2026-09-04 — codex refuses `-c mcp_servers.s.env={\"K\":\"v\"}` with `Error loading config.toml: invalid type: string` because a JSON object is not a TOML value, and accepts `-c mcp_servers.s.env.K=\"v\"`. Foundation's default `\\/` escaping makes the same binary exit 1 before anything spawns"}
+    actor: Cowork building the argv for a worker
+    intent: Put the server where this program expects it, and nowhere else.
+    preconditions:
+      - A row declaring `mcp_args`, `mcp_server_args` or `mcp_env_args`.
+    trigger: A dispatch names at least one tool server.
+    scenarios:
+      - id: dispatch.tool_servers.each_harness_is_handed_a_server_the_way_it_takes_one.main
+        kind: steps
+        steps:
+          - Render a config-file harness's argv and a repeated-flag harness's argv for the same servers.
+          - Render a server whose values carry quotes, backslashes, newlines and slashes.
+    observable_outcomes:
+      - A config-file harness is pointed at the file AND permitted once per named server, never only the first.
+      - A repeated-flag harness gets one pair per server and one flag per environment entry, environment keys sorted so one configuration produces one argv twice running.
+      - Values are rendered as JSON with slashes unescaped, so the same bytes are correct in a JSON file and in a TOML `-c` override.
+      - A hostile value stays inside its own string, and one declared element still yields exactly one argv element.
+      - The MCP block comes after every other array, because `--mcp-config` is variadic and would swallow a bare token.
+      - A dispatch that names no server adds nothing at all.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.tool_servers.a_dispatch_names_a_server_and_an_unknown_name_is_refused
+    title: A dispatch names a server, and every wrong way of naming one is refused by name
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tool-servers, refusal, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "016 clause 4 — a capability a build does not have is refused by name rather than silently degraded"}
+          - {kind: adr, ref: "002 — the local single-user threat model: a dispatch argument that could define a program to run is an execution primitive handed to anything that can dispatch"}
+    actor: An agent choosing what its worker will be able to do
+    intent: Give this worker the tools this piece of work needs, and be told plainly when that cannot happen.
+    preconditions:
+      - A configuration declaring at least one server and a row that can carry one.
+    trigger: The agent dispatches with `tool_servers`.
+    scenarios:
+      - id: dispatch.tool_servers.a_dispatch_names_a_server_and_an_unknown_name_is_refused.main
+        kind: steps
+        steps:
+          - Dispatch naming a declared server, and read the worker's own record of its argv and of the file it was handed.
+          - Dispatch naming a server nobody declared, one on a row that declares no fragments, and one whose environment the row cannot carry.
+          - Send a server DEFINITION instead of a name.
+    observable_outcomes:
+      - The named server is both loaded and permitted, and the file carries the command, arguments and environment the owner declared.
+      - The file is owner-only and is gone once the dispatch settles — not a temp file left lying about.
+      - An unknown name is refused by name before anything spawns, and the refusal says which names exist.
+      - A row that declares no fragment refuses rather than dropping the servers, and so does a server whose environment the row cannot deliver.
+      - A definition sent in place of a name is refused rather than run.
+      - "`backend_list` names the declared servers and says which rows can carry one,
+        without printing any server's command or environment."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

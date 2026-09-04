@@ -185,6 +185,39 @@ public struct Dispatcher: Sendable {
             /// would run the row at whatever effort it was baked with while the
             /// caller believed they had chosen.
             case effortNotDeclared(named: String, row: String)
+            /// A tool server was named against a row that declares none of the
+            /// `mcp_*` fragments. The effort's twin, and refused for the same
+            /// reason: dropping it would run a worker with none of the tools its
+            /// caller asked for, and the failure would look like the model being
+            /// unhelpful rather than like cowork having said nothing.
+            case toolServersNotDeclared(named: String, row: String)
+            /// A name that is not a server the OWNER declared.
+            ///
+            /// THE REFUSAL THIS WHOLE MECHANISM IS FOR. A dispatch names a
+            /// server and never defines one, so a name nobody wrote down has
+            /// nothing behind it — and cowork refuses it BY NAME, before
+            /// anything is spawned, listing what does exist. `declared` is
+            /// sorted so two callers making the same mistake are told the same
+            /// thing.
+            case toolServerUnknown(named: String, declared: [String])
+            /// A named server whose command could not be frozen to an absolute
+            /// pathname when the snapshot loaded. Its own refusal rather than
+            /// `toolServerUnknown`: the NAME exists in the user's own file, and
+            /// telling them it does not would send them to fix the wrong line.
+            case toolServerUnrunnable(named: String, because: String)
+            /// One server named twice in one dispatch. Refused rather than
+            /// de-duplicated, on the rule tags keep: one spelling already asks
+            /// for the server, and a caller who wrote it twice meant something
+            /// cowork cannot guess.
+            case toolServerNamedTwice(named: String)
+            /// A named server carries an environment and the row has no way to
+            /// deliver one.
+            ///
+            /// Never dropped, and this is the one where dropping looks most
+            /// harmless: the server starts, and then fails inside the worker
+            /// because a variable it needed was not there. What the caller sees
+            /// is a broken tool.
+            case toolServerEnvironmentNotCarried(named: String, row: String)
             /// A teardown was declared for a workspace cowork will not own.
             /// Only a provisioned directory is cowork's to remove (ADR 027
             /// clause 1); a declaration against a caller grant or no directory
@@ -250,6 +283,11 @@ public struct Dispatcher: Sendable {
             /// design says it owns. A fault and never a refusal: the caller's
             /// prose was fine and cowork chose the path.
             case standing(String)
+            /// Cowork could not claim or write the MCP config file its own
+            /// design says it owns. A fault and never a refusal, exactly as the
+            /// standing carrier's is: the caller's server names were fine and
+            /// cowork chose where the file goes.
+            case toolServerConfig(String)
         }
 
         case refused(Refusal)
@@ -462,6 +500,44 @@ public struct Dispatcher: Sendable {
                 whatever the row was baked with — dispatch \(row) without an effort, or give the \
                 row an `effort_args` naming `{effort}`.
                 """
+            case let .refused(.toolServersNotDeclared(named, row)):
+                """
+                dispatch.tool_servers_not_declared: \(named) names a tool server and \(row) \
+                declares no `mcp_args` or `mcp_server_args`, so there is nowhere to put one. \
+                Cowork will not drop it and run a worker without the tools you asked for — \
+                dispatch \(row) with no `tool_servers`, or give the row the fragments its \
+                program takes.
+                """
+            case let .refused(.toolServerUnknown(named, declared)):
+                """
+                dispatch.tool_server_unknown: there is no MCP server called \(named). A dispatch \
+                NAMES a server the owner declared in `[mcp.<name>]` and never defines one, so a \
+                name nobody wrote down has nothing behind it. \
+                \(declared.isEmpty
+                    ? "This configuration declares no servers at all."
+                    : "Declared: " + declared.joined(separator: ", ") + ".")
+                """
+            case let .refused(.toolServerUnrunnable(named, because)):
+                """
+                dispatch.tool_server_unrunnable: the MCP server \(named) is declared and its \
+                command could not be resolved: \(because). The name is in your own \
+                configuration; the command it points at is what needs fixing. Nothing was \
+                started.
+                """
+            case let .refused(.toolServerNamedTwice(named)):
+                """
+                dispatch.tool_server_named_twice: \(named) is named more than once, and one \
+                spelling already asks for it.
+                """
+            case let .refused(.toolServerEnvironmentNotCarried(named, row)):
+                """
+                dispatch.tool_server_environment_not_carried: the MCP server \(named) declares \
+                an environment and \(row) has no way to deliver one — it declares neither \
+                `mcp_args`, which writes a config file carrying it, nor `mcp_env_args`, which \
+                passes one entry at a time. Cowork will not start the server without the \
+                variables it was declared with: it would fail inside the worker and look like a \
+                broken tool.
+                """
             case .refused(.teardownNeedsProvisionedWorkspace):
                 """
                 dispatch.teardown_needs_provisioned_workspace: a teardown can only be declared \
@@ -548,6 +624,12 @@ public struct Dispatcher: Sendable {
                 the standing instructions could not be carried: \(detail). Nothing was \
                 started — a worker launched without the rules its caller asked for is a worker \
                 working under rules nobody chose.
+                """
+            case let .fault(.toolServerConfig(detail)):
+                """
+                the MCP config could not be written: \(detail). Nothing was started — a worker \
+                launched without the tool servers its caller named would be working with tools \
+                nobody chose, and the shortfall would look like the model declining to use them.
                 """
             }
         }
@@ -812,6 +894,15 @@ public struct Dispatcher: Sendable {
         /// by name against a row that declares no `effort_args`, never dropped:
         /// a caller who chose must not get whatever the row was baked with.
         effort: String? = nil,
+        /// WHICH MCP TOOL SERVERS this worker gets, BY NAME.
+        ///
+        /// Names the owner already declared in `[mcp.<name>]`, and nothing else:
+        /// a dispatch may never carry a command, an argument array or an
+        /// environment, because an argument that could would let any agent able
+        /// to dispatch — including one that has read a poisoned file — make
+        /// cowork run anything as the user. EMPTY is the standing answer and
+        /// cowork invents no set of its own.
+        toolServers: [String] = [],
         standing: String? = nil,
         teardown: TeardownRequest? = nil,
         /// WHAT THIS DISPATCH IS FOR, in the handing-over caller's words — five
@@ -1127,9 +1218,17 @@ public struct Dispatcher: Sendable {
             throw .refused(.effortNotDeclared(named: name, row: route.row ?? name))
         }
 
+        // And the tool servers, resolved from NAMES to what the owner declared —
+        // beside the effort, ahead of the launch, and for the identical reason:
+        // for an argv row the spawn IS the disclosure of the task, and no later
+        // refusal takes that back.
+        let resolvedToolServers = try resolvingToolServers(
+            toolServers, for: backend, named: name, row: route.row ?? name)
+
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
                                 resuming: nil, route: route, effort: effort,
+                                toolServers: resolvedToolServers,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
@@ -1138,6 +1237,56 @@ public struct Dispatcher: Sendable {
                                 tags: tags,
                                 origin: origin,
                                 attachment: attachment)
+    }
+
+    /// Turn the NAMES a caller gave into the servers the owner declared, or
+    /// refuse by name before anything is spawned.
+    ///
+    /// **The rule this method exists to enforce.** A dispatch NAMES a server and
+    /// never defines one. Everything that comes back here was written in the
+    /// owner's own global file; nothing a caller sent contributes a command, an
+    /// argument or an environment variable. That is ADR 006 clause 1's answer to
+    /// credentials and ADR 007 clause 5's answer to verdicts, given a third
+    /// time — configuration that can define what runs is configuration that can
+    /// run anything.
+    ///
+    /// Five refusals, and every one of them is loud rather than a silent
+    /// omission, because the quiet failure is the dangerous one: a worker with
+    /// fewer tools than were asked for looks exactly like a model choosing not
+    /// to use them.
+    private func resolvingToolServers(
+        _ named: [String], for backend: Descriptor, named name: String, row: String
+    ) throws(Failure) -> [(name: String, server: ToolServer)] {
+        guard !named.isEmpty else { return [] }
+        guard backend.takesToolServers else {
+            throw .refused(.toolServersNotDeclared(named: name, row: row))
+        }
+        var resolved: [(name: String, server: ToolServer)] = []
+        for server in named {
+            guard !resolved.contains(where: { $0.name == server }) else {
+                throw .refused(.toolServerNamedTwice(named: server))
+            }
+            guard let declared = configuration.toolServers[server] else {
+                // Declared-but-unrunnable first, because "there is no such
+                // server" would send the reader to fix the wrong line: the name
+                // IS in their file, and the command it points at is what is
+                // wrong with it.
+                if let because = configuration.unrunnableToolServers[server] {
+                    throw .refused(.toolServerUnrunnable(named: server, because: because))
+                }
+                throw .refused(.toolServerUnknown(
+                    named: server, declared: configuration.toolServers.keys.sorted()))
+            }
+            // An environment nothing can carry. Refused rather than delivered
+            // empty: a server started without the variables it was declared with
+            // fails inside the worker, where the failure reads as a broken tool
+            // rather than as a row missing a key.
+            guard declared.environment.isEmpty || backend.carriesToolServerEnvironment else {
+                throw .refused(.toolServerEnvironmentNotCarried(named: server, row: row))
+            }
+            resolved.append((server, declared))
+        }
+        return resolved
     }
 
     /// Resolve a CLI row's declared credential into the child environment, or
@@ -1279,6 +1428,12 @@ public struct Dispatcher: Sendable {
         /// is the layer that writes the record, and what it writes was decided
         /// once, above, by whoever knew.
         effort: String?,
+        /// The tool servers this worker gets, already resolved from the names a
+        /// caller gave to what the owner declared. Resolved above rather than
+        /// here, on the rule the route and the effort keep: this is the layer
+        /// that writes the record, and everything it writes was decided once, by
+        /// whoever knew.
+        toolServers: [(name: String, server: ToolServer)] = [],
         id dispatchID: DispatchID? = nil,
         rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
         teardown: TeardownDeclaration? = nil,
@@ -1383,6 +1538,12 @@ public struct Dispatcher: Sendable {
                                // `backend` afterwards is reconstruction, and
                                // reconstruction can disagree with what ran.
                                effort: effort,
+                               // NAMES only. What each server IS lives in the
+                               // owner's own file, and a record that carried
+                               // commands would be a second place one could be
+                               // defined — one edit away from being a place one
+                               // could be REdefined.
+                               toolServers: toolServers.map(\.name),
                                route: route,
                                // Whether COWORK created this directory, and the
                                // teardown the caller declared over it — both
@@ -1476,9 +1637,30 @@ public struct Dispatcher: Sendable {
         // never re-split out of `named`, because a name that happens to contain
         // a slash is not a model and a stored name re-split can disagree with
         // what ran.
+        // The MCP config, claimed beside the standing carrier and on the same
+        // rule: a worker launched without the tool servers its caller asked for
+        // would be working with tools nobody chose, so a config cowork cannot
+        // claim ends the dispatch rather than starting one.
+        //
+        // Only for a row that takes a FILE. A row served by repeated flags needs
+        // no file, and writing one nothing would ever open is litter with a
+        // lifetime.
+        var toolServerConfig: String?
+        if !toolServers.isEmpty, !backend.mcpArguments.isEmpty {
+            switch await registry.claimToolServerConfig(id, servers: toolServers) {
+            case let .claimed(path):
+                toolServerConfig = path
+            case let .refused(because):
+                await registry.abandonStanding(id)
+                await registry.observedLaunchFailure(id, because: because)
+                throw .fault(.toolServerConfig(because))
+            }
+        }
         let invocation = Invocation.building(task, with: backend, in: granted,
                                              standingCarrier: carrier?.path, resuming: handle,
-                                             model: route.model, effort: effort)
+                                             model: route.model, effort: effort,
+                                             toolServers: toolServers,
+                                             toolServerConfig: toolServerConfig)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -2103,6 +2285,18 @@ public struct Dispatcher: Sendable {
             // a continuation that quietly dropped it would think less hard than
             // the run it continues while reporting itself a continuation.
             effort: record.effort,
+            // INHERITED for the reason the effort is, and re-resolved rather
+            // than trusted: a record stores NAMES, and what each name means is
+            // whatever the owner's file says NOW. A predecessor's tools carried
+            // forward as a frozen command would be a second definition of a
+            // server, ageing where nobody could see it.
+            //
+            // So the resolution can refuse, and it should: a follow-up onto a
+            // row that no longer takes tool servers, or naming one the owner has
+            // since deleted, is refused by the same name a fresh dispatch would
+            // meet rather than launched quietly without them.
+            toolServers: try resolvingToolServers(record.toolServers, for: backend,
+                                                  named: record.backend, row: row),
             // WHAT THE NEW WORK IS FOR, handed down. It was validated at the
             // top of this call and then never passed on, so every dispatch
             // `resume` minted was sealed with `intent: null` however carefully
@@ -2439,6 +2633,28 @@ extension Dispatcher: SessionTurnLauncher {
         let channel = DeclarationChannel.made(journal: await registry.workerJournal(for: id),
                                               token: record.declarationToken)
         let liveDirectory = await registry.prepareLiveMirror(for: id)
+
+        // The tool servers this conversation was started with, re-resolved
+        // against today's file for the reason a resume re-resolves them: a
+        // record stores NAMES, and what a name means is whatever the owner's
+        // configuration says now. The config file itself is claimed once for the
+        // whole dispatch, so every turn is handed the same path.
+        let turnToolServers: [(name: String, server: ToolServer)]
+        do {
+            turnToolServers = try resolvingToolServers(
+                record.toolServers, for: backend, named: record.backend, row: rowName)
+        } catch {
+            return .failed("the tool servers this conversation was given cannot be "
+                + "carried now: \(error.message)")
+        }
+        var turnToolServerConfig: String?
+        if !turnToolServers.isEmpty, !backend.mcpArguments.isEmpty {
+            switch await registry.claimToolServerConfig(id, servers: turnToolServers) {
+            case let .claimed(path): turnToolServerConfig = path
+            case let .refused(because):
+                return .failed("the MCP config could not be written: \(because)")
+            }
+        }
         let invocation = Invocation.building(message, with: backend, in: granted,
                                              standingCarrier: nil, resuming: handle,
                                              model: record.route.model,
@@ -2446,7 +2662,9 @@ extension Dispatcher: SessionTurnLauncher {
                                              // later turn that quietly ran at the
                                              // harness default would think less hard
                                              // than the turn it continues.
-                                             effort: record.effort)
+                                             effort: record.effort,
+                                             toolServers: turnToolServers,
+                                             toolServerConfig: turnToolServerConfig)
         let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
                                 root: lineage.root, channel: channel,

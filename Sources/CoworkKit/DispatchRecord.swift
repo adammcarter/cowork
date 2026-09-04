@@ -144,6 +144,21 @@ public struct DispatchRecord: Equatable, Sendable {
     /// `nil` is a dispatch that named none, which is every record written
     /// before this existed and every row that takes no effort.
     public private(set) var effort: String?
+    /// WHICH TOOL SERVERS this dispatch's worker was given, in the order the
+    /// caller named them.
+    ///
+    /// NAMES, and only names. What each one IS lives in the owner's own
+    /// `[mcp.<name>]` table, and a record that carried commands and environments
+    /// would be a second place a server could be defined — readable by anything
+    /// that reads records, and one edit away from being a place a server could
+    /// be REdefined. A dispatch names a server; it never defines one, and that
+    /// holds for the durable evidence as much as for the argument.
+    ///
+    /// Beside `effort` and for the same reason: it qualifies a run whose worker
+    /// is already chosen, and it is an optional field an older reader ignores.
+    /// Empty is a dispatch that named none, which is every record written before
+    /// this existed.
+    public private(set) var toolServers: [String]
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran, decided once at
     /// dispatch and never derived again.
     ///
@@ -402,6 +417,7 @@ public struct DispatchRecord: Equatable, Sendable {
                 capture: CaptureState? = .active, standing: StandingEvidence? = nil,
                 continuation: ContinuationEvidence? = nil,
                 effort: String? = nil,
+                toolServers: [String] = [],
                 route: DispatchRoute = .exactCLI,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,
@@ -452,6 +468,7 @@ public struct DispatchRecord: Equatable, Sendable {
         self.continuationHandle = nil
         self.deliverables = []
         self.effort = (effort?.isEmpty == false) ? effort : nil
+        self.toolServers = toolServers
         self.id = id
         self.backend = backend
         self.task = task
