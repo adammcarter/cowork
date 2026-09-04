@@ -1694,7 +1694,13 @@ public struct Dispatcher: Sendable {
         // dead server's litter — see `DeclarationChannel.made(under:)`.
         let sinks = attachment == .detached
             ? await registry.detachedSinks(for: id,
-                                           carryingATask: backend.taskDelivery == .stdinRaw)
+                                           // EVERY delivery that rides on stdin,
+                                           // not only the raw one. This read
+                                           // `== .stdinRaw` until 2026-09-04,
+                                           // so a claude row — stdin_json_stream_user
+                                           // — got /dev/null detached and ran on
+                                           // an empty brief, reporting success.
+                                           carryingATask: backend.taskDelivery != .argv)
             : nil
         // A DETACHED RUN WITH NOWHERE TO LIVE IS REFUSED, never quietly run
         // attached. The record would say the worker outlives this process while

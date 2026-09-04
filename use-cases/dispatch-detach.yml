@@ -120,6 +120,7 @@ use_cases:
       - "Its transcript comes back through the ordinary transcript tool, complete, with `end: eof` — a caller cannot tell it from an attached run's."
       - "`dispatch_status` says which mode the run was under, on every dispatch."
       - A worker this daemon adopted counts toward the drain, so a daemon retiring for a new build waits for it rather than exiting under work that had just survived one death.
+      - "A detached worker is handed its task however its row delivers it: a stdin delivery, raw or the JSON user envelope, becomes a file the worker reads as its stdin, holding exactly the bytes an attached worker would have been piped. Until 2026-09-04 only stdin_raw got one, so a claude row detached ran on an empty brief and reported success."
       - "A row that hands its worker a credential detaches like any other: the worker outlives its cowork, and the value it echoed appears nowhere in what the next cowork serves: the record names the credential (`env:NAME`, never the value), the adopting cowork resolves it through its own credential file and environment, and the seal runs the whole file through that redactor."
     host_applicability:
       - host_surface: claude.cli
