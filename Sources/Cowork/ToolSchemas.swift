@@ -116,18 +116,60 @@ let effortProperty: Value = .object([
 /// takes names.
 let toolServersProperty: Value = .object([
     "type": .string("array"),
-    "items": .object(["type": .string("string")]),
+    "items": .object([
+        "oneOf": .array([
+            .object(["type": .string("string")]),
+            .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "name": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "The name of a server the owner declared in `[mcp.<name>]`."),
+                    ]),
+                    "env": .object([
+                        "type": .string("object"),
+                        "additionalProperties": .object(["type": .string("string")]),
+                        "description": .string(
+                            "Environment variables MERGED over the declaration's own for this "
+                            + "dispatch alone: a key in both takes your value, a key only in "
+                            + "the declaration survives, a key only here is added."),
+                    ]),
+                ]),
+                "required": .array([.string("name")]),
+                "additionalProperties": .bool(false),
+            ]),
+        ]),
+    ]),
     "description": .string(
         "Extra MCP tool servers to give this worker, BY NAME — so one worker can "
         + "have Oracle and the next can have the Xcode bridge, chosen here the way "
         + "the model and the effort are, without a backend row per combination.\n\n"
+        + "Each entry is EITHER a name — `\"oracle\"`, the server exactly as the "
+        + "owner declared it — OR an object naming one and saying where THIS "
+        + "dispatch wants it pointed: `{\"name\": \"oracle\", \"env\": "
+        + "{\"ORACLE_ROOT_DIR\": \"/repos/your-project\", \"ORACLE_AGENT\": "
+        + "\"your-name\"}}`. Both forms may appear in one list. The `env` may set "
+        + "ANY environment variable the server takes, not only ones the "
+        + "declaration already mentions, and it is merged OVER the declaration: "
+        + "your value wins where they collide, the declaration's other keys "
+        + "survive, and yours are added. It lasts one dispatch and never edits "
+        + "the owner's file. That is how one `[mcp.oracle]` serves every project "
+        + "on the machine.\n\n"
         + "NAMES ONLY, and they are the names in the owner's own configuration "
-        + "(`[mcp.<name>]`). You cannot define a server here: a command, an "
-        + "argument list or an environment sent to this argument is REFUSED, not "
-        + "run. That is deliberate and it is not a limitation you should try to "
-        + "work around — an argument that could define a server would let anything "
-        + "able to dispatch, including something that has just read a hostile "
-        + "file, run any program as this user.\n\n"
+        + "(`[mcp.<name>]`). You cannot define a server here: `command` and "
+        + "`args` sent to this argument are REFUSED BY NAME, not run and not "
+        + "ignored. That is deliberate and it is not a limitation you should try "
+        + "to work around — an argument that could define a server would let "
+        + "anything able to dispatch, including something that has just read a "
+        + "hostile file, run any program as this user. The `env` is not a way "
+        + "round it: a key that decides what runs (`PATH`, `DYLD_*`, the shell "
+        + "startup variables) and a credential-shaped key (`*_API_KEY`, and its "
+        + "family — a secret would ride in a logged tool argument) are each "
+        + "refused by name, exactly as they are in the owner's own file.\n\n"
+        + "`dispatch_resume` declares no `tool_servers` of its own and INHERITS: "
+        + "a continued dispatch is handed the same servers, pointed at the same "
+        + "project, re-read from the owner's file as it stands then.\n\n"
         + "Say nothing and the worker gets whatever its backend row already has, "
         + "which is usually nothing. There is no default set and cowork never "
         + "picks one for you.\n\n"
@@ -1022,7 +1064,7 @@ struct DispatchChoices {
     /// WHICH TOOL SERVERS, by name. Read here beside every other choice, for the
     /// reason the comment above gives: one reader, so `dispatch` and every role
     /// tool cannot come to differ about what an absent key means.
-    let toolServers: [String]
+    let toolServers: [ToolServerRequest]
     let standing: String?
     let teardown: TeardownRequest?
     /// What the caller said this dispatch is for. Read here rather than beside
@@ -1114,6 +1156,94 @@ func standingProse(in arguments: [String: Value], for tool: String) -> StandingR
     case .none: .prose(nil)
     default:
         .refused(failed("refused", "\(tool) needs standing as a string, or not at all"))
+    }
+}
+
+/// One `tool_servers` entry, or the refusal that says how it was sent wrong.
+enum ToolServerRead {
+    case request(ToolServerRequest)
+    case refused(CallTool.Result)
+}
+
+/// The keys an OBJECT entry may hold. Closed, and the two that are missing are
+/// missing on purpose rather than not yet implemented.
+private let toolServerEntryKeys: Set<String> = ["name", "env"]
+
+/// Read one entry of `tool_servers`: a bare NAME, or an object naming a declared
+/// server and saying where this dispatch wants it pointed.
+///
+/// **`command` and `args` are refused BY NAME, never ignored.** A key silently
+/// dropped is a caller who believes they configured something; and this
+/// particular caller believes they defined a server, which is the one thing a
+/// dispatch may never do. So the refusal says so in those words, rather than
+/// listing accepted keys and leaving the reader to infer that their definition
+/// was thrown away and the rest of the call ran anyway.
+func toolServerRequest(from value: Value, for tool: String) -> ToolServerRead {
+    func blank(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    switch value {
+    case let .string(name):
+        guard !blank(name).isEmpty else {
+            return .refused(failed("refused",
+                                   "\(tool) has a blank tool server name; omit tool_servers "
+                                   + "when the worker needs none"))
+        }
+        return .request(ToolServerRequest(name: blank(name)))
+    case let .object(entry):
+        if let defining = ["command", "args"].first(where: { entry[$0] != nil }) {
+            return .refused(failed("refused",
+                                   "\(tool) sent `\(defining)` in a tool_servers entry, and a "
+                                   + "dispatch NAMES a server rather than defining one. The "
+                                   + "command and the arguments live only in the owner's own "
+                                   + "`[mcp.<name>]` table; an argument that could set them "
+                                   + "would let anything able to dispatch run any program as "
+                                   + "this user. Send {\"name\": \"…\"} and, if this work needs "
+                                   + "the server pointed somewhere, an `env`"))
+        }
+        if let stray = entry.keys.sorted().first(where: { !toolServerEntryKeys.contains($0) }) {
+            return .refused(failed("refused",
+                                   "\(tool) sent `\(stray)` in a tool_servers entry, which "
+                                   + "carries `name` and `env` and nothing else"))
+        }
+        guard case let .string(name)? = entry["name"] else {
+            return .refused(failed("refused",
+                                   "\(tool) sent a tool_servers entry with no `name`. Every "
+                                   + "entry names a server your configuration declares — as a "
+                                   + "bare string, or as {\"name\": \"oracle\", \"env\": {…}}"))
+        }
+        // The SAME message the bare-string form gets, because it is the same
+        // mistake: a caller who sent nothing where a name goes is told one thing
+        // however they spelled the entry.
+        guard !blank(name).isEmpty else {
+            return .refused(failed("refused",
+                                   "\(tool) has a blank tool server name; omit tool_servers "
+                                   + "when the worker needs none"))
+        }
+        var environment: [String: String] = [:]
+        switch entry["env"] {
+        case .none: break
+        case let .object(declared)?:
+            for key in declared.keys.sorted() {
+                guard case let .string(text)? = declared[key] else {
+                    return .refused(failed("refused",
+                                           "\(tool) sent `\(key)` in a tool_servers entry's `env` "
+                                           + "as something other than a string; an environment is "
+                                           + "strings to strings"))
+                }
+                environment[key] = text
+            }
+        default:
+            return .refused(failed("refused",
+                                   "\(tool) needs a tool_servers entry's `env` as an object of "
+                                   + "environment variables to values, or not at all"))
+        }
+        return .request(ToolServerRequest(name: blank(name), environment: environment))
+    default:
+        return .refused(failed("refused",
+                               "\(tool) needs each tool_servers entry as the NAME of a server "
+                               + "your configuration declares, or as an object naming one — "
+                               + "{\"name\": \"oracle\", \"env\": {\"ORACLE_ROOT_DIR\": \"…\"}}"))
     }
 }
 

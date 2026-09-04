@@ -698,13 +698,13 @@ public struct Configuration: Equatable, Sendable {
                 throw .wrongType(table: source, key: "env", wanted: "a table")
             }
             for key in entries.keys.sorted() {
-                guard !ChildEnvironment.isProtected(key) else {
+                switch ChildEnvironment.notAdmitting(key) {
+                case .protectedKey:
                     throw .protectedEnvironmentKey(table: "\(source).env", key: key)
-                }
-                guard !CredentialShapedName.isACredentialEnvironmentName(key) else {
-                    throw .environmentCarriesASecret(
-                        table: "\(source).env", key: key,
-                        instead: CredentialShapedName.theCredentialPair(naming: key))
+                case let .credentialShaped(instead):
+                    throw .environmentCarriesASecret(table: "\(source).env", key: key,
+                                                     instead: instead)
+                case .none: break
                 }
                 guard let string = entries[key]?.string else {
                     throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
@@ -1041,18 +1041,18 @@ public struct Configuration: Equatable, Sendable {
                 // Refused here, where the person who wrote the line is the one
                 // who sees it — rather than silently dropped at spawn, which
                 // would leave a row that looks like it works and does not.
-                guard !ChildEnvironment.isProtected(key) else {
+                //
+                // ADR 006 clause 1 is checked before the value is so much as
+                // read for its type: a secret written as a number is still a
+                // secret, and "that should be a string" is advice that gets it
+                // quoted and tried again.
+                switch ChildEnvironment.notAdmitting(key) {
+                case .protectedKey:
                     throw .protectedEnvironmentKey(table: "\(source).env", key: key)
-                }
-                // ADR 006 clause 1, on the last route a literal secret had into
-                // a configuration file. Before the value is so much as read for
-                // its type: a secret written as a number is still a secret, and
-                // "that should be a string" is advice that gets it quoted and
-                // tried again.
-                guard !CredentialShapedName.isACredentialEnvironmentName(key) else {
-                    throw .environmentCarriesASecret(
-                        table: "\(source).env", key: key,
-                        instead: CredentialShapedName.theCredentialPair(naming: key))
+                case let .credentialShaped(instead):
+                    throw .environmentCarriesASecret(table: "\(source).env", key: key,
+                                                     instead: instead)
+                case .none: break
                 }
                 guard let string = value.string else {
                     throw .wrongType(table: "\(source).env", key: key, wanted: "a string")
