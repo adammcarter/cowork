@@ -14,7 +14,7 @@ enum MonitorHarnessError: Error, CustomStringConvertible {
 
 /// One invocation of cowork's minted argv, kept alive long enough for a
 /// journey to inspect it and always reaped before the journey returns.
-final class MonitorProcess {
+class MonitorProcess {
     private let process = Process()
     private let outputFile: URL
     private let outputHandle: FileHandle
@@ -30,8 +30,10 @@ final class MonitorProcess {
     ///     knobs are an opt-in nothing mints, so a journey about them has to be
     ///     able to ask for one; appending here leaves every existing caller's
     ///     command byte-identical.
+    ///   - alsoWatching: a second dispatch's token, spliced in beside the first.
     init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false,
-         boundedTo boundArgument: String? = nil, asking: [String] = []) throws {
+         boundedTo boundArgument: String? = nil, asking: [String] = [],
+         alsoWatching companion: String? = nil) throws {
         guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
             .first(where: { $0.hasPrefix("monitor: ") })
         else { throw MonitorHarnessError.commandMissing(rendering) }
@@ -42,6 +44,10 @@ final class MonitorProcess {
             command.removeSubrange(bound)
         }
         if let boundArgument { command += " --for \(boundArgument)" }
+        if let companion,
+           let records = command.range(of: " --records ") {
+            command.replaceSubrange(records, with: " \(companion) --records ")
+        }
         for argument in asking { command += " \(argument)" }
 
         self.outputFile = outputFile
@@ -52,6 +58,29 @@ final class MonitorProcess {
         process.standardOutput = outputHandle
         process.standardError = FileHandle.nullDevice
         try process.run()
+    }
+
+
+    /// TWO MINTED COMMANDS, FOLDED INTO ONE. The command's own grammar takes
+    /// several tokens before `--records`, and a journey about watching two
+    /// workers has to be able to spell one — cowork mints the per-worker form
+    /// and the session form, and neither is this.
+    convenience init(watchingBoth first: String, and second: String,
+                     writingTo outputFile: URL) throws {
+        func token(_ rendering: String) throws -> String {
+            guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
+                .first(where: { $0.hasPrefix("monitor: ") }) else {
+                throw MonitorHarnessError.commandMissing(rendering)
+            }
+            let words = line.split(separator: " ").map(String.init)
+            guard let subcommand = words.firstIndex(of: "monitor"),
+                  words.index(after: subcommand) < words.endIndex else {
+                throw MonitorHarnessError.commandMissing(rendering)
+            }
+            return words[words.index(after: subcommand)]
+        }
+        try self.init(rendering: first, writingTo: outputFile, unbounded: true,
+                      asking: [], alsoWatching: try token(second))
     }
 
     var isRunning: Bool { process.isRunning }

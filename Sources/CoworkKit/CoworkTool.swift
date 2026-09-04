@@ -244,6 +244,17 @@ public extension CoworkTool {
     /// which is not a shortcut: a separate list for each would be three more
     /// places to forget a field the renderer had grown.
     var outputSchema: AnswerSchema {
+        // THE NUDGE, ON EVERY TOOL'S SCHEMA, IN ONE PLACE. The transport
+        // prepends it to every reply, and every schema in this module is closed
+        // — so a schema that did not admit it would make cowork's own answer
+        // fail validation at the client. Applied here rather than beside each
+        // renderer for the same reason it is prepended once rather than in
+        // thirteen handlers: a surface that forgot it is a surface through which
+        // a blocked worker goes unheard.
+        declared.alsoCarryingTheNudge
+    }
+
+    private var declared: AnswerSchema {
         switch self {
         case .start, .resume: Self.mintSchema
         case .status, .wait, .cancel, .finish: DispatchStatus.schema
@@ -268,6 +279,7 @@ public extension CoworkTool {
         [.init("next", .string),
          .init("monitor", .string),
          .init("monitor-bound", .string),
+         .init("monitor-session", .string),
          .init("next-for", .string, required: true)]
     }
 
@@ -296,7 +308,7 @@ public extension CoworkTool {
     /// will have in front of it on every turn, put in front of the caller before
     /// the work runs.
     static var roleSchema: AnswerSchema {
-        AnswerSchema(directiveProperties + [
+        AnswerSchema(WorkerNudge.schemaProperties + directiveProperties + [
             .init("id", .string, required: true),
             .init("role", .string, required: true),
             .init("role-origin", .string, required: true),

@@ -215,19 +215,51 @@ public enum MonitorDirective {
     /// with, and for the same reason: a minted command is cowork telling an
     /// agent to run something, and it does not instruct a caller to run what it
     /// has established cannot work.
-    public static func entries(for id: DispatchID) -> [Answer.Entry] {
+    /// `session` is the lineage root `dispatch_list scope: session` filters on,
+    /// where the caller has one. It mints a THIRD key rather than replacing
+    /// `monitor:`, and the choice is deliberate: the per-worker command is the
+    /// right one while there is one worker, every reader written against this
+    /// reply takes the first `monitor: ` line it finds, and a session command in
+    /// that position would silently change what those readers watch. The
+    /// session-wide command is worth more the moment there are two workers, so
+    /// it is offered beside rather than instead.
+    public static func entries(for id: DispatchID,
+                               session: String? = nil) -> [Answer.Entry] {
         guard let commands = commands(for: id) else { return [] }
-        return [.field("monitor", .exact(commands.watch)),
-                .field("monitor-bound", .exact(commands.bounded))]
+        var entries: [Answer.Entry] = [.field("monitor", .exact(commands.watch)),
+                                       .field("monitor-bound", .exact(commands.bounded))]
+        if let session, let watching = sessionCommand(session) {
+            entries.append(.field("monitor-session", .exact(watching)))
+        }
+        return entries
+    }
+
+    /// The command that watches EVERY dispatch this session started, or `nil`
+    /// when there is no session to name. Built from the same executable and the
+    /// same root the per-worker command is, so the two cannot point at different
+    /// stores.
+    public static func sessionCommand(_ session: String) -> String? {
+        guard !session.isEmpty, !session.contains(where: { $0 == "'" || $0 == "\n" }) else {
+            return nil
+        }
+        let (executable, root) = whereWeAre()
+        return "'\(executable)' monitor --session '\(session)' --records '\(root)'"
+    }
+
+    /// The executable that is running and the records root it reads, in the one
+    /// place both commands take them from.
+    private static func whereWeAre() -> (executable: String, root: String) {
+        (ProcessInfo.processInfo.arguments.first ?? "cowork",
+         ProcessInfo.processInfo.environment["COWORK_RECORDS"]
+             ?? FileManager.default.homeDirectoryForCurrentUser
+                 .appendingPathComponent(".cowork/dispatches").path)
     }
 
     /// The one derivation both spellings read. Two of them would be two
     /// commands a caller could be handed by two surfaces, and only one of them
     /// would have been tested.
     private static func commands(for id: DispatchID) -> (watch: String, bounded: String)? {
-        let executable = ProcessInfo.processInfo.arguments.first ?? "cowork"
-        let root = ProcessInfo.processInfo.environment["COWORK_RECORDS"]
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cowork/dispatches").path
+        let (executable, root) = whereWeAre()
         let token = token(for: id)
         guard resolving(token: token, under: URL(fileURLWithPath: root)) != nil else { return nil }
         let command = "'\(executable)' monitor \(token) --records '\(root)'"
@@ -250,30 +282,34 @@ public enum MonitorDirective {
         guard case let .invocation(asked) = MonitorInvocation.parse(arguments) else { return 64 }
 
         let root = URL(fileURLWithPath: asked.root)
-        let index = root.appendingPathComponent(".monitors").appendingPathComponent(asked.token)
-        guard let named = try? String(contentsOf: index, encoding: .utf8),
-              !named.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            // SAID, not silent — and said on STDOUT.
-            //
-            // Which descriptor is not a detail. Line one of this stream is the
-            // only line a reader may take as cowork speaking, and a reader
-            // capturing this command is capturing its stdout; a diagnostic on
-            // the other descriptor is one most callers never see. Measured
-            // today: written to stderr, the row requiring this line found not
-            // one byte — the exact silence it exists to forbid, reintroduced by
-            // a rewrite of the surrounding function.
-            //
-            // An index that exists but holds nothing is the same fault as one
-            // that does not exist: in both, this token names nothing to watch.
-            standardOutputLine(
-                "monitor: no dispatch is indexed under this token — it names nothing to watch: "
-                + "\(HostileScalars.escaping(asked.token)) under \(root.path)")
-            return 66
+        var ids: [DispatchID] = []
+        for token in asked.tokens {
+            guard let identifier = resolving(token: token, under: root) else {
+                // SAID, not silent — and said on STDOUT.
+                //
+                // Which descriptor is not a detail. Line one of this stream is
+                // the only line a reader may take as cowork speaking, and a
+                // reader capturing this command is capturing its stdout; a
+                // diagnostic on the other descriptor is one most callers never
+                // see. Measured: written to stderr, the row requiring this line
+                // found not one byte — the exact silence it exists to forbid.
+                //
+                // An index that exists but holds nothing is the same fault as
+                // one that does not exist: in both, this token names nothing to
+                // watch. ONE bad token refuses the WHOLE command, because a
+                // caller who named four dispatches and is watching three has
+                // been told nothing about the fourth by a stream that started.
+                standardOutputLine(
+                    "monitor: no dispatch is indexed under this token — it names nothing to watch: "
+                    + "\(HostileScalars.escaping(token)) under \(root.path)")
+                return 66
+            }
+            ids.append(DispatchID(value: identifier))
         }
-        let identifier = named.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return Monitor(root: root, id: DispatchID(value: identifier), bound: asked.bound,
-                       every: asked.every, include: asked.include, emit: asked.emit).observe()
+        return Monitor(root: root, ids: ids, session: asked.session, naming: asked.naming,
+                       bound: asked.bound, every: asked.every, include: asked.include,
+                       emit: asked.emit).observe()
     }
 
     /// One line on the descriptor a caller of this command is capturing.
@@ -373,8 +409,58 @@ private struct Monitor {
         var heartbeat: UInt64? { [stdout?.heartbeat, stderr?.heartbeat].compactMap { $0 }.max() }
     }
 
+    /// EVERYTHING ONE WATCHED DISPATCH REMEMBERS, and the reason it is a type.
+    ///
+    /// One monitor used to watch one worker, so its whole memory could live in
+    /// local variables of one loop. A monitor over several — which is what an
+    /// agent running five lanes actually needs — would otherwise share one
+    /// `announcedArrival`, one `quietSince` and one message cursor between
+    /// workers, and every one of those is a claim about a particular dispatch.
+    /// Sharing them does not produce an error; it produces a stream that says
+    /// confident, wrong things about which worker went quiet.
+    private final class Watch {
+        let id: DispatchID
+        var observedState: DispatchState?
+        var terminalSeen = false
+        var finished = false
+        /// Every mirror fact is measured from when THIS monitor started looking
+        /// at THIS dispatch. A silence it did not watch is a silence it may not
+        /// claim.
+        var lastHeartbeat: UInt64?
+        var heartbeatMovedAt: Date
+        var sawEmptyMirror = false
+        var announcedArrival = false
+        var quietSince: [String: (bytes: UInt64, since: Date)] = [:]
+        var nextProgress: Date
+        /// How many of the worker's messages this stream has already carried.
+        ///
+        /// A COUNT into an append-only journal, not a re-read of the last few.
+        /// `WorkerConversation` renders the most recent ten because a status is
+        /// a snapshot; a stream is not, and a worker that said twelve things
+        /// between two polls must not have two of them silently dropped.
+        var saidSoFar = 0
+        /// The question this stream has already put in front of the reader.
+        /// Stated once: the journal keeps answering `pending` with the same
+        /// question every 100ms until somebody replies, and a stream repeating
+        /// it ten times a second is a stream nobody can read.
+        var announcedQuestion: Int?
+
+        init(id: DispatchID, at moment: Date, progressEvery every: TimeInterval) {
+            self.id = id
+            heartbeatMovedAt = moment
+            nextProgress = moment.addingTimeInterval(every)
+        }
+    }
+
     let root: URL
-    let id: DispatchID
+    /// The dispatches named on the command line. Empty exactly under a session
+    /// watch, which discovers them instead.
+    let ids: [DispatchID]
+    /// The lineage root of the session whose work is being watched, or `nil`.
+    let session: String?
+    /// Whether every line names the dispatch it is about. False for the
+    /// single-dispatch command, whose bytes are what shipped.
+    let naming: Bool
     let bound: TimeInterval?
     /// How often progress is stated. A minute is right for a durable log and far
     /// too slow for anything with a person in front of it, so it is a knob rather
@@ -384,14 +470,33 @@ private struct Monitor {
     let include: Set<MonitorFact>
     let emit: MonitorEncoding
 
-    init(root: URL, id: DispatchID, bound: TimeInterval?, every: TimeInterval = 60,
+    /// What a shell sees when a bounded watch ended because a worker asked its
+    /// caller something.
+    ///
+    /// Its OWN code, and neither `0` nor the bound's `75`. Zero is what work
+    /// that succeeded returns and a caller branches on it; `75` says the clock
+    /// ran out, which is the one thing that did not happen. A backgrounded
+    /// monitor exists to wake an agent, and the status is how it says what it
+    /// woke it for.
+    static let askedOfYou: Int32 = 76
+
+    init(root: URL, ids: [DispatchID], session: String? = nil, naming: Bool = false,
+         bound: TimeInterval?, every: TimeInterval = 60,
          include: Set<MonitorFact> = MonitorFact.progress, emit: MonitorEncoding = .text) {
         self.root = root
-        self.id = id
+        self.ids = ids
+        self.session = session
+        self.naming = naming
         self.bound = bound
         self.every = every
         self.include = include
         self.emit = emit
+    }
+
+    init(root: URL, id: DispatchID, bound: TimeInterval?, every: TimeInterval = 60,
+         include: Set<MonitorFact> = MonitorFact.progress, emit: MonitorEncoding = .text) {
+        self.init(root: root, ids: [id], session: nil, naming: false, bound: bound,
+                  every: every, include: include, emit: emit)
     }
 
     /// One object, one line, keys sorted so two runs of the same facts are two
@@ -403,15 +508,41 @@ private struct Monitor {
         return encoded
     }
 
-    /// How long a beat may stand still before the flusher is named stalled is
-    /// `MirrorLiveness.stallAfter`, and this type used to carry its own copy of
-    /// the number. The duplication was deliberate and declared temporary: the
-    /// value was `private static` on a private type, so nothing outside could
-    /// reach it, and one number in two places was the lesser cost until both
-    /// surfaces had landed. They have, and `MirrorLiveness.stallAfter` is
-    /// public, so the copy is gone and a status and a monitor now cannot
-    /// disagree about when a flusher stalled — which is the only thing the
-    /// duplication ever risked.
+    /// The MCP call that answers one worker's question, minted whole.
+    ///
+    /// `Status` deliberately mints no call here and states a REQUIREMENT
+    /// instead, on the ground that a half-composed call is worse than none
+    /// because a model will send it. This stream mints one anyway, and the
+    /// difference is the reader: a status is read by an agent that is already
+    /// holding the identifier and the number, while this stream is read by a
+    /// shell — often in a scrollback, often minutes later — and a caller that
+    /// has to reconstruct the call from three lines is a caller that reconstructs
+    /// it wrong. The one field cowork cannot know is named as what it is rather
+    /// than filled in, so nothing here can be sent unread and still say
+    /// something cowork made up.
+    static func answering(_ id: DispatchID, question number: Int) -> String {
+        let head = #"{"tool":"\#(CoworkTool.reply.name)","arguments":{"id":"\#(quoted(id.value))","#
+        let tail = #""answers_question":\#(number),"message":"<your answer — cowork has no basis to compose one>"}}"#
+        return head + tail
+    }
+
+    /// One JSON string's contents, in the grammar `Status.call` uses.
+    private static func quoted(_ text: String) -> String {
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": escaped += #"\""#
+            case "\\": escaped += #"\\"#
+            case "\n": escaped += #"\n"#
+            case "\r": escaped += #"\r"#
+            case "\t": escaped += #"\t"#
+            case let other where other.value < 0x20:
+                escaped += #"\u"# + String(format: "%04X", other.value)
+            case let other: escaped.unicodeScalars.append(other)
+            }
+        }
+        return escaped
+    }
 
     func observe() -> Int32 {
         let store: FileSystemDispatchRecords
@@ -422,10 +553,9 @@ private struct Monitor {
             return 66
         }
 
-        let live = root.appendingPathComponent(id.value).appendingPathComponent("live")
-        // LINE ONE, unprefixed and byte-unchanged. It is the control region:
-        // the only line in this stream a reader may take as cowork instructing
-        // them, and everything below it is dated evidence.
+        // LINE ONE, unprefixed. It is the control region: the only line in this
+        // stream a reader may take as cowork instructing them, and everything
+        // below it is dated evidence.
         //
         // The path is ESCAPED, and this line is why the profile matters rather
         // than a place it happens to apply. The identifier is a path COMPONENT
@@ -434,10 +564,21 @@ private struct Monitor {
         // for a forged line to appear. Ordinary text passes through
         // `HostileScalars.escaping` untouched, so this line stays byte-identical
         // for every identifier that is one.
-        let stream = HostileScalars.escaping(live.appendingPathComponent("stdout").path)
+        //
+        // WHAT THE WORKER SAID IS NAMED HERE for the reason endings are: a
+        // reader that filters this stream can lose a message or a question, and
+        // a question lost is a worker stopped for ever on a parent that never
+        // learned it was being asked.
+        let stream = HostileScalars.escaping(
+            (ids.first.map { root.appendingPathComponent($0.value) } ?? root)
+                .appendingPathComponent("live").appendingPathComponent("stdout").path)
+        let note = "transitions include every terminal state; what the worker says "
+            + "(worker-message) and what it asks (worker-question) are events here the "
+            + "moment they land, and a question ends a bounded watch with \(Self.askedOfYou); "
+            + "progress is at most once a minute; do not filter this stream or an ending can be lost"
         switch emit {
         case .text:
-            line("monitor: transitions include every terminal state; progress is at most once a minute; do not filter this stream or an ending can be lost; stream: \(stream)")
+            line("monitor: \(note); stream: \(stream)")
         case .jsonl:
             // The SAME control statement, as an object. A consumer that parses
             // objects still has to be told the one thing this line exists to
@@ -447,7 +588,7 @@ private struct Monitor {
                 "event": "monitor", "stream": stream,
                 "every": every, "emit": MonitorEncoding.jsonl.rawValue,
                 "include": include.map(\.rawValue).sorted(),
-                "note": "transitions include every terminal state; do not filter this stream or an ending can be lost",
+                "note": note,
             ]))
         }
 
@@ -462,20 +603,25 @@ private struct Monitor {
         /// edited alone.
         ///
         /// `fact` is the PROGRESS class this belongs to, and `nil` means no
-        /// selection can silence it. Every ending, verdict, fault, and the demand
-        /// a waiting worker makes of its caller passes `nil` — a reader who asked
-        /// for less asked for less PROGRESS, never for less of an ending.
+        /// selection can silence it. Every ending, verdict, fault, what a worker
+        /// said, what it asked, and the demand a waiting worker makes of its
+        /// caller passes `nil` — a reader who asked for less asked for less
+        /// PROGRESS, never for less of a worker's own words.
         ///
-        /// The text is composed by the caller exactly as it has always been, so
-        /// the default encoding is byte-identical to what shipped.
-        func say(_ text: String, fact: MonitorFact? = nil, json: [String: Any] = [:],
-                 at moment: Date = Date()) {
+        /// `about` is the dispatch the statement concerns, and it is rendered
+        /// only under `naming` — one named dispatch says nothing extra, so the
+        /// single-worker command's bytes are what they always were.
+        func say(_ text: String, about: DispatchID? = nil, fact: MonitorFact? = nil,
+                 json: [String: Any] = [:], at moment: Date = Date()) {
             if let fact, !include.contains(fact) { return }
             let elapsed = max(0, moment.timeIntervalSince(start))
             switch emit {
             case .text:
                 let seconds = Int(elapsed)
-                line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + text)
+                let body = naming ? about.map {
+                    "[\(HostileScalars.escaping($0.value))] \(text)"
+                } ?? text : text
+                line(String(format: "t+%02d:%02d ", seconds / 60, seconds % 60) + body)
             case .jsonl:
                 // The event NAME is the key the prose already leads with, so the
                 // two encodings cannot disagree about what happened — only about
@@ -484,6 +630,10 @@ private struct Monitor {
                 var object: [String: Any] = json
                 object["t"] = (elapsed * 10).rounded() / 10
                 object["event"] = key
+                // The dispatch, in EVERY object of a stream that carries more
+                // than one. A consumer joining lines to workers cannot do it
+                // from a key that is there for some events and not others.
+                if naming, let about { object["id"] = HostileScalars.escaping(about.value) }
                 guard let data = try? JSONSerialization.data(withJSONObject: object,
                                                              options: [.sortedKeys]),
                       let encoded = String(data: data, encoding: .utf8) else { return }
@@ -491,162 +641,257 @@ private struct Monitor {
             }
         }
 
-        // ESCAPED, like every other rendering of this value. The identifier is
-        // resolved from `.monitors/<token>` — a FILE — so it is caller-supplied
-        // in exactly the way a backend name is, and this site is reached
-        // precisely when the record cannot be read, which is the state a planted
-        // identifier produces. Guarding only the site that needs a readable
-        // record would guard the one an attacker never arrives at.
-        guard let opening = try? store.record(id) else {
-            say("record unavailable: \(HostileScalars.escaping(id.value))", at: start)
-            return 66
+        var watches: [Watch] = []
+        var seen: Set<String> = []
+        /// The header for one dispatch, said once, when it joins the stream.
+        func open(_ id: DispatchID, at moment: Date) -> Watch? {
+            // ESCAPED, like every other rendering of this value. The identifier
+            // is resolved from `.monitors/<token>` — a FILE — so it is
+            // caller-supplied in exactly the way a backend name is, and this
+            // site is reached precisely when the record cannot be read, which is
+            // the state a planted identifier produces.
+            guard let opening = try? store.record(id) else {
+                say("record unavailable: \(HostileScalars.escaping(id.value))",
+                    about: id, at: moment)
+                return nil
+            }
+            // THE HEADER, and its keys are a CLOSED set on purpose. This command
+            // opens the records root and never the configuration, so it cannot
+            // know whether a backend streams, emits JSON, or goes quiet for
+            // minutes at a time. A helpful sentence about any of that would be
+            // cowork stating something it never established.
+            say("dispatch: \(HostileScalars.escaping(id.value))", about: id,
+                json: ["id": HostileScalars.escaping(id.value)], at: moment)
+            say("backend: \(HostileScalars.escaping(opening.backend))", about: id,
+                json: ["backend": HostileScalars.escaping(opening.backend)], at: moment)
+            say("bound: \(boundStated)", about: id, json: ["bound": boundStated], at: moment)
+            let watch = Watch(id: id, at: moment, progressEvery: every)
+            watches.append(watch)
+            seen.insert(id.value)
+            return watch
         }
-        // THE HEADER, and its keys are a CLOSED set on purpose. This command
-        // opens the records root and never the configuration, so it cannot know
-        // whether a backend streams, emits JSON, or goes quiet for minutes at a
-        // time. A helpful sentence about any of that would be cowork stating
-        // something it never established, and the only way to keep one out is to
-        // say what the header may contain rather than to list what it may not.
-        //
-        // The backend is ESCAPED. `record.json` is validated for shape by
-        // nothing on the way back in, and this stream's own first line tells its
-        // reader never to filter it — so the reader an injection here lands on
-        // is, by construction, one that trusts what arrives. The same renderer
-        // `Status` uses, so a scalar hostile in a status is hostile here and
-        // there is one profile rather than two to drift apart.
-        say("dispatch: \(HostileScalars.escaping(id.value))",
-            json: ["id": HostileScalars.escaping(id.value)], at: start)
-        say("backend: \(HostileScalars.escaping(opening.backend))",
-            json: ["backend": HostileScalars.escaping(opening.backend)], at: start)
-        say("bound: \(boundStated)", json: ["bound": boundStated], at: start)
+
+        for id in ids {
+            guard open(id, at: start) != nil else { return 66 }
+        }
+        if session != nil {
+            // A SESSION WITH NO WORK YET IS NOT A FAULT. An agent that starts the
+            // session watch before its first dispatch would otherwise be told
+            // there is nothing to watch by a command whose whole job is to be
+            // running when the first worker starts.
+            say("watching-session: every dispatch this session started, as it starts",
+                at: start)
+        }
 
         let deadline = bound.map { start.addingTimeInterval($0) }
-        var observedState: DispatchState?
-        var terminalSeen = false
-        var nextProgress = start.addingTimeInterval(every)
-
-        // Every mirror fact below is measured from when THIS monitor started
-        // looking. A silence it did not watch is a silence it may not claim.
-        var lastHeartbeat: UInt64?
-        var heartbeatMovedAt = start
-        var sawEmptyMirror = false
-        var announcedArrival = false
-        var quietSince: [String: (bytes: UInt64, since: Date)] = [:]
+        var everWatched = !watches.isEmpty
+        var lastSweep = start
 
         while true {
-            guard let record = try? store.record(id) else {
-                say("record unavailable: \(HostileScalars.escaping(id.value))")
-                return 66
-            }
             let now = Date()
 
-            if record.state != observedState, record.state != .queued, record.state != .launching {
-                say("state: \(record.state.rawValue)",
-                    fact: record.state.isTerminal ? nil : .state,
-                    json: ["state": record.state.rawValue], at: now)
-                observedState = record.state
-                // Said while the work is STILL RUNNING — `awaiting_input` is not
-                // terminal, so an unbounded monitor sits through it and a caller
-                // reading a stream that has gone still needs telling the work is
-                // waiting on them.
-                //
-                // A REQUIREMENT and never a call, exactly as `Status` renders
-                // it: `reply` refuses without a message only the caller can
-                // compose, and without a turn for which there is no absent,
-                // zero, wildcard or latest form. So the number is handed over
-                // and nothing is composed.
-                if record.state == .awaitingInput, let session = record.session {
-                    say("awaiting-input: this dispatch is waiting on a reply you compose", at: now)
-                    say("awaiting-reply-to-turn: \(session.currentTurn)",
-                        json: ["turn": session.currentTurn], at: now)
+            // NEW WORK JOINS THE STREAM. Only under a session watch: a caller
+            // that named its dispatches named all of them, and a monitor that
+            // added one they did not ask for would be answering a different
+            // question. Swept once a second rather than every poll, because the
+            // sweep lists a directory and the poll runs ten times a second.
+            if let session, now.timeIntervalSince(lastSweep) >= 1 || watches.isEmpty {
+                lastSweep = now
+                for id in ((try? store.identifiers()) ?? []).sorted(by: { $0.value < $1.value }) {
+                    guard !seen.contains(id.value),
+                          let record = try? store.record(id),
+                          record.lineage?.root == session else { continue }
+                    // A dispatch that had already ended before this monitor
+                    // started is HISTORY, not an event. Announcing it would tell
+                    // an agent its session had just finished work it finished an
+                    // hour ago.
+                    guard !record.state.isTerminal else {
+                        seen.insert(id.value)
+                        continue
+                    }
+                    if open(id, at: now) != nil { everWatched = true }
                 }
             }
 
-            // THE JUDGEMENT, taken outside this loop. Everything below acts on
-            // it; nothing below re-derives it. `MonitorReading.of` holds the
-            // settled-before-leaving rule and the mirror suppression together,
-            // where a table proves both without a clock.
-            let decision = MonitorReading.of(state: record.state, settlement: record.settlement,
-                                             verdict: record.verdict?.state)
+            for watch in watches where !watch.finished {
+                guard let record = try? store.record(watch.id) else {
+                    say("record unavailable: \(HostileScalars.escaping(watch.id.value))",
+                        about: watch.id, at: now)
+                    return 66
+                }
+                let id = watch.id
 
-            if record.state.isTerminal {
-                if !terminalSeen {
-                    terminalSeen = true
-                    if let verdict = record.verdict {
-                        say("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))",
-                            json: ["verdict": verdict.state.rawValue,
-                                   "strength": verdict.strength.rawValue], at: now)
+                if record.state != watch.observedState, record.state != .queued,
+                   record.state != .launching {
+                    say("state: \(record.state.rawValue)", about: id,
+                        fact: record.state.isTerminal ? nil : .state,
+                        json: ["state": record.state.rawValue], at: now)
+                    watch.observedState = record.state
+                    // Said while the work is STILL RUNNING — `awaiting_input` is
+                    // not terminal, so an unbounded monitor sits through it and a
+                    // caller reading a stream that has gone still needs telling
+                    // the work is waiting on them.
+                    //
+                    // A REQUIREMENT and never a call, exactly as `Status` renders
+                    // it: `reply` refuses without a message only the caller can
+                    // compose, and without a turn for which there is no absent,
+                    // zero, wildcard or latest form.
+                    if record.state == .awaitingInput, let conversation = record.session {
+                        say("awaiting-input: this dispatch is waiting on a reply you compose",
+                            about: id, at: now)
+                        say("awaiting-reply-to-turn: \(conversation.currentTurn)", about: id,
+                            json: ["turn": conversation.currentTurn], at: now)
                     }
                 }
-                if case let .finish(status) = decision {
-                    say("containment: \(record.containment.rawValue)",
-                        json: ["containment": record.containment.rawValue], at: now)
-                    say("settlement: \(record.settlement.rawValue)",
-                        json: ["settlement": record.settlement.rawValue], at: now)
-                    // REPORTED, never gated on: `Registry.seal` returns early
-                    // leaving capture `active` when there was nothing to seal,
-                    // and a monitor waiting for a seal that is not coming would
-                    // wait on a dispatch that ended perfectly well.
-                    say("capture: \(Self.stated(record.capture))",
-                        json: ["capture": Self.stated(record.capture)], at: now)
-                    // The MCP TOOL CALL, in the grammar `Status` mints, because
-                    // `cowork output` is not a command this build has: `monitor`
-                    // is the only argv subcommand there is and every other verb
-                    // is a tool over stdio. Naming a shell command cowork does
-                    // not serve would send a caller to something that exits 78
-                    // on a missing configuration and never does the thing asked.
-                    //
-                    // Always named, unlike `Status`'s, and the difference is
-                    // real: this stream carried no bytes at all, so its reader
-                    // is holding none of the transcript whatever the record says
-                    // about completeness.
-                    let call = DispatchStatus.call(
-                        CoworkTool.output.name, ["id": id.value, "source": "stdout"])
-                    say("next: \(call)",
-                        json: ["tool": CoworkTool.output.name,
-                               "id": HostileScalars.escaping(id.value),
-                               "source": "stdout"],
-                        at: now)
-                    return status
-                }
-            }
 
-            // THE MIRROR VOCABULARY, and the whole of it goes silent the instant
-            // a terminal state is seen. `Registry.settleEvidence` defers
-            // `removeLiveArtifacts`, which deletes `live/` and `.monitors/`
-            // outright — so from settlement there is no account to read, and a
-            // monitor holding on to report settlement would otherwise raise an
-            // alarm about cowork's plumbing at the exact moment everything went
-            // right. Nothing whatever is knowable about a worker from an account
-            // the settle path deleted.
-            //
-            // Nothing is said before the state has been, either: what the mirror
-            // holds is not a header fact, and a build that let one land above the
-            // first `state:` line would be putting it in a place a reader takes
-            // for the header.
-            if decision == .watch(statingMirrorFacts: true), observedState != nil {
+                // WHAT THE WORKER ITSELF SAID, read through the SEALED journal
+                // and nothing else.
+                //
+                // This process has no registry and never will — it is a shell
+                // command reading a store — so the seal is taken from the record
+                // it is already holding, exactly as `Status` takes it. A line in
+                // `messages.jsonl` stamped with anybody else's token is another
+                // dispatch's, and the journal drops it before this loop can see
+                // it. Read BEFORE the ending is acted on, so the last thing a
+                // worker said still reaches the stream when it said it on the way
+                // out.
+                let journal = WorkerJournal.of(id, under: root,
+                                               sealedWith: record.declarationToken)
+                let said = journal.messages()
+                if said.count > watch.saidSoFar {
+                    for message in said[watch.saidSoFar...] {
+                        // ESCAPED through the one profile `Status` uses, which is
+                        // what makes a message unable to forge a line: a newline
+                        // inside it becomes `\u{A}` and stays in this value, so
+                        // `state: succeeded` written by a worker arrives as text
+                        // on a `worker-message` line and never as a line of
+                        // cowork's own.
+                        let text = HostileScalars.escaping(message.text)
+                        say("worker-message: \(message.level.rawValue): \(text)", about: id,
+                            json: ["level": message.level.rawValue, "text": text], at: now)
+                    }
+                    watch.saidSoFar = said.count
+                }
+
+                // AND WHAT IT IS WAITING TO BE TOLD. Only while it is still
+                // there to be answered: the journal outlives the run, so a
+                // question is still in it after the worker has gone, and telling
+                // a caller to answer a dispatch that ended would send them to a
+                // refusal.
+                if !record.state.isTerminal, let asked = journal.pending,
+                   watch.announcedQuestion != asked.number {
+                    watch.announcedQuestion = asked.number
+                    let text = HostileScalars.escaping(asked.text)
+                    say("worker-question: \(text)", about: id,
+                        json: ["text": text, "question": asked.number], at: now)
+                    say("worker-question-id: \(asked.number)", about: id,
+                        json: ["question": asked.number], at: now)
+                    let call = Self.answering(id, question: asked.number)
+                    say("worker-question-answer-with: \(call)", about: id,
+                        json: ["tool": CoworkTool.reply.name,
+                               "id": HostileScalars.escaping(id.value),
+                               "answers_question": asked.number,
+                               "call": call], at: now)
+                    // A QUESTION ENDS A BOUNDED WATCH THE WAY AN ENDING DOES.
+                    //
+                    // The whole point of `--for` is a caller who cannot sit in a
+                    // blocking read: they background this command and come back
+                    // when it exits. A worker stopped on a question is a worker
+                    // that will not move again until this caller moves, so a
+                    // monitor that kept watching would burn the rest of its
+                    // clock watching a thing that cannot change, and the agent
+                    // would learn about the question a minute late or never.
+                    //
+                    // Bounded only. An unbounded watch was asked to see the work
+                    // through and a question is not the end of it.
+                    if bound != nil { return Self.askedOfYou }
+                }
+
+                // THE JUDGEMENT, taken outside this loop. Everything below acts
+                // on it; nothing below re-derives it.
+                let decision = MonitorReading.of(state: record.state,
+                                                 settlement: record.settlement,
+                                                 verdict: record.verdict?.state)
+
+                if record.state.isTerminal {
+                    if !watch.terminalSeen {
+                        watch.terminalSeen = true
+                        if let verdict = record.verdict {
+                            say("verdict: \(verdict.state.rawValue) (\(verdict.strength.rawValue))",
+                                about: id,
+                                json: ["verdict": verdict.state.rawValue,
+                                       "strength": verdict.strength.rawValue], at: now)
+                        }
+                    }
+                    if case let .finish(status) = decision {
+                        say("containment: \(record.containment.rawValue)", about: id,
+                            json: ["containment": record.containment.rawValue], at: now)
+                        say("settlement: \(record.settlement.rawValue)", about: id,
+                            json: ["settlement": record.settlement.rawValue], at: now)
+                        // REPORTED, never gated on: `Registry.seal` returns early
+                        // leaving capture `active` when there was nothing to
+                        // seal, and a monitor waiting for a seal that is not
+                        // coming would wait on a dispatch that ended perfectly
+                        // well.
+                        say("capture: \(Self.stated(record.capture))", about: id,
+                            json: ["capture": Self.stated(record.capture)], at: now)
+                        // The MCP TOOL CALL, in the grammar `Status` mints,
+                        // because `cowork output` is not a command this build
+                        // has: `monitor` is the only argv subcommand there is and
+                        // every other verb is a tool over stdio.
+                        let call = DispatchStatus.call(
+                            CoworkTool.output.name, ["id": id.value, "source": "stdout"])
+                        say("next: \(call)", about: id,
+                            json: ["tool": CoworkTool.output.name,
+                                   "id": HostileScalars.escaping(id.value),
+                                   "source": "stdout"],
+                            at: now)
+                        watch.finished = true
+                        // ONE WORKER'S ENDING ENDS A SINGLE WATCH AND A BOUNDED
+                        // ONE. A caller watching four workers to the end is
+                        // watching four; a caller who supplied a clock cannot
+                        // sit in the read, and the first ending is the news they
+                        // were backgrounded for.
+                        if !naming || bound != nil { return status }
+                        continue
+                    }
+                }
+
+                // THE MIRROR VOCABULARY, and the whole of it goes silent the
+                // instant a terminal state is seen. `Registry.settleEvidence`
+                // defers `removeLiveArtifacts`, which deletes `live/` and
+                // `.monitors/` outright — so from settlement there is no account
+                // to read, and a monitor holding on to report settlement would
+                // otherwise raise an alarm about cowork's plumbing at the exact
+                // moment everything went right.
+                //
+                // Nothing is said before the state has been, either: what the
+                // mirror holds is not a header fact.
+                guard decision == .watch(statingMirrorFacts: true),
+                      watch.observedState != nil else { continue }
+                let live = root.appendingPathComponent(id.value).appendingPathComponent("live")
                 let reading = read(under: live)
                 if let beat = reading.heartbeat {
-                    if beat != lastHeartbeat {
-                        lastHeartbeat = beat
-                        heartbeatMovedAt = now
+                    if beat != watch.lastHeartbeat {
+                        watch.lastHeartbeat = beat
+                        watch.heartbeatMovedAt = now
                     }
                 } else {
                     // No beat to read is not a frozen one. An absent account is
                     // the normal state of a mirror that has not started, and an
                     // account without the field was written by a build that had
                     // no beat to publish.
-                    heartbeatMovedAt = now
+                    watch.heartbeatMovedAt = now
                 }
-                if reading.present, reading.bytes == 0 { sawEmptyMirror = true }
+                if reading.present, reading.bytes == 0 { watch.sawEmptyMirror = true }
                 for (name, account) in [("stdout", reading.stdout), ("stderr", reading.stderr)] {
                     guard let account else { continue }
-                    if quietSince[name]?.bytes != account.bytesRead {
-                        quietSince[name] = (account.bytesRead, now)
+                    if watch.quietSince[name]?.bytes != account.bytesRead {
+                        watch.quietSince[name] = (account.bytesRead, now)
                     }
                 }
                 let stalled = reading.present
-                    && now.timeIntervalSince(heartbeatMovedAt) >= MirrorLiveness.stallAfter
+                    && now.timeIntervalSince(watch.heartbeatMovedAt) >= MirrorLiveness.stallAfter
 
                 // OFF THE CADENCE. A first arrival after a long silence is the
                 // single most informative event in a watch, and holding it to the
@@ -657,33 +902,33 @@ private struct Monitor {
                 // empty account it must have read first. Bytes already in the
                 // mirror when it opened arrived where it was not looking, and
                 // announcing them would date a silence nobody measured.
-                if !announcedArrival, !stalled, sawEmptyMirror, reading.bytes > 0 {
-                    announcedArrival = true
+                if !watch.announcedArrival, !stalled, watch.sawEmptyMirror, reading.bytes > 0 {
+                    watch.announcedArrival = true
                     let channel = (reading.stdout?.bytesRead ?? 0) > 0 ? "stdout" : "stderr"
                     let bytes = channel == "stdout"
                         ? (reading.stdout?.bytesRead ?? 0)
                         : (reading.stderr?.bytesRead ?? 0)
                     say("first-output: \(channel) \(bytes) B after "
                         + "\(Int(now.timeIntervalSince(start)))s of silence",
-                        fact: .output,
+                        about: id, fact: .output,
                         json: ["channel": channel, "bytes": bytes,
                                "after_silence_s": Int(now.timeIntervalSince(start))], at: now)
                 }
 
-                if now >= nextProgress {
-                    nextProgress = now.addingTimeInterval(every)
+                if now >= watch.nextProgress {
+                    watch.nextProgress = now.addingTimeInterval(every)
                     if stalled {
                         // A FROZEN BEAT WINS, and nothing whatever is said about
                         // the worker for this tick. The account is the only
                         // evidence there is, and a mirror that has stopped
                         // publishing is reporting nothing about anybody — a
                         // build that guessed `quiet` here would be calling a
-                        // wedged flusher a silent worker, which is the exact
-                        // confusion this vocabulary exists to end.
+                        // wedged flusher a silent worker.
                         say("mirror-stale: the mirror account did not advance; "
                             + "nothing is known about the worker",
-                            fact: .mirror,
-                            json: ["stalled_for_s": Int(now.timeIntervalSince(heartbeatMovedAt))],
+                            about: id, fact: .mirror,
+                            json: ["stalled_for_s":
+                                    Int(now.timeIntervalSince(watch.heartbeatMovedAt))],
                             at: now)
                     } else if reading.bytes == 0 {
                         // NORMAL, and said out loud. Silence about the ordinary
@@ -691,7 +936,7 @@ private struct Monitor {
                         // and interpreting it is what produced a nine-minute
                         // alarm over a healthy dispatch.
                         say("no output yet: nothing written on either channel",
-                            fact: .output, json: ["stdout": 0, "stderr": 0], at: now)
+                            about: id, fact: .output, json: ["stdout": 0, "stderr": 0], at: now)
                     } else {
                         var text = "output: stdout \(reading.stdout?.bytesRead ?? 0) B"
                             + " stderr \(reading.stderr?.bytesRead ?? 0) B"
@@ -701,18 +946,34 @@ private struct Monitor {
                         // it is still seeing, never from a write it did not
                         // watch.
                         for name in ["stdout", "stderr"] {
-                            guard let seen = quietSince[name], seen.bytes > 0 else { continue }
+                            guard let seen = watch.quietSince[name], seen.bytes > 0 else { continue }
                             let quiet = Int(now.timeIntervalSince(seen.since))
                             if quiet >= 1 { text += "; \(name) quiet \(quiet)s" }
                         }
-                        say(text, fact: .output,
+                        say(text, about: id, fact: .output,
                             json: ["stdout": reading.stdout?.bytesRead ?? 0,
                                    "stderr": reading.stderr?.bytesRead ?? 0,
-                                   "stdout_quiet_s": quietSeconds("stdout", at: now, in: quietSince),
-                                   "stderr_quiet_s": quietSeconds("stderr", at: now, in: quietSince)],
+                                   "stdout_quiet_s": quietSeconds("stdout", at: now,
+                                                                  in: watch.quietSince),
+                                   "stderr_quiet_s": quietSeconds("stderr", at: now,
+                                                                  in: watch.quietSince)],
                             at: now)
                     }
                 }
+            }
+
+            let running = watches.filter { !$0.finished }
+            // EVERY NAMED WORKER SEEN THROUGH. An unbounded watch over several
+            // was asked to watch all of them, so it leaves when the last one has
+            // ended — and a session watch leaves when the session has nothing
+            // left running, which is the only stopping condition a set that can
+            // grow has.
+            if everWatched, running.isEmpty {
+                say("all-ended: every dispatch this monitor watched has ended",
+                    json: ["watched": watches.count], at: now)
+                return watches.allSatisfy { watch in
+                    (try? store.record(watch.id))?.verdict?.state == .succeeded
+                } ? 0 : 1
             }
 
             // AN EXPIRY IS NOT AN ENDING, and this is the one place this command
@@ -723,15 +984,19 @@ private struct Monitor {
             // Only while the work is still going. Once a terminal state is in
             // hand the ending is milliseconds away and abandoning it there would
             // throw away the answer the whole watch was for.
-            if let deadline, !terminalSeen, now >= deadline {
+            if let deadline, now >= deadline, !running.contains(where: { $0.terminalSeen }) {
                 say("bound-expired: the clock ran out, not the work — this dispatch was "
                     + "still running and no ending was established",
-                    json: ["bound_s": bound ?? 0, "state": record.state.rawValue], at: now)
+                    json: ["bound_s": bound ?? 0,
+                           "running": running.count], at: now)
                 return 75
             }
-            if ownerIsGone(for: record) {
+            for watch in running {
+                guard let record = try? store.record(watch.id), ownerIsGone(for: record) else {
+                    continue
+                }
                 say("unreconciled: the dispatch owner is gone; no worker outcome is established",
-                    json: ["state": record.state.rawValue], at: now)
+                    about: watch.id, json: ["state": record.state.rawValue], at: now)
                 return 70
             }
             usleep(100_000)
