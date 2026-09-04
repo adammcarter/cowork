@@ -641,8 +641,13 @@ public extension Listing {
     static var pageSchema: AnswerSchema {
         AnswerSchema([
             .init("dispatches", .list(DispatchRow.schema), required: true),
-            // Only a filtered page owes the caller its proof of progress.
+            // Only a filtered page owes the caller its proof of progress, and
+            // the three lines that say what its search actually did — so a
+            // page of zero rows is never mistaken for an empty store.
             .init("advanced-this-page", .number),
+            .init("matched", .number),
+            .init("examined", .number),
+            .init("more-remain", .boolean),
             // ABSENT is how a traversal ends, here exactly as on the wire.
             .init("cursor", .string),
         ])
@@ -751,6 +756,23 @@ public struct Listing: Sendable {
         /// progress that had not happened. Page-local evidence, never a
         /// traversal total.
         public let advancedThisPage: Int
+        /// How many CONFIRMED matches this page appended. A candidate whose
+        /// membership cowork could not establish is a row and not a match: it
+        /// says so in its own `filter-membership` line, and counting it here
+        /// would let a page of damaged records answer a live question with a
+        /// number. Stated even when it is zero — that zero, beside
+        /// `examinedThisPage` and `moreRemain`, is what stops an empty page
+        /// being read as an empty store.
+        public let matchedThisPage: Int
+        /// How many candidates this call decoded or began evaluating, matched
+        /// or not. What the examination ceiling bounds, and the honest measure
+        /// of how much ground one answer actually covers.
+        public let examinedThisPage: Int
+        /// Whether candidates remain past this page. The same fact the
+        /// cursor's presence carries, said in a word — because a reader
+        /// deciding whether "nothing matched" is final should not have to
+        /// infer it from the presence of an opaque token.
+        public let moreRemain: Bool
     }
 
     /// One page of the human grouping labels carried by currently live
@@ -839,10 +861,9 @@ public struct Listing: Sendable {
         /// the ordinary list budget: the catalogue is a glanceable choice of
         /// labels, never a second unbounded record dump.
         public static let tagPageBytes = pageBytes
-        /// The most candidates one FILTERED call will decode and evaluate
-        /// (the 2026-08-05 list-filtering design, v4).
+        /// The most candidates one FILTERED call will decode and evaluate.
         ///
-        /// The third budget, and the one filtering forced into existence: the
+        /// The third bound, and the one filtering forced into existence: the
         /// row and byte budgets only advance when a row is APPENDED, so a
         /// filter matching nothing over a large root would decode every
         /// record in one call — the page bounded, the scan behind it not.
@@ -851,11 +872,30 @@ public struct Listing: Sendable {
         /// whole-root cost the design records as named debt, unchanged by
         /// filtering.
         ///
-        /// Two hundred and fifty-six: comfortably more than a page of rows
-        /// can ever hold, so a matching stretch is never cut short by it, and
-        /// small enough that a no-match flood is crossed a bounded slice per
-        /// call rather than swallowed whole.
-        public static let examinationBudget = 256
+        /// It was 256, and 256 was wrong. The walk is ordered lexically over
+        /// identifier bytes, which is effectively random with respect to time,
+        /// so a few live records scattered through a large store fall well
+        /// past the first 256 candidates. Measured on a real store: 1,263
+        /// records, three of them running, and the first page of a
+        /// `state: running` filter returned zero rows and a cursor. Correct
+        /// by the old rule; read by every caller as "nothing is running", and
+        /// wrong as an answer.
+        ///
+        /// So this is now a CEILING rather than a budget: the only examination
+        /// stop, reached long after the row cap, the byte budget or the
+        /// candidates running out would have ended an ordinary page. A call
+        /// keeps looking until it has something to say.
+        ///
+        /// Four thousand and ninety-six, from the cost the bound actually
+        /// guards. On that same store: enumerating 1,263 directories takes
+        /// 1 ms, `stat`ing them all 2 ms, and decoding 256 records 14 ms — so
+        /// decoding the whole store is about 70 ms, and 4,096 decodes is
+        /// roughly a fifth of a second. That is the worst a single call can
+        /// cost over a store three times the size of any seen in practice,
+        /// and it is well inside what a caller waits for one answer. A root
+        /// larger still is paged rather than swallowed, which is what the
+        /// ceiling is for.
+        public static let examinationCeiling = 4096
     }
 
     private let records: FileSystemDispatchRecords
@@ -952,14 +992,19 @@ public struct Listing: Sendable {
     /// enumeration, same sort, same seek, one decode per candidate — plus the
     /// two things a filter forces: a third budget and observable progress.
     ///
-    /// The examination budget bounds how many candidates one call will decode
-    /// and evaluate, because the row and byte budgets only move when a row is
-    /// appended and a filter matching nothing would otherwise decode the
-    /// whole root in one call. Its consequence is the shape the unfiltered
-    /// contract forbids: a page of zero rows WITH a cursor. That is progress
-    /// here, not the old stall, and the page proves it — `advancedThisPage`
-    /// counts the candidates the cursor actually crossed, so a caller can
-    /// watch the scan advance through ground that matched nothing.
+    /// A filtered call KEEPS EXAMINING UNTIL IT HAS SOMETHING TO SAY. It ends
+    /// on the row cap, on the page byte budget, when the candidates run out,
+    /// or — and only then — at the examination ceiling, which bounds how many
+    /// candidates one call will decode and evaluate because the row and byte
+    /// budgets only move when a row is appended and a filter matching nothing
+    /// would otherwise decode an unbounded root in one call.
+    ///
+    /// The ceiling's consequence is the shape the unfiltered contract forbids:
+    /// a page of zero rows WITH a cursor. That is the ceiling and not a stall,
+    /// and the page says so three ways — `matchedThisPage` states the zero,
+    /// `examinedThisPage` says how much ground the call actually covered, and
+    /// `advancedThisPage` counts the candidates the cursor crossed — so no
+    /// caller can read an empty page as an empty store.
     public func filteredPage(_ filter: ListFilter, after token: String? = nil,
                              maxRows: Int? = nil) throws -> FilteredPage {
         if let maxRows, maxRows < 1 {
@@ -994,6 +1039,10 @@ public struct Listing: Sendable {
         // `examined` exactly once: a row that did not fit the page stays
         // before the cursor, examined and not advanced.
         var advanced = 0
+        // Confirmed matches appended to THIS page. Stated even when it is
+        // zero, because "zero matched here" and "nothing matches anywhere"
+        // are different answers and an empty rows array says neither.
+        var matched = 0
         // Where the continuation resumes from: the last candidate crossed —
         // discarded as definitively false, or appended. Never a candidate
         // merely examined.
@@ -1002,7 +1051,11 @@ public struct Listing: Sendable {
         var index = 0
         walk: while index < candidates.count {
             if !rows.isEmpty, rows.count >= rowCap { break }
-            if examined >= Bound.examinationBudget { break }
+            // The ONLY examination stop, and deliberately not a soft one: a
+            // rule that also stopped once the page had rows would return the
+            // first match and leave the rest of a scattered handful behind,
+            // which is the same wrong answer in a smaller size.
+            if examined >= Bound.examinationCeiling { break }
             let candidate = candidates[index]
 
             // The identifier predicate is decided from the validated
@@ -1057,6 +1110,11 @@ public struct Listing: Sendable {
                 // instead of into a fight between two budgets.
                 if !rows.isEmpty, spentBytes + cost > Bound.pageBytes { break walk }
                 rows.append(filtered)
+                // CONFIRMED only. A candidate cowork could not decide about is
+                // a row on the page and says so in its own lines; counting it
+                // here would let a page of damage answer "what is running?"
+                // with a number.
+                if unknownFields == nil { matched += 1 }
                 spentBytes += cost
                 advanced += 1
                 lastCrossed = candidate.value
@@ -1072,7 +1130,9 @@ public struct Listing: Sendable {
         let nextCursor = more
             ? lastCrossed.map { mintFiltered(after: $0, under: filter) }
             : nil
-        return FilteredPage(rows: rows, nextCursor: nextCursor, advancedThisPage: advanced)
+        return FilteredPage(rows: rows, nextCursor: nextCursor, advancedThisPage: advanced,
+                            matchedThisPage: matched, examinedThisPage: examined,
+                            moreRemain: more)
     }
 
 //: @use-case:dispatch.tags.can_be_discovered_and_filtered_as_current_groups

@@ -210,6 +210,14 @@ struct FilteringNarrowsTheListingJourney {
         // vocabulary, nothing for an existing consumer to trip on.
         #expect(page.advanced == nil && !page.raw.contains("advanced-this-page"),
                 "an unfiltered page carries no progress line: \(page.raw)")
+        // The same for the three lines a filtered page states about its search:
+        // an unfiltered traversal has no filter, so it has nothing to report
+        // about one, and an existing consumer meets exactly what shipped.
+        #expect(page.matched == nil && page.examined == nil && page.moreRemain == nil,
+                "an unfiltered page states no search of its own: \(page.raw)")
+        #expect(!page.raw.contains("matched:") && !page.raw.contains("examined:")
+            && !page.raw.contains("more-remain:"),
+                "and its text is byte-for-byte the shipped grammar: \(page.raw)")
         #expect(!page.raw.contains("filter-membership")
             && !page.raw.contains("filter-unknown-fields"),
                 "an unfiltered page carries no filter vocabulary: \(page.raw)")
