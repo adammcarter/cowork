@@ -78,9 +78,9 @@ struct ConfigurationTests {
     @Test func `reads the real example configuration end to end`() throws {
         let file = try Configuration.read(contentsOf: DescriptorTests.exampleConfigPath)
 
-        #expect(file.backends.keys.sorted() == ["claude", "codex", "grok", "opencode"],
+        #expect(file.backends.keys.sorted() == ["claude", "codex", "grok", "opencode", "opencode-multi"],
                 "a reviewed delivery is admitted as a backend, never hidden as unbuilt")
-        #expect(file.providers.keys.sorted() == ["anthropic", "local"])
+        #expect(file.providers.keys.sorted() == ["anthropic", "local", "nvidia", "omlx"])
     }
 
     @Test func `a stream-json delivery is admitted while a misspelling is still refused`() throws {

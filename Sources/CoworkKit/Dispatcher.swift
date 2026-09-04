@@ -180,6 +180,19 @@ public struct Dispatcher: Sendable {
             /// baked with and answer as though the caller's model had been
             /// honoured.
             case modelNotDeclared(named: String, row: String)
+            /// A dispatch to a provider-fronting row named a provider that
+            /// row does not front. Carries the list it DOES front, so the
+            /// caller is told the answer rather than sent to read the file.
+            case providerNotFronted(named: String, row: String, provider: String,
+                                    fronted: [String])
+            /// A bare dispatch to a provider-fronting row.
+            ///
+            /// Refused rather than run with no credential. A harness fronting
+            /// several providers has a default of its own, and running it there
+            /// is a choice of provider — and therefore of account, of billing
+            /// and of which key would have been needed — that the caller did
+            /// not make. Cowork does not make it for them.
+            case providerRequired(named: String, fronted: [String])
             /// An effort was named against a row that declares no `effort_args`.
             /// The model's twin, and refused for the same reason: dropping it
             /// would run the row at whatever effort it was baked with while the
@@ -510,6 +523,21 @@ public struct Dispatcher: Sendable {
                 `model_args`, so there is nowhere to put one. Cowork will not drop it and run \
                 whatever the row was baked with — dispatch \(row) on its own, or give the row a \
                 `model_args` naming `{model}`.
+                """
+            case let .refused(.providerNotFronted(named, row, provider, fronted)):
+                """
+                dispatch.provider_not_fronted: \(named) names the provider \(provider), and \
+                \(row) does not front it. It fronts: \(fronted.joined(separator: ", ")). \
+                Nothing was started — a worker handed no credential, or somebody else's, is \
+                worse than a refusal that names the fix.
+                """
+            case let .refused(.providerRequired(named, fronted)):
+                """
+                dispatch.provider_required: \(named) fronts several providers, so there is no \
+                concrete backend until a caller names one — and the key the worker is handed \
+                depends on which. Dispatch \(named)/<provider>/<model> instead, naming one of: \
+                \(fronted.joined(separator: ", ")). Nothing was started: cowork will not pick a \
+                provider, and therefore an account and a key, that nobody chose.
                 """
             case let .refused(.effortNotDeclared(named, row)):
                 """
@@ -1053,6 +1081,10 @@ public struct Dispatcher: Sendable {
         // credential, and no executable and no argv anywhere in it.
         var backend: Descriptor
         let route: DispatchRoute
+        // WHICH ROW, and WHICH MODEL, as the route decided them — the two the
+        // credential gate needs to pick a fronted provider's key.
+        var dispatchRow = name
+        var dispatchModel: String?
         switch BackendResolution.of(name, in: configuration) {
         case let .endpointWithoutModel(provider):
             guard offeredProviders.contains(provider) else {
@@ -1086,6 +1118,7 @@ public struct Dispatcher: Sendable {
             // and record it as one somebody named — and it does not: the route
             // stays `exactCLI` and `status` shows no model line.
             (backend, route) = (descriptor, .exactCLI)
+            dispatchRow = row
         case let .notRunnable(row, because):
             if let visible, !visible.contains(row) {
                 throw .refused(.maskedBackend(named: row, visible: offered))
@@ -1116,6 +1149,7 @@ public struct Dispatcher: Sendable {
                                               visible: (offered + nameable).sorted()))
             }
             (backend, route) = (descriptor, .modelCLI(row: row, model: model))
+            (dispatchRow, dispatchModel) = (row, model)
         case let .cliModelNotRunnable(row, because):
             throw .refused(.backendNotRunnable(named: row, because: because))
         case .absent:
@@ -1126,7 +1160,8 @@ public struct Dispatcher: Sendable {
         // any task disclosure. Order is not optional (ADR 006 clause 9):
         // protected destination first (no credential interaction), then
         // resolve, then place the secret in the child environment only.
-        backend = try admittingCLICredential(into: backend, named: name)
+        backend = try admittingCLICredential(into: backend, named: name,
+                                             rowName: dispatchRow, model: dispatchModel)
         // Beside the interactive refusal below and for the same reason: ahead
         // of every side effect. For a backend carrying its task in argv the
         // SPAWN is the disclosure, and no later refusal takes it back.
@@ -1176,7 +1211,16 @@ public struct Dispatcher: Sendable {
         // asks a question only that gate can answer: `resolvedCredential` is
         // read off the descriptor `admittingCLICredential` returned, which is
         // the one that actually holds what cowork resolved for this launch.
-        let attachment = configuration.attachment(of: name, asked: workers)
+        // BY THE ROW, never by the dispatched name. A model-aware dispatch is
+        // named `row/model`, which is not a key in the configuration and never
+        // was — so asking by the whole name found no row, fell through to
+        // `[general]`, and every model-aware row that had written
+        // `workers.attachment = "detached"` ran ATTACHED with nothing saying so.
+        // Measured 2026-09-04 by the provider-fronting suite, which needed a
+        // detached run to see the frozen credential reference. Same class of
+        // bug as the one `launchTurn` already carries a note about, at a
+        // different site.
+        let attachment = configuration.attachment(of: dispatchRow, asked: workers)
         if attachment == .detached {
             // A credentialled row detaches like any other now. Its worker
             // writes into a file the ring never sees, and the sealed generation
@@ -1369,6 +1413,41 @@ public struct Dispatcher: Sendable {
         return resolved
     }
 
+    /// Fill in WHICH provider's credential a provider-fronting row's dispatch
+    /// is about, or refuse by name before any side effect.
+    ///
+    /// The provider is the first segment OF THE MODEL:
+    /// `opencode/nvidia/nemotron` is the row `opencode` and the model
+    /// `nvidia/nemotron`, exactly as every other model-aware row splits, and
+    /// the provider is read out of the model rather than out of a third
+    /// segment cowork invented. So the model still reaches `{model}` whole,
+    /// which is what a harness like opencode actually wants.
+    ///
+    /// A row fronting nothing is handed back untouched, which is what makes
+    /// this a no-op for every row that existed yesterday.
+    private func frontingProvider(of row: Descriptor, named name: String,
+                                  rowName: String,
+                                  model: String?) throws(Failure) -> Descriptor {
+        guard row.frontsProviders else { return row }
+        // Rule 6. A bare dispatch has no provider to pick.
+        guard let model, let split = ModelBackend(model) else {
+            throw .refused(.providerRequired(named: name, fronted: row.frontedProviders))
+        }
+        guard row.frontedProviders.contains(split.provider) else {
+            throw .refused(.providerNotFronted(named: name, row: rowName,
+                                               provider: split.provider,
+                                               fronted: row.frontedProviders))
+        }
+        // Guaranteed by the load-time membership check, so a miss here is
+        // cowork's own bug rather than the file's — and it is still refused
+        // rather than dispatched without the key it was supposed to carry.
+        guard let provider = configuration.providers[split.provider] else {
+            throw .refused(.unusableConfiguration(
+                "cli.\(rowName) fronts \(split.provider), which is no longer a configured provider"))
+        }
+        return row.fronting(provider)
+    }
+
     /// Resolve a CLI row's declared credential into the child environment, or
     /// refuse before any side effect.
     ///
@@ -1376,10 +1455,21 @@ public struct Dispatcher: Sendable {
     /// absence-vs-fault discrimination, and keeps the destination check ahead
     /// of any credential source interaction so a protected key cannot become a
     /// timing oracle for whether a secret exists.
+    /// - Parameter model: the model this dispatch named, whole — `nil` for a
+    ///   bare one. It is what SELECTS the credential on a provider-fronting
+    ///   row, and it is a parameter rather than a second function so that no
+    ///   caller can re-admit a credential without answering the question. The
+    ///   three sites are a fresh dispatch, a follow-up and turn N+1 of a
+    ///   conversation, and a fix that reached only the first would hand turn 2
+    ///   of an opencode conversation no key at all.
     private func admittingCLICredential(
-        into backend: Descriptor,
-        named name: String
+        into row: Descriptor,
+        named name: String,
+        rowName: String,
+        model: String?
     ) throws(Failure) -> Descriptor {
+        let backend = try frontingProvider(of: row, named: name,
+                                           rowName: rowName, model: model)
         // The three steps live on `Descriptor` now, because a models listing
         // starts a process for a row too and two copies of this order is how
         // one of them comes to resolve a secret before checking where it is
@@ -2250,7 +2340,8 @@ public struct Dispatcher: Sendable {
         // today's file, so the secret is resolved here rather than trusted out
         // of a predecessor, and a missing or protected destination still
         // refuses before anything is launched.
-        backend = try admittingCLICredential(into: backend, named: record.backend)
+        backend = try admittingCLICredential(into: backend, named: record.backend,
+                                             rowName: row, model: record.route.storedModel)
         // The same gate the ordinary dispatch makes, in the same position:
         // after the row is known and the credential admitted, and before any
         // side effect. ADR 025 clause 2 is the whole of it — a backend whose
@@ -2688,7 +2779,9 @@ extension Dispatcher: SessionTurnLauncher {
             guard let row = configuration.backends[rowName] else {
                 return .failed("\(rowName) is no longer a configured backend")
             }
-            backend = try admittingCLICredential(into: row, named: record.backend)
+            backend = try admittingCLICredential(into: row, named: record.backend,
+                                                 rowName: rowName,
+                                                 model: record.route.storedModel)
         } catch {
             return .failed("\(record.backend) cannot be launched now: \(error)")
         }

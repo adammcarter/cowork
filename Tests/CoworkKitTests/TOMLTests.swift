@@ -167,7 +167,7 @@ struct TOMLTests {
     @Test func `reads the real example configuration without refusing any of it`() throws {
         let document = try CoworkTOML.read(contentsOf: DescriptorTests.exampleConfigPath)
 
-        #expect(document["cli"]?.table?.keys.sorted() == ["claude", "codex", "grok", "opencode"])
-        #expect(document["provider"]?.table?.keys.sorted() == ["anthropic", "local"])
+        #expect(document["cli"]?.table?.keys.sorted() == ["claude", "codex", "grok", "opencode", "opencode-multi"])
+        #expect(document["provider"]?.table?.keys.sorted() == ["anthropic", "local", "nvidia", "omlx"])
     }
 }

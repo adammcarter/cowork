@@ -224,6 +224,23 @@ public struct Hands: Sendable {
                 attempts: [])
         }
 
+        // A PROVIDER-FRONTING ROW NEEDS A MODEL, because proving is a dispatch
+        // and a bare dispatch to such a row is refused — there is no provider to
+        // pick, and therefore no key the probe worker could be handed. Said as
+        // `not_attempted` rather than run and reported `not_proven`: cowork did
+        // not look, and reporting a harness unable to write a file it was never
+        // asked to write is a false statement about the harness. Prove
+        // `opencode/<provider>/<model>` instead, which reaches the probe below
+        // exactly as any other model-bearing name does.
+        if configuration.backends[row]?.frontsProviders == true, ModelBackend(name) == nil {
+            return render(
+                name: name,
+                transport: "cli",
+                hands: "not_attempted",
+                basis: "provider_required",
+                attempts: [])
+        }
+
         // Accepted CLI row — run the probe with the full asked-for name so a
         // model-bearing row reaches dispatch as `row/model`. Stop at first proof.
         let attempts = await probeCLI(named: name)
