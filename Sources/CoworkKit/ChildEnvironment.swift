@@ -80,6 +80,33 @@ public enum ChildEnvironment {
         protectedExactly.contains(key) || protectedPrefixes.contains { key.hasPrefix($0) }
     }
 
+    /// Why an environment key SOMEBODY SUPPLIED may not be admitted, or `nil`
+    /// when it may.
+    ///
+    /// The two locks in one place, because there are now two roads to them. A
+    /// `[cli.*.env]` or `[mcp.*.env]` entry meets them at LOAD, where the person
+    /// who wrote the line is the one who sees the refusal; an entry a DISPATCH
+    /// supplies inline meets them at resolve, before anything is spawned. One
+    /// function rather than a copy per road, on this codebase's own rule: two
+    /// spellings of a security check are two things that can come to differ, and
+    /// the one that drifts is the one nobody is reading.
+    public enum NotAdmitted: Equatable, Sendable {
+        /// ADR 006 clause 6: this key decides what runs, who it runs as, or what
+        /// is loaded into the process before its own code.
+        case protectedKey
+        /// ADR 006 clause 1: a literal secret, refused by the name it was
+        /// written under, with the credential pair that should carry it instead.
+        case credentialShaped(instead: String)
+    }
+
+    public static func notAdmitting(_ key: String) -> NotAdmitted? {
+        if isProtected(key) { return .protectedKey }
+        if CredentialShapedName.isACredentialEnvironmentName(key) {
+            return .credentialShaped(instead: CredentialShapedName.theCredentialPair(naming: key))
+        }
+        return nil
+    }
+
     /// The child's environment: the allow-list, then what the backend declared.
     ///
     /// `host` is cowork's own environment, passed in rather than read here so

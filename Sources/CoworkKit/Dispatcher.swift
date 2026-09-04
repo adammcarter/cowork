@@ -210,6 +210,24 @@ public struct Dispatcher: Sendable {
             /// for the server, and a caller who wrote it twice meant something
             /// cowork cannot guess.
             case toolServerNamedTwice(named: String)
+            /// An inline environment key that decides what runs, who it runs
+            /// as, or what is loaded before the server's own code. Refused by
+            /// the same rule and through the same function a `[mcp.*.env]` line
+            /// meets at load: a dispatch handing a server
+            /// `DYLD_INSERT_LIBRARIES` is defining what runs, which is the one
+            /// thing a dispatch may never do.
+            case toolServerEnvironmentProtected(named: String, key: String)
+            /// An inline environment key shaped like a credential. Refused
+            /// because on the repeated-flag route the value WILL be in argv,
+            /// which every process running as this user can read — and a tool
+            /// argument is logged besides. ADR 006 clause 1's answer, on the
+            /// newest road to it.
+            case toolServerEnvironmentCarriesASecret(named: String, key: String, instead: String)
+            /// More inline environment than a request may carry. This text is
+            /// worker-supplied and it is written into a durable record every
+            /// later process reads, so it is bounded where it arrives rather
+            /// than trusted because it came from an agent.
+            case toolServerEnvironmentTooLarge(named: String, because: String)
             /// A named server carries an environment and the row has no way to
             /// deliver one.
             ///
@@ -537,6 +555,31 @@ public struct Dispatcher: Sendable {
                 passes one entry at a time. Cowork will not start the server without the \
                 variables it was declared with: it would fail inside the worker and look like a \
                 broken tool.
+                """
+            case let .refused(.toolServerEnvironmentProtected(named, key)):
+                """
+                dispatch.tool_server_environment_protected: \(key) may not be set on the MCP \
+                server \(named). A dispatch may point a declared server at its own project — \
+                `ORACLE_ROOT_DIR`, `ORACLE_AGENT`, any ordinary variable — but this key decides \
+                what runs, who it runs as, or what is loaded before the server's own code, and \
+                setting it would be DEFINING the server rather than naming it. The same key is \
+                refused in `[mcp.<name>.env]` at load, by the same rule. Nothing was started.
+                """
+            case let .refused(.toolServerEnvironmentCarriesASecret(named, key, instead)):
+                """
+                dispatch.tool_server_environment_carries_a_secret: \(key) looks like a \
+                credential, so it is refused on the MCP server \(named) rather than carried. A \
+                value sent here rides in a tool argument that is logged, and on a repeated-flag \
+                harness it lands in an argv every process running as this user can read. Declare \
+                it in the owner's own configuration as \(instead) instead. Nothing was started.
+                """
+            case let .refused(.toolServerEnvironmentTooLarge(named, because)):
+                """
+                dispatch.tool_server_environment_too_large: the environment for the MCP server \
+                \(named) is \(because). An inline environment points a declared server at this \
+                piece of work — a project root, an agent's name, a mode word — and it is \
+                written into this dispatch's durable record, so it is bounded. Nothing was \
+                started.
                 """
             case .refused(.teardownNeedsProvisionedWorkspace):
                 """
@@ -894,15 +937,18 @@ public struct Dispatcher: Sendable {
         /// by name against a row that declares no `effort_args`, never dropped:
         /// a caller who chose must not get whatever the row was baked with.
         effort: String? = nil,
-        /// WHICH MCP TOOL SERVERS this worker gets, BY NAME.
+        /// WHICH MCP TOOL SERVERS this worker gets, BY NAME — and, for a caller
+        /// that needs this server pointed at this piece of work, the environment
+        /// values to merge over the declaration's own for this dispatch alone.
         ///
-        /// Names the owner already declared in `[mcp.<name>]`, and nothing else:
-        /// a dispatch may never carry a command, an argument array or an
-        /// environment, because an argument that could would let any agent able
-        /// to dispatch — including one that has read a poisoned file — make
-        /// cowork run anything as the user. EMPTY is the standing answer and
-        /// cowork invents no set of its own.
-        toolServers: [String] = [],
+        /// Names the owner already declared in `[mcp.<name>]`, and never a
+        /// definition: a dispatch may not carry a command or an argument array,
+        /// because an argument that could would let any agent able to dispatch —
+        /// including one that has read a poisoned file — make cowork run
+        /// anything as the user. An inline environment is not that loophole; it
+        /// meets the same two locks a declared one meets at load. EMPTY is the
+        /// standing answer and cowork invents no set of its own.
+        toolServers: [ToolServerRequest] = [],
         standing: String? = nil,
         teardown: TeardownRequest? = nil,
         /// WHAT THIS DISPATCH IS FOR, in the handing-over caller's words — five
@@ -1229,6 +1275,7 @@ public struct Dispatcher: Sendable {
                                 driver: driver, standing: prose, continuation: continuation,
                                 resuming: nil, route: route, effort: effort,
                                 toolServers: resolvedToolServers,
+                                requested: toolServers,
                                 id: provisioned?.workspace.id,
                                 rollbackProvisioned: provisioned,
                                 teardown: declaredTeardown,
@@ -1255,7 +1302,7 @@ public struct Dispatcher: Sendable {
     /// fewer tools than were asked for looks exactly like a model choosing not
     /// to use them.
     private func resolvingToolServers(
-        _ named: [String], for backend: Descriptor, named name: String, row: String
+        _ named: [ToolServerRequest], for backend: Descriptor, named name: String, row: String
     ) throws(Failure) -> [(name: String, server: ToolServer)] {
         // THE WORKER'S OWN VOICE, first and always, on every row that can
         // carry a server. Not opted into and not nameable: a dispatch that
@@ -1270,7 +1317,25 @@ public struct Dispatcher: Sendable {
         guard backend.takesToolServers else {
             throw .refused(.toolServersNotDeclared(named: name, row: row))
         }
-        for server in named {
+        for request in named {
+            let server = request.name
+            // The request's own shape first, and the NAME's refusal before the
+            // environment's: a caller who mistyped a name has one thing wrong,
+            // and being told about a key in an entry that was never going to
+            // resolve sends them to the wrong line.
+            switch request.notHonoured() {
+            case .notOneServer:
+                throw .refused(.toolServerUnknown(
+                    named: server, declared: configuration.toolServers.keys.sorted()))
+            case let .keyNotAdmitted(key, .protectedKey):
+                throw .refused(.toolServerEnvironmentProtected(named: server, key: key))
+            case let .keyNotAdmitted(key, .credentialShaped(instead)):
+                throw .refused(.toolServerEnvironmentCarriesASecret(
+                    named: server, key: key, instead: instead))
+            case let .tooLarge(because):
+                throw .refused(.toolServerEnvironmentTooLarge(named: server, because: because))
+            case .none: break
+            }
             guard !resolved.contains(where: { $0.name == server }) else {
                 throw .refused(.toolServerNamedTwice(named: server))
             }
@@ -1285,14 +1350,21 @@ public struct Dispatcher: Sendable {
                 throw .refused(.toolServerUnknown(
                     named: server, declared: configuration.toolServers.keys.sorted()))
             }
+            // The declaration, pointed where this dispatch asked. Merged BEFORE
+            // the carry check below, because it is the merged environment the
+            // row has to be able to deliver: a declaration with none plus an
+            // inline one is still an environment, and a row with nowhere to put
+            // it must refuse rather than serve a server the caller's own values
+            // never reached.
+            let pointed = request.merged(over: declared)
             // An environment nothing can carry. Refused rather than delivered
             // empty: a server started without the variables it was declared with
             // fails inside the worker, where the failure reads as a broken tool
             // rather than as a row missing a key.
-            guard declared.environment.isEmpty || backend.carriesToolServerEnvironment else {
+            guard pointed.environment.isEmpty || backend.carriesToolServerEnvironment else {
                 throw .refused(.toolServerEnvironmentNotCarried(named: server, row: row))
             }
-            resolved.append((server, declared))
+            resolved.append((server, pointed))
         }
         return resolved
     }
@@ -1442,6 +1514,14 @@ public struct Dispatcher: Sendable {
         /// that writes the record, and everything it writes was decided once, by
         /// whoever knew.
         toolServers: [(name: String, server: ToolServer)] = [],
+        /// What the CALLER asked for, beside what that resolved to. The
+        /// resolution is what the worker is handed; this is what the record
+        /// keeps, and they are deliberately not the same thing — a resolved
+        /// server carries the owner's command and his declared environment
+        /// merged with the caller's, and writing that down would freeze a copy
+        /// of his file into a record that must never be a second place a server
+        /// is defined.
+        requested: [ToolServerRequest] = [],
         id dispatchID: DispatchID? = nil,
         rollbackProvisioned provisioned: (root: WorkspaceRoot, workspace: ProvisionedWorkspace)? = nil,
         teardown: TeardownDeclaration? = nil,
@@ -1546,12 +1626,13 @@ public struct Dispatcher: Sendable {
                                // `backend` afterwards is reconstruction, and
                                // reconstruction can disagree with what ran.
                                effort: effort,
-                               // NAMES only. What each server IS lives in the
-                               // owner's own file, and a record that carried
-                               // commands would be a second place one could be
-                               // defined — one edit away from being a place one
-                               // could be REdefined.
-                               toolServers: toolServers.map(\.name),
+                               // WHAT WAS ASKED FOR: names, and the overrides a
+                               // caller supplied. Never the resolution — a
+                               // record that carried commands, or the owner's
+                               // own declared values, would be a second place a
+                               // server could be defined, one edit away from
+                               // being a place one could be REdefined.
+                               toolServers: requested,
                                route: route,
                                // Whether COWORK created this directory, and the
                                // teardown the caller declared over it — both
@@ -2311,6 +2392,11 @@ public struct Dispatcher: Sendable {
             // meet rather than launched quietly without them.
             toolServers: try resolvingToolServers(record.toolServers, for: backend,
                                                   named: record.backend, row: row),
+            // Handed down whole, overrides included: the successor is doing the
+            // predecessor's work, and a project quietly lost between one
+            // dispatch and its follow-up is exactly the silent omission this
+            // feature refuses everywhere else.
+            requested: record.toolServers,
             // WHAT THE NEW WORK IS FOR, handed down. It was validated at the
             // top of this call and then never passed on, so every dispatch
             // `resume` minted was sealed with `intent: null` however carefully

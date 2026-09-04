@@ -147,18 +147,28 @@ public struct DispatchRecord: Equatable, Sendable {
     /// WHICH TOOL SERVERS this dispatch's worker was given, in the order the
     /// caller named them.
     ///
-    /// NAMES, and only names. What each one IS lives in the owner's own
-    /// `[mcp.<name>]` table, and a record that carried commands and environments
-    /// would be a second place a server could be defined — readable by anything
-    /// that reads records, and one edit away from being a place a server could
-    /// be REdefined. A dispatch names a server; it never defines one, and that
-    /// holds for the durable evidence as much as for the argument.
+    /// NAMES, and — where the caller pointed one at its own project — the
+    /// environment values it asked be MERGED over the declaration's. What a
+    /// server IS still lives only in the owner's own `[mcp.<name>]` table: no
+    /// command and no argument array is ever written here, because a record that
+    /// carried those would be a second place a server could be defined — readable
+    /// by anything that reads records, and one edit away from being a place a
+    /// server could be REdefined.
+    ///
+    /// An override is not that, and the difference is what makes it safe to
+    /// store. It cannot say what runs; it re-meets `ChildEnvironment.notAdmitting`
+    /// every time this record is resolved, including on resume; and it is bounded
+    /// where it arrives, because it is worker-supplied text flowing into every
+    /// later reader. Storing it is what keeps a RESUME honest: a follow-up
+    /// re-resolves from this field, and a predecessor's project silently lost
+    /// between turns is exactly the quiet failure this feature refuses
+    /// everywhere else.
     ///
     /// Beside `effort` and for the same reason: it qualifies a run whose worker
     /// is already chosen, and it is an optional field an older reader ignores.
     /// Empty is a dispatch that named none, which is every record written before
     /// this existed.
-    public private(set) var toolServers: [String]
+    public private(set) var toolServers: [ToolServerRequest]
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran, decided once at
     /// dispatch and never derived again.
     ///
@@ -417,7 +427,7 @@ public struct DispatchRecord: Equatable, Sendable {
                 capture: CaptureState? = .active, standing: StandingEvidence? = nil,
                 continuation: ContinuationEvidence? = nil,
                 effort: String? = nil,
-                toolServers: [String] = [],
+                toolServers: [ToolServerRequest] = [],
                 route: DispatchRoute = .exactCLI,
                 provisioned: Bool = false,
                 teardown: TeardownDeclaration? = nil,

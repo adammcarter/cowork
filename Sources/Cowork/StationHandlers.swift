@@ -188,36 +188,31 @@ extension Station {
         // choice is read, so `dispatch` and every role tool cannot come to
         // differ about what an absent key means — absent is NO servers, and
         // cowork invents none.
-        let toolServers: [String]
+        let toolServers: [ToolServerRequest]
         switch arguments["tool_servers"] {
         case .none: toolServers = []
         case let .array(values)?:
-            var named: [String] = []
+            var named: [ToolServerRequest] = []
             for value in values {
-                guard case let .string(name) = value else {
-                    return .refused(failed("refused",
-                                           "\(tool) needs tool_servers as an array of the NAMES "
-                                           + "of servers declared in your configuration"))
+                switch toolServerRequest(from: value, for: tool) {
+                case let .request(request): named.append(request)
+                case let .refused(result): return .refused(result)
                 }
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else {
-                    return .refused(failed("refused",
-                                           "\(tool) has a blank tool server name; omit "
-                                           + "tool_servers when the worker needs none"))
-                }
-                named.append(trimmed)
             }
             toolServers = named
         default:
-            // An OBJECT is the mistake worth naming, because it is the mistake a
-            // capable caller makes: they know what an MCP server definition looks
-            // like and reach for one. The answer is that cowork will not take a
-            // definition from a dispatch at all — see the argument's description.
+            // A bare OBJECT here is the mistake worth naming, because it is the
+            // mistake a capable caller makes: they know what an MCP server
+            // DEFINITION looks like and send one. The answer is unchanged now
+            // that an element may be an object — an element names a server and
+            // says where to point it; it still never defines one.
             return .refused(failed("refused",
-                                   "\(tool) needs tool_servers as an array of NAMES, or not at "
-                                   + "all. A dispatch names a server your configuration already "
-                                   + "declares; it never defines one, so a command, an argument "
-                                   + "list or an environment sent here is refused rather than run"))
+                                   "\(tool) needs tool_servers as an ARRAY, or not at all. A "
+                                   + "dispatch names a server your configuration already "
+                                   + "declares; it never defines one, so a command or an "
+                                   + "argument list sent here is refused rather than run. Each "
+                                   + "element is a NAME, or {\"name\": \"oracle\", \"env\": {…}} "
+                                   + "to point that declared server at this piece of work"))
         }
 
         let standing: String?
@@ -1319,6 +1314,15 @@ extension Station {
                      fact and one never implies the other. Every `*-display` field is a rendering of \
                      a configured value, hostile characters shown as visible escapes, \
                      and never an operational value.
+
+                     `tool-servers` names every MCP server this configuration declares, and \
+                     each row's own `tool-servers:` says whether it can carry one. A dispatch \
+                     NAMES one of those — and where this piece of work needs the server pointed \
+                     at its own project, the entry may be an object instead: \
+                     `{"name": "oracle", "env": {"ORACLE_ROOT_DIR": "…"}}`, whose environment is \
+                     merged over the declaration's for that dispatch alone. A `command` or an \
+                     `args` sent there is refused by name — one declaration, many projects, and \
+                     still nothing a dispatch can define.
 
                      Its two siblings answer different questions: `backend_models` asks \
                      each endpoint which models it offers, and `backend_prove` runs a \

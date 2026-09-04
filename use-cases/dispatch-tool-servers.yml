@@ -152,3 +152,54 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project
+    title: A dispatch points a declared server at its own project, without a second declaration
+    lifecycle: active
+    value_tier: high
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tool-servers, configuration, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: request, ref: "2026-09-04 the owner — \"our mcp args should be objects so agents can dispatch from a simple name (which uses the default/config values) or full override eg can pass in the mcp name and any other properties inline eg ORACLE_ROOT_DIR\""}
+          - {kind: adr, ref: "002 — the local single-user threat model: a dispatch argument that could define a program to run is an execution primitive handed to anything that can dispatch"}
+          - {kind: adr, ref: "006 clause 1 and clause 6 — a literal secret and a key that decides what runs are each refused by name, wherever the environment entry was written"}
+    actor: An agent dispatching work in a project the owner's declaration does not point at
+    intent: >-
+      Use the one declared server against THIS project, without asking the owner
+      for an `[mcp.*]` row per project.
+    preconditions:
+      - A declaration whose environment points somewhere, and a row that can carry an environment.
+    trigger: The agent sends a `tool_servers` entry as an object rather than a bare name.
+    scenarios:
+      - id: dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project.main
+        kind: steps
+        steps:
+          - Dispatch naming a server as an object with an `env`, and read the config file the worker was handed.
+          - Dispatch the same server as a bare name afterwards, and read it again.
+          - Send an object carrying a `command`, a protected environment key, and a credential-shaped one.
+    observable_outcomes:
+      - An entry may be a bare NAME, exactly as before, or an object carrying a `name` and an `env` and nothing else; both forms may appear in one list.
+      - The dispatch's own value wins where it collides with the declaration's, the declaration's other keys survive, and a key only the dispatch names is added — any environment variable, not only ones the declaration mentions.
+      - An override lasts one dispatch: a later dispatch naming the same server bare gets the owner's own values.
+      - "`command` and `args` in an object are refused BY NAME rather than ignored, because a dispatch that could set them could make cowork run anything as the user."
+      - An inline environment entry meets the same two locks a `[mcp.*.env]` entry meets at load, through the same function — a protected key and a credential-shaped key are each refused by name before anything is spawned.
+      - An object with no name, an unknown name, a name that cannot be one server, or the built-in `worker` is refused with the same message the bare-name form gets.
+      - The MERGED environment is what the row must be able to deliver, so an inline environment on a row that can carry none is refused rather than dropped.
+      - The record stores the NAMES and the caller's OVERRIDES — never a command, and never the owner's own declared values — so a resumed dispatch inherits the project its predecessor was pointed at, re-checked against today's file.
+      - An inline environment is bounded where it arrives, because it is worker-supplied text written into a durable record.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

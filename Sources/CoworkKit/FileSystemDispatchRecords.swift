@@ -1143,6 +1143,17 @@ private struct Stored: Codable {
     /// way the effort above is, so an older reader ignores it rather than
     /// refusing the record. Names only — see `DispatchRecord.toolServers`.
     let toolServers: [String]?
+    /// WHERE a named server was pointed, for the entries a caller qualified —
+    /// keyed by the server's name, and absent entirely for the ordinary dispatch
+    /// that qualified none. A SEPARATE key rather than a richer `toolServers`,
+    /// on this file's standing contract: the names key keeps its type and its
+    /// bytes, so a reader that predates this ignores an override rather than
+    /// refusing a record it can otherwise read whole.
+    ///
+    /// Overrides, never definitions — no command and no argument array is
+    /// written here. See `DispatchRecord.toolServers` for why that distinction is
+    /// what makes storing this safe, and why NOT storing it would break resume.
+    let toolServerEnvironments: [String: [String: String]]?
     /// WHICH ROUTE this dispatch took and WHICH MODEL it ran. Three flat
     /// fields, on this file's own habit: a person reading `record.json` sees
     /// which kind of backend ran, which row, and on which model, without
@@ -1375,7 +1386,14 @@ private struct Stored: Codable {
         // Absent rather than empty for a dispatch that named none, so a record
         // written before this field existed and one written after it are the
         // same bytes.
-        toolServers = record.toolServers.isEmpty ? nil : record.toolServers
+        toolServers = record.toolServers.isEmpty ? nil : record.toolServers.map(\.name)
+        // Absent for a dispatch that qualified none, so the bytes of every
+        // record written by the build before this one are unchanged.
+        let pointed = record.toolServers.filter { !$0.environment.isEmpty }
+        toolServerEnvironments = pointed.isEmpty
+            ? nil
+            : Dictionary(pointed.map { ($0.name, $0.environment) },
+                         uniquingKeysWith: { _, last in last })
         route = record.route.storedWord
         routeRow = record.route.storedRow
         routeModel = record.route.storedModel
@@ -1510,6 +1528,10 @@ private struct Stored: Codable {
         effort = try stored.decodeIfPresent(String.self, forKey: .effort)
         // Same contract, same reason once more.
         toolServers = try stored.decodeIfPresent([String].self, forKey: .toolServers)
+        // Same contract once more, and the direction that matters: every record
+        // on disk today has no such key, and demanding one would refuse them all.
+        toolServerEnvironments = try stored.decodeIfPresent(
+            [String: [String: String]].self, forKey: .toolServerEnvironments)
         // Read as STRINGS, exactly as the cause fields are, and validated in
         // `record()` — the two absences mean different things and only the
         // version can tell them apart, which is a judgement and not a decode.
@@ -1591,7 +1613,11 @@ private struct Stored: Codable {
         let rebuilt = DispatchRecord(id: DispatchID(value: id), backend: backend,
                                      task: task, workspace: workspace,
                                      effort: effort,
-                                     toolServers: toolServers ?? [],
+                                     toolServers: (toolServers ?? []).map { name in
+                                         ToolServerRequest(
+                                             name: name,
+                                             environment: toolServerEnvironments?[name] ?? [:])
+                                     },
                                      provisioned: provisioned,
                                      teardown: teardownDeclaration,
                                      lineage: lineage,

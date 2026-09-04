@@ -38,7 +38,7 @@ struct EveryWorkerIsHandedItsOwnVoiceTests {
     private static let deafHarness = Descriptor(
         executable: "/bin/sh", arguments: ["run", "{task}"], taskDelivery: .argv)
 
-    private func dispatched(on row: Descriptor, naming servers: [String] = [],
+    private func dispatched(on row: Descriptor, naming servers: [ToolServerRequest] = [],
                             declaring: [String: ToolServer] = [:]) async throws -> Invocation {
         let configuration = Configuration(backends: ["helper": row], toolServers: declaring)
         let dispatcher = Dispatcher(configuration: configuration, registry: registry,
