@@ -113,6 +113,21 @@ public protocol DispatchRecords: Sendable {
                         sawEOF: SawEOF, owner: Epoch?,
                         usage: UsageEvidence?,
                         continuationHandle: String?) throws -> Durability
+    /// The same settlement, carrying what the worker REPORTED PRODUCING in the
+    /// statement it wrote through the declaration channel.
+    ///
+    /// Its own requirement on the `continuationHandle` pattern and for its
+    /// reason: callers hold this protocol, so an extension method would bind at
+    /// compile time and quietly drop the list on the way to a store that does
+    /// keep it. Empty is every dispatch whose worker reported nothing, which is
+    /// most of them.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle: String?,
+                        deliverables: [WorkerDeclaration.Deliverable]) throws -> Durability
     /// Write down that the evidence for an ending that already stands could not
     /// be kept.
     ///
@@ -293,6 +308,31 @@ public extension DispatchRecords {
         return try settleEvidence(id, expecting: generation, output: output,
                                   containment: containment, sawEOF: sawEOF, owner: owner,
                                   usage: usage)
+    }
+
+    /// A store that cannot retain deliverables may settle an ending that
+    /// reported none, and must refuse one that reported some rather than
+    /// silently dropping them.
+    ///
+    /// The `continuationHandle` precedent exactly, and the direction matters for
+    /// the same reason: a list written nowhere is a worker's report of what it
+    /// made vanishing between the statement and every reader of the record, and
+    /// a caller told "nothing was installed" can act on that while one told
+    /// nothing cannot.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle: String?,
+                        deliverables: [WorkerDeclaration.Deliverable]) throws -> Durability {
+        guard deliverables.isEmpty else {
+            return .notCommitted("\(id.value) is held by a store that cannot retain what a "
+                + "worker reported producing; nothing was installed")
+        }
+        return try settleEvidence(id, expecting: generation, output: output,
+                                  containment: containment, sawEOF: sawEOF, owner: owner,
+                                  usage: usage, continuationHandle: continuationHandle)
     }
 
     /// See `settleEvidence(_:expecting:output:containment:sawEOF:owner:)`.

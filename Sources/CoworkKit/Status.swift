@@ -135,6 +135,14 @@ public struct DispatchStatus: Equatable, Sendable {
     /// which is the truthful reading: a reader that cannot say the work is
     /// its own must not claim anything is still happening.
     public let ownedByTheReadingRun: Bool
+    /// WHAT THE WORKER REPORTED PRODUCING, read off the record.
+    ///
+    /// Empty for every dispatch whose worker reported nothing, and for every
+    /// record sealed before there was anywhere to report it. Never derived: what
+    /// a run produced is a question only the worker can answer, and a reader
+    /// that scraped it out of a transcript would be inventing the report this
+    /// field exists to make unnecessary.
+    public let deliverables: [WorkerDeclaration.Deliverable]
     /// What ONE read of the live mirror established, or `nil` when nothing was
     /// read — because the dispatch has ended, because there is no mirror, or
     /// because the reader had no way to look at one.
@@ -177,11 +185,16 @@ public struct DispatchStatus: Equatable, Sendable {
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
                 origin: DispatchOrigin? = nil,
+                /// What the worker reported producing. Defaulted to none, so
+                /// every caller that predates the report saying nothing is
+                /// exactly right — theirs had nowhere to report it.
+                deliverables: [WorkerDeclaration.Deliverable] = [],
                 liveness: MirrorLiveness? = nil,
                 /// What the worker said and what it is waiting to be told.
                 /// Defaulted to nothing, so every caller that predates the
                 /// child's own surface saying nothing is exactly right.
                 worker: WorkerConversation? = nil) {
+        self.deliverables = deliverables
         self.worker = worker
         self.intent = intent
         self.origin = origin
@@ -301,6 +314,58 @@ public extension DispatchStatus {
     /// Same shape as the control region at the top. `next:` is trustworthy
     /// because nothing can get above line one.
     var rendered: String { rendered(after: nil) }
+
+    // MARK: What the worker reported producing
+    //
+    // A separate block on purpose. Everything about deliverables that reaches a
+    // caller is decided in this one function, so the answer above states it as a
+    // single line and nothing else in this file has an opinion about it.
+
+    /// The lines that say what a worker produced, or none at all.
+    ///
+    /// ```
+    ///   deliverable: Sources/Parser.swift
+    ///   deliverable-detail: the recursive-descent parser
+    ///   deliverable: branch parse-it
+    ///   deliverable-detail: pushed, 4 commits
+    /// ```
+    ///
+    /// **Two keys rather than one joined line, and a nested list rather than a
+    /// repeated key.** The text has to keep the pairs adjacent AND the structure
+    /// has to keep them apart: an agent reading `deliverables[1].name` must not
+    /// have to split `name — detail` back out of a sentence a worker wrote,
+    /// which is the natural-language parsing this whole channel exists to avoid.
+    /// A nested list gives both off the same entries.
+    ///
+    /// **`.line` spacing rather than `.block`.** Every other fact in a status
+    /// reply is one line, and a blank line in the middle of it would split a
+    /// reply readers already scan as a flat list of `key: value`.
+    ///
+    /// **ESCAPED, both halves.** These are a WORKER'S bytes on lines that
+    /// promise the exact value, so a name carrying a newline could otherwise
+    /// open a line of cowork's — the same rule `backend:` was moved onto, for
+    /// the same reason. The structure carries the raw text, because an agent
+    /// asked for data and an escaped path names nothing.
+    ///
+    /// NOTHING AT ALL for a dispatch that reported none. A heading over an empty
+    /// list would be cowork claiming a worker was asked and said nothing, about
+    /// every dispatch that never used the tool.
+    static func produced(_ deliverables: [WorkerDeclaration.Deliverable]) -> [Answer.Entry] {
+        guard !deliverables.isEmpty else { return [] }
+        return [.list("deliverables", deliverables.map {
+            Answer([.field("deliverable", .escaped($0.name)),
+                    .field("deliverable-detail", .escaped($0.detail))])
+        }, spacing: .line)]
+    }
+
+    /// The schema for one row of that list, stated beside the renderer that
+    /// produces it — the rule this file's whole schema keeps.
+    static var producedSchema: AnswerSchema.Property {
+        .init("deliverables", .list(AnswerSchema([
+            .init("deliverable", .string, required: true),
+            .init("deliverable-detail", .string, required: true),
+        ])))
+    }
 
     /// The most `Character`s of a task the head carries. The user's number, and
     /// recognition is the head's only job — 280 characters is enough of a task
@@ -628,6 +693,10 @@ public extension DispatchStatus {
             lines.append(.repeated("diagnostic",
                                    verdict.diagnostics.map { Answer.Scalar.exact($0) }))
         }
+        // WHAT THE WORKER SAID IT PRODUCED, beside the verdict it reported it
+        // with. Its own function immediately below, rather than fifteen lines
+        // inlined here, so the block is one call a merge cannot tangle.
+        lines += Self.produced(deliverables)
         // What cowork DID about the caller's standing prose, and never what the
         // worker read. Round 1 finding 3: the record carries the stages cowork
         // actually observed and stops there, so `delivered` and `received` stay
@@ -987,6 +1056,10 @@ public extension DispatchStatus {
             .init("timeout-phase", .string),
             .init("cancellation-cause", .string),
             .init("diagnostic", .strings),
+            // What the worker reported producing, declared beside the verdict it
+            // reported it with. The property itself is built in `produced`'s own
+            // block above, so the keys are named in exactly one place.
+            producedSchema,
             .init("standing.requested", .number),
             .init("standing.written", .string),
             .init("standing.offered", .string),
@@ -1505,6 +1578,10 @@ public struct Status: Sendable {
             configurationSnapshotRevision: record.configurationSnapshotRevision,
             role: record.role,
             origin: record.origin,
+            // What the worker reported producing, off the record and never
+            // derived. The channel it was written through is removed when the
+            // dispatch settles, so the record is the only thing that can say.
+            deliverables: record.deliverables,
             // THE STATE IS READ FIRST, and a terminal record is not looked at.
             //
             // `Monitor` enforces the same rule, and since

@@ -70,16 +70,33 @@ public struct Verdict: Equatable, Sendable {
     /// no exit code to weigh it against yet. `needs_input` and `blocked` stay
     /// terminal inside a session and never become aliases for `awaiting_input`
     /// — one says the worker has gone, the other says it is still there.
+    ///
     /// It takes a `VerifiedWorkerDeclaration` and nothing looser. The type's
     /// initialiser is unreachable outside the declaration validator, so raw
     /// stdout-shaped JSON — or anything assembled out of retained bytes —
     /// cannot arrive here wearing a statement's clothes.
-    public static func declaring(_ declared: VerifiedWorkerDeclaration) -> Verdict {
-        Verdict(state: declared.stop == .needsInput ? .needsInput : .blocked,
-                diagnostics: ["declared.\(declared.stop.rawValue)",
-                              "reason=\(declared.reason)"]
-                    + (declared.question.map { ["question=\($0)"] } ?? []),
-                strength: .declared)
+    ///
+    /// **It answers for the two EARLY STOPS only, and `nil` is how that is
+    /// enforced rather than remembered.** `succeeded` and `failed` are only
+    /// meaningful weighed against how the process actually stopped, and here it
+    /// has not — the worker is still there. A session that ended on one of those
+    /// claims alone would let a worker close its own conversation by saying it
+    /// was finished, which is the ownership ADR 018 clauses 4 and 5 keep with the
+    /// station. `nil`, and the loop carries on to the worker's own exit.
+    public static func declaring(_ declared: VerifiedWorkerDeclaration) -> Verdict? {
+        let state: DispatchState
+        switch declared.stop {
+        case .needsInput: state = .needsInput
+        case .blocked: state = .blocked
+        // A switch and not a ternary, which is the point of writing it out: the
+        // old `stop == .needsInput ? .needsInput : .blocked` would have compiled
+        // unchanged the day the vocabulary grew, and reported every declared
+        // success as `blocked`.
+        case .succeeded, .failed: return nil
+        }
+        return Verdict(state: state,
+                       diagnostics: declared.diagnostics,
+                       strength: .declared)
     }
 
     /// The weakest honest rule there is: zero succeeded, anything else failed.
@@ -184,7 +201,18 @@ public struct Verdict: Equatable, Sendable {
         // as its own tidy question would hide that it wedged. Before, because
         // the whole point is that the worker's own account of why it stopped
         // beats an exit code's guess at it.
-        if let declared { return declaring(declared) }
+        if let declared {
+            // The two early stops beat the exit code outright: only the worker
+            // can tell a question from a failure, and that is the whole feature.
+            if let stopped = declaring(declared) { return stopped }
+            // `succeeded` and `failed` are WEIGHED rather than believed, on
+            // exactly the rule `of(_:streamResult:)` already keeps for a
+            // declared_result row. A worker that says it finished is a witness,
+            // not an authority: cowork settles the ending (ADR 018 clauses 4
+            // and 5), and a claim that could overrule the process's own exit
+            // would let a worker's last words hide the crash that produced them.
+            return weighing(declared, against: ending)
+        }
         if ending.terminatedBySignal {
             // `signal=`, not `exit=`: for a killed worker the number IS the
             // signal, and calling it an exit code would report a measurement
@@ -199,6 +227,43 @@ public struct Verdict: Equatable, Sendable {
         return Verdict(state: .failed,
                        diagnostics: ["cli.exit", "exit=\(ending.exitStatus)"],
                        strength: .exitCodeOnly)
+    }
+
+    /// A worker's claim to have finished, weighed against how its process
+    /// actually stopped.
+    ///
+    /// Two witnesses, and where they disagree neither is picked quietly: the
+    /// state is the worse of the two and the contradiction is NAMED, so a caller
+    /// reading the record can see that the worker said one thing and the shell
+    /// said another. The alternative — believing the declaration — would let a
+    /// worker report a success over a crash it caused, which is the one lie the
+    /// declaration channel must not make possible.
+    ///
+    /// A declared FAILURE needs no weighing. It agrees with a nonzero exit and
+    /// beats a zero one, because a worker saying its own work failed is better
+    /// evidence than a shell that exited tidily around it.
+//: @use-case:dispatch.lifecycle.a_report_is_a_claim_and_cowork_still_settles
+    private static func weighing(_ declared: VerifiedWorkerDeclaration,
+                                 against ending: ProcessEndingEvidence) -> Verdict {
+        let clean = ending.exitStatus == 0 && !ending.terminatedBySignal
+        guard declared.stop == .succeeded else {
+            return Verdict(state: .failed, diagnostics: declared.diagnostics,
+                           strength: .declared)
+        }
+        guard clean else {
+            return Verdict(state: .failed,
+                           diagnostics: declared.diagnostics + ["declare.contradiction"]
+                               + [ending.terminatedBySignal
+                                   ? "signal=\(ending.exitStatus)"
+                                   : "exit=\(ending.exitStatus)"],
+                           // The statement was real and cowork read it, so the
+                           // strength stays `declared`; what the two witnesses
+                           // came to is the state, and the diagnostic says which
+                           // disagreed with which.
+                           strength: .declared)
+        }
+        return Verdict(state: .succeeded, diagnostics: declared.diagnostics,
+                       strength: .declared)
     }
 
     // MARK: The narrowing, and exactly what it is worth
