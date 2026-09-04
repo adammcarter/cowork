@@ -317,3 +317,4 @@ struct ADispatchNamesAToolServerAndNeverDefinesOneTests {
         #expect(row.takesToolServers)
     }
 }
+//: @use-case:end dispatch.tool_servers.the_owner_declares_a_server_and_a_dispatch_only_names_it

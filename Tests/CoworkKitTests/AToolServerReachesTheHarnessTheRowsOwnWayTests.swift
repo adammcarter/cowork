@@ -187,3 +187,4 @@ struct AToolServerReachesTheHarnessTheRowsOwnWayTests {
         #expect(invocation.arguments == ["run", "work"])
     }
 }
+//: @use-case:end dispatch.tool_servers.each_harness_is_handed_a_server_the_way_it_takes_one
