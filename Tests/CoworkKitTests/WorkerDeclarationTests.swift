@@ -156,7 +156,7 @@ struct WorkerDeclarationTests {
 
     // MARK: What the worker is told
 
-    @Test func `the worker is handed two paths and a secret, never a dispatch identity`() {
+    @Test func `the worker is handed four paths and a secret, never a dispatch identity`() {
         // There is no identifier here for a worker to edit, so there is no
         // sibling it could declare for. The store root never travels either — a
         // worker that could reach it could rewrite any dispatch's record.
@@ -168,10 +168,21 @@ struct WorkerDeclarationTests {
         // worker can SAY and not what it can reach: the identity argument above
         // is untouched by it.
         #expect(offered["COWORK_MESSAGE_PATH"] == channel().messageFile.path)
+        // AND THE TWO HALVES OF STOPPING TO ASK, added 2026-09-04 beside them.
+        // `ask_parent` needs somewhere to put the question and somewhere to
+        // watch for the answer, and they are separate paths rather than one
+        // directory the worker walks, on this set's own rule: a worker is handed
+        // the exact paths it may use and never a place to look around in.
+        //
+        // NEITHER IS AN IDENTITY. Both are file paths inside a directory made
+        // for one dispatch, exactly like the two above, so nothing here has
+        // gained a name a worker could edit into a sibling's.
+        #expect(offered["COWORK_ASK_PATH"] == channel().journal.questionFile.path)
+        #expect(offered["COWORK_ANSWER_PATH"] == channel().journal.answerFile.path)
         #expect(offered["COWORK_DECLARE_TOKEN"] == "the-supervisor's-secret")
-        // One secret for both channels, deliberately: a second token would be a
+        // One secret for every channel, deliberately: a second token would be a
         // second thing to leak and a second thing to check, for one trust
         // question that is already answered.
-        #expect(offered.count == 3, "exactly what the channel is, and nothing else")
+        #expect(offered.count == 5, "exactly what the channel is, and nothing else")
     }
 }

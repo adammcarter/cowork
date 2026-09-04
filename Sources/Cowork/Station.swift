@@ -228,7 +228,14 @@ struct Station: Sendable {
                                                      file: credentialFile),
             lineage: lineage, registry: registry, dispatcher: dispatcher,
             status: Status(records: ground.records, owner: ground.ownership.epoch,
-                           liveMirror: FileSystemLiveMirrorReader(records: ground.records)),
+                           liveMirror: FileSystemLiveMirrorReader(records: ground.records),
+                           // WHAT THE WORKER SAID AND WHAT IT IS WAITING TO BE
+                           // TOLD, from the same store the records are in. It is
+                           // supplied here and only here, so every tool that
+                           // renders through `Status` carries it and none had to
+                           // be taught separately.
+                           workerJournal: FileSystemWorkerJournalReader(
+                               records: ground.records)),
             listing: Listing(records: ground.records, owner: ground.ownership.epoch),
             pages: OutputPages(records: ground.records, root: ground.expiryRoot),
             transcripts: TranscriptResources(

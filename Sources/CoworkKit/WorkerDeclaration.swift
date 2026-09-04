@@ -94,6 +94,17 @@ public struct DeclarationChannel: Sendable, Equatable {
     public let directory: URL
     /// Minted per dispatch, held by cowork, handed only to its own worker.
     public let token: String
+    /// WHERE THE WORKER'S OWN WORDS GO, and it is not always this directory.
+    ///
+    /// A declaration is evidence for one run and is removed with it; the
+    /// journal is the dispatch's record of what its worker said and what it
+    /// asked, and the parent reads it AFTER the ending. See `WorkerJournal` for
+    /// the day of use that separated them.
+    ///
+    /// It defaults to this channel's own directory, which is the honest answer
+    /// for a run with no records root: there is nowhere a later reader could
+    /// look, so bytes kept anywhere else would be bytes nobody can ever read.
+    public let journal: WorkerJournal
 
     /// Where the worker's statement lands. Inside the channel directory, so
     /// removing the channel removes the statement with it.
@@ -127,7 +138,32 @@ public struct DeclarationChannel: Sendable, Equatable {
          //
          // Sealed with the SAME token as the declaration. One secret, one trust
          // question, one thing to leak.
-         "COWORK_MESSAGE_PATH": messageFile.path]
+         "COWORK_MESSAGE_PATH": journal.messageFile.path,
+         // AND THE TWO HALVES OF STOPPING TO ASK — see `WorkerJournal`. They
+         // are separate variables rather than one directory the worker walks,
+         // on the rule this set already keeps: a worker is handed the exact
+         // paths it may use, never a place to look around in.
+         //
+         // Both are given to every worker for the reason the message path is:
+         // needing a decision is not a turn, and a one-shot worker is the one
+         // most likely to hit a fork nobody anticipated. A QUESTION is sealed
+         // with the same token the declaration and the messages are, because
+         // cowork has to know the question is this dispatch's worker speaking.
+         //
+         // AN ANSWER IS NOT SEALED, and that is a decision rather than an
+         // omission. The seal would have to be the token written into a file
+         // under the records root, and for an attached run the token is today
+         // on disk nowhere at all. What it would buy is nothing: `DispatchRecord`
+         // says in as many words that the token "is NOT a defence against a
+         // hostile sibling — every worker here runs as the same user, so a token
+         // in a file is a bearer token any of them can read", and a sibling that
+         // can write into this `0700` directory can read the victim's
+         // environment for the secret by the same authority. So the answer is
+         // trusted for the reason every other path here is: cowork wrote it,
+         // into a directory named after one dispatch, and a worker that cannot
+         // trust the directory it was handed cannot trust its own task either.
+         "COWORK_ASK_PATH": journal.questionFile.path,
+         "COWORK_ANSWER_PATH": journal.answerFile.path]
     }
 
     /// The same, plus the turn channel — and ONLY for an interactive dispatch.
@@ -182,9 +218,10 @@ public struct DeclarationChannel: Sendable, Equatable {
     /// statement nobody needed to make that long.
     static let maximumFieldBytes = 4096
 
-    public init(directory: URL, token: String) {
+    public init(directory: URL, token: String, journal: WorkerJournal? = nil) {
         self.directory = directory
         self.token = token
+        self.journal = journal ?? WorkerJournal(directory: directory)
     }
 
     /// One channel, for one dispatch, or none at all.
@@ -206,15 +243,17 @@ public struct DeclarationChannel: Sendable, Equatable {
     ///
     /// `nil` on the same terms as `made()`: a dispatch with no declaration
     /// surface runs without one rather than not at all.
-    public static func made(under home: URL) -> DeclarationChannel? {
+    public static func made(under home: URL, journal: WorkerJournal? = nil)
+        -> DeclarationChannel?
+    {
         let directory = home.appendingPathComponent("declare")
         guard (try? FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])) != nil else { return nil }
-        return DeclarationChannel(directory: directory, token: UUID().uuidString)
+        return prepared(directory: directory, journal: journal)
     }
 
-    public static func made() -> DeclarationChannel? {
+    public static func made(journal: WorkerJournal? = nil) -> DeclarationChannel? {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cowork-declare-\(getpid())-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(
@@ -222,7 +261,24 @@ public struct DeclarationChannel: Sendable, Equatable {
             attributes: [.posixPermissions: 0o700])) != nil else { return nil }
         // Enough that guessing is not a strategy. The mode keeps other accounts
         // out; this keeps a sibling of this user's own out.
-        return DeclarationChannel(directory: directory, token: UUID().uuidString)
+        return prepared(directory: directory, journal: journal)
+    }
+
+    /// The channel both factories hand back, with its journal's directory made
+    /// before a worker is told the path to it.
+    ///
+    /// A journal directory that cannot be made is NOT a refusal. The whole
+    /// channel would then be `nil` and the dispatch would run with no
+    /// declaration surface at all — losing the statement that decides its
+    /// verdict, over a directory whose only job is to carry chatter. The worker
+    /// is told the path either way and finds out by being refused, which is the
+    /// same shape every other write here has.
+    private static func prepared(directory: URL,
+                                 journal: WorkerJournal?) -> DeclarationChannel {
+        let channel = DeclarationChannel(directory: directory, token: UUID().uuidString,
+                                         journal: journal)
+        try? channel.journal.make()
+        return channel
     }
 
     /// Remove the channel and the statement inside it. A declaration is

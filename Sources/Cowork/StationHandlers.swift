@@ -495,16 +495,47 @@ extension Station {
         guard case let .string(message)? = arguments["message"] else {
             return failed("refused", "\(tool) needs a message, as a string")
         }
-        let turn: Int
-        switch expectedTurn(arguments, tool) {
-        case let .named(named): turn = named
-        case let .refused(refusal): return refusal
+        // EXACTLY ONE OF THE TWO THINGS A REPLY CAN ANSWER, decided before
+        // anything else about the call. A turn belongs to a conversation and a
+        // question belongs to a worker that stopped mid-run; they are different
+        // counters and a caller that named both would be telling cowork two
+        // things about one message.
+        let answersQuestion: Int?
+        switch arguments["answers_question"] {
+        case let .int(number)?: answersQuestion = number
+        case .none: answersQuestion = nil
+        default:
+            return failed("refused",
+                          "\(tool) needs answers_question as an integer: the question "
+                          + "`\(CoworkTool.status.name)` reports under worker-question-id")
+        }
+        let answersTurn = arguments["expected_turn_id"] != nil
+        guard answersTurn != (answersQuestion != nil) else {
+            // Both, or neither. Named as one refusal rather than two, because
+            // the fault is the same in both directions: the caller has not said
+            // WHAT it is answering, and a reply that guessed would either frame
+            // a question as a conversation turn no worker's protocol expects,
+            // or release a worker holding the answer to something else.
+            return failed("refused",
+                          "\(tool) answers exactly one thing: `expected_turn_id` for a turn of "
+                          + "a conversation in `awaiting_input`, or `answers_question` for a "
+                          + "worker stopped on `ask_parent`. "
+                          + (answersTurn ? "Both were named." : "Neither was named.")
+                          + " `\(CoworkTool.status.name)` reports whichever is waiting")
         }
         // Named before anything else is attempted, so a caller holding an
         // identifier nobody minted reads that rather than a turn refusal about a
         // conversation that does not exist.
         let id = DispatchID(value: value)
         if let unusable = await unusable(id) { return unusable }
+        if let answersQuestion {
+            return await answered(id, answersQuestion, with: message)
+        }
+        let turn: Int
+        switch expectedTurn(arguments, tool) {
+        case let .named(named): turn = named
+        case let .refused(refusal): return refusal
+        }
         switch await registry.admitReply(id, answering: turn, with: message) {
         case let .success(admission):
             // It says WHAT IT IS rather than being called acknowledged. The
@@ -523,6 +554,42 @@ extension Station {
                 .field("in-response-to-turn", .count(admission.inResponseTo)),
                 .field("turn-id", .count(admission.turnID)),
                 .field("input-transfer", .exact("pending")),
+            ]))
+        case let .failure(refusal):
+            return failed("refused", refusal.message)
+        }
+    }
+
+    /// The other half of `dispatch_reply`: a worker stopped on `ask_parent`,
+    /// and the caller who can start it again.
+    ///
+    /// **It does not go through `admitReply` and must not.** That path frames a
+    /// message for a driver, admits a turn durably and moves the record's turn
+    /// identity — every one of which is a fact about a conversation. This worker
+    /// has none: it is `running`, it holds its own context, and what it is
+    /// waiting for is a line in a file it is already watching. Routing one
+    /// through the other would deliver a conversation message no worker's
+    /// protocol expects.
+    func answered(_ id: DispatchID, _ number: Int,
+                  with message: String) async -> CallTool.Result {
+        switch await registry.answerWorkerQuestion(id, answering: number, with: message) {
+        case let .success(question):
+            // WHAT IT IS rather than an acknowledgement, on the same rule the
+            // turn admission keeps: evidence about what was answered, never an
+            // echo of the message and never the worker's output.
+            //
+            // The directive comes FIRST and is a carrier for the same reason
+            // `reply`'s is — this returns while the dispatch is still live, and
+            // the worker is running again the instant it reads the line. A
+            // caller left holding an acknowledgement and no directive would be
+            // stranded next to a working child.
+            return succeeded(Answer(directing(id) + [
+                .field("answer-delivery", .exact("written")),
+                .field("in-answer-to-question", .count(question.number)),
+                // The question BACK, so a caller reading only this reply can see
+                // what it just answered. Escaped: it is the worker's own words
+                // arriving in a reply an orchestrating model reads.
+                .field("question-answered", .escaped(question.text)),
             ]))
         case let .failure(refusal):
             return failed("refused", refusal.message)

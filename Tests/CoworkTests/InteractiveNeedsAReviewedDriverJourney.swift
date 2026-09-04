@@ -181,10 +181,17 @@ struct InteractiveNeedsAReviewedDriverJourney {
         // rather than only an interactive one, and it is sealed with the
         // declaration's own token. Named here rather than counted, for the
         // reason this assertion exists at all.
+        // `COWORK_ASK_PATH` and `COWORK_ANSWER_PATH` joined it the same day and
+        // under the same review: they are the two halves of `ask_parent`, where
+        // a worker puts a question it is STOPPED on and where it watches for the
+        // answer. Both are file paths inside the same per-dispatch directory
+        // under the same secret, so what a worker can reach is unchanged and
+        // only what it can SAY has widened.
         #expect(keys == ["PATH", "HOME", "USER", "LANG",
                          "COWORK_DISPATCH_ID", "COWORK_ROOT_ID",
                          "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
                          "COWORK_MESSAGE_PATH",
+                         "COWORK_ASK_PATH", "COWORK_ANSWER_PATH",
                          "COWORK_TURN_PATH"], """
         the shipped set for a row that declares no env of its own, plus the turn \
         channel, and nothing else: \(said)

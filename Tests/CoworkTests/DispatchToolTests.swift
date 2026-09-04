@@ -231,12 +231,23 @@ struct DispatchToolTests {
             == ["id", "timeout_seconds"])
     }
 
-    @Test func `the conversation tools both require the turn they are answering`() throws {
+    @Test func `the conversation tools both name the thing they are answering`() throws {
         // State gating is not enough and this is where the requirement has to
         // be structural: a delayed request whose expected turn were OPTIONAL
         // would pass the state check and land in a conversation that had moved
         // on. There is no absent, zero, wildcard or latest shortcut, so the
         // schema cannot let one be omitted.
+        //
+        // **`dispatch_reply` now answers TWO different things, and its schema
+        // says so by listing neither in `required`.** A turn belongs to a
+        // conversation; `answers_question` belongs to a worker that stopped on
+        // `ask_parent` mid-run, which has no conversation, no driver and no
+        // turn. The rule did not weaken — it is still exactly one, and the
+        // handler refuses both-or-neither by name — but "exactly one of two" is
+        // a shape this vocabulary does not express, and a `required` list
+        // naming one of them would be a schema that forbids the other. The
+        // requirement is tested where it is applied, in
+        // `AParentAnswersItsChildsQuestionJourney`.
         let replies = try ask([.initialize, .initialized,
                                .request(id: 2, method: "tools/list")],
                               environment: try sandbox(twoBackends))
@@ -244,11 +255,15 @@ struct DispatchToolTests {
 
         let reply = try #require(tools.tool("dispatch_reply"))
         let replySchema = try #require(reply["inputSchema"] as? [String: Any])
-        #expect(replySchema["required"] as? [String] == ["id", "expected_turn_id", "message"])
+        #expect(replySchema["required"] as? [String] == ["id", "message"])
         #expect(replySchema["additionalProperties"] as? Bool == false)
         let replyProperties = try #require(replySchema["properties"] as? [String: Any])
+        #expect(replyProperties.keys.sorted()
+            == ["answers_question", "expected_turn_id", "id", "message"])
         #expect((replyProperties["expected_turn_id"] as? [String: Any])?["type"] as? String
             == "integer", "a concurrency token, and a number — never a word like `latest`")
+        #expect((replyProperties["answers_question"] as? [String: Any])?["type"] as? String
+            == "integer", "and so is a question's number, for the same reason")
         #expect(reply["description"] != nil, "a tool nobody can read is a tool nobody calls")
 
         let finish = try #require(tools.tool("dispatch_finish"))

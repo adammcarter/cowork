@@ -1525,9 +1525,16 @@ public struct Dispatcher: Sendable {
                     + "cowork has none")
             throw .fault(.spawn("a detached worker needs a durable records root"))
         }
+        // THE JOURNAL IS NOT THE CHANNEL'S DIRECTORY, and it is asked for the
+        // same way whichever of the two above this run gets. A declaration is
+        // evidence for one run and goes with it; what the worker SAID and what
+        // it ASKED is the dispatch's own record, read by the parent after the
+        // ending — see `WorkerJournal`.
+        let journal = await registry.workerJournal(for: id)
         let channel = sinks.flatMap {
-            DeclarationChannel.made(under: $0.output.deletingLastPathComponent())
-        } ?? DeclarationChannel.made()
+            DeclarationChannel.made(under: $0.output.deletingLastPathComponent(),
+                                    journal: journal)
+        } ?? DeclarationChannel.made(journal: journal)
 
         let token: LaunchToken
         switch await registry.authorizeLaunch(id) {
@@ -1707,6 +1714,15 @@ public struct Dispatcher: Sendable {
         await registry.beginSupervisingSession(
             of: id, bounds: backend.session?.bounds ?? .unbounded,
             continuationField: backend.continuationField)
+        // AND THE WATCH FOR A QUESTION, for every dispatch and not only a
+        // conversation's. A worker that calls `ask_parent` stops where it
+        // stands with the record still saying `running`, so nothing else
+        // started here would notice — and a parent waiting on it would sleep
+        // through the one event that needs it. The row's bounds travel with the
+        // launch for the same reason the session's do: only `input_wait_seconds`
+        // is read from them, and only where the row declared one.
+        await registry.beginWatchingForQuestions(
+            of: id, bounds: backend.session?.bounds ?? .unbounded)
         // The run now outlives this call, so the commitment travels with it
         // rather than being given back on the way out of here.
         holdingCommitment = false
@@ -2403,7 +2419,14 @@ extension Dispatcher: SessionTurnLauncher {
         // would let a statement it wrote be read again as this turn's, which is
         // the stale-declaration hazard one door along from the stale turn
         // result the record's own turn identity exists to reject.
-        let channel = DeclarationChannel.made()
+        //
+        // THE JOURNAL IS THE CONVERSATION'S AND NOT THE TURN'S, so it is the
+        // one thing here that is deliberately NOT fresh. What the worker said
+        // on turn 1 is still what this dispatch's worker said, and a parent
+        // reading a five-turn session must not be shown only the fifth turn's
+        // chatter. The freshness argument above is about a STATEMENT that
+        // decides a verdict; nothing in the journal decides anything.
+        let channel = DeclarationChannel.made(journal: await registry.workerJournal(for: id))
         let liveDirectory = await registry.prepareLiveMirror(for: id)
         let invocation = Invocation.building(message, with: backend, in: granted,
                                              standingCarrier: nil, resuming: handle,

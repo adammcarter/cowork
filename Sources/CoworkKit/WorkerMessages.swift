@@ -11,9 +11,12 @@ import Foundation
 /// lines, appended as it goes, readable while it runs.
 ///
 /// So this is `messages.jsonl`, exactly as `turns.jsonl` is a journal for the
-/// same reason, and it lives in the same directory so a detached run's messages
-/// travel with its declaration under the records store rather than in a
-/// temporary directory named after a pid that has since gone.
+/// same reason. It used to live in the declaration's own directory so that a
+/// detached run's messages travelled with its statement; one day of use showed
+/// that the directory is removed the moment the run settles, which is exactly
+/// when the parent goes looking. It lives in `WorkerJournal` now — under the
+/// records store, keyed by the dispatch, outliving the run — and that document
+/// carries the whole argument.
 public struct WorkerMessage: Equatable, Sendable, Codable {
     /// How loud this is, and nothing more.
     ///
@@ -53,7 +56,12 @@ public struct WorkerMessage: Equatable, Sendable, Codable {
 
 public extension DeclarationChannel {
     /// Where a worker appends what it has to say — `COWORK_MESSAGE_PATH`.
-    var messageFile: URL { directory.appendingPathComponent("messages.jsonl") }
+    ///
+    /// The JOURNAL'S path and no longer this directory's. See `WorkerJournal`
+    /// for the day of use that separated them: a declaration is evidence for
+    /// one run and is removed with it, and the parent reads the messages after
+    /// the ending.
+    var messageFile: URL { journal.messageFile }
 
     /// The most a worker may say in one dispatch.
     ///
@@ -62,6 +70,16 @@ public extension DeclarationChannel {
     /// thought would otherwise decide how much a reader spends. Generous enough
     /// that no worker with something to say meets it.
     static var maximumMessages: Int { 256 }
+
+    /// The most a worker may STOP to ask in one dispatch.
+    ///
+    /// Far smaller than the message bound, and the gap is the point. A message
+    /// costs a reader a line; a question costs a person a decision and stops
+    /// the work until they make it, so a worker that has asked thirty-two
+    /// questions is not a worker being careful — it is a worker that was given
+    /// a task it cannot do, and the honest end to that is a `blocked`
+    /// declaration rather than a thirty-third question.
+    static var maximumQuestions: Int { 32 }
 
     /// Why a message was not written. Typed, because every one of these is a
     /// different thing for a worker to do about it: shorten it, stop talking,
@@ -105,70 +123,22 @@ public extension DeclarationChannel {
     /// question that is already answered.
     func send(_ message: WorkerMessage, token offered: String) throws(Refused) {
         guard constantTimeEqual(offered, token) else { throw .notOurs }
-        let bytes = message.text.utf8.count
-        guard bytes <= Self.maximumFieldBytes else { throw .tooLong(bytes) }
-        guard countOfMessages() < Self.maximumMessages else { throw .tooMany }
-
-        guard var line = try? JSONEncoder().encode(message) else {
-            throw .unwritable("the message could not be encoded")
-        }
-        line.append(UInt8(ascii: "\n"))
-
-        // O_APPEND, so two tool calls racing cannot interleave a line. The
-        // offset move and the write are one operation to the kernel, which is
-        // the only reason a journal with more than one writer is safe at all.
-        let descriptor = open(messageFile.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else {
-            throw .unwritable(String(cString: strerror(errno)))
-        }
-        defer { close(descriptor) }
-        let written = line.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
-        guard written == line.count else {
-            throw .unwritable("only \(written) of \(line.count) bytes reached the journal")
-        }
+        try journal.append(message)
     }
 
     /// Everything the worker has said so far, in the order it said it.
-    ///
-    /// **A damaged line is skipped and never fatal.** These are bytes a worker
-    /// wrote, so a half-written line is a thing that happens — a worker killed
-    /// mid-write leaves one every time. Refusing the whole journal over it
-    /// would lose the messages either side, which are the ones that explain
-    /// what happened.
-    func messages() -> [WorkerMessage] {
-        guard let bytes = boundedJournal() else { return [] }
-        let decoder = JSONDecoder()
-        return bytes.split(separator: UInt8(ascii: "\n"))
-            .compactMap { try? decoder.decode(WorkerMessage.self, from: Data($0)) }
-    }
+    func messages() -> [WorkerMessage] { journal.messages() }
 
-    /// How many messages are already in the journal, for the count bound.
+    /// Ask, and be given the number the answer will name.
     ///
-    /// Counted from what DECODES rather than from newlines: a torn final line
-    /// is not a message, and letting it hold a slot would silence a worker one
-    /// message early for a line nobody can read.
-    private func countOfMessages() -> Int { messages().count }
-
-    /// The journal's bytes, under a bound established before any are read.
-    ///
-    /// The same order the declaration's own read keeps: open without following
-    /// a link, establish the type from the descriptor already held, read the
-    /// size off that same descriptor, and only then spend memory.
-    private func boundedJournal() -> Data? {
-        let descriptor = open(messageFile.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        defer { close(descriptor) }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else {
-            return nil
-        }
-        // The count bound and the field bound together cap an honest journal
-        // well under this; the file bound is what stops a worker that wrote to
-        // the path by some other route from deciding what cowork spends.
-        let ceiling = Self.maximumMessages * Self.maximumFieldBytes * 2
-        guard status.st_size <= ceiling else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-        return try? handle.readToEnd()
+    /// The token is checked the same way `send` checks it and against the same
+    /// secret, because it answers the same question: is this dispatch's own
+    /// worker speaking. What differs is only what a refusal COSTS — a message
+    /// refused is a line nobody reads, and a question refused is a worker that
+    /// must decide for itself or stop.
+    func ask(_ question: String, token offered: String) throws(Refused) -> WorkerQuestion {
+        guard constantTimeEqual(offered, token) else { throw .notOurs }
+        return try journal.ask(question)
     }
 
     /// Equal, in time that does not depend on where they differ.

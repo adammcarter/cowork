@@ -58,6 +58,16 @@ struct TheDirectiveIsAPureFunctionOfTheStateTests {
     /// names NONE — round one, findings 4 and 8: `reply` needs a message only a
     /// person can supply and an `expected_turn_id` it refuses without, so a
     /// directive there would be an instruction no agent could carry out.
+    ///
+    /// **`running` names one only while its worker is not waiting on the
+    /// caller.** A worker stopped on `ask_parent` is still `running`, and the
+    /// directive is withheld there for the identical reason `awaiting_input`
+    /// withholds it: the answer is a message only the caller can compose. That
+    /// is not a state, so it cannot be a row in this table — the fixtures below
+    /// carry no worker conversation, so `running` names `dispatch_wait` here and
+    /// always will. The other arm is
+    /// `AWorkersWordsReachWhoeverDispatchedItTests`, and the two must be read
+    /// together.
     private static let directed: Set<String> = ["queued", "launching", "running"]
 
     // MARK: The table, and that it covers everything
