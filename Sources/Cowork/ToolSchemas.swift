@@ -167,6 +167,9 @@ let toolServersProperty: Value = .object([
         + "startup variables) and a credential-shaped key (`*_API_KEY`, and its "
         + "family — a secret would ride in a logged tool argument) are each "
         + "refused by name, exactly as they are in the owner's own file.\n\n"
+        + "`dispatch_resume` declares no `tool_servers` of its own and INHERITS: "
+        + "a continued dispatch is handed the same servers, pointed at the same "
+        + "project, re-read from the owner's file as it stands then.\n\n"
         + "Say nothing and the worker gets whatever its backend row already has, "
         + "which is usually nothing. There is no default set and cowork never "
         + "picks one for you.\n\n"
@@ -1203,11 +1206,19 @@ func toolServerRequest(from value: Value, for tool: String) -> ToolServerRead {
                                    "\(tool) sent `\(stray)` in a tool_servers entry, which "
                                    + "carries `name` and `env` and nothing else"))
         }
-        guard case let .string(name)? = entry["name"], !blank(name).isEmpty else {
+        guard case let .string(name)? = entry["name"] else {
             return .refused(failed("refused",
                                    "\(tool) sent a tool_servers entry with no `name`. Every "
                                    + "entry names a server your configuration declares — as a "
                                    + "bare string, or as {\"name\": \"oracle\", \"env\": {…}}"))
+        }
+        // The SAME message the bare-string form gets, because it is the same
+        // mistake: a caller who sent nothing where a name goes is told one thing
+        // however they spelled the entry.
+        guard !blank(name).isEmpty else {
+            return .refused(failed("refused",
+                                   "\(tool) has a blank tool server name; omit tool_servers "
+                                   + "when the worker needs none"))
         }
         var environment: [String: String] = [:]
         switch entry["env"] {
