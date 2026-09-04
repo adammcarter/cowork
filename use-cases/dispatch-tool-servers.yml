@@ -134,6 +134,7 @@ use_cases:
           - Send a server DEFINITION instead of a name.
     observable_outcomes:
       - The named server is both loaded and permitted, and the file carries the command, arguments and environment the owner declared.
+      - "Every worker on a row that can carry a server is also handed cowork's own `worker` server — this binary in its worker mode, through which it speaks to its parent — without naming it and without a line in any file. A dispatch that names `worker` is told it is already there, and a file that declares `[mcp.worker]` is refused where it was written: the name is cowork's. A row that cannot carry a server is left exactly as it was."
       - The file is owner-only and is gone once the dispatch settles — not a temp file left lying about.
       - An unknown name is refused by name before anything spawns, and the refusal says which names exist.
       - A row that declares no fragment refuses rather than dropping the servers, and so does a server whose environment the row cannot deliver.

@@ -193,6 +193,9 @@ public struct Configuration: Equatable, Sendable {
         /// of an `mcp__<name>` allowlist entry, all at once. `name` is already
         /// `HostileScalars.escaping(...)`.
         case toolServerNameCannotBeOneServer(table: String, name: String)
+        /// The name is cowork's own — `worker`, the server every worker is
+        /// handed to speak to its parent — and a file may not redefine it.
+        case toolServerNameReserved(table: String, name: String)
         /// A row declares the flag that points a worker at its per-dispatch MCP
         /// config file and never names the file in it. Refused at LOAD beside
         /// `resumeArgsNameNoHandle` and `modelArgsNameNoModel`, and for the same
@@ -559,6 +562,13 @@ public struct Configuration: Equatable, Sendable {
             guard ToolServer.canBeOneServer(name) else {
                 throw .toolServerNameCannotBeOneServer(
                     table: "mcp", name: HostileScalars.escaping(name))
+            }
+            // COWORK'S OWN, and not the file's to declare. Every worker is
+            // handed the `worker` server without opting in, and a file that
+            // redefined it would hand a worker something else under the name
+            // it was told to trust. Refused where it was written.
+            guard name != ToolServer.builtInWorkerName else {
+                throw .toolServerNameReserved(table: "mcp", name: name)
             }
             guard let table = value.table else {
                 throw .wrongType(table: "mcp", key: name, wanted: "a table")
