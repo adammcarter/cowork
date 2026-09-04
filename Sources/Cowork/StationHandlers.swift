@@ -18,6 +18,40 @@ extension Station {
     /// A dispatch that had already ended by the time its identifier came back is a
     /// dispatch nothing advances, and telling its caller to wait would be cowork
     /// stating something it had not established.
+    /// One reply, with what this session's workers are waiting to say on the
+    /// front of it.
+    ///
+    /// It PREPENDS rather than appends, and that is the whole of its value: a
+    /// model reads the top of a tool result and skims the rest, and a worker
+    /// stopped on a question is precisely the fact that must not be skimmed. The
+    /// line is cowork's own words over cowork's own identifiers — a worker's text
+    /// never reaches it — so nothing a worker writes can forge it.
+    ///
+    /// A REFUSAL GETS NO LINE, and that is a ruling rather than an omission.
+    /// Line one of a refusal is the `kind` word — `refused` or `fault` — and it
+    /// is there precisely so a client can branch on the difference the ADRs draw
+    /// without parsing English. Taking that position for the nudge would break
+    /// every reader of a refusal to tell them something the very next successful
+    /// call will tell them anyway. Nothing is lost: the nudge is a standing fact
+    /// about this session's workers, not news about the call that just failed.
+    func nudged(_ result: CallTool.Result, _ nudge: WorkerNudge) -> CallTool.Result {
+        let entries = nudge.entries
+        guard !entries.isEmpty, result.isError != true else { return result }
+        let prologue = Answer(entries)
+        let content = result.content.map { piece -> Tool.Content in
+            guard case let .text(text, annotations, meta) = piece else { return piece }
+            return .text(text: text.isEmpty ? prologue.text : prologue.text + "\n" + text,
+                         annotations: annotations, _meta: meta)
+        }
+        var structured = result.structuredContent
+        if case let .object(existing) = structured,
+           case let .object(added) = value(prologue.structured) {
+            structured = .object(added.merging(existing) { _, tool in tool })
+        }
+        return CallTool.Result(content: content, structuredContent: structured,
+                               isError: result.isError)
+    }
+
     func directing(_ id: DispatchID) -> [Answer.Entry] {
         // The record cannot be read? Then cowork has established nothing about what
         // advances this and says nothing about it. Never a directive derived from a
@@ -33,7 +67,7 @@ extension Station {
         // the top with byte-identical logic. Mint and command therefore cannot
         // disagree about whether there is anything to watch.
         return (next.map { [Answer.Entry.field("next", .exact($0))] } ?? [])
-            + MonitorDirective.entries(for: id)
+            + MonitorDirective.entries(for: id, session: lineage.root)
             + [.field("next-for", .exact(id.value))]
     }
 
@@ -1444,7 +1478,7 @@ extension Station {
         /// on the difference the ADRs draw without parsing English. The protocol has
         /// only "this is an error"; the tag is what carries the rest.
         await server.withMethodHandler(CallTool.self) { request in
-            switch request.name {
+            let answer: CallTool.Result = switch request.name {
             case CoworkTool.start.name: await dispatched(request.arguments ?? [:])
             case CoworkTool.status.name:
                 // THE BOUNDARY IS THE TOOL, NOT THE RENDERER. `reported` is shared by
@@ -1487,6 +1521,36 @@ extension Station {
             // outside.
             default: failed("refused", "no such tool: \(request.name)")
             }
+
+            // THE READ MARK, and it is a RENDERING rather than a fetch.
+            //
+            // These four tools share one renderer and that renderer carries the
+            // worker's words in full — every message and the question it is
+            // stopped on. A caller that got one has been shown them, so the mark
+            // is taken here, where the showing happened, and never guessed at
+            // from the shape of a call. It is taken BEFORE the nudge below, so a
+            // status on this dispatch clears this dispatch from the line the
+            // same reply carries: the words are already in the caller's hands
+            // and telling them to go and read what they are reading is noise
+            // that teaches them to skip the line.
+            //
+            // A refusal marks nothing: nothing was rendered.
+            if answer.isError != true,
+               [CoworkTool.status.name, CoworkTool.wait.name,
+                CoworkTool.cancel.name, CoworkTool.finish.name].contains(request.name),
+               case let .string(named)? = request.arguments?["id"] {
+                await registry.showedTheCaller(DispatchID(value: named))
+            }
+
+            // THE SAFETY NET, on every reply this server sends.
+            //
+            // Here rather than in thirteen handlers, because a handler that
+            // forgot it is a handler through which a blocked worker goes unheard
+            // — and the one an agent happens to call is not something cowork
+            // gets to choose. It is silent when there is nothing outstanding,
+            // which is nearly always, and costs a record read per dispatch this
+            // session started.
+            return nudged(answer, await registry.nudge())
         }
 
         // MARK: What a worker produced, at an address

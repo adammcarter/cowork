@@ -44,7 +44,17 @@ public enum MonitorEncoding: String, Sendable {
 /// dispatch can test, and this one has more cases than any dispatch could
 /// produce on demand.
 public struct MonitorInvocation: Equatable, Sendable {
-    public let token: String
+    /// The tokens named on the command line, in the order they were given.
+    ///
+    /// A LIST rather than one string, because one agent runs many workers and
+    /// thirteen shells watching thirteen dispatches is thirteen streams nobody
+    /// reads. Empty exactly when `session` was given instead.
+    public let tokens: [String]
+    /// Every dispatch a SESSION started, named by the lineage root
+    /// `dispatch_list scope: session` already filters on. `nil` when tokens were
+    /// named instead; never both, because a command that meant two things would
+    /// have to choose one and the caller would not know which.
+    public let session: String?
     public let root: String
     /// A clock the CALLER supplied, and the only thing that can stop a watch
     /// short of an ending. Absent by default: the command watches to the end.
@@ -56,15 +66,33 @@ public struct MonitorInvocation: Equatable, Sendable {
     public let include: Set<MonitorFact>
     public let emit: MonitorEncoding
 
-    public init(token: String, root: String, bound: TimeInterval? = nil,
+    /// The one token, for the single-dispatch command that is still the common
+    /// case. `nil` under a session watch, which names none.
+    public var token: String? { tokens.first }
+
+    /// Whether each line must name the dispatch it is about. A watch over one
+    /// named dispatch says nothing extra — every line is about the same worker
+    /// and the header already said which — and its bytes stay what shipped.
+    public var naming: Bool { session != nil || tokens.count > 1 }
+
+    public init(tokens: [String], root: String, session: String? = nil,
+                bound: TimeInterval? = nil,
                 every: TimeInterval = 60, include: Set<MonitorFact> = MonitorFact.progress,
                 emit: MonitorEncoding = .text) {
-        self.token = token
+        self.tokens = tokens
+        self.session = session
         self.root = root
         self.bound = bound
         self.every = every
         self.include = include
         self.emit = emit
+    }
+
+    public init(token: String, root: String, bound: TimeInterval? = nil,
+                every: TimeInterval = 60, include: Set<MonitorFact> = MonitorFact.progress,
+                emit: MonitorEncoding = .text) {
+        self.init(tokens: [token], root: root, session: nil, bound: bound,
+                  every: every, include: include, emit: emit)
     }
 
     public enum Parsed: Equatable, Sendable {
@@ -86,17 +114,33 @@ public struct MonitorInvocation: Equatable, Sendable {
         return value
     }
 
+    /// `monitor <token>… --records <root> [flags]`, or
+    /// `monitor --session <root-id> --records <root> [flags]`.
+    ///
+    /// The tokens are POSITIONAL and come first, so they are read until the
+    /// first word that looks like a flag. A token repeated is refused rather
+    /// than folded: a caller who named one dispatch twice believes they are
+    /// watching two, and a stream that silently agreed would be answering a
+    /// question nobody asked.
     public static func parse(_ arguments: [String]) -> Parsed {
-        guard arguments.count >= 4, arguments[0] == "monitor", arguments[2] == "--records",
-              !arguments[1].hasPrefix("--"), !arguments[1].isEmpty,
-              !arguments[3].isEmpty else { return .usage }
+        guard arguments.first == "monitor" else { return .usage }
 
+        var tokens: [String] = []
+        var index = 1
+        while index < arguments.count, !arguments[index].hasPrefix("--") {
+            let token = arguments[index]
+            guard !token.isEmpty, !tokens.contains(token) else { return .usage }
+            tokens.append(token)
+            index += 1
+        }
+
+        var root: String?
+        var session: String?
         var bound: TimeInterval?
         var every: TimeInterval?
         var include: Set<MonitorFact>?
         var emit: MonitorEncoding?
 
-        var index = 4
         while index < arguments.count {
             // Every flag takes a value, and a flag said twice is refused rather
             // than resolved by position. First-wins and last-wins are both
@@ -104,6 +148,14 @@ public struct MonitorInvocation: Equatable, Sendable {
             guard index + 1 < arguments.count else { return .usage }
             let value = arguments[index + 1]
             switch arguments[index] {
+            case "--records":
+                guard root == nil, !value.isEmpty else { return .usage }
+                root = value
+            case "--session":
+                guard session == nil, !value.isEmpty, !value.hasPrefix("--") else {
+                    return .usage
+                }
+                session = value
             case "--for":
                 guard bound == nil, let parsed = seconds(value), parsed >= 0 else { return .usage }
                 bound = parsed
@@ -126,8 +178,14 @@ public struct MonitorInvocation: Equatable, Sendable {
             index += 2
         }
 
+        guard let root else { return .usage }
+        // EXACTLY ONE WAY OF SAYING WHAT TO WATCH. Tokens and a session together
+        // would be a command with two answers to the same question, and neither
+        // choosing one nor unioning them is something the caller asked for.
+        guard tokens.isEmpty == (session != nil) else { return .usage }
+
         return .invocation(MonitorInvocation(
-            token: arguments[1], root: arguments[3], bound: bound,
+            tokens: tokens, root: root, session: session, bound: bound,
             every: every ?? 60, include: include ?? MonitorFact.progress, emit: emit ?? .text))
     }
 

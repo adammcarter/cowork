@@ -1094,3 +1094,177 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: monitor.the_monitor_carries_what_the_worker_said
+    title: What the child says reaches the parent's shell while it is still saying it
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor, worker-journal]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-04: the monitor loop read the record and the mirror accounts and never the worker journal, so a tell_parent was invisible on the one channel any agent on any harness can watch, and an ask_parent left the record `running` while the stream sat silent and the child sat blocked"}
+          - {kind: measurement, ref: "2026-09-04, against the built binary: a real worker speaking JSON-RPC to `cowork worker` sent one message and one question; `cowork monitor --for 60s` printed `worker-message: info: starting the migration` at t+00:00, the question at t+00:01, and exited 76 after 1.8s of its 60s"}
+    actor: An agent watching a worker it dispatched
+    intent: Learn what the child said, and what it is stopped waiting to be told, without polling status.
+    preconditions:
+      - A dispatch is running and a monitor is watching it.
+    trigger: The worker calls tell_parent, then ask_parent.
+    scenarios:
+      - id: monitor.the_monitor_carries_what_the_worker_said.main
+        kind: steps
+        steps:
+          - Dispatch a worker that says one thing and then stops on a question.
+          - Run the minted command with a bound while the worker is still going.
+          - Read what it emits, and the status it leaves in the shell's hands.
+    observable_outcomes:
+      - Every message becomes an event line carrying its level and its text, the moment it lands.
+      - A question becomes an event carrying the question, the number an answer must name, and the exact dispatch_reply call that answers it.
+      - A question ends a bounded watch the way an ending does, with a status of its own, so a backgrounded monitor wakes its agent rather than watching a worker that cannot move.
+      - The control line says these events exist, the way it already says an ending can be lost by filtering.
+      - The journal is read through the record's own declaration token, so a line written under anybody else's seal is filtered exactly as it is in a status.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.a_workers_words_cannot_forge_a_line_of_coworks
+    title: A worker's own text can never open a line of cowork's
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, monitor, hostile]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: decided, ref: "2026-09-04: this stream's own first line tells its reader never to filter it, so its reader is by construction one that trusts what arrives — which makes a forged `verdict:` line the worst thing a worker could put into it"}
+          - {kind: decided, ref: "2026-09-04: one escaping profile, HostileScalars, shared with Status. A second grammar here is how a scalar slips between them"}
+    actor: A caller reading a monitor stream
+    intent: Never act on a fact the worker wrote and cowork never established.
+    preconditions:
+      - A worker sends a message containing a newline, a carriage return and a cowork key prefix.
+    trigger: The monitor carries that message.
+    scenarios:
+      - id: monitor.a_workers_words_cannot_forge_a_line_of_coworks.main
+        kind: steps
+        steps:
+          - >-
+            Dispatch a worker whose message carries a newline, a carriage return,
+            and a forged verdict and containment prefix after each of them.
+          - Watch it, and read every line of the stream.
+    observable_outcomes:
+      - Not one line of the stream begins with the forged key, splitting on both the line feed and the carriage return.
+      - The message still arrives, on the line that says whose words it is — a defence that dropped it would pass every prohibition and lose the feature.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.one_monitor_watches_every_worker_a_session_started
+    title: One stream carries many workers, and every line names whose it is
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-04: `cowork monitor` took one identifier, so an agent running five lanes had five shells to watch — and watched none"}
+          - {kind: decided, ref: "2026-09-04: dispatch_start keeps its per-worker `monitor:` line and gains `monitor-session:` beside it. Every reader written against this reply takes the first `monitor: ` line it finds, so a session command in that position would silently change what they watch"}
+    actor: An agent running several workers at once
+    intent: Watch every lane on one stream instead of one shell per lane.
+    preconditions:
+      - Two dispatches are running.
+    trigger: The caller runs one monitor naming both, or the session-wide command.
+    scenarios:
+      - id: monitor.one_monitor_watches_every_worker_a_session_started.main
+        kind: steps
+        steps:
+          - Start two dispatches.
+          - Run one monitor over both tokens.
+          - Read the stream and the status it exits with.
+    observable_outcomes:
+      - Events from both workers interleave on one stream, each line naming its dispatch.
+      - An unbounded watch over several ends when the last of them has ended, and says so before it goes.
+      - A bounded watch ends on the first event that would end a single one — an ending, or a question.
+      - dispatch_start offers the session-wide command beside the per-worker one rather than instead of it.
+      - A command naming a session and tokens together, or neither, is refused rather than resolved on the caller's behalf.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: monitor.every_reply_says_who_is_waiting_on_the_caller
+    title: Every cowork reply names any worker waiting on the caller
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, monitor, worker-journal]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: defect, ref: "2026-09-04: an agent that never started a monitor learned a child had spoken only by calling dispatch_status on the right dispatch at the right moment, and nothing prompted it to — so a blocked worker waited on a parent that had no way of finding out"}
+          - {kind: measurement, ref: "2026-09-04, against the built binary: a plain backend_list reply came back with `waiting-on-you: 1 question (d_…); unread: 1 message (d_…)` as its first line, and the same fact in its structured content"}
+    actor: An agent that never started a monitor
+    intent: Find out that a worker is blocked on it without having to think to ask.
+    preconditions:
+      - A dispatch this session started has said something, or is stopped on a question.
+    trigger: The agent calls any cowork tool at all.
+    scenarios:
+      - id: monitor.every_reply_says_who_is_waiting_on_the_caller.main
+        kind: steps
+        steps:
+          - Dispatch a worker that says one thing and stops on a question.
+          - Call a tool with nothing to do with dispatches, such as backend_list.
+          - Read the first line of the reply, and its structured content.
+    observable_outcomes:
+      - The reply's first line names the counts and the dispatch identifiers, because a model reads the top of a tool result and skims the rest.
+      - A question and unread words are two clauses and never one count — a question stops a worker dead and an unread message does not.
+      - The structured content carries the same fact, so a client never has to parse prose to branch on it.
+      - It is silent when there is nothing outstanding, so the line an agent sees is always one worth reading.
+      - Rendering a dispatch's status marks its words read for this caller; a monitor is a separate process and marks nothing.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

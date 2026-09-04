@@ -146,6 +146,31 @@ public actor Registry {
     /// counts a worker nobody can command.
     private var live: [DispatchID: LaunchToken] = [:]
 
+    /// EVERY DISPATCH THIS SESSION EVER STARTED, and the reason it is separate
+    /// from `live`.
+    ///
+    /// `live` is given up the moment a dispatch settles, which is exactly when
+    /// the words its worker left behind become most likely to be unread: the
+    /// worker said three things and finished, and nobody has looked. A nudge
+    /// built from `live` would go quiet at that moment and the caller would
+    /// never be told. This survives the ending, and it is a session's own list
+    /// rather than a scan of the records root — a registry is held per session
+    /// lineage, so what it admitted is what this session started, and the nudge
+    /// costs a read per dispatch this session made rather than one per dispatch
+    /// on the machine.
+    private var everAdmitted: [DispatchID] = []
+
+    /// How many of each worker's messages this caller has already been shown.
+    ///
+    /// The mark is a RENDERING and not a fetch: `DispatchStatus` carries the
+    /// worker's words in full, so a caller that got one has seen them. In memory
+    /// and per session, because "have I read this" is a fact about one reader
+    /// and no other session's reading may silence this one's nudge. A monitor is
+    /// a separate process with no registry, so watching a stream marks nothing —
+    /// the two channels do not know about each other, and the nudge going quiet
+    /// because somebody else was watching would be the worse failure.
+    private var readByCaller: [DispatchID: Int] = [:]
+
     /// Where this registry says what it is doing, or `nil` for a registry
     /// nobody asked to speak. See `diagnose(with:)`.
     private var diagnostics: (any DiagnosticSink)?
@@ -364,6 +389,7 @@ public actor Registry {
         // is over; what the slot says here is only "this process is answerable
         // for a worker that is running", which is exactly what the drain counts.
         live[id] = LaunchToken()
+        admit(id)
     }
 
     func noteWorker(_ id: DispatchID, _ worker: RecordedWorker?,
@@ -420,6 +446,47 @@ public actor Registry {
     /// sealed journal by construction. Every READER has to say whose words it
     /// will believe, and does so through `sealedWith` at its own call site,
     /// against the record it is already holding.
+    /// Remember one dispatch as this session's, once.
+    private func admit(_ id: DispatchID) {
+        guard !everAdmitted.contains(id) else { return }
+        everAdmitted.append(id)
+    }
+
+    /// This caller has now been shown everything this worker has said.
+    ///
+    /// Called from the one renderer that carries a worker's words — so the mark
+    /// and the showing cannot come apart, and a surface that renders the words
+    /// without marking them is not expressible.
+    public func showedTheCaller(_ id: DispatchID) {
+        guard let record = try? records.record(id),
+              let journal = workerJournal(of: record) else { return }
+        readByCaller[id] = journal.messages().count
+    }
+
+    /// What this session's workers are waiting to tell it.
+    ///
+    /// A read per dispatch this session started, and no directory listing at
+    /// all. Silent for a session that started none, which is the common case and
+    /// costs nothing.
+    public func nudge() -> WorkerNudge {
+        guard !everAdmitted.isEmpty else { return WorkerNudge(rows: []) }
+        var rows: [WorkerNudge.Row] = []
+        for id in everAdmitted {
+            guard let record = try? records.record(id),
+                  let journal = workerJournal(of: record) else { continue }
+            let said = journal.messages().count
+            let unread = max(0, said - (readByCaller[id] ?? 0))
+            // A question is only outstanding while there is a worker left to
+            // answer. The journal outlives the run, so a terminal dispatch still
+            // has its question in it, and sending a caller to answer a worker
+            // that has gone is sending them to a refusal.
+            let asking = !record.state.isTerminal && journal.pending != nil
+            guard unread > 0 || asking else { continue }
+            rows.append(WorkerNudge.Row(id: id, unread: unread, asking: asking))
+        }
+        return WorkerNudge(rows: rows)
+    }
+
     func workerJournal(for id: DispatchID) -> WorkerJournal? {
         outputRoot.map { WorkerJournal.of(id, under: $0) }
     }
@@ -2873,6 +2940,7 @@ public actor Registry {
     private func authorised(_ id: DispatchID, durability: Persistence) -> Authorisation {
         let token = LaunchToken()
         live[id] = token
+        admit(id)
         return .proceed(token, durability: durability)
     }
 
