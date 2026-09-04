@@ -70,16 +70,19 @@ public struct Verdict: Equatable, Sendable {
     /// no exit code to weigh it against yet. `needs_input` and `blocked` stay
     /// terminal inside a session and never become aliases for `awaiting_input`
     /// — one says the worker has gone, the other says it is still there.
+    ///
     /// It takes a `VerifiedWorkerDeclaration` and nothing looser. The type's
     /// initialiser is unreachable outside the declaration validator, so raw
     /// stdout-shaped JSON — or anything assembled out of retained bytes —
     /// cannot arrive here wearing a statement's clothes.
-    /// **It answers for the two EARLY STOPS only.** A live session reaches this
-    /// mid-run, while the worker is still there and there is no exit code to
-    /// weigh anything against — so `succeeded` and `failed`, which are only
-    /// meaningful weighed against how the process actually stopped, are not
-    /// endings this door can reach. `nil` for those, and the session's loop
-    /// carries on rather than settling on a claim nothing has tested yet.
+    ///
+    /// **It answers for the two EARLY STOPS only, and `nil` is how that is
+    /// enforced rather than remembered.** `succeeded` and `failed` are only
+    /// meaningful weighed against how the process actually stopped, and here it
+    /// has not — the worker is still there. A session that ended on one of those
+    /// claims alone would let a worker close its own conversation by saying it
+    /// was finished, which is the ownership ADR 018 clauses 4 and 5 keep with the
+    /// station. `nil`, and the loop carries on to the worker's own exit.
     public static func declaring(_ declared: VerifiedWorkerDeclaration) -> Verdict? {
         let state: DispatchState
         switch declared.stop {
@@ -239,6 +242,7 @@ public struct Verdict: Equatable, Sendable {
     /// A declared FAILURE needs no weighing. It agrees with a nonzero exit and
     /// beats a zero one, because a worker saying its own work failed is better
     /// evidence than a shell that exited tidily around it.
+//: @use-case:dispatch.lifecycle.a_report_is_a_claim_and_cowork_still_settles
     private static func weighing(_ declared: VerifiedWorkerDeclaration,
                                  against ending: ProcessEndingEvidence) -> Verdict {
         let clean = ending.exitStatus == 0 && !ending.terminatedBySignal

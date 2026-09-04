@@ -119,6 +119,7 @@ private func told(_ arguments: [String: Value],
 ///
 /// A worker cannot tell the difference from its side, which is the point: it
 /// calls `finish` and carries on to its own exit exactly as it always did.
+//: @use-case:dispatch.lifecycle.a_worker_reports_how_it_went_and_what_it_produced
 private func reported(_ arguments: [String: Value],
                       through channel: DeclarationChannel) -> CallTool.Result {
     guard case let .string(word)? = arguments["outcome"],

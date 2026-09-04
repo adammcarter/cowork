@@ -431,8 +431,9 @@ public struct DeclarationChannel: Sendable, Equatable {
     /// refusal that still wrote would put an unbounded or a stranger's statement
     /// into this dispatch's record, and the caller would have been told it
     /// failed.
+//: @use-case:dispatch.lifecycle.a_report_is_written_once_and_bounded
     public func declare(_ statement: WorkerDeclaration,
-                 token offered: String) throws(DeclineToDeclare) {
+                        token offered: String) throws(DeclineToDeclare) {
         guard constantTimeDeclarationEqual(offered, token) else { throw .notOurs }
         if let fault = Self.fault(in: statement) { throw .rejected(fault) }
         guard let bytes = try? JSONEncoder().encode(statement) else {

@@ -202,6 +202,37 @@ enum ChildTool: String, CaseIterable, Sendable {
     /// a person and waits, and asking twice asks twice. `tell` and `finish`
     /// write to this dispatch's own record and nothing else, so neither is
     /// destructive and neither reaches beyond the run that called it.
+    ///
+    /// `finish` is idempotent and that is now enforced rather than asserted: the
+    /// statement is written with `O_EXCL`, so a second call with the same
+    /// arguments is refused and changes nothing.
+    ///
+    /// **`readOnlyHint` IS FALSE AND THE COST OF THAT IS KNOWN.** Reported by a
+    /// parallel spike on 2026-09-04, measured against codex 0.149.0 and not
+    /// re-measured here: `codex exec` forces `approval_policy=never`
+    /// non-interactively and then refuses to call any MCP tool not annotated
+    /// `readOnlyHint: true` — "MCP tool call requires approval, but approval
+    /// policy is never" — with neither `default_tools_approval_mode` nor a
+    /// per-tool `approval_mode` overriding it. So as these stand, no codex
+    /// worker can call any of the three.
+    ///
+    /// The annotation stays false, because it is true: these write a file that
+    /// decides how a dispatch's ending is judged. Claiming read-only to slip an
+    /// approval gate would be a lie told to a client that may then cache, retry
+    /// or parallelise on the strength of it — and a write-once statement is
+    /// exactly the wrong thing to have retried. Cowork does not overclaim to
+    /// get past a gate; the whole `finish_reason_only` distinction in
+    /// `Verdict.Strength` exists for the same reason.
+    ///
+    /// **A codex worker is not shut out.** The declaration channel is a FILE and
+    /// always was: `$COWORK_DECLARE_PATH` and `$COWORK_DECLARE_TOKEN` are in
+    /// every worker's environment, and a statement written there is read,
+    /// bounded and refused by exactly the same rules as one written through this
+    /// tool — that is what `DeclarationChannel.fault(in:)` being enforced at
+    /// BOTH doors buys. The tool is the ergonomic route, not the only one.
+    ///
+    /// Changing this is one word per case below, if the owner decides
+    /// otherwise.
     var annotations: Tool.Annotations {
         switch self {
         case .tell:

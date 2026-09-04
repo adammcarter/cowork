@@ -32,14 +32,21 @@ struct AWorkerReportsWhatItProducedJourney {
 
     /// A worker that drives cowork's worker surface and then carries on.
     ///
-    /// **Stdin is held open until the statement lands, and that is the proof
-    /// rather than the plumbing.** The MCP server exits when its stdin closes,
-    /// so a script that piped its calls and stopped would race the server's own
-    /// reading — measured in a spike: three calls piped with no wait produced an
-    /// empty reply and an empty journal. Holding the pipe open until
-    /// `$COWORK_DECLARE_PATH` exists means the loop below runs AFTER `finish`
-    /// returned, in the worker's own process. A `finish` that terminated its
-    /// dispatch could not reach the line after it.
+    /// **One request, one response, and it waits for each — because a client
+    /// that does not is not a client.** The first draft piped every call at once
+    /// and then waited for the statement to land. That was wrong twice. It races
+    /// the server's own reading, so a spike measured three calls piped with no
+    /// wait producing an empty reply and an empty journal; and where two calls
+    /// are meant to be a FIRST and a SECOND, firing both at once makes "first"
+    /// mean whichever the server happened to handle first. Under a full parallel
+    /// suite run that lost the race, and the journey read it as cowork keeping
+    /// the wrong statement. It was the harness.
+    ///
+    /// So the block posts a call and blocks until that call's id comes back in
+    /// the server's log, exactly as a real client blocks on its reply. Holding
+    /// stdin open across all of it is what keeps the server alive; the LAST wait
+    /// returning is what proves the worker is still running after `finish`, in
+    /// its own process, with lines left to write.
     ///
     /// The worker log is copied onto stdout at the end, so the tool's own
     /// replies land in the dispatch transcript and a journey can read what the
@@ -48,21 +55,28 @@ struct AWorkerReportsWhatItProducedJourney {
                         named name: String) throws -> String {
         let binary = try coworkBinary().path
         let log = stage.path("\(name)-worker.log")
-        let posted = calls.map { "  printf '%s\\n' '\($0)'" }.joined(separator: "\n")
+        let posted = calls.enumerated()
+            .map { "  post '\($0.element)' \(Self.firstCallID + $0.offset)" }
+            .joined(separator: "\n")
         return """
+        # Post one call and block until its reply lands, the way a client does.
+        # Ten seconds is the ceiling; a reply that has not come by then is a
+        # failure to report rather than one to wait out.
+        post() {
+          printf '%s\\n' "$1"
+          waited=0
+          while ! grep -q '"id":'"$2"',' "\(log)" 2>/dev/null && [ $waited -lt 200 ]; do
+            sleep 0.05
+            waited=$((waited + 1))
+          done
+        }
+
         {
           printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":\
         {"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"worker",\
         "version":"1"}}}'
           printf '%s\\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
         \(posted)
-          waited=0
-          # Five seconds, and only a REFUSED statement ever spends them: a
-          # recorded one lands in milliseconds and the loop stops at once.
-          while [ ! -f "$COWORK_DECLARE_PATH" ] && [ $waited -lt 100 ]; do
-            sleep 0.05
-            waited=$((waited + 1))
-          done
         } | "\(binary)" worker > "\(log)" 2>&1
 
         # THE LINE AFTER FINISH. Reaching it at all is the claim: the tool
@@ -79,7 +93,12 @@ struct AWorkerReportsWhatItProducedJourney {
     /// The first draft concatenated two raw literals and the `"#` delimiter ate
     /// the quote before it, so every call went onto the wire with `""arguments"`
     /// — and cowork's parse error was the only thing that said so.
-    private func finishing(id: Int = 3, _ arguments: String) -> String {
+    /// The id of the first `finish` call. Ids two and below belong to the
+    /// handshake, and each further call takes the next one so a reply can be
+    /// waited for by name.
+    private static let firstCallID = 3
+
+    private func finishing(id: Int = firstCallID, _ arguments: String) -> String {
         #"""
         {"jsonrpc":"2.0","id":\#(id),"method":"tools/call",\#
         "params":{"name":"finish","arguments":\#(arguments)}}
@@ -95,8 +114,14 @@ struct AWorkerReportsWhatItProducedJourney {
             { _ in .call(id: 2, "dispatch_start",
                          ["intent": "a journey dispatch", "task": "build the parser",
                           "backend": name, "workspace": NSNull()]) },
+            // Sixty rather than the twenty most journeys take. Every worker
+            // here spawns a SECOND cowork process to talk to, so this suite is
+            // the heaviest in the repository — measured under a full parallel
+            // run, one arm was still queued at thirty seconds and the wait
+            // returned a dispatch with no verdict yet, which reads exactly like
+            // a dispatch whose report was lost.
             { replies in .call(id: 3, "dispatch_wait",
-                               ["id": identifier(replies[2]), "timeout_seconds": 30]) },
+                               ["id": identifier(replies[2]), "timeout_seconds": 60]) },
         ], environment: environment)
         return try #require(replies[3]).text
     }
@@ -190,7 +215,7 @@ struct AWorkerReportsWhatItProducedJourney {
         let status = try ending(
             of: try worker(calling: [
                 finishing(#"{"outcome":"succeeded","summary":"the first word","deliverables":[]}"#),
-                finishing(id: 4,
+                finishing(id: Self.firstCallID + 1,
                           #"{"outcome":"failed","summary":"no, the second","deliverables":[]}"#),
             ], named: "twice"),
             named: "twice")

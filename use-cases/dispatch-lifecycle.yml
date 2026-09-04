@@ -331,6 +331,141 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.lifecycle.a_worker_reports_how_it_went_and_what_it_produced
+    title: A worker reports its outcome, a summary and what it produced, and all three reach whoever dispatched it
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-026, adr-018, lifecycle]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 026 clause 1 (amended 2026-09-04) — the declaration vocabulary is four outcomes, not two"}
+          - {kind: adr, ref: "ADR 026 clause 11 (added 2026-09-04) — a declaration may carry what the worker produced"}
+          - {kind: adr, ref: "ADR 018 clause 1 (amended 2026-09-04) — succeeded and failed may be reached with a declaration in hand"}
+    actor: An orchestrator that handed work over and wants to know what came back
+    intent: Learn how the work went and what was made, without reading a transcript for it.
+    preconditions:
+      - A dispatch is running a worker that can reach cowork's worker surface.
+    trigger: The worker calls `finish` with its outcome, its summary and its deliverables, then exits.
+    scenarios:
+      - id: dispatch.lifecycle.a_worker_reports_how_it_went_and_what_it_produced.main
+        kind: steps
+        steps:
+          - Run a worker that reports success with a summary and two deliverables, and exits cleanly.
+          - Run one that reports failure and exits cleanly.
+          - Read each dispatch back through the reply a caller already reads.
+    observable_outcomes:
+      - A worker that reported success ends `succeeded`, marked as declared rather than read off an exit code, so a caller knows which kind of evidence it holds.
+      - The summary is carried on the record as the worker's own account of the ending.
+      - Each deliverable reaches the caller as its own name and detail, on the reply they already read and as data they can act on without splitting a sentence apart.
+      - A worker that reported failure ends `failed` even though its process exited zero — its own account of its work beats a shell that exited tidily around it.
+      - A dispatch whose worker reported nothing renders no deliverable line at all, rather than an empty heading claiming it was asked.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.a_report_is_a_claim_and_cowork_still_settles
+    title: Reporting does not end a dispatch, and a reported success cannot hide a nonzero exit
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-026, lifecycle, truthfulness]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 018 clause 4 — exactly one terminal owner writes the ending, and it is always the station"}
+          - {kind: adr, ref: "ADR 018 clause 5 — exactly one terminal claim wins, and a committed ending is immutable"}
+          - {kind: adr, ref: "ADR 026 clause 2 (amended 2026-09-04) — a declared succeeded or failed is weighed against how the process stopped"}
+          - {kind: adr, ref: "ADR 026 clause 10 (amended 2026-09-04) — declaring is not terminating"}
+    actor: An orchestrator that must never see two answers to what happened
+    intent: Keep the ending cowork's, whatever a worker says about itself.
+    preconditions:
+      - A dispatch is running a worker that will report and then keep going.
+    trigger: The worker reports an outcome and its process carries on to its own exit.
+    scenarios:
+      - id: dispatch.lifecycle.a_report_is_a_claim_and_cowork_still_settles.main
+        kind: steps
+        steps:
+          - Run a worker that reports success and then writes another line before exiting.
+          - Run one that reports success and then exits nonzero.
+          - Read each dispatch back and compare what the worker claimed against how it stopped.
+    observable_outcomes:
+      - The line the worker wrote after reporting still reaches the caller, so reporting demonstrably did not end the process.
+      - The worker is told in the reply that its process was not ended and that cowork settles when it exits, rather than being left to find out.
+      - A reported success whose process exited nonzero ends `failed`, and the disagreement between the two witnesses is named rather than resolved in the worker's favour.
+      - The exit status the two witnesses disagreed about is on the record beside the name of the contradiction.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.a_report_is_written_once_and_bounded
+    title: A worker reports once, and a report past a bound is refused by name rather than trimmed
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-026, adr-018, lifecycle, security]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 026 clause 11 (added 2026-09-04) — the list is bounded in count and in each field, and a statement past either is refused by name"}
+          - {kind: adr, ref: "ADR 018 clause 5 — a committed ending is immutable, and an ending is not revised by its own author"}
+          - {kind: adr, ref: "ADR 002 — a worker's words are somebody else's bytes and are bounded before they are carried"}
+    actor: An orchestrator whose reader must not be sized by what a worker chose to enumerate
+    intent: Never act on a report that was quietly shortened, and never see one rewritten.
+    preconditions:
+      - A dispatch is running a worker that will over-report or report twice.
+    trigger: The worker reports a list past the bound, or reports a second time.
+    scenarios:
+      - id: dispatch.lifecycle.a_report_is_written_once_and_bounded.main
+        kind: steps
+        steps:
+          - Run a worker that reports more deliverables than the stated bound.
+          - Run one that reports, and then reports something different.
+          - Read each dispatch back and check what was kept.
+    observable_outcomes:
+      - A list past the count bound is refused by name, and the worker is told the number as well as the name so it can act.
+      - Nothing partial is kept — a shortened list would read exactly like a complete one, and the worker would believe it reported things nobody will ever see.
+      - A refused report records nothing, so the ending is decided by the exit status alone and the reply says that is all the verdict is worth.
+      - A second report is refused by name and the first one still stands, because an ending is not revised by its own author.
+      - The same bounds hold for a worker that writes the channel file itself rather than calling the tool, since a bound held at one door only is not a bound.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.lifecycle.a_task_the_worker_never_took_is_not_a_success
     title: A stdin-delivered task the worker never read whole cannot end `succeeded`, and only that dispatch pays for it
     lifecycle: active
