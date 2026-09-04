@@ -4,6 +4,8 @@
 
 Accepted — 2026-08-01
 
+Amended — 2026-09-04. `input_wait_seconds` now bounds a second thing, and the clause that scoped it to an interactive dispatch in `awaiting_input` was written before that thing existed. A worker with the child MCP surface can call `ask_parent`, which stops it where it stands with the dispatch still `running` — so cowork is waiting for a person on a dispatch that is in neither of the states clause 1 and clause 5 name. Clauses 1 and 5 were updated to say what the key measures now, and to say plainly what bounds the case it does NOT cover.
+
 ## Purpose
 
 Bound dispatch execution with separate measured limits for observable silence, individual turns, caller input waits, total wall time, endpoint tool loops, and per-process CLI CPU consumption.
@@ -22,7 +24,7 @@ Each limit must answer one measurable question and use a diagnostic that says on
    |---|---|---|
    | `idle_seconds` | elapsed time since observable worker output or endpoint stream activity | protocols that expose meaningful activity |
    | `turn_seconds` | one interactive turn or one endpoint HTTP request | interactive CLI and endpoint requests |
-   | `input_wait_seconds` | time an interactive dispatch may remain in `awaiting_input` | live interactive sessions |
+   | `input_wait_seconds` | time cowork may spend waiting for the caller — an interactive dispatch in `awaiting_input`, and (**amended 2026-09-04**) a session's worker stopped in `running` on a question it asked through the child surface | rows declaring a `[cli.<name>.session]` table |
    | `timeout_seconds` | total wall time since dispatch start | every dispatch |
    | `max_tool_turns` | number of endpoint tool-call continuations | endpoint loops |
    | `cpu_seconds` | per-process CPU time inherited by a CLI child | CLI processes only |
@@ -34,6 +36,10 @@ Each limit must answer one measurable question and use a diagnostic that says on
 4. **The total deadline is a safety ceiling, not a work budget.** It applies across the whole dispatch, including interactive turns and endpoint tool loops. Long productive work may run until that ceiling; callers should configure it deliberately for the backend.
 
 5. **An interactive wait for the caller has its own finite lease.** When `input_wait_seconds` expires, the dispatch ends `timed_out` with an input-wait diagnostic. It is not described as worker silence because the worker is intentionally waiting.
+
+   **AMENDED 2026-09-04. The same lease covers a worker stopped on its own question, and only where a row declared one.** A worker holding the child MCP surface may call `ask_parent`, which stops it with the dispatch still `running` — cowork is waiting for a person in a state this clause did not name. That wait is bounded by `input_wait_seconds` on the same terms and ends the same way, because it is the same thing being measured: how long cowork will wait for the caller.
+
+   **And where the key is unreadable, the bound is `timeout_seconds` and nothing else.** `input_wait_seconds` is read only inside a `[cli.<name>.session]` table, so a ONE-SHOT row that has no such table declares no input lease however long its worker waits — and a one-shot worker is the one most likely to need the tool, because it has no turn structure to hand a question back through. Such a dispatch is bounded by the row's total ceiling, or by nothing at all where the row declared none, which is exactly what clause 4 already says a row with no ceiling means. Stated here rather than left implicit, because the implementation comment that claimed the input lease as this case's backstop was wrong for a day.
 
 6. **Endpoint requests have both per-request and total bounds.** A request that exceeds `turn_seconds` ends the dispatch `timed_out`; the total deadline can end a sequence of individually healthy requests. Reaching `max_tool_turns` is a protocol failure (`endpoint.turn-limit`), not a timeout.
 

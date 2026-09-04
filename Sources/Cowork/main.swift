@@ -40,6 +40,11 @@ case "stdio":
     await serveOneSessionOverStdio()
 case "serve":
     await serveManySessionsOverASocket()
+// THE CHILD'S OWN SURFACE, and never the parent's. Started by a WORKER as one
+// of its own MCP servers, so it inherits the environment cowork wrote and can
+// only ever speak for the one dispatch that environment names.
+case "worker":
+    await serveOneChildWorker()
 // Saying nothing means this, which is what keeps every client configuration
 // on the machine untouched; the word exists so a harness can be explicit.
 case .none, "connect":

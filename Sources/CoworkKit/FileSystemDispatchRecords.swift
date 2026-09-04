@@ -347,6 +347,24 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                                sawEOF: SawEOF, owner: Epoch? = nil,
                                usage: UsageEvidence?,
                                continuationHandle handle: String?) throws -> Durability {
+        try settleEvidence(id, expecting: generation, output: output, containment: containment,
+                           sawEOF: sawEOF, owner: owner, usage: usage,
+                           continuationHandle: handle, deliverables: [])
+    }
+
+    /// Settlement carrying what the worker REPORTED PRODUCING, off the statement
+    /// it wrote through the declaration channel. It rides the install the
+    /// evidence already pays for, exactly as the handle does and for its reason:
+    /// this is a fact about the run that ended, established at the same moment
+    /// as everything else here, and a write of its own would be a second chance
+    /// for the file to have moved underneath it.
+    public func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                               output: RetainedOutput?, containment: Containment,
+                               sawEOF: SawEOF, owner: Epoch? = nil,
+                               usage: UsageEvidence?,
+                               continuationHandle handle: String?,
+                               deliverables: [WorkerDeclaration.Deliverable])
+        throws -> Durability {
         try exclusively(id) {
             guard let existing = try read(id) else {
                 throw DispatchRecordRefusal.noSuchRecord(id)
@@ -361,6 +379,7 @@ public final class FileSystemDispatchRecords: DispatchRecords, @unchecked Sendab
                                                  sawEOF: sawEOF)
                                          .carrying(usage: usage)
                                          .carrying(continuationHandle: handle)
+                                         .carrying(deliverables: deliverables)
                                          .owned(by: owner))
         }
     }
@@ -1103,6 +1122,18 @@ private struct Stored: Codable {
     /// are reading this same store for `list` and `status` right now, and a
     /// version they do not know is a record they refuse.
     let continuationHandle: String?
+    /// WHAT THE WORKER REPORTED PRODUCING — see `DispatchRecord.deliverables`.
+    ///
+    /// Added WITHOUT moving the version, on exactly the handle's reasoning
+    /// above: absence means "the worker reported nothing", which is what it
+    /// means for every record on every disk, and there is no reading of it that
+    /// could be damage. An older reader ignores an unknown key; a version it
+    /// does not know is a record it refuses.
+    ///
+    /// ABSENT rather than `[]` for a dispatch that produced nothing, so this
+    /// build does not write an assertion — "asked, and said none" — into every
+    /// record it seals.
+    let deliverables: [WorkerDeclaration.Deliverable]?
     /// HOW HARD this dispatch was told to think, when a caller said. Optional
     /// at every version and decoded the same way the handle above is, so an
     /// older reader ignores it rather than refusing the record.
@@ -1184,9 +1215,11 @@ private struct Stored: Codable {
     /// this existed ran under.
     let verdictRule: String?
     let outputKind: String?
-    /// The secret this run's declaration channel is sealed with — see
-    /// `DispatchRecord.declarationToken`. Absent on every attached record and
-    /// on every record written before this existed.
+    /// The secret this run's declaration channel and worker journal are sealed
+    /// with — see `DispatchRecord.declarationToken`. Written for every run that
+    /// got a channel since 2026-09-03, attached and detached alike; absent on a
+    /// record written before that, and on any run whose channel could not be
+    /// made.
     let declarationToken: String?
     /// The NAME of the credential a detached run was launched with — see
     /// `DispatchRecord.credentialReference`. A reference, never a value.
@@ -1337,6 +1370,7 @@ private struct Stored: Codable {
         standingCleanup = record.standing?.cleanup?.rawValue
         continuation = record.continuation
         continuationHandle = record.continuationHandle
+        deliverables = record.deliverables.isEmpty ? nil : record.deliverables
         effort = record.effort
         // Absent rather than empty for a dispatch that named none, so a record
         // written before this field existed and one written after it are the
@@ -1466,6 +1500,11 @@ private struct Stored: Codable {
         // bytes would refuse every dispatch on every disk that predates it.
         continuationHandle = try stored.decodeIfPresent(String.self,
                                                         forKey: .continuationHandle)
+        // Same contract, same reason, and the direction that matters most: a
+        // record sealed before this field existed reported nothing, and
+        // demanding a list of those bytes would refuse every dispatch on disk.
+        deliverables = try stored.decodeIfPresent([WorkerDeclaration.Deliverable].self,
+                                                  forKey: .deliverables)
         // Same contract, same reason: a record sealed before an effort could be
         // named has none, and demanding one would refuse every record on disk.
         effort = try stored.decodeIfPresent(String.self, forKey: .effort)
@@ -1762,6 +1801,11 @@ private struct Stored: Codable {
             // NOTHING for the records that predate the capture, which is what
             // sends `ContinuationHandle.read` to their transcripts instead.
             .carrying(continuationHandle: continuationHandle)
+            // And what it reported producing, put back exactly as written —
+            // EMPTY for the records that predate the field, which is both "this
+            // worker produced nothing" and "nobody asked". They are deliberately
+            // not told apart: no record could have carried one.
+            .carrying(deliverables: deliverables ?? [])
     }
 
     /// A durable lineage exists only when the writer recorded both of its

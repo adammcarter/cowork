@@ -161,6 +161,31 @@ final class DispatchRecordsSpy: DispatchRecords, @unchecked Sendable {
         }
     }
 
+    /// AND WHAT THE WORKER REPORTED PRODUCING, for the sentence above to go on
+    /// being true about this spy.
+    ///
+    /// It was not: the deliverables overload arrived and this spy kept taking
+    /// the protocol's refusing default, which answers `notCommitted` for any
+    /// non-empty list — so a settlement carrying a report was silently not a
+    /// settlement here, in a spy whose whole documented purpose is to keep one.
+    @discardableResult
+    func settleEvidence(_ id: DispatchID, expecting generation: Generation,
+                        output: RetainedOutput?, containment: Containment,
+                        sawEOF: SawEOF, owner: Epoch?,
+                        usage: UsageEvidence?,
+                        continuationHandle handle: String?,
+                        deliverables: [WorkerDeclaration.Deliverable]) throws -> Durability {
+        lock.withLock {
+            guard let index = written.firstIndex(where: { $0.id == id }) else { return held }
+            written[index] = written[index].settling(output ?? written[index].output,
+                                                     containment: containment, sawEOF: sawEOF)
+                .carrying(usage: usage)
+                .carrying(continuationHandle: handle)
+                .carrying(deliverables: deliverables)
+            return held
+        }
+    }
+
     @discardableResult
     func failSettlement(_ id: DispatchID, expecting generation: Generation,
                         because reason: String, owner: Epoch?) throws -> Durability {

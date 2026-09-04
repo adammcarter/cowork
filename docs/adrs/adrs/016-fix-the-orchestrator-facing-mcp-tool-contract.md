@@ -4,6 +4,8 @@
 
 Accepted — 2026-08-01
 
+Amended — 2026-09-04. `send` — spelled `dispatch_reply` since [ADR 031](031-name-the-conversation-tools-for-liveness.md) — gained an `answers_question` argument, and clause 2's row for it described only half of what the tool now does. The reason is in that row: a worker holding the child surface ([ADR 026](026-let-a-worker-declare-that-it-stopped-early.md)) can stop on a question while the dispatch is still `running`, which is neither of the two live-interactive states the original row's "live interactive dispatch that supports messaging" names. Clause 1's count is untouched: no tool was added.
+
 ## Purpose
 
 Define the stable core MCP tools through which an orchestrator dispatches, observes, and manages v1 work.
@@ -30,6 +32,8 @@ The public MCP surface is the contract callers depend on. It must expose the v1 
    | `cancel(id) -> record` | Claim cancellation and stop further local work for a live dispatch. |
    | `list(scope?) -> records` | List dispatches for the authenticated client context by default, or the explicit station-wide scope. |
    | `capabilities(backend?) -> rows` | Enumerate visible backends and capability provenance, optionally narrowed to one identifier. |
+
+   The `send` row is **amended on 2026-09-04**, under clause 11 below. It reads `send(id, message, expected_turn_id?, answers_question?)` now — spelled `dispatch_reply` since [ADR 031](031-name-the-conversation-tools-for-liveness.md) — and it answers two different waits with one tool. With `expected_turn_id` it is the row above: one message to a live interactive dispatch between turns. With `answers_question` it answers the numbered question a worker stopped on through the child surface ([ADR 026](026-let-a-worker-declare-that-it-stopped-early.md)), on a dispatch that is still `running` rather than `awaiting_input`, and it never admits a turn. The two are named separately rather than inferred, because a delayed reply that named neither would settle whichever wait cowork happened to find — and because a worker's question has a number precisely so that an answer can say which one it is for. Neither the tool's name nor its count changed, so clause 1 is untouched; what changed is that "waiting for its caller" now has two shapes and the caller says which it is answering.
 
    The `list` row is **superseded by [ADR 034](034-require-a-named-scope-on-list.md) on 2026-08-13**, under clause 11 below. It reads `list(scope) -> records` now: `scope` is required and its two words are `session` and `global`. The row above is kept as written and needs the same reading its own words already invite — *"by default"* and *"the authenticated client context"* are the resident station's vocabulary ([ADR 029](029-run-one-resident-cowork-station-per-user.md)), and where there is no admitted client context there is nothing for a default to mean. Neither the tool's name nor its return changed, so clause 1's count and clause 7's read-only rule are untouched, and `list` is the only core tool with a required argument that is not an identifier.
 

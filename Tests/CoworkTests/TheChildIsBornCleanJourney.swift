@@ -90,10 +90,24 @@ struct TheChildIsBornCleanJourney {
         // Named one by one rather than checked for absences, because "nothing
         // leaked" is satisfied by a build that quietly ADDS something nobody
         // reviewed. The account values, cowork's reviewed path, the mark that
-        // says whose worker this is, the one door in, and the row's own entry.
+        // says whose worker this is, the two doors in, and the row's own entry.
+        //
+        // `COWORK_MESSAGE_PATH` joined the set on 2026-09-04, deliberately and
+        // under review: it is where a worker speaks WITHOUT stopping, and it is
+        // sealed with the declaration's own token rather than a second secret.
+        // This is the reviewed addition the comment above asks for, not the
+        // quiet one it exists to catch.
+        // `COWORK_ASK_PATH` and `COWORK_ANSWER_PATH` joined it the same day and
+        // under the same review: they are the two halves of `ask_parent`, where
+        // a worker puts a question it is STOPPED on and where it watches for the
+        // answer. Both are file paths inside the same per-dispatch directory
+        // under the same secret, so what a worker can reach is unchanged and
+        // only what it can SAY has widened.
         #expect(keys == ["PATH", "HOME", "USER", "LANG",
                          "COWORK_DISPATCH_ID", "COWORK_ROOT_ID",
                          "COWORK_DECLARE_PATH", "COWORK_DECLARE_TOKEN",
+                         "COWORK_MESSAGE_PATH",
+                         "COWORK_ASK_PATH", "COWORK_ANSWER_PATH",
                          "BACKEND_MODEL"])
     }
 

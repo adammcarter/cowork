@@ -1,0 +1,209 @@
+schema_version: 1
+# A WORKER'S OWN VOICE, AND ITS PARENT'S ANSWER.
+#
+# `132a635` gave a child worker a surface of its own — `tell_parent`,
+# `ask_parent`, `finish` — and built the first of the three. These rows are the
+# other half of the first two: what a worker says has to REACH somebody, and
+# what it asks has to be ANSWERABLE, or the surface is a worker talking to a
+# file.
+#
+# The third row is the one that makes the second possible at all. `ask_parent`
+# blocks; `dispatch_wait` returned only for a dispatch that had finished; a
+# question is neither. Ship the tool without that row and every use of it hangs.
+#
+# `finish` is deliberately not here. It is a separate lane's work and needs an
+# outcome the record can carry.
+feature:
+  id: worker.answer
+  name: A worker speaks, and its parent answers
+  summary: >-
+    A child worker can say things while it works and can stop to ask a
+    question. What it says reaches whoever dispatched it through the surfaces
+    that caller already reads; what it asks is answered with `dispatch_reply`,
+    naming the question; and a parent waiting on the dispatch is released by
+    the question rather than sleeping through it.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: worker.answer.what_a_worker_said_reaches_whoever_dispatched_it
+    title: What a worker said while it worked is readable by its caller, during the run and after it
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-026, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 020 clause 2 — a worker's progress chatter and its final evidence are two channels, not one"}
+          - {kind: defect, ref: "the journal lived inside the declaration directory, which Dispatcher removes at settlement — so every message was deleted at the moment its parent went looking"}
+    actor: An orchestrating agent that dispatched work and wants to know how it is going
+    intent: Find out what the worker has been doing without reading its whole transcript.
+    preconditions:
+      - A worker that calls `tell_parent` on the child MCP surface.
+    trigger: The caller reads the dispatch back with `dispatch_status`, or waits on it.
+    scenarios:
+      - id: worker.answer.what_a_worker_said_reaches_whoever_dispatched_it.main
+        kind: steps
+        steps:
+          - Dispatch a worker that says something and then stops on a question.
+          - Read the dispatch back while the worker is still alive.
+          - Answer it, let it finish, and read the dispatch back again.
+    observable_outcomes:
+      - The reply states how many things the worker has said, and carries the most recent of them with their levels.
+      - A worker that said nothing renders no block at all, rather than a count of zero on every dispatch.
+      - What was said is still readable after the worker has gone, because the journal outlives the declaration channel that is removed with the run.
+      - A message is rendered escaped, so a worker cannot forge a line of cowork's own by writing one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: worker.answer.a_worker_can_stop_and_ask_and_be_answered
+    title: A worker stops on a question, its caller answers it, and the worker carries on with its context intact
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-016, adr-031, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 016 clause 2 — the conversation tools take an identifier cowork minted"}
+          - {kind: adr, ref: "ADR 033 clause 6 — a question about a dispatch is an argument to a dispatch tool, never a fourteenth tool"}
+          - {kind: measurement, ref: "harness tool-call caps, 2026-09-04 — opencode abandons a silent call at 60s, codex at 300s of wall clock with no cancellation signal, claude idles out at 30 minutes"}
+    actor: A worker that cannot proceed correctly without a decision only its caller can make
+    intent: Get the decision without throwing away everything already worked out.
+    preconditions:
+      - A worker with the child MCP surface, which cowork gives it through its own environment.
+    trigger: The worker calls `ask_parent`; the caller answers with `dispatch_reply`, naming the question.
+    scenarios:
+      - id: worker.answer.a_worker_can_stop_and_ask_and_be_answered.main
+        kind: steps
+        steps:
+          - Dispatch a worker that asks a question and waits.
+          - Read the dispatch back and answer the question it names.
+          - Wait for the ending and read what the worker did with the answer.
+      - id: worker.answer.a_worker_can_stop_and_ask_and_be_answered.wrong_thing_named
+        kind: steps
+        steps:
+          - Reply naming both a turn and a question, then neither, then a question nobody is waiting on.
+          - Answer the real question afterwards.
+    observable_outcomes:
+      - The question is rendered with the number an answer must name, and a requirement saying how to answer it.
+      - "`dispatch_reply` answers exactly one thing — a turn or a question — and both-or-neither is refused by name rather than guessed at."
+      - A number that is not the one outstanding is refused and nothing is written, so a worker never finds the answer to something else.
+      - The blocked call returns the caller's own words and the worker carries on to its own ending.
+      - A call abandoned by the harness and re-asked with the same words rejoins the question already open, so the person is asked once.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: worker.answer.a_parent_waiting_on_a_dispatch_is_released_by_its_childs_question
+    title: A parent waiting on a dispatch is released by its child's question instead of sleeping through it
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-019, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 019 clause 7 — a wait's limit bounds the CALL and never the dispatch"}
+          - {kind: defect, ref: "Registry.wait returned only for a record that isFinished, and a worker stopped on a question is neither terminal nor settled — so the child waited for the parent while the parent waited for the child"}
+    actor: An orchestrating agent holding a long wait on work it handed over
+    intent: Learn that the work needs something from it, rather than sleeping out the ceiling.
+    preconditions:
+      - A dispatch whose worker uses `ask_parent`.
+    trigger: The worker asks — before the wait starts, or while it is running.
+    scenarios:
+      - id: worker.answer.a_parent_waiting_on_a_dispatch_is_released_by_its_childs_question.main
+        kind: steps
+        steps:
+          - Wait on a dispatch whose worker asks a question.
+          - Read what the wait came back with, and what it says released it.
+    observable_outcomes:
+      - The wait returns when a question is outstanding, whether it arrived during the call or before it started.
+      - The reply carries no `wait-expired-after`, so a caller can tell "your worker wants you" from "the ceiling ran out".
+      - Nothing is invented — the state is still `running`, because a worker holding its context and waiting for an answer has not finished anything.
+      - The reply names no `dispatch_wait` directive, because telling a parent to wait for a child that is waiting for the parent is the deadlock said out loud.
+      - A worker that is simply getting on with its work is still waited for, so the wait did not become a poll.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: worker.answer.only_this_dispatchs_own_worker_is_believed
+    title: What a dispatch reports its worker said is its own worker's words, and not anybody's who found the path
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-002, adr-026, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 002 — the threat model is same-user, so this is attribution rather than a privilege boundary"}
+          - {kind: adr, ref: "ADR 026 clause 9 — a statement cowork cannot attribute is refused rather than silently degraded"}
+          - {kind: defect, ref: "measured 2026-09-04 — a shell that was not the dispatch's worker, holding a token cowork never minted and only the guessable journal path, had a message and a question reported to another dispatch's parent as its own worker's, and that parent's dispatch_wait then short-circuited for ever on a question nobody asked"}
+    actor: An orchestrating agent reading back what the worker it dispatched has been saying
+    intent: Act on the worker's words, and on nobody else's.
+    preconditions:
+      - A dispatch whose journal directory is `<records root>/<id>/worker`, which is guessable for every dispatch on the machine.
+    trigger: A process that is not this dispatch's worker writes a message and a question into its journal.
+    scenarios:
+      - id: worker.answer.only_this_dispatchs_own_worker_is_believed.main
+        kind: steps
+        steps:
+          - Start an innocent dispatch whose worker says nothing at all.
+          - Run cowork's own child surface from a separate process, pointed at that dispatch's journal with a token cowork never minted.
+          - Read the dispatch back, and wait on it.
+    observable_outcomes:
+      - The forged message is not rendered as the worker's, and a dispatch whose worker said nothing still renders no block at all.
+      - The forged question does not release `dispatch_wait`, which waits out its own ceiling and says so.
+      - The bytes DO reach the file, because the containment is on what a parent believes rather than on what a same-user process can write.
+      - Each entry carries the channel token it was written under, and a reader takes only the one its own record names — an entry carrying none is refused too.
+      - A record naming no token reads its journal unchecked, which is exactly what such runs always did.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

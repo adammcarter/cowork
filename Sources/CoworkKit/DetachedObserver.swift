@@ -205,7 +205,14 @@ public struct DetachedObserver: Sendable {
             // made.
             channel: taken.declarationToken.map {
                 DeclarationChannel(directory: DetachedSinks.directory(of: taken.id, under: root)
-                    .appendingPathComponent("declare"), token: $0)
+                    .appendingPathComponent("declare"), token: $0,
+                    // AND ITS JOURNAL, which is not under `detached/` and never
+                    // was. A worker adopted after its launching cowork died is
+                    // still a worker somebody may have to answer, so the
+                    // adopter has to hold the same journal the dispatcher gave
+                    // it — reconstructed from the root and the identifier,
+                    // which is all `of(_:under:)` has ever needed.
+                    journal: WorkerJournal.of(taken.id, under: root))
             },
             control: control, events: events(),
             discovery: discovery,
@@ -234,6 +241,17 @@ public struct DetachedObserver: Sendable {
         // a worker that has already ended without going through `holding`, and
         // holding one twice is an idempotent write of the same two facts.
         await registry.holdAdopted(guardian, for: taken.id)
+        // AND THE WATCH FOR A QUESTION, because a worker that survived the
+        // death of the cowork that launched it is exactly the worker most
+        // likely to be waiting on somebody. The journal is reconstructed from
+        // the root and the identifier, so this process can read and answer one
+        // without holding anything the dead process held.
+        //
+        // UNBOUNDED, on the same argument this file already makes about the
+        // ceiling: the row's input bound was anchored at a launch in a process
+        // that has gone, and a fresh one started here would be a limit nobody
+        // set beginning again from now.
+        await registry.beginWatchingForQuestions(of: taken.id)
 
         while await guardian.adoptedWorkerIsStillThere() {
             try? await Task.sleep(for: beat)

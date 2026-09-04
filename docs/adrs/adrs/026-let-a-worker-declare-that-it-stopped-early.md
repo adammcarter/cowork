@@ -4,6 +4,8 @@
 
 Accepted — 2026-08-01
 
+Amended — 2026-09-04. The declaration vocabulary gains `succeeded` and `failed`, and a declaration gains a list of what the worker produced. Clauses 1 and 2 were updated to match and clause 11 was added. The reason is stated where it belongs, in clause 1: the channel could describe only a worker that stopped SHORT, so a worker that finished had no way to say so, no way to say how it went, and no way at all to say what it left behind — and a parent then read prose to find out, which is the inference this record exists to prevent, one layer up.
+
 ## Purpose
 
 Add two declared terminal states so a worker that stopped for a question or a missing grant is distinguishable from one that finished or failed.
@@ -20,7 +22,20 @@ These states are also not the live interactive one. A worker that declared a tur
 
 1. **The terminal vocabulary gains two declared members.** `needs_input` means the worker stopped because it needs a decision or a fact. `blocked` means it stopped because it lacked access or a capability. Both are terminal: the worker has exited.
 
+   **AMENDED 2026-09-04. The DECLARATION vocabulary is four outcomes, not two.** A worker may also declare `succeeded` or `failed`. Until then the channel could describe only a worker that stopped short, which made it a channel for bad news: a worker that finished its work had no way to say so and no way to say how it went. The two additions are not two more terminal states — the lifecycle still has six — they are two more things a worker may SAY, about states cowork can also reach on its own. Clause 11 governs what a declaration may carry alongside them, and clause 2 governs what cowork does with them.
+
 2. **A declared state is never an inferred one.** Cowork reports `needs_input` or `blocked` only where the worker said so. Absent any declaration, a clean finish remains `succeeded` and a dirty one remains `failed`. No dispatch is reclassified by reading its output, and no natural-language marker is recognised.
+
+   **AMENDED 2026-09-04, and the amendment is about the two new words rather than these two.** `needs_input` and `blocked` still beat the exit status outright: only the worker can tell a question from a failure, and nothing else observed is evidence about that. A declared `succeeded` or `failed` is **weighed against how the process actually stopped**, never believed over it:
+
+   ```text
+     declared succeeded + clean exit      succeeded, strength `declared`
+     declared succeeded + nonzero/signal  failed, strength `declared`,
+                                          `declare.contradiction` NAMED
+     declared failed    + any exit        failed, strength `declared`
+   ```
+
+   The asymmetry is the point and it is the same one [ADR 007](007-configure-cli-workers-with-declarative-descriptors.md)'s `stream_json_result` rule already makes: a worker's claim to have FAILED is better evidence than a shell that exited tidily around it, and a worker's claim to have SUCCEEDED must not be able to hide the crash that produced it. Where the two witnesses disagree, neither is chosen quietly — the state is the worse of the two and the disagreement is on the record.
 
 3. **The declaration channel is a structured call, not prose.** A worker declares by calling a tool cowork offers it, supplying its reason and, for `needs_input`, its question. A formatting convention the model must remember through a long run fails silently late in exactly the runs that most need it.
 
@@ -38,6 +53,14 @@ These states are also not the live interactive one. A worker that declared a tur
 
 10. **The declaration carries no authority.** It changes the reported state and nothing else. It does not extend a deadline, widen a workspace, alter containment, or grant a capability.
 
+    This includes ending the dispatch. **Declaring is not terminating** — the worker keeps running until it exits, and the station settles then (ADR 018 clauses 4 and 5). A worker that could end its own dispatch by saying it had would be a second terminal claimant with the best possible view of its own case, which is the exact race clause 4 of that record exists to remove.
+
+11. **ADDED 2026-09-04. A declaration may carry what the worker PRODUCED, and it is bounded.** A statement may list what the run left behind — a file written, a branch pushed, a finding worth carrying forward — each entry a name and a detail. The list is optional and an empty one is a real answer; absence on a statement written before this existed is history and never damage.
+
+    The list is subject to the same discipline as every other field a worker supplies, and for the same reason: it flows verbatim into the record and out through every reader of it. A count bound and a per-field bound both apply, and **a statement past either is refused BY NAME rather than truncated**. Truncation is specifically wrong here: a shortened list reads exactly like a complete one, so a worker would be told it had reported things nobody will ever see.
+
+    The bounds are enforced wherever the channel is WRITTEN and again wherever it is READ. A worker may still write the file itself, which is what every worker did before a tool existed, so a bound held at only one door is not a bound.
+
 ## Consequences
 
 - An orchestrator can route on the outcome instead of re-reading prose.
@@ -49,6 +72,8 @@ These states are also not the live interactive one. A worker that declared a tur
 ## Confirmation
 
 The decision is confirmed when a worker that declares `needs_input` is answerable by `follow_up` and one that declares `blocked` is refused by name; a worker that declares nothing still reports the old two states; a malformed declaration reports as unreadable rather than defaulting; a declaration racing a cancellation loses to the committed claim; and a backend with no declaration channel reports that capability as absent rather than unused.
+
+Clauses 1, 2, 10 and 11 are confirmed against the built binary when a worker that declares `succeeded` and exits zero reports `succeeded (declared)` rather than `succeeded (exit_code_only)`; when the same worker exiting nonzero reports `failed` with the contradiction named; when a worker that declares `failed` and exits zero reports `failed`; when a worker prints a line AFTER the declaring call and that line reaches the caller, proving the call recorded rather than terminated; when a second declaration is refused by name and the first still stands; and when a list past the count bound is refused by name with nothing partial kept.
 
 ## Provenance
 

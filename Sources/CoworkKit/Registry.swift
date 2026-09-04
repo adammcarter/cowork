@@ -210,6 +210,20 @@ public actor Registry {
     /// and in the same place, so the three cannot drift apart.
     private var sessions: [DispatchID: Task<Void, Never>] = [:]
 
+    /// The task watching each live dispatch for a question its worker has
+    /// STOPPED on.
+    ///
+    /// Its own table beside the session's, and started for EVERY dispatch
+    /// rather than only a conversation's. A one-shot worker is the one most
+    /// likely to hit a fork nobody anticipated, and it has `ask_parent` for
+    /// exactly that; a watcher only sessions got would leave every one-shot
+    /// worker's question sitting in a journal with nothing releasing the
+    /// caller who could answer it.
+    ///
+    /// It is given up with the slot, the guardian and the ceiling, on the same
+    /// rule and in the same place, so the four cannot drift apart.
+    private var questionWatchers: [DispatchID: Task<Void, Never>] = [:]
+
     /// What each `resume-per-turn` conversation is holding between its turns:
     /// the handle the last one issued, the bounds it runs under, and everything
     /// its turns have said so far.
@@ -387,6 +401,40 @@ public actor Registry {
     /// offer a detached run anywhere to live — the caller then refuses the
     /// launch rather than writing a worker's transcript into a directory nobody
     /// chose.
+    /// Where this dispatch's worker journal lives, or nothing at all.
+    ///
+    /// `nil` for a cowork with no durable root — an in-memory store, a test —
+    /// and that is the honest answer rather than a fallback: there is nowhere
+    /// a later reader could look, so a journal kept anywhere else would be
+    /// bytes nobody can ever read. The channel then keeps its journal in its
+    /// own directory and loses it with the run.
+    ///
+    /// It does NOT depend on how the worker is held. Attached, detached and
+    /// per-turn channels each live somewhere different — one is temporary, one
+    /// is under `detached/`, one is fresh every turn — and the journal has ONE
+    /// spelling across all three, because the parent looks for it by dispatch
+    /// and knows nothing about how the worker was launched.
+    ///
+    /// **Unsealed, because this is the WRITER'S door.** The channel seals the
+    /// journal it is handed with its own token, so the launch paths below get a
+    /// sealed journal by construction. Every READER has to say whose words it
+    /// will believe, and does so through `sealedWith` at its own call site,
+    /// against the record it is already holding.
+    func workerJournal(for id: DispatchID) -> WorkerJournal? {
+        outputRoot.map { WorkerJournal.of(id, under: $0) }
+    }
+
+    /// The same journal, reading only what THIS dispatch's worker wrote.
+    ///
+    /// The token comes off the record because that is where cowork keeps it for
+    /// every run, attached and detached alike. A record that names none — one
+    /// written before the token was stored, or a run that never got a channel —
+    /// gives a journal that cannot tell one writer from another, which is what
+    /// those runs always had.
+    private func workerJournal(of record: DispatchRecord) -> WorkerJournal? {
+        workerJournal(for: record.id)?.sealed(with: record.declarationToken)
+    }
+
     func detachedSinks(for id: DispatchID, carryingATask task: Bool) -> DetachedSinks? {
         outputRoot.map { DetachedSinks.of(id, under: $0, task: task) }
     }
@@ -1085,7 +1133,28 @@ public actor Registry {
                        // CLI has no usage channel cowork may read. Scavenging
                        // a `usage` object out of whatever the worker printed
                        // would be inventing a fact from agent-shaped text.
-                       usage: UsageEvidence(source: .cliUsageNotSupported))
+                       usage: UsageEvidence(source: .cliUsageNotSupported),
+                       // WHAT THE WORKER REPORTED PRODUCING, off the same
+                       // verified statement the verdict was reached from —
+                       // never scraped out of the transcript. A refused or
+                       // absent statement reports nothing, which is the only
+                       // honest answer: cowork cannot act on a statement it
+                       // could not attribute, and it must not invent a list
+                       // out of one either.
+                       deliverables: Self.reported(final?.declaration ?? .none))
+    }
+
+    /// What a worker reported producing, or nothing.
+    ///
+    /// Nothing for `.none` and for `.refused` alike, and the two are the same
+    /// answer HERE while staying different everywhere else: the refusal reaches
+    /// the diagnostics through `verdict(of:declaring:)`, so a contested channel
+    /// is still on the record — but a statement cowork could not attribute is
+    /// not one it may quote a deliverable out of (ADR 026 clause 9).
+    private static func reported(_ declared: DeclarationChannel.Read)
+        -> [WorkerDeclaration.Deliverable] {
+        guard case let .declared(statement) = declared else { return [] }
+        return statement.deliverables
     }
 
     /// A guardian reports that the launch itself failed, so no worker outcome
@@ -1333,7 +1402,16 @@ public actor Registry {
                                containment: Containment, sawEOF: SawEOF,
                                captured: CapturedOutput? = nil,
                                continuationHandle: String? = nil,
-                               usage: UsageEvidence? = nil) {
+                               usage: UsageEvidence? = nil,
+                               /// WHAT THE WORKER REPORTED PRODUCING, off the
+                               /// statement it wrote through the declaration
+                               /// channel. It rides this install rather than a
+                               /// write of its own for the handle's reason: it
+                               /// is evidence about a run that has ended,
+                               /// established at the same moment as everything
+                               /// else here. Empty for every dispatch whose
+                               /// worker reported nothing.
+                               deliverables: [WorkerDeclaration.Deliverable] = []) {
         defer {
             removeLiveArtifacts(for: id)
             relinquishIfSettled(id)
@@ -1358,7 +1436,8 @@ public actor Registry {
             let durability = try records.settleEvidence(
                 id, expecting: expecting, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner,
-                usage: usage, continuationHandle: continuationHandle)
+                usage: usage, continuationHandle: continuationHandle,
+                deliverables: deliverables)
             switch durability {
             case .committed:
                 // The dispatch is genuinely over: the ending is committed and
@@ -1513,8 +1592,8 @@ public actor Registry {
     /// naming the one it happened to think of, and will tell whoever asked
     /// about a damaged record that their work never existed.
     ///
-    /// **Three clauses, and the third is the one running it found** (the
-    /// live-session design, v8):
+    /// **Four clauses. Three came from running the live-session design (v8);
+    /// the fourth came from a child worker that can stop and ask.**
     ///
     /// ```
     ///   already terminal        → return AT ONCE. nothing will ever change.
@@ -1522,10 +1601,23 @@ public actor Registry {
     ///   ALREADY awaiting_input  → WAIT. the state can still change, and a
     ///                             caller who already holds the turn is asking
     ///                             what happens NEXT — the next turn, or a bound.
+    ///   a question outstanding  → return AT ONCE, whether the worker asked
+    ///                             during this call or before it started.
     /// ```
     ///
     /// The first two are this guard and the supervisor's release; the third is
-    /// what the guard deliberately does NOT cover. v7 said only that `wait`
+    /// what the guard deliberately does NOT cover.
+    ///
+    /// **The fourth is not shaped like the third, and that is why it is safe.**
+    /// A worker that called `ask_parent` is `running` — it holds its process and
+    /// its context — so nothing in the first three notices, and a wait would
+    /// sleep until its ceiling ran out on work that was never going to move.
+    /// It returns AT ONCE where the third deliberately waits, because the two
+    /// callers have learned different things: one reached `awaiting_input` by
+    /// its own act and is asking what happens next, and the other did nothing at
+    /// all to cause its worker to ask. Making the second wait would be the
+    /// deadlock with one extra step. See `askedOfTheCaller(_:in:)` and
+    /// `watchForQuestions`. v7 said only that `wait`
     /// returns when the dispatch can make no further progress without the
     /// caller, and that was half a rule: a call that BEGINS in
     /// `awaiting_input` would answer instantly with the state it was handed,
@@ -1565,6 +1657,26 @@ public actor Registry {
     public func held(_ id: DispatchID, for limit: Duration) async -> Held {
         guard let current = try? records.record(id) else { return Held(record: nil, expiry: nil) }
         guard !isFinished(current) else { return Held(record: current, expiry: nil) }
+        // THE FOURTH CLAUSE, and the reason it is not shaped like the third.
+        //
+        // A dispatch whose worker has stopped on a question can make no further
+        // progress without THIS caller, which is the sentence `wait` keeps —
+        // and the state is still `running`, so nothing else here would notice.
+        // Sleeping on it is the deadlock: the child waits for the parent, the
+        // parent waits for the child, and the only thing that ends it is this
+        // call's own ceiling running out on work that was never going to move.
+        //
+        // It returns AT ONCE, where a call that BEGINS in `awaiting_input`
+        // deliberately waits. The difference is what the caller has already
+        // learned: it reached `awaiting_input` by its own act — it replied, or a
+        // previous wait told it — so a wait beginning there is asking what
+        // happens next. Nothing a caller did caused its worker to ask, so a wait
+        // beginning on an outstanding question has learned nothing yet, and
+        // making it wait would be the deadlock with one extra step. The reply
+        // carries the question, its number and how to answer it.
+        if askedOfTheCaller(id, in: current) != nil {
+            return Held(record: current, expiry: nil)
+        }
 
         let ticket = nextTicket
         nextTicket += 1
@@ -1917,6 +2029,13 @@ public actor Registry {
         // that never reached this boundary — and doing both to one turn would
         // write its bytes down twice.
         conversation.accumulate(turnCapture)
+        // AND WHAT IT REPORTED PRODUCING, off the same verified statement the
+        // verdict above was reached from. Until 2026-09-04 the statement was
+        // read for its outcome and its list dropped, and the turn's channel was
+        // then removed — so a worker that declared deliverables on turn 1 of 3
+        // was told by the tool that what it said decided "what it carried", and
+        // the caller never saw any of it.
+        conversation.produce(Self.reported(final?.declaration ?? .none))
         // And it must not be folded a second time. The guardian stays in the
         // table until the next launch replaces it, so a `finish` or a `cancel`
         // arriving from `awaiting_input` reaches settlement holding a capture
@@ -2240,8 +2359,20 @@ public actor Registry {
             // is still there, and that is the whole feature. A statement cowork
             // cannot yet parse is passed over rather than believed — the
             // journal is append-only and a mid-write read is ordinary.
-            if case let .declared(statement) = await guardian?.declarationSoFar() ?? .none {
-                _ = await end(id, Verdict.declaring(statement), causing: .cancelled)
+            //
+            // **A declared `succeeded` or `failed` does NOT end a session here,
+            // and `Verdict.declaring` returning `nil` is how that is enforced
+            // rather than remembered.** Those two are weighed against how the
+            // process actually stopped, and inside a live session it has not:
+            // the worker is still there, warm, between turns. Ending on the
+            // claim alone would let a worker close its own conversation by
+            // saying it was finished — which is exactly the ownership ADR 018
+            // clauses 4 and 5 keep with the station. It settles when the process
+            // exits, like every other dispatch, and the claim decides how that
+            // ending is judged.
+            if case let .declared(statement) = await guardian?.declarationSoFar() ?? .none,
+               let stopped = Verdict.declaring(statement) {
+                _ = await end(id, stopped, causing: .cancelled)
                 return
             }
 
@@ -2406,6 +2537,9 @@ public actor Registry {
         // one-shot's evidence travel through a second derivation for nothing.
         let last = await guardian.captured
         let whole = conversations[id]?.sealing(last)
+        // This turn's own report, read once and folded the same way its capture
+        // is — off the verified statement, never scraped out of the transcript.
+        let reported = Self.reported(await guardian.completion?.declaration ?? .none)
         settleEvidence(id,
                        output: Self.retainedOutput(of: whole.map { Self.spanning(run, $0) } ?? run,
                                                    streamResult: stream,
@@ -2424,7 +2558,22 @@ public actor Registry {
                        // issued nothing inherit an earlier turn's handle, and
                        // a stale handle resumes the wrong place.
                        continuationHandle: last?.standardOutput.continuationHandle,
-                       usage: UsageEvidence(source: .cliUsageNotSupported))
+                       usage: UsageEvidence(source: .cliUsageNotSupported),
+                       // And what it reported producing before it was stopped.
+                       // A worker cowork cancelled may well have finished the
+                       // work and reported it a moment before the signal
+                       // arrived; the ending is cowork's, and throwing away
+                       // the report with it would lose the only account of
+                       // what the run left behind.
+                       //
+                       // THE WHOLE CONVERSATION'S, where there is one, for the
+                       // reason the capture above is: a dispatch is one record
+                       // with one list, and a turn that reported something is
+                       // a turn of this dispatch. `sealing` keeps the last
+                       // turn from being counted twice on a `finish` arriving
+                       // from `awaiting_input`, exactly as it does for output.
+                       deliverables: conversations[id]?.sealing(reported: reported)
+                           ?? reported)
     }
 
     /// Carry out an ending that has already been committed against a RELAY, and
@@ -2781,6 +2930,11 @@ public actor Registry {
         // loop left polling a settled record is a resident server growing all
         // day for no reader's benefit.
         sessions.removeValue(forKey: id)?.cancel()
+        // And the question watcher, on the same rule as all four above: there
+        // is no worker left to ask anything once the dispatch is genuinely
+        // over, and a loop polling a settled dispatch's journal is a resident
+        // server growing all day for no reader's benefit.
+        questionWatchers.removeValue(forKey: id)?.cancel()
     }
 
     /// Whether this dispatch is genuinely OVER: the ending AND its evidence.
@@ -2856,5 +3010,206 @@ public actor Registry {
         ranOut.insert(ticket)
         waitsRunOut[id, default: 0] += 1
         continuation.resume()
+    }
+}
+
+// MARK: - A worker that stopped to ask, and the caller who can answer
+
+/// THE OTHER WAY A DISPATCH CAN NEED ITS CALLER, and it is not a session.
+///
+/// A conversation waits between turns and says so in the record: the state
+/// becomes `awaiting_input`, `superviseSession` releases the waiters, and every
+/// reader knows what is going on. A one-shot worker that calls `ask_parent` does
+/// none of that. It is still `running` — it holds its context and its process,
+/// and it is going to carry on the moment somebody tells it a thing — so the
+/// record cannot say it is waiting without lying about what it is.
+///
+/// So the question lives in the journal rather than in the state, and this is
+/// the half that makes it act like a state anyway: a watcher that releases the
+/// waiters, and an answer path that writes where the worker is looking. Kept in
+/// its own section because the session's machinery is not being extended — a
+/// question is not a turn, it has no driver, it frames nothing, and a build that
+/// routed one through `admitReply` would be delivering it as a conversation
+/// message no worker's protocol expects.
+extension Registry {
+    /// Start watching this dispatch for a question its worker stops on.
+    ///
+    /// Started beside the ceiling and the session watcher, for every dispatch,
+    /// because any worker may have been given the child tool surface and a
+    /// one-shot worker is the one most likely to hit a fork nobody anticipated.
+    ///
+    /// Nothing is watched for a dispatch this registry no longer holds a worker
+    /// for, or for a cowork with no durable root to hold a journal — in the
+    /// second case the worker was never given a journal it could ask through,
+    /// so there is nothing to watch by construction.
+    ///
+    /// `bounds` are the row's, handed down from the launch exactly as the
+    /// session watcher's are. Only `inputWait` is read here, and only where a
+    /// row declared one: a bound nobody chose is absent, never enormous, and
+    /// nothing below may produce a `timed_out` for a limit nobody set.
+    public func beginWatchingForQuestions(of id: DispatchID,
+                                          bounds: SessionBounds = .unbounded) {
+        guard live[id] != nil, let journal = workerJournal(for: id) else { return }
+        questionWatchers[id] = Task { [weak self] in
+            await self?.watchForQuestions(of: id, in: journal, bounds: bounds)
+        }
+    }
+
+    /// The question this dispatch's worker is stopped on and waiting for its
+    /// caller to answer, or `nil`.
+    ///
+    /// Gated on the record NOT being terminal, and that is not belt and braces.
+    /// The journal outlives the run, so a dispatch that ended with a question
+    /// outstanding has one in its journal for ever — and a `wait` released by it
+    /// would return instantly, for ever, on a dispatch nobody can answer.
+    func askedOfTheCaller(_ id: DispatchID, in record: DispatchRecord) -> WorkerQuestion? {
+        guard !record.state.isTerminal else { return nil }
+        // SEALED, because this is the one read whose answer stops the caller.
+        // A question nobody's worker asked, written into a guessable directory,
+        // released every `dispatch_wait` on this dispatch instantly and for
+        // ever, and put words in front of a person as their child's.
+        return workerJournal(of: record)?.pending
+    }
+
+    /// Watch one dispatch's journal, and release its waiters when it asks.
+    ///
+    /// **Released once per question and never once per pass.** A loop that
+    /// released on every beat while a question stood would turn `dispatch_wait`
+    /// into a busy poll for every caller on the machine — and the ONE number
+    /// that tells one question from the next is the question's own, which is
+    /// cowork's to mint precisely so this comparison is possible.
+    private func watchForQuestions(of id: DispatchID, in journal: WorkerJournal,
+                                   bounds: SessionBounds) async {
+        /// The question the waiters have already been released for.
+        var released: Int?
+        /// When it was first seen, for the row's own input bound.
+        var asking: ContinuousClock.Instant?
+        /// How many reads in a row this store has not answered.
+        var unreadable = 0
+
+        while !Task.isCancelled {
+            // A HUNDRED MILLISECONDS, where the session watcher beats every
+            // twenty-five. A turn result is machine-paced and the next turn
+            // cannot start until it is read; a question is answered by a person
+            // and the difference between 25ms and 100ms of notice is nothing
+            // against that, while the cost is paid by every live dispatch on a
+            // resident server rather than by the conversations alone.
+            try? await Task.sleep(for: .milliseconds(100))
+            // THREE ANSWERS, and collapsing them into one exit is the defect
+            // this loop cannot afford. A record that is absent or terminal has
+            // nothing left to watch. One that could not be read RIGHT NOW is a
+            // different fact — the record is renamed into place, so a reader
+            // can lose one race, and `superviseSession` tolerates forty
+            // consecutive misses for exactly that reason.
+            //
+            // The first draft exited on the first unreadable read and said the
+            // worst it could cost was a caller waiting out its own ceiling.
+            // That IS the deadlock: lose one race at second 1, and a wait
+            // registered at second 5 sleeps through a question asked at second
+            // 60 with nothing left to release it. A watcher whose whole job is
+            // to stop that must not stop for the store's ordinary noise.
+            let current: DispatchRecord
+            do {
+                guard let read = try records.record(id) else { return }
+                current = read
+            } catch {
+                unreadable += 1
+                guard unreadable < Self.readsBeforeAbandoningAJournal else { return }
+                continue
+            }
+            unreadable = 0
+            guard !current.state.isTerminal else { return }
+
+            // SEALED FROM THE RECORD THIS PASS READ, rather than from the one the
+            // watch started under. The token is written when the spawn is
+            // registered, which can be after this watcher exists — a seal taken
+            // once at the start would be `nil` for the life of the watch on
+            // exactly the runs that get one.
+            guard let pending = journal.sealed(with: current.declarationToken).pending else {
+                // Answered, or never asked. The worker is going again, so the
+                // bound stops being measured — a person's thinking time is
+                // charged only while somebody is actually being waited for.
+                released = nil
+                asking = nil
+                continue
+            }
+            if released != pending.number {
+                released = pending.number
+                asking = .now
+                // Released here, because a worker stopped on a question is a
+                // point at which the dispatch can make no further progress
+                // without the caller — which is the sentence `wait` keeps, and
+                // the same sentence `superviseSession` releases on when a turn
+                // completes.
+                release(id)
+            }
+            // THE ROW'S OWN BOUND, measured from the question and from nothing
+            // else, and only where a row declared one. `input_wait_seconds` is
+            // already the bound on how long cowork will wait for a person, and
+            // reaching for a second number here would be inventing a limit
+            // nobody chose for exactly the case the owner said must not have a
+            // default. A row that declares none waits for ever, which is what
+            // `ask_parent` promises its worker.
+            if let inputWait = bounds.inputWait, let asking,
+               asking.duration(to: .now) >= inputWait
+            {
+                // A human is slow, not a hang — the same reading the session's
+                // own input bound gives, and the same ending, so a caller that
+                // has met one meets the other under the word it already knows.
+                _ = await end(id, Self.expired(.inputWait), causing: .timedOut)
+                return
+            }
+        }
+    }
+
+    /// How many consecutive unreadable reads a question watcher tolerates.
+    ///
+    /// The session watcher's number, deliberately, and not a second one chosen
+    /// here: both are watching the same store for the same reason, and two
+    /// numbers would be two answers to "how much noise is ordinary".
+    static var readsBeforeAbandoningAJournal: Int { 40 }
+
+    /// A caller answers the question its worker stopped on.
+    ///
+    /// **Every refusal happens before a byte moves**, on the rule the journal's
+    /// own writes keep: a worker that found half an answer would carry on with
+    /// it, and the caller would have been told the call failed.
+    ///
+    /// Nothing here is durable in the record and nothing needs to be. A turn is
+    /// admitted durably because the conversation's numbering has to survive this
+    /// process; a question's number is minted by the worker's own journal, which
+    /// is on disk already and is the same file both sides read.
+    public func answerWorkerQuestion(_ id: DispatchID, answering number: Int,
+                                     with message: String)
+        -> Result<WorkerQuestion, QuestionRefusal>
+    {
+        guard let current = try? records.record(id) else {
+            return .failure(.noJournal(id))
+        }
+        guard !current.state.isTerminal else {
+            return .failure(.workerHasGone(id, state: current.state))
+        }
+        guard let journal = workerJournal(of: current) else {
+            return .failure(.noJournal(id))
+        }
+        // SEALED, so a caller cannot be made to answer a question its worker
+        // never asked — and so an answer cannot be written under a number that
+        // belongs to somebody else's writing into this directory.
+        guard let pending = journal.pending else {
+            return .failure(.notAsking(id))
+        }
+        guard pending.number == number else {
+            return .failure(.noSuchQuestion(named: number, outstanding: pending.number))
+        }
+        do {
+            try journal.answer(message, to: number)
+        } catch {
+            // Handed straight back. The journal refuses in this door's own
+            // vocabulary, so wrapping it would flatten an oversized answer —
+            // the caller's own mistake, with a number they can act on — into
+            // "cowork could not write", which is nobody's.
+            return .failure(error)
+        }
+        return .success(pending)
     }
 }
