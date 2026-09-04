@@ -107,6 +107,40 @@ let effortProperty: Value = .object([
         + "own."),
 ])
 
+/// WHICH TOOL SERVERS this worker gets — the argument an agent reads when it is
+/// deciding what its worker will be able to DO.
+///
+/// The description teaches by contrast, because the mistake a capable caller
+/// makes here is the dangerous one: they know what an MCP server definition
+/// looks like, and they reach for one. So the first thing it says is that this
+/// takes names.
+let toolServersProperty: Value = .object([
+    "type": .string("array"),
+    "items": .object(["type": .string("string")]),
+    "description": .string(
+        "Extra MCP tool servers to give this worker, BY NAME — so one worker can "
+        + "have Oracle and the next can have the Xcode bridge, chosen here the way "
+        + "the model and the effort are, without a backend row per combination.\n\n"
+        + "NAMES ONLY, and they are the names in the owner's own configuration "
+        + "(`[mcp.<name>]`). You cannot define a server here: a command, an "
+        + "argument list or an environment sent to this argument is REFUSED, not "
+        + "run. That is deliberate and it is not a limitation you should try to "
+        + "work around — an argument that could define a server would let anything "
+        + "able to dispatch, including something that has just read a hostile "
+        + "file, run any program as this user.\n\n"
+        + "Say nothing and the worker gets whatever its backend row already has, "
+        + "which is usually nothing. There is no default set and cowork never "
+        + "picks one for you.\n\n"
+        + "`backend_list` lists the servers this configuration declares and says "
+        + "which rows can carry one. A name nobody declared is refused by name and "
+        + "the refusal tells you which names exist, so a wrong guess costs one "
+        + "call and never a silent worker with fewer tools than you asked for.\n\n"
+        + "The worker gets the server LOADED and PERMITTED together. Handing a "
+        + "harness a server it is not allowed to call is the failure this argument "
+        + "exists to prevent: the tools are all listed, every call is blocked, and "
+        + "it reads as the model being unhelpful."),
+])
+
 let interactiveProperty: Value = .object([
     "type": .string("boolean"),
     "description": .string(
@@ -442,6 +476,9 @@ func roleVocabulary(_ role: Role) -> ToolVocabulary {
         ("tags", tagsProperty),
         ("interactive", interactiveProperty),
         ("effort", effortProperty),
+        // The caller's, always: a role composes a task and never chooses what
+        // its worker can reach.
+        ("tool_servers", toolServersProperty),
         ("teardown", teardownProperty),
     ]
     // OMITTED for a role that carries its own rules, so the tool list tells the
@@ -519,6 +556,12 @@ extension ToolVocabulary {
             // always meant.
             ("interactive", interactiveProperty),
             ("effort", effortProperty),
+            // DECLARED, and optional. WHICH TOOL SERVERS, by name — chosen at
+            // dispatch exactly as the model and the effort are, so one worker
+            // runs with tool A and the next with tool B and no row is written
+            // per combination. Omitting it is NO servers: there is no default
+            // set and cowork invents none.
+            ("tool_servers", toolServersProperty),
             // DECLARED, and optional. Prose the worker sees on every turn
             // rather than only the first — durable task rules meant to survive
             // its own context compaction. Cowork carries it and never reads it.
@@ -943,6 +986,10 @@ struct DispatchChoices {
     /// for the reason the comment above gives: one reader, so `dispatch` and
     /// every role tool cannot come to differ about what an absent key means.
     let effort: String?
+    /// WHICH TOOL SERVERS, by name. Read here beside every other choice, for the
+    /// reason the comment above gives: one reader, so `dispatch` and every role
+    /// tool cannot come to differ about what an absent key means.
+    let toolServers: [String]
     let standing: String?
     let teardown: TeardownRequest?
     /// What the caller said this dispatch is for. Read here rather than beside

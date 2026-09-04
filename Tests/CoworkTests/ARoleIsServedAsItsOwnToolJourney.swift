@@ -133,7 +133,7 @@ struct ARoleIsServedAsItsOwnToolJourney {
 
         #expect(properties.keys.sorted()
             == ["backend", "brief", "effort", "intent", "interactive", "standing", "tags", "target",
-                "teardown", "workspace"],
+                "teardown", "tool_servers", "workspace"],
             """
             the declared slots and the dispatch choices, and nothing else: \
             \(properties.keys.sorted())
