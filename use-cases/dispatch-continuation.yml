@@ -473,9 +473,11 @@ use_cases:
           - Capture the predecessor's rendering and its record bytes before, and compare after.
           - Follow up a dispatch that ran in a workspace, and read what the new one inherited.
           - Let the follow-up's own run fail while the predecessor succeeded.
+          - Cancel a dispatch, then follow it up; let another run past its ceiling, then follow that up.
     observable_outcomes:
       - The follow-up has its own cowork-minted identifier, and the root holds two dispatches rather than one that grew.
       - "The predecessor's rendering and its record bytes are unchanged: not its state, not its verdict, and not a lineage field hung off it afterwards."
+      - "A predecessor cowork stopped — cancelled, or past its ceiling — is followed up like any other: the worker keeps its own side of the conversation across the interruption. The answer carries `predecessor-ending` and a note that the last turn may be incomplete, so the caller's next words can allow for it (ADR 018 clause 3 as amended 2026-09-04)."
       - The follow-up keeps its own transcript and never appends to or carries the predecessor's.
       - Backend and workspace are inherited; the task is the caller's new one and standing prose is not inherited, because rules that silently survived a dispatch boundary are rules nobody chose.
       - Each dispatch ends on its own account, and the follow-up failing leaves the predecessor's ending standing.

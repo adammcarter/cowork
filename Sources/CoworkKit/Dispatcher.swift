@@ -134,13 +134,6 @@ public struct Dispatcher: Sendable {
             /// could not proceed is not a conversation to continue. What must
             /// change is the grant, not the next thing said to the worker.
             case predecessorBlocked(String)
-            /// ADR 018 clause 3: cancelled and timed-out dispatches are
-            /// ineligible BECAUSE COWORK FORCIBLY INTERRUPTED THEIR TRANSPORT.
-            /// A worker that reached its own ending left a protocol state both
-            /// sides agree on; one cowork stopped mid-sentence left one only the
-            /// worker ever saw, and a handle it happened to have written before
-            /// the signal names a conversation the other end never finished.
-            case predecessorInterrupted(String, state: String)
             /// The backend declared no mechanism cowork operates, or the run
             /// produced no handle. Either way there is nothing to send back,
             /// and a guess is not a handle.
@@ -399,13 +392,6 @@ public struct Dispatcher: Sendable {
                 running has no handle to give. Wait for it to end — `dispatch_wait` holds for \
                 exactly \
                 that — and follow it up then.
-                """
-            case let .refused(.predecessorInterrupted(id, state)):
-                """
-                follow_up.predecessor_interrupted: \(id) is \(state), which is an ending COWORK \
-                IMPOSED rather than one the worker reached. Its transport was cut mid-sentence, \
-                so any handle it had written names a conversation the other end never finished. \
-                Dispatch afresh rather than continuing one that was stopped.
                 """
             case let .refused(.predecessorBlocked(id)):
                 """
@@ -1905,14 +1891,12 @@ public struct Dispatcher: Sendable {
         guard record.state != .blocked else {
             throw .refused(.predecessorBlocked(predecessor))
         }
-        // ADR 018 clause 3, and the gate that was missing until 2026-08-15: the
-        // two endings COWORK imposes are not conversations to carry on from.
-        // `isTerminal` admits them and `blocked` does not exclude them, so both
-        // walked through and a handle written before the signal was applied to a
-        // wire cowork had already cut.
-        guard record.state != .cancelled, record.state != .timedOut else {
-            throw .refused(.predecessorInterrupted(predecessor, state: record.state.rawValue))
-        }
+        // A predecessor cowork STOPPED — cancelled, or past its ceiling — is a
+        // conversation to carry on from all the same (ADR 018 clause 3 as
+        // amended 2026-09-04). The worker keeps its own side across the
+        // interruption, so the handle it wrote still names a conversation it
+        // can continue; what the caller is owed is to be TOLD its last turn may
+        // be incomplete, and the tool's answer says so.
         // R1: a torn-down predecessor cannot be followed up. A follow-up
         // inherits the predecessor's workspace, and a provisioned dispatch
         // that declared a teardown and ended in its RECORDED set has a

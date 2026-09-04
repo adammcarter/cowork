@@ -442,12 +442,30 @@ extension Station {
                           + "which is why it is not what this argument takes")
         }
 
+        // Whether the predecessor was STOPPED BY COWORK rather than ending on
+        // its own. Read before the follow-up rather than after, because the
+        // follow-up changes nothing about the predecessor and this is the one
+        // fact the caller is owed with the new id: a worker cut mid-sentence
+        // keeps its own side of the conversation, but its last turn may be
+        // incomplete, and the caller's next words should allow for that.
+        let stopped: DispatchState? = switch (try? await registry.record(DispatchID(value: id)))?.state {
+        case .cancelled: .cancelled
+        case .timedOut: .timedOut
+        default: nil
+        }
         do {
-            return succeeded(minted(try await dispatcher.followUp(id, task: task,
-                                                                  standing: standing,
-                                                                  acknowledging: acknowledgement,
-                                                                  intent: intent,
-                                                                  tags: tags)))
+            let child = try await dispatcher.followUp(id, task: task, standing: standing,
+                                                      acknowledging: acknowledgement,
+                                                      intent: intent, tags: tags)
+            var answer = minted(child)
+            if let stopped {
+                answer.entries.append(.field("predecessor-ending", .exact(stopped.rawValue)))
+                answer.entries.append(.field("note", .exact(
+                    "the predecessor was stopped by cowork (\(stopped.rawValue)), not by the "
+                    + "worker; its last turn may be incomplete, and the worker has been "
+                    + "resumed from where it left off")))
+            }
+            return succeeded(answer)
         } catch {
             return failed(error.kind, error.message)
         }

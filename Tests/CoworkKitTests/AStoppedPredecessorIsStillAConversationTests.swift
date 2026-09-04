@@ -2,32 +2,18 @@
 import Foundation
 import Testing
 
-/// A dispatch cowork itself interrupted cannot be followed up.
+/// A dispatch cowork itself stopped can still be followed up.
 ///
-/// **ADR 018 clause 3, verbatim:** *"`follow_up` is not a lifecycle transition.
-/// It starts a new dispatch with a new ID and a protocol continuation handle
-/// from a `succeeded` or `failed` predecessor. **Cancelled and timed-out
-/// dispatches are ineligible because cowork forcibly interrupted their
-/// transport.**"*
-///
-/// The gate checked two things and not this one:
-///
-/// ```
-///   guard record.state.isTerminal      cancelled and timed_out ARE terminal
-///   guard record.state != .blocked     and neither is blocked
-/// ```
-///
-/// So both walked straight through, and the handle a killed worker happened to
-/// have written was applied to a wire cowork had cut. That is the difference
-/// between a conversation that ENDED and one cowork STOPPED MID-SENTENCE: the
-/// first left a protocol state both ends agree on, the second left one only the
-/// worker ever saw.
-///
-/// Found by the 15 August clause audit of the six records the previous pass had
-/// run out of room for — and one of only two violations in that batch where the
-/// CODE was the thing that had to move rather than the record.
+/// ADR 018 clause 3 refused a cancelled or timed-out predecessor from 15 August
+/// to 4 September, on the reasoning that cowork had cut its transport
+/// mid-sentence, so a handle it wrote named a conversation the other end never
+/// finished. The owner's reading, and the amendment: the worker keeps its own
+/// side of the conversation across an interruption — a cancelled turn is
+/// exactly when "carry on from where you were" is wanted — and what the caller
+/// is owed is to be TOLD the predecessor was stopped, which the tool's answer
+/// now says. The two endings the worker reached on its own are unchanged.
 @Suite
-struct AnInterruptedTransportIsNotAConversationTests {
+struct AStoppedPredecessorIsStillAConversationTests {
     private let control = RecordingProcessControl()
     private let events = RecordingProcessEventSource()
     private let records = DispatchRecordsSpy()
@@ -69,7 +55,7 @@ struct AnInterruptedTransportIsNotAConversationTests {
 
     // MARK: The two endings cowork imposes
 
-    @Test func `a cancelled predecessor is refused, not resumed`() async throws {
+    @Test func `a cancelled predecessor is followed up`() async throws {
         let dispatcher = dispatcher()
         let parent = try await started(dispatcher)
         _ = await registry.cancel(parent)
@@ -79,36 +65,23 @@ struct AnInterruptedTransportIsNotAConversationTests {
                 "the predecessor really was cancelled, or this proves nothing")
 
         let spawnsBefore = control.spawns.count
-
-        await #expect(throws: Dispatcher.Failure.refused(
-            .predecessorInterrupted(parent.value, state: "cancelled")
-        )) {
-            try await dispatcher.followUp(parent.value, task: "continue")
-        }
-
-        #expect(control.spawns.count == spawnsBefore,
-                "a refused follow-up must not launch anything")
+        let child = try await dispatcher.followUp(parent.value, task: "continue")
+        #expect(child != parent, "a follow-up is a NEW dispatch with its own identifier")
+        #expect(control.spawns.count == spawnsBefore + 1, "the follow-up launched nothing")
     }
 
-    @Test func `a timed-out predecessor is refused too`() async throws {
-        // The same rule, the other ending cowork imposes — and reached by
-        // letting a real ceiling expire rather than by writing the state down.
-        // Kept separate from the cancellation rather than parameterised: the
-        // two arrive by different routes, one a caller's decision and one a
-        // ceiling's, and a single case would hide it if only one were gated.
+    @Test func `a timed-out predecessor is followed up too`() async throws {
+        // The other ending cowork imposes, reached by letting a real ceiling
+        // expire rather than by writing the state down.
         let dispatcher = dispatcher(Self.brisk)
         let parent = try await started(dispatcher)
         _ = await registry.wait(parent, for: .seconds(5))
         #expect(try await registry.record(parent)?.state == .timedOut,
                 "the ceiling really expired, or this proves nothing")
 
-        await #expect(throws: Dispatcher.Failure.refused(
-            .predecessorInterrupted(parent.value, state: "timed_out")
-        )) {
-            try await dispatcher.followUp(parent.value, task: "continue")
-        }
+        let child = try await dispatcher.followUp(parent.value, task: "continue")
+        #expect(child != parent)
     }
-
     // MARK: The ending the worker reached on its own
 
     @Test func `a predecessor that ended on its own account is still followed up`() async throws {
