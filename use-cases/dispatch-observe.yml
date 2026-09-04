@@ -277,6 +277,7 @@ use_cases:
           - Wait on an identifier nobody issued.
     observable_outcomes:
       - The wait returns when the dispatch is FINISHED WITH — the ending and the worker's own words both — rather than the moment the ending won, so what comes back does not materially change afterwards.
+      - "An ending is no longer the only thing that returns a wait, and the two other reasons are named rather than folded in: a session reaching `awaiting_input`, and a worker stopped on `ask_parent` — see `worker.answer.a_parent_waiting_on_a_dispatch_is_released_by_its_childs_question`. Each is a point at which the dispatch can make no further progress without this caller, which is the sentence this row has always kept; what changed is that two of them are not endings."
       - A caller that meets a dispatch already inside that window — the ending committed, the evidence not yet written — is held for the evidence rather than answered at the ending, so it is never handed an outstanding settlement and no transcript on a record that changes a moment later.
       - A limit that runs out answers with the dispatch exactly as it is right now, never with an invented ending.
       - "A caller that gave up has stopped nothing: the worker is still running afterwards and reaches its own ending."

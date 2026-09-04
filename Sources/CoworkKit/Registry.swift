@@ -1481,8 +1481,8 @@ public actor Registry {
     /// naming the one it happened to think of, and will tell whoever asked
     /// about a damaged record that their work never existed.
     ///
-    /// **Three clauses, and the third is the one running it found** (the
-    /// live-session design, v8):
+    /// **Four clauses. Three came from running the live-session design (v8);
+    /// the fourth came from a child worker that can stop and ask.**
     ///
     /// ```
     ///   already terminal        → return AT ONCE. nothing will ever change.
@@ -1490,10 +1490,23 @@ public actor Registry {
     ///   ALREADY awaiting_input  → WAIT. the state can still change, and a
     ///                             caller who already holds the turn is asking
     ///                             what happens NEXT — the next turn, or a bound.
+    ///   a question outstanding  → return AT ONCE, whether the worker asked
+    ///                             during this call or before it started.
     /// ```
     ///
     /// The first two are this guard and the supervisor's release; the third is
-    /// what the guard deliberately does NOT cover. v7 said only that `wait`
+    /// what the guard deliberately does NOT cover.
+    ///
+    /// **The fourth is not shaped like the third, and that is why it is safe.**
+    /// A worker that called `ask_parent` is `running` — it holds its process and
+    /// its context — so nothing in the first three notices, and a wait would
+    /// sleep until its ceiling ran out on work that was never going to move.
+    /// It returns AT ONCE where the third deliberately waits, because the two
+    /// callers have learned different things: one reached `awaiting_input` by
+    /// its own act and is asking what happens next, and the other did nothing at
+    /// all to cause its worker to ask. Making the second wait would be the
+    /// deadlock with one extra step. See `askedOfTheCaller(_:in:)` and
+    /// `watchForQuestions`. v7 said only that `wait`
     /// returns when the dispatch can make no further progress without the
     /// caller, and that was half a rule: a call that BEGINS in
     /// `awaiting_input` would answer instantly with the state it was handed,
@@ -2915,6 +2928,8 @@ extension Registry {
         var released: Int?
         /// When it was first seen, for the row's own input bound.
         var asking: ContinuousClock.Instant?
+        /// How many reads in a row this store has not answered.
+        var unreadable = 0
 
         while !Task.isCancelled {
             // A HUNDRED MILLISECONDS, where the session watcher beats every
@@ -2924,13 +2939,30 @@ extension Registry {
             // against that, while the cost is paid by every live dispatch on a
             // resident server rather than by the conversations alone.
             try? await Task.sleep(for: .milliseconds(100))
-            // An absent or terminal record has nothing left to watch. Unlike
-            // the session watcher this does NOT tolerate unreadable reads: it
-            // enforces at most one bound and holds nothing, so the worst a
-            // stopped watcher costs is a caller waiting out its own ceiling —
-            // where a stopped session watcher would leave three bounds
-            // unenforced.
-            guard let current = try? records.record(id), !current.state.isTerminal else { return }
+            // THREE ANSWERS, and collapsing them into one exit is the defect
+            // this loop cannot afford. A record that is absent or terminal has
+            // nothing left to watch. One that could not be read RIGHT NOW is a
+            // different fact — the record is renamed into place, so a reader
+            // can lose one race, and `superviseSession` tolerates forty
+            // consecutive misses for exactly that reason.
+            //
+            // The first draft exited on the first unreadable read and said the
+            // worst it could cost was a caller waiting out its own ceiling.
+            // That IS the deadlock: lose one race at second 1, and a wait
+            // registered at second 5 sleeps through a question asked at second
+            // 60 with nothing left to release it. A watcher whose whole job is
+            // to stop that must not stop for the store's ordinary noise.
+            let current: DispatchRecord
+            do {
+                guard let read = try records.record(id) else { return }
+                current = read
+            } catch {
+                unreadable += 1
+                guard unreadable < Self.readsBeforeAbandoningAJournal else { return }
+                continue
+            }
+            unreadable = 0
+            guard !current.state.isTerminal else { return }
 
             guard let pending = journal.pending else {
                 // Answered, or never asked. The worker is going again, so the
@@ -2968,6 +3000,13 @@ extension Registry {
             }
         }
     }
+
+    /// How many consecutive unreadable reads a question watcher tolerates.
+    ///
+    /// The session watcher's number, deliberately, and not a second one chosen
+    /// here: both are watching the same store for the same reason, and two
+    /// numbers would be two answers to "how much noise is ordinary".
+    static var readsBeforeAbandoningAJournal: Int { 40 }
 
     /// A caller answers the question its worker stopped on.
     ///

@@ -39,6 +39,15 @@ import Foundation
 /// loses it with the run, which is honest: there is no root for a later reader
 /// to look under, so bytes kept anywhere else would be bytes nobody can ever
 /// read.
+///
+/// **How long it lives, and what it can cost, said out loud.** Nothing deletes
+/// `<root>/<id>` wholesale — retention reclaims output GENERATIONS and the
+/// record stays (`dispatch.purge.a_transcript_past_its_age_is_deleted_and_its_record_stays`)
+/// — so a journal lives exactly as long as the record it belongs to, which is
+/// the right answer: it is part of what happened, like the transcript. Its
+/// worst case is the product of the bounds below and nothing else: 256 messages
+/// and 32 questions of 4 KiB, and 32 answers at the bound a caller's message to
+/// a worker already has. No new number was chosen for any of them.
 public struct WorkerJournal: Sendable, Equatable {
     public let directory: URL
 
@@ -58,10 +67,18 @@ public struct WorkerJournal: Sendable, Equatable {
     /// Where a worker appends a question it is WAITING on — `COWORK_ASK_PATH`.
     public var questionFile: URL { directory.appendingPathComponent("questions.jsonl") }
     /// Where COWORK writes the answers, and the worker reads them —
-    /// `COWORK_ANSWER_PATH`. The worker never writes here, and the directory
-    /// mode does not enforce that: what does is that nothing gives a worker a
-    /// reason to, and an answer sealed with the wrong token is refused by the
-    /// reader.
+    /// `COWORK_ANSWER_PATH`.
+    ///
+    /// **An answer is NOT token-sealed, where a question is**, and the asymmetry
+    /// is a decision rather than an omission. A question is sealed because cowork
+    /// has to establish that this dispatch's own worker is speaking. An answer is
+    /// cowork writing into a directory it named after one dispatch, and sealing
+    /// it would mean putting the secret in a file under the records root — where,
+    /// for an attached run, it is today on disk nowhere at all. What that would
+    /// buy is nothing: `DispatchRecord.declarationToken` already says the token
+    /// "is NOT a defence against a hostile sibling — every worker here runs as
+    /// the same user", and a sibling that can write into this `0700` directory
+    /// can read the victim's environment for the secret by the same authority.
     public var answerFile: URL { directory.appendingPathComponent("answers.jsonl") }
 
     /// Make the directory, `0700`, exactly as the declaration channel's is.

@@ -133,6 +133,38 @@ struct AParentDoesNotSleepThroughItsChildsQuestionTests {
         #expect(held.expiry != nil, "and it says the ceiling is what released it")
     }
 
+    @Test func `a watcher that loses a read to the store keeps watching`() async throws {
+        // THE RACE THAT PUTS THE DEADLOCK BACK. A record is renamed into place,
+        // so a reader can lose one — `superviseSession` tolerates forty
+        // consecutive misses and says exactly that. A watcher that exited on
+        // the first would be gone before the question it exists to notice: lose
+        // a read at second 1, and a wait registered at second 5 sleeps through
+        // a question asked at second 60 with nothing left to release it.
+        let id = DispatchID(value: "d_UNREADABLE-ONCE")
+        let registry = try await running(id)
+        await registry.beginWatchingForQuestions(of: id)
+
+        // Unreadable for several beats, then readable again. The watcher must
+        // still be there on the other side of it.
+        let record = root.appendingPathComponent(id.value).appendingPathComponent("record.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000],
+                                              ofItemAtPath: record.path)
+        try await Task.sleep(for: .milliseconds(600))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600],
+                                              ofItemAtPath: record.path)
+
+        let waiting = Task { await registry.held(id, for: .seconds(60)) }
+        try await Task.sleep(for: .milliseconds(300))
+        try workerAsks("still there?", of: id)
+        let held = await waiting.value
+
+        #expect(held.expiry == nil, """
+        Released by the question. A watcher that gave up on the store's ordinary \
+        noise leaves this wait to its own ceiling, which is the deadlock wearing \
+        a different cause.
+        """)
+    }
+
     // MARK: Answering it
 
     @Test func `an answer reaches the worker where the worker is watching`() async throws {
