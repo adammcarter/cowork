@@ -107,6 +107,33 @@ public struct DispatchRecord: Equatable, Sendable {
     /// and also a run that issued nothing. `ContinuationHandle.read` tells the
     /// two apart the only way anyone can: by asking the transcript as well.
     public private(set) var continuationHandle: String?
+    /// WHAT THE WORKER SAID IT PRODUCED, off the statement it wrote through the
+    /// declaration channel.
+    ///
+    /// **The record had nowhere to put this, and that was the gap.** A parent
+    /// got a state, a verdict and a wall of transcript, and had to read prose to
+    /// learn what was made. Prose is exactly what the declaration channel exists
+    /// to stop being load-bearing (ADR 026 clause 3), so a structured statement
+    /// whose most useful half was still prose was half a channel.
+    ///
+    /// It lives HERE rather than in the channel because the channel is removed
+    /// when the dispatch settles — a declaration is evidence for one run, and a
+    /// leftover file is a statement waiting to be read as some later dispatch's.
+    /// A later cowork holding nothing but `record.json` is the reader this is
+    /// for, which is the same reason `verdictRule` and `outputKind` are frozen
+    /// here for a detached run.
+    ///
+    /// Written ONCE, with the settlement, and never afterwards: it is evidence
+    /// about a run that has ended, and a record that could be amended later to
+    /// say it produced something else would be an ending revised by evidence
+    /// (ADR 018 clause 5).
+    ///
+    /// EMPTY is both "this worker produced nothing", which is a real answer, and
+    /// "these bytes predate the field", which is history. They are deliberately
+    /// not told apart: the field did not exist, so no record could have carried
+    /// one, and a reader that distinguished them would be reporting on a
+    /// question nobody was asked.
+    public private(set) var deliverables: [WorkerDeclaration.Deliverable]
     /// HOW HARD this dispatch was told to think, when a caller said.
     ///
     /// Beside the route rather than inside it, because the route says which
@@ -406,9 +433,12 @@ public struct DispatchRecord: Equatable, Sendable {
         self.capture = capture
         self.standing = standing
         self.continuation = continuation
-        // Nothing has run, so nothing has issued a handle. It arrives with the
-        // evidence for the ending and never before it.
+        // Nothing has run, so nothing has issued a handle and nothing has been
+        // produced. Both arrive with the evidence for the ending and never
+        // before it — a record born claiming a deliverable would be cowork
+        // reporting work that has not started.
         self.continuationHandle = nil
+        self.deliverables = []
         self.effort = (effort?.isEmpty == false) ? effort : nil
         self.id = id
         self.backend = backend
@@ -623,6 +653,19 @@ public struct DispatchRecord: Equatable, Sendable {
     func carrying(continuationHandle handle: String?) -> DispatchRecord {
         var carrying = self
         carrying.continuationHandle = (handle?.isEmpty == false) ? handle : nil
+        return carrying
+    }
+
+    /// This record carrying what its worker reported producing — put back by a
+    /// decoder reading the disk, or written down by the settlement that read the
+    /// statement.
+    ///
+    /// One transition for both, on the `carrying(continuationHandle:)` pattern
+    /// and for its reason: neither asserts anything, and a second spelling would
+    /// be a second place for the rule to be wrong.
+    func carrying(deliverables: [WorkerDeclaration.Deliverable]) -> DispatchRecord {
+        var carrying = self
+        carrying.deliverables = deliverables
         return carrying
     }
 

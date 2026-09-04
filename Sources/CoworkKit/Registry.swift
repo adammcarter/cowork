@@ -1022,7 +1022,28 @@ public actor Registry {
                        // CLI has no usage channel cowork may read. Scavenging
                        // a `usage` object out of whatever the worker printed
                        // would be inventing a fact from agent-shaped text.
-                       usage: UsageEvidence(source: .cliUsageNotSupported))
+                       usage: UsageEvidence(source: .cliUsageNotSupported),
+                       // WHAT THE WORKER REPORTED PRODUCING, off the same
+                       // verified statement the verdict was reached from —
+                       // never scraped out of the transcript. A refused or
+                       // absent statement reports nothing, which is the only
+                       // honest answer: cowork cannot act on a statement it
+                       // could not attribute, and it must not invent a list
+                       // out of one either.
+                       deliverables: Self.reported(final?.declaration ?? .none))
+    }
+
+    /// What a worker reported producing, or nothing.
+    ///
+    /// Nothing for `.none` and for `.refused` alike, and the two are the same
+    /// answer HERE while staying different everywhere else: the refusal reaches
+    /// the diagnostics through `verdict(of:declaring:)`, so a contested channel
+    /// is still on the record — but a statement cowork could not attribute is
+    /// not one it may quote a deliverable out of (ADR 026 clause 9).
+    private static func reported(_ declared: DeclarationChannel.Read)
+        -> [WorkerDeclaration.Deliverable] {
+        guard case let .declared(statement) = declared else { return [] }
+        return statement.deliverables
     }
 
     /// A guardian reports that the launch itself failed, so no worker outcome
@@ -1270,7 +1291,16 @@ public actor Registry {
                                containment: Containment, sawEOF: SawEOF,
                                captured: CapturedOutput? = nil,
                                continuationHandle: String? = nil,
-                               usage: UsageEvidence? = nil) {
+                               usage: UsageEvidence? = nil,
+                               /// WHAT THE WORKER REPORTED PRODUCING, off the
+                               /// statement it wrote through the declaration
+                               /// channel. It rides this install rather than a
+                               /// write of its own for the handle's reason: it
+                               /// is evidence about a run that has ended,
+                               /// established at the same moment as everything
+                               /// else here. Empty for every dispatch whose
+                               /// worker reported nothing.
+                               deliverables: [WorkerDeclaration.Deliverable] = []) {
         defer {
             removeLiveArtifacts(for: id)
             relinquishIfSettled(id)
@@ -1295,7 +1325,8 @@ public actor Registry {
             let durability = try records.settleEvidence(
                 id, expecting: expecting, output: output,
                 containment: containment, sawEOF: sawEOF, owner: owner,
-                usage: usage, continuationHandle: continuationHandle)
+                usage: usage, continuationHandle: continuationHandle,
+                deliverables: deliverables)
             switch durability {
             case .committed:
                 // The dispatch is genuinely over: the ending is committed and
@@ -2177,8 +2208,20 @@ public actor Registry {
             // is still there, and that is the whole feature. A statement cowork
             // cannot yet parse is passed over rather than believed — the
             // journal is append-only and a mid-write read is ordinary.
-            if case let .declared(statement) = await guardian?.declarationSoFar() ?? .none {
-                _ = await end(id, Verdict.declaring(statement), causing: .cancelled)
+            //
+            // **A declared `succeeded` or `failed` does NOT end a session here,
+            // and `Verdict.declaring` returning `nil` is how that is enforced
+            // rather than remembered.** Those two are weighed against how the
+            // process actually stopped, and inside a live session it has not:
+            // the worker is still there, warm, between turns. Ending on the
+            // claim alone would let a worker close its own conversation by
+            // saying it was finished — which is exactly the ownership ADR 018
+            // clauses 4 and 5 keep with the station. It settles when the process
+            // exits, like every other dispatch, and the claim decides how that
+            // ending is judged.
+            if case let .declared(statement) = await guardian?.declarationSoFar() ?? .none,
+               let stopped = Verdict.declaring(statement) {
+                _ = await end(id, stopped, causing: .cancelled)
                 return
             }
 
@@ -2361,7 +2404,15 @@ public actor Registry {
                        // issued nothing inherit an earlier turn's handle, and
                        // a stale handle resumes the wrong place.
                        continuationHandle: last?.standardOutput.continuationHandle,
-                       usage: UsageEvidence(source: .cliUsageNotSupported))
+                       usage: UsageEvidence(source: .cliUsageNotSupported),
+                       // And what it reported producing before it was stopped.
+                       // A worker cowork cancelled may well have finished the
+                       // work and reported it a moment before the signal
+                       // arrived; the ending is cowork's, and throwing away
+                       // the report with it would lose the only account of
+                       // what the run left behind.
+                       deliverables: Self.reported(
+                           await guardian.completion?.declaration ?? .none))
     }
 
     /// Carry out an ending that has already been committed against a RELAY, and

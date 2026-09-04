@@ -56,7 +56,9 @@ func serveOneChildWorker() async -> Never {
         switch tool {
         case .tell:
             return told(request.arguments ?? [:], through: channel)
-        case .ask, .finish:
+        case .finish:
+            return reported(request.arguments ?? [:], through: channel)
+        case .ask:
             // DECLARED AND NOT BUILT, said by name — the difference between
             // "not implemented yet" and "you misspelled this" is exactly what
             // the configuration reader's own closed schema exists to keep, and
@@ -103,6 +105,69 @@ private func told(_ arguments: [String: Value],
     // than discovering it by being refused.
     return CallTool.Result(content: [.text("sent: \(channel.messages().count) of "
         + "\(DeclarationChannel.maximumMessages) this dispatch may send")])
+}
+
+/// One report of how the run went, recorded or refused.
+///
+/// **IT DOES NOT END THE DISPATCH, and the reply says so out loud.** Cowork's
+/// rule is that exactly one owner writes an ending and it is always the station
+/// (ADR 018 clauses 4 and 5); that is what stops two claimants disagreeing about
+/// what happened. A worker that could terminate itself by SAYING it had would be
+/// a second claimant with the best possible view of its own case. So this
+/// records a CLAIM, and the settlement still happens when the process exits —
+/// the claim decides how that ending is judged and what it carried.
+///
+/// A worker cannot tell the difference from its side, which is the point: it
+/// calls `finish` and carries on to its own exit exactly as it always did.
+private func reported(_ arguments: [String: Value],
+                      through channel: DeclarationChannel) -> CallTool.Result {
+    guard case let .string(word)? = arguments["outcome"],
+          let outcome = WorkerDeclaration.Stop(rawValue: word),
+          outcome != .needsInput else {
+        // `needs_input` is deliberately not among them: a worker that needs an
+        // answer is not finishing, it is waiting, and that is `ask_parent`'s
+        // question rather than a way to end. Named here rather than silently
+        // absent, so a worker that reaches for it learns which tool it wants.
+        return refusal("finish.outcome: one of "
+            + ChildTool.outcomes.joined(separator: ", ")
+            + ". A worker that needs an answer has not finished — that is ask_parent")
+    }
+    guard case let .string(summary)? = arguments["summary"], !summary.isEmpty else {
+        return refusal("finish.summary: what happened, in a few plain sentences, as a "
+            + "non-empty string")
+    }
+    guard case let .array(listed)? = arguments["deliverables"] else {
+        return refusal("finish.deliverables: what you produced, as an array. Empty if you "
+            + "produced nothing, which is a real answer")
+    }
+    var deliverables: [WorkerDeclaration.Deliverable] = []
+    for (index, entry) in listed.enumerated() {
+        guard case let .object(fields) = entry,
+              case let .string(name)? = fields["name"],
+              case let .string(detail)? = fields["detail"] else {
+            return refusal("finish.deliverables[\(index)]: an object with a `name` and a "
+                + "`detail`, both strings")
+        }
+        deliverables.append(WorkerDeclaration.Deliverable(name: name, detail: detail))
+    }
+    do {
+        try channel.declare(
+            // The summary is carried as the statement's `reason`: they are the
+            // same slot, the worker's own plain-words account of the ending, and
+            // a second field meaning the same thing would be a second place for
+            // a reader to look.
+            WorkerDeclaration(stop: outcome, reason: summary, question: nil,
+                              deliverables: deliverables, token: channel.token),
+            token: channel.token)
+    } catch {
+        return refusal("\(error)")
+    }
+    return CallTool.Result(content: [.text("""
+        recorded: \(outcome.rawValue), with \(deliverables.count) \
+        deliverable\(deliverables.count == 1 ? "" : "s"). THIS DID NOT END YOUR PROCESS: \
+        cowork settles the dispatch when you exit, and what you have just said decides how \
+        that ending is judged and what it carried. Finish up and exit as you normally would.
+        """)])
 }
 
 private func refusal(_ message: String) -> CallTool.Result {

@@ -78,6 +78,27 @@ enum ChildTool: String, CaseIterable, Sendable {
         }
     }
 
+    /// THE THREE WORDS `finish` TAKES, off the record's own vocabulary rather
+    /// than typed out beside it.
+    ///
+    /// Derived, so the schema a model reads and the enum the channel decodes
+    /// cannot drift: a fourth ending added to `WorkerDeclaration.Stop` appears
+    /// here without anybody remembering to add it, and a word offered here that
+    /// the channel would refuse cannot exist.
+    ///
+    /// `needs_input` is filtered OUT, and it is the one deliberate subtraction.
+    /// A worker that needs an answer has not finished — it is waiting, which is
+    /// `ask_parent`'s job — and offering it as an ENDING would let a model
+    /// declare a question and then exit, leaving a `needs_input` dispatch whose
+    /// worker is gone and whose question nobody asked. The channel still accepts
+    /// it from a worker writing `declaration.json` by hand, which is the route
+    /// that has always meant "I stopped, and here is why".
+    static var outcomes: [String] {
+        WorkerDeclaration.Stop.allCases
+            .filter { $0 != .needsInput }
+            .map(\.rawValue)
+    }
+
     /// What the tool takes.
     ///
     /// Every field is REQUIRED and none has a default, on the rule the parent's
@@ -128,8 +149,7 @@ enum ChildTool: String, CaseIterable, Sendable {
                 "properties": .object([
                     "outcome": .object([
                         "type": .string("string"),
-                        "enum": .array([.string("succeeded"), .string("failed"),
-                                        .string("blocked")]),
+                        "enum": .array(Self.outcomes.map { .string($0) }),
                         "description": .string(
                             "`succeeded` if the work is done, `failed` if you tried and it did "
                             + "not work, `blocked` if you could not proceed at all because you "
@@ -147,7 +167,9 @@ enum ChildTool: String, CaseIterable, Sendable {
                         "description": .string(
                             "What you actually produced, one entry each. A file you wrote, a "
                             + "branch you pushed, a finding worth carrying forward. Empty if "
-                            + "you produced nothing, which is a real answer."),
+                            + "you produced nothing, which is a real answer. At most "
+                            + "\(DeclarationChannel.maximumDeliverables), and a longer list is "
+                            + "REFUSED rather than trimmed — say the rest in the summary."),
                         "items": .object([
                             "type": .string("object"),
                             "properties": .object([
