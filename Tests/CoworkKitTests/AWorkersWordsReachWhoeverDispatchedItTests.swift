@@ -1,3 +1,4 @@
+//: @use-case:worker.answer.what_a_worker_said_reaches_whoever_dispatched_it
 @testable import CoworkKit
 import Foundation
 import Testing
@@ -165,3 +166,4 @@ struct AWorkersWordsReachWhoeverDispatchedItTests {
         return String(first.dropFirst("next: ".count))
     }
 }
+//: @use-case:end worker.answer.what_a_worker_said_reaches_whoever_dispatched_it

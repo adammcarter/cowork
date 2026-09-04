@@ -1,3 +1,4 @@
+//: @use-case:worker.answer.a_parent_waiting_on_a_dispatch_is_released_by_its_childs_question
 @testable import CoworkKit
 import Foundation
 import Testing
@@ -210,3 +211,4 @@ struct AParentDoesNotSleepThroughItsChildsQuestionTests {
         #expect(WorkerJournal.of(id, under: root).answers().isEmpty)
     }
 }
+//: @use-case:end worker.answer.a_parent_waiting_on_a_dispatch_is_released_by_its_childs_question
