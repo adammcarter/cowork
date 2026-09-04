@@ -113,9 +113,46 @@ struct ResumePerTurnConversation {
     /// True from a turn boundary until the next launch replaces the guardian.
     var lastTurnFolded = false
 
+    /// WHAT THE TURNS OF THIS CONVERSATION HAVE REPORTED PRODUCING, in the
+    /// order they reported it.
+    ///
+    /// It accumulates for the same reason `accumulated` does, and the defect it
+    /// closes is the same one: a session worker that declared `succeeded` with
+    /// deliverables on turn 1 of 3 had them read for the verdict and then
+    /// discarded, while the tool's own reply had told it that what it said
+    /// decides "what it carried". A dispatch is one record with one list, so the
+    /// list is the conversation's rather than whichever process happened to run
+    /// last.
+    ///
+    /// **Not bounded again here**, deliberately. The per-statement bound of 32
+    /// exists because a worker could otherwise decide how much a reader spends;
+    /// a TURN is minted by the caller replying and never by the worker, so this
+    /// grows only as fast as the orchestrator itself chooses.
+    private(set) var produced: [WorkerDeclaration.Deliverable] = []
+
     init(field: String, bounds: SessionBounds) {
         self.field = field
         self.bounds = bounds
+    }
+
+    /// Fold one finished turn's report into the conversation's own.
+    mutating func produce(_ reported: [WorkerDeclaration.Deliverable]) {
+        produced += reported
+    }
+
+    /// Everything this conversation reported producing, with the last turn's
+    /// report folded in — what a settlement records.
+    ///
+    /// It ignores the last turn's report when that turn already reached a
+    /// boundary, on exactly the rule and for exactly the reason `sealing(_:)`
+    /// does: a `finish` or a `cancel` arriving from `awaiting_input` reaches
+    /// settlement holding a guardian whose turn is long over and already
+    /// counted, and counting it twice would hand a caller the same deliverable
+    /// listed as though it had been made twice.
+    func sealing(reported last: [WorkerDeclaration.Deliverable])
+        -> [WorkerDeclaration.Deliverable]
+    {
+        lastTurnFolded ? produced : produced + last
     }
 
     /// Fold one finished turn's capture into the conversation's own.

@@ -838,3 +838,89 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: dispatch.lifecycle.a_report_survives_the_harness_hanging_up
+    title: A worker's last call is answered and recorded even when its harness closes the connection mid-call
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, adr-018, adr-026, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 026 clause 2 — absent a declaration the exit code decides, which is the silent wrong answer a lost report produces"}
+          - {kind: defect, ref: "measured 2026-09-04 against the shipped binary — eight runs of `finish` with stdin closed immediately after: no reply in 8 of 8, the statement never written in 7 of 8, and one run that WROTE AND STILL SAID NOTHING; `tell_parent` lost 6 of 6, every run exiting 0"}
+          - {kind: measurement, ref: "the MCP SDK dispatches each request into a task nothing joins, and waitUntilCompleted awaits only the receive loop"}
+    actor: A worker finishing its work while the harness around it shuts down
+    intent: Have the report land and be told that it did.
+    preconditions:
+      - A worker holding the child MCP surface.
+    trigger: The worker calls `finish` (or `tell_parent`) and its harness closes the server's stdin at once.
+    scenarios:
+      - id: dispatch.lifecycle.a_report_survives_the_harness_hanging_up.main
+        kind: steps
+        steps:
+          - Post one call to the child surface and close stdin immediately, without waiting for the reply.
+          - Read what the process wrote to stdout, what it left on disk, and how it exited.
+    observable_outcomes:
+      - The call takes effect — the statement is written, or the message reaches the journal.
+      - The reply reaches the worker's stdout before the process leaves, so it is never left guessing which of the two happened.
+      - The process still exits 0, because a hang-up is the ordinary end of a harness and not a fault.
+      - A blocked `ask_parent` gives up rather than holding the process open for a person who can no longer be heard from, and its question stays outstanding in the journal.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: dispatch.lifecycle.a_conversation_carries_what_every_turn_produced
+    title: What a session worker reported producing on an early turn still reaches the caller at the end
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [traced, decided, adr-026, child, session]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 026 clause 11 — a declaration may carry what the worker produced"}
+          - {kind: defect, ref: "a session worker declaring `succeeded` with deliverables on turn 1 of 3 had the statement read for its verdict and the list discarded, then the turn's channel removed — while `finish` had told it that what it said decides what it carried"}
+    actor: An orchestrating agent holding a conversation with a worker over several turns
+    intent: Find out what the whole conversation produced, not only its last turn.
+    preconditions:
+      - A `resume-per-turn` row, and a worker holding the child MCP surface.
+    trigger: The worker calls `finish` with deliverables on an early turn; the conversation runs on and the caller commits it.
+    scenarios:
+      - id: dispatch.lifecycle.a_conversation_carries_what_every_turn_produced.main
+        kind: steps
+        steps:
+          - Dispatch interactively against a worker that reports what it produced on turn one.
+          - Reply to take a second turn, then commit the conversation.
+          - Read the settled record back.
+    observable_outcomes:
+      - What turn one reported producing is on the settled record, in the order it was reported.
+      - A declared success on an early turn is still a TURN boundary and not the dispatch's ending.
+      - Nothing is counted twice — a `finish` arriving from `awaiting_input` does not fold the last turn's report in a second time.
+      - The list is not bounded again across turns, because a turn is minted by the caller replying and never by the worker.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

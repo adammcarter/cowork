@@ -299,8 +299,13 @@ public struct DispatchRecord: Equatable, Sendable {
     public private(set) var verdictRule: Descriptor.VerdictRule?
     public private(set) var outputKind: Descriptor.Output?
 
-    /// The secret this run's declaration channel is sealed with, for a DETACHED
-    /// run alone.
+    /// The secret this run's declaration channel and worker journal are sealed
+    /// with, for EVERY run that got a channel.
+    ///
+    /// **It was a detached run's alone until 2026-09-03**, when the spawn
+    /// registration began writing it for both (`Dispatcher`, at `noteWorker`),
+    /// and this doc said otherwise for a day. Two things need it and they need
+    /// it for different reasons:
     ///
     /// **Without it an adopted `declared_result` worker is judged by its exit
     /// code**, which is the silent wrong answer this whole rule exists to
@@ -308,6 +313,13 @@ public struct DispatchRecord: Equatable, Sendable {
     /// `succeeded`. The channel verifies the token before it will believe a
     /// statement, so a later process holding only the record cannot read one
     /// without it.
+    ///
+    /// **And without it a parent cannot tell its own worker's words from
+    /// anybody's.** The journal lives at `<root>/<id>/worker`, which is
+    /// guessable, so what makes a message or a question this dispatch's is the
+    /// token in the line — checked against this field by every reader
+    /// (`WorkerJournal`). A record naming none reads its journal unchecked,
+    /// which is what such runs always did.
     ///
     /// What the token IS worth is worth saying exactly, because it is less than
     /// it looks: it tells this dispatch's statement from a leftover channel or a

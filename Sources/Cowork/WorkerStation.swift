@@ -8,15 +8,28 @@ import MCP
 /// cowork; it is spawned by the WORKER, as one of the worker's own MCP servers,
 /// exactly as that worker's row already spawns four others. So it inherits the
 /// worker's environment — which cowork itself wrote — and that environment
-/// already carries the dispatch identifier and the channel token. It therefore
-/// knows which dispatch it speaks for without being told, and it cannot be
-/// talked into speaking for another: a worker that passed a different id would
-/// still be writing through a token this process read from its own environment.
+/// carries the PATHS it may write to and the secret it writes under. There is
+/// no dispatch identifier here and never was: identity IS the path, and no tool
+/// argument can name a dispatch, so nothing a worker passes on the wire changes
+/// where a word of this lands.
 ///
-/// **Nothing here can reach another dispatch.** There is no records store, no
-/// configuration and no socket. The whole surface writes to one directory that
-/// was made for one run, which is why a child holding these tools cannot cancel
-/// a sibling, cannot start work, and cannot read anybody's transcript.
+/// **But the path and the token come from the same place**, and until
+/// 2026-09-04 that sentence was written as though it were a containment. It is
+/// not. This process speaks for whatever its environment names — a process
+/// launched with another dispatch's `COWORK_MESSAGE_PATH` writes into that
+/// dispatch's journal, and a journal path is `<root>/<id>/worker`, which is
+/// guessable. What decides whether those words are BELIEVED is the seal: every
+/// message and question is stamped with this environment's token, and the
+/// parent reads them back against the token its own record names. A stranger's
+/// words land in the file and are not this dispatch's (`WorkerJournal`), which
+/// is a containment on the reading rather than on the writing — and, per ADR
+/// 002, is worth exactly what a bearer token among same-user processes is
+/// worth.
+///
+/// **Nothing here can reach another dispatch's RECORD.** There is no records
+/// store, no configuration and no socket. The whole surface writes to the files
+/// named in one environment, which is why a child holding these tools cannot
+/// cancel a sibling, cannot start work, and cannot read anybody's transcript.
 ///
 /// A worker started with no channel in its environment gets a server that
 /// serves the tools and refuses each call BY NAME, rather than no server at
@@ -72,6 +85,11 @@ func serveOneChildWorker() async -> Never {
     /// stale answer.
     let openQuestions = OpenQuestions()
 
+    /// EVERY CALL READ AND NOT YET ANSWERED — see `CallsInFlight` for the eight
+    /// runs that put it here. It is what stops this process leaving in the
+    /// middle of the tool a worker calls last.
+    let inFlight = CallsInFlight()
+
     await server.withMethodHandler(ListTools.self) { _ in
         ListTools.Result(tools: ChildTool.all)
     }
@@ -94,19 +112,29 @@ func serveOneChildWorker() async -> Never {
         case .ask:
             return await asked(request.arguments ?? [:], through: channel,
                                reporting: request._meta?.progressToken, to: server,
-                               remembering: openQuestions)
+                               remembering: openQuestions, until: inFlight)
         case .finish:
             return reported(request.arguments ?? [:], through: channel)
         }
     }
 
     do {
-        try await server.start(transport: StdioTransport())
+        try await server.start(transport: AnsweringStdioTransport(inner: StdioTransport(),
+                                                                  calls: inFlight))
     } catch {
         FileHandle.standardError.write(Data("cowork: \(error)\n".utf8))
         exit(74)   // EX_IOERR
     }
+    // THE READER IS DONE, WHICH IS NOT THE SAME AS THIS SERVER BEING DONE.
+    // `waitUntilCompleted` awaits the receive loop alone; the SDK dispatches
+    // each request into a task nothing joins, so exiting here abandoned every
+    // handler still running — measured as `finish` writing nothing and saying
+    // nothing 7 times in 8, and writing without saying once.
     await server.waitUntilCompleted()
+    // So the calls already admitted are answered first. `ask_parent` gives up
+    // here rather than waiting on a person nobody will hear from, and the other
+    // two are synchronous writes that were already all but done.
+    await inFlight.drain()
     exit(0)
 }
 
@@ -140,11 +168,24 @@ private func told(_ arguments: [String: Value],
 /// the answer in hand — which is the point: a worker that gave up and started
 /// again would have to be told everything it already knew.
 ///
-/// **There is no timeout here and none is wanted.** A bound on how long cowork
-/// waits for a person already exists — `input_wait_seconds`, per row, opt in,
-/// with no default — and it is enforced on the PARENT'S side where the row's
-/// rules are known. A second one invented here would be a limit the row never
-/// declared, ending a worker mid-thought because a human was at lunch.
+/// **There is no timeout here and none is wanted**, and what actually bounds
+/// the wait depends on the row — which this said wrongly until 2026-09-04.
+///
+/// ```
+///   a [session] row     input_wait_seconds, per row, opt in, no default
+///   a one-shot row      timeout_seconds — the dispatch ceiling, and nothing else
+///   a row with neither  nothing. it waits, which is what the product already
+///                       means by "a row that declared no ceiling runs unbounded"
+/// ```
+///
+/// `input_wait_seconds` is read only inside a `[cli.<name>.session]` table with
+/// a driver (`Configuration`), so the dispatcher hands the question watcher
+/// `.unbounded` for every one-shot row — and a one-shot row is exactly the case
+/// this tool exists for, because a one-shot worker is the one most likely to hit
+/// a fork nobody anticipated. Both bounds are enforced on the PARENT'S side
+/// where the row's rules are known. A second one invented here would be a limit
+/// the row never declared, ending a worker mid-thought because a human was at
+/// lunch.
 ///
 /// **But the HARNESS has one, and blocking silently loses to it.** Measured
 /// 2026-09-04 across three harnesses: opencode abandons a silent tool call at
@@ -171,7 +212,8 @@ private func asked(_ arguments: [String: Value],
                    through channel: DeclarationChannel,
                    reporting token: ProgressToken?,
                    to server: Server,
-                   remembering open: OpenQuestions) async -> CallTool.Result {
+                   remembering open: OpenQuestions,
+                   until inFlight: CallsInFlight) async -> CallTool.Result {
     guard case let .string(question)? = arguments["question"], !question.isEmpty else {
         return refusal("ask_parent.question: what you need to know, as a non-empty string")
     }
@@ -192,6 +234,12 @@ private func asked(_ arguments: [String: Value],
     var beats = 0.0
 
     while !Task.isCancelled {
+        // THE CLIENT HAS HUNG UP. Checked beside cancellation and treated the
+        // same way, because it means the same thing: there is nobody left to
+        // hand an answer to. Waiting on regardless would hold this process open
+        // for a person who can no longer reach it, and the drain that lets
+        // `finish` and `tell_parent` answer would never complete.
+        if await inFlight.shouldGiveUp { break }
         if let answer = channel.journal.answer(to: number) {
             // Dropped only now, and only because the answer is genuinely on its
             // way back to the worker. Dropping it when the call was abandoned
@@ -212,11 +260,11 @@ private func asked(_ arguments: [String: Value],
         }
         try? await Task.sleep(for: .milliseconds(250))
     }
-    // The caller cancelled. The question STAYS open, so if the same worker asks
-    // again it rejoins this one rather than asking the person twice, and an
-    // answer written in the meantime comes back at once.
+    // The caller cancelled, or hung up. The question STAYS open either way, so
+    // if the same worker asks again it rejoins this one rather than asking the
+    // person twice, and an answer written in the meantime comes back at once.
     return refusal("""
-        ask_parent.abandoned: the call was cancelled before question \(number) was answered. \
+        ask_parent.abandoned: the call ended before question \(number) was answered. \
         Nothing you asked was lost — it is still outstanding in the dispatch's journal, and \
         asking the same question again picks up exactly where this left off rather than \
         asking a second time.
@@ -312,11 +360,20 @@ private func reported(_ arguments: [String: Value],
     } catch {
         return refusal("\(error)")
     }
+    // "WHEN THE WORK IS OVER" AND NOT "WHEN YOU EXIT", because a worker cannot
+    // tell which it is and the two are not the same. A one-shot's exit settles
+    // the dispatch; a session turn's exit is a turn boundary, and the dispatch
+    // settles when the conversation does. The list is carried either way — it
+    // accumulates across a conversation's turns (`ResumePerTurnConversation`) —
+    // which is what makes the second half of this sentence true at all. Until
+    // 2026-09-04 it was not: a session's turn-1 deliverables were read for the
+    // verdict and then discarded.
     return CallTool.Result(content: [.text("""
         recorded: \(outcome.rawValue), with \(deliverables.count) \
         deliverable\(deliverables.count == 1 ? "" : "s"). THIS DID NOT END YOUR PROCESS: \
-        cowork settles the dispatch when you exit, and what you have just said decides how \
-        that ending is judged and what it carried. Finish up and exit as you normally would.
+        cowork settles the dispatch when the work is over, and what you have just said \
+        decides how that ending is judged and what it carried. Finish up and exit as you \
+        normally would.
         """)])
 }
 

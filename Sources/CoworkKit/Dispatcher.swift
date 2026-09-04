@@ -2426,7 +2426,18 @@ extension Dispatcher: SessionTurnLauncher {
         // reading a five-turn session must not be shown only the fifth turn's
         // chatter. The freshness argument above is about a STATEMENT that
         // decides a verdict; nothing in the journal decides anything.
-        let channel = DeclarationChannel.made(journal: await registry.workerJournal(for: id))
+        //
+        // AND THE SECRET GOES WITH THE JOURNAL, not with the turn. Every entry
+        // in the journal now carries the token it was written under, and the
+        // parent believes only entries carrying the token its own RECORD names
+        // — which is the one written at the first launch. A turn that minted
+        // its own would have every word it said filtered out as a stranger's
+        // and every question it asked invisible to the watcher, which is the
+        // deadlock the seal sits beside arriving through the session door. The
+        // fresh DIRECTORY is what keeps turn 1's statement from being read as
+        // this turn's; the token was never doing that work.
+        let channel = DeclarationChannel.made(journal: await registry.workerJournal(for: id),
+                                              token: record.declarationToken)
         let liveDirectory = await registry.prepareLiveMirror(for: id)
         let invocation = Invocation.building(message, with: backend, in: granted,
                                              standingCarrier: nil, resuming: handle,

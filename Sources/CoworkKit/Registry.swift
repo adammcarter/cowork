@@ -409,8 +409,25 @@ public actor Registry {
     /// is under `detached/`, one is fresh every turn — and the journal has ONE
     /// spelling across all three, because the parent looks for it by dispatch
     /// and knows nothing about how the worker was launched.
+    ///
+    /// **Unsealed, because this is the WRITER'S door.** The channel seals the
+    /// journal it is handed with its own token, so the launch paths below get a
+    /// sealed journal by construction. Every READER has to say whose words it
+    /// will believe, and does so through `sealedWith` at its own call site,
+    /// against the record it is already holding.
     func workerJournal(for id: DispatchID) -> WorkerJournal? {
         outputRoot.map { WorkerJournal.of(id, under: $0) }
+    }
+
+    /// The same journal, reading only what THIS dispatch's worker wrote.
+    ///
+    /// The token comes off the record because that is where cowork keeps it for
+    /// every run, attached and detached alike. A record that names none — one
+    /// written before the token was stored, or a run that never got a channel —
+    /// gives a journal that cannot tell one writer from another, which is what
+    /// those runs always had.
+    private func workerJournal(of record: DispatchRecord) -> WorkerJournal? {
+        workerJournal(for: record.id)?.sealed(with: record.declarationToken)
     }
 
     func detachedSinks(for id: DispatchID, carryingATask task: Bool) -> DetachedSinks? {
@@ -1949,6 +1966,13 @@ public actor Registry {
         // that never reached this boundary — and doing both to one turn would
         // write its bytes down twice.
         conversation.accumulate(turnCapture)
+        // AND WHAT IT REPORTED PRODUCING, off the same verified statement the
+        // verdict above was reached from. Until 2026-09-04 the statement was
+        // read for its outcome and its list dropped, and the turn's channel was
+        // then removed — so a worker that declared deliverables on turn 1 of 3
+        // was told by the tool that what it said decided "what it carried", and
+        // the caller never saw any of it.
+        conversation.produce(Self.reported(final?.declaration ?? .none))
         // And it must not be folded a second time. The guardian stays in the
         // table until the next launch replaces it, so a `finish` or a `cancel`
         // arriving from `awaiting_input` reaches settlement holding a capture
@@ -2450,6 +2474,9 @@ public actor Registry {
         // one-shot's evidence travel through a second derivation for nothing.
         let last = await guardian.captured
         let whole = conversations[id]?.sealing(last)
+        // This turn's own report, read once and folded the same way its capture
+        // is — off the verified statement, never scraped out of the transcript.
+        let reported = Self.reported(await guardian.completion?.declaration ?? .none)
         settleEvidence(id,
                        output: Self.retainedOutput(of: whole.map { Self.spanning(run, $0) } ?? run,
                                                    streamResult: stream,
@@ -2475,8 +2502,15 @@ public actor Registry {
                        // arrived; the ending is cowork's, and throwing away
                        // the report with it would lose the only account of
                        // what the run left behind.
-                       deliverables: Self.reported(
-                           await guardian.completion?.declaration ?? .none))
+                       //
+                       // THE WHOLE CONVERSATION'S, where there is one, for the
+                       // reason the capture above is: a dispatch is one record
+                       // with one list, and a turn that reported something is
+                       // a turn of this dispatch. `sealing` keeps the last
+                       // turn from being counted twice on a `finish` arriving
+                       // from `awaiting_input`, exactly as it does for output.
+                       deliverables: conversations[id]?.sealing(reported: reported)
+                           ?? reported)
     }
 
     /// Carry out an ending that has already been committed against a RELAY, and
@@ -2963,7 +2997,11 @@ extension Registry {
     /// would return instantly, for ever, on a dispatch nobody can answer.
     func askedOfTheCaller(_ id: DispatchID, in record: DispatchRecord) -> WorkerQuestion? {
         guard !record.state.isTerminal else { return nil }
-        return workerJournal(for: id)?.pending
+        // SEALED, because this is the one read whose answer stops the caller.
+        // A question nobody's worker asked, written into a guessable directory,
+        // released every `dispatch_wait` on this dispatch instantly and for
+        // ever, and put words in front of a person as their child's.
+        return workerJournal(of: record)?.pending
     }
 
     /// Watch one dispatch's journal, and release its waiters when it asks.
@@ -3015,7 +3053,12 @@ extension Registry {
             unreadable = 0
             guard !current.state.isTerminal else { return }
 
-            guard let pending = journal.pending else {
+            // SEALED FROM THE RECORD THIS PASS READ, rather than from the one the
+            // watch started under. The token is written when the spawn is
+            // registered, which can be after this watcher exists — a seal taken
+            // once at the start would be `nil` for the life of the watch on
+            // exactly the runs that get one.
+            guard let pending = journal.sealed(with: current.declarationToken).pending else {
                 // Answered, or never asked. The worker is going again, so the
                 // bound stops being measured — a person's thinking time is
                 // charged only while somebody is actually being waited for.
@@ -3079,9 +3122,12 @@ extension Registry {
         guard !current.state.isTerminal else {
             return .failure(.workerHasGone(id, state: current.state))
         }
-        guard let journal = workerJournal(for: id) else {
+        guard let journal = workerJournal(of: current) else {
             return .failure(.noJournal(id))
         }
+        // SEALED, so a caller cannot be made to answer a question its worker
+        // never asked — and so an answer cannot be written under a number that
+        // belongs to somebody else's writing into this directory.
         guard let pending = journal.pending else {
             return .failure(.notAsking(id))
         }
@@ -3091,7 +3137,11 @@ extension Registry {
         do {
             try journal.answer(message, to: number)
         } catch {
-            return .failure(.couldNotBeWritten("\(error)"))
+            // Handed straight back. The journal refuses in this door's own
+            // vocabulary, so wrapping it would flatten an oversized answer —
+            // the caller's own mistake, with a number they can act on — into
+            // "cowork could not write", which is nobody's.
+            return .failure(error)
         }
         return .success(pending)
     }

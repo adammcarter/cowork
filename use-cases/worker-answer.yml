@@ -162,3 +162,48 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: worker.answer.only_this_dispatchs_own_worker_is_believed
+    title: What a dispatch reports its worker said is its own worker's words, and not anybody's who found the path
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [traced, decided, adr-002, adr-026, child]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 002 — the threat model is same-user, so this is attribution rather than a privilege boundary"}
+          - {kind: adr, ref: "ADR 026 clause 9 — a statement cowork cannot attribute is refused rather than silently degraded"}
+          - {kind: defect, ref: "measured 2026-09-04 — a shell that was not the dispatch's worker, holding a token cowork never minted and only the guessable journal path, had a message and a question reported to another dispatch's parent as its own worker's, and that parent's dispatch_wait then short-circuited for ever on a question nobody asked"}
+    actor: An orchestrating agent reading back what the worker it dispatched has been saying
+    intent: Act on the worker's words, and on nobody else's.
+    preconditions:
+      - A dispatch whose journal directory is `<records root>/<id>/worker`, which is guessable for every dispatch on the machine.
+    trigger: A process that is not this dispatch's worker writes a message and a question into its journal.
+    scenarios:
+      - id: worker.answer.only_this_dispatchs_own_worker_is_believed.main
+        kind: steps
+        steps:
+          - Start an innocent dispatch whose worker says nothing at all.
+          - Run cowork's own child surface from a separate process, pointed at that dispatch's journal with a token cowork never minted.
+          - Read the dispatch back, and wait on it.
+    observable_outcomes:
+      - The forged message is not rendered as the worker's, and a dispatch whose worker said nothing still renders no block at all.
+      - The forged question does not release `dispatch_wait`, which waits out its own ceiling and says so.
+      - The bytes DO reach the file, because the containment is on what a parent believes rather than on what a same-user process can write.
+      - Each entry carries the channel token it was written under, and a reader takes only the one its own record names — an entry carrying none is refused too.
+      - A record naming no token reads its journal unchecked, which is exactly what such runs always did.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none

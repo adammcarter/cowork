@@ -1210,9 +1210,11 @@ private struct Stored: Codable {
     /// this existed ran under.
     let verdictRule: String?
     let outputKind: String?
-    /// The secret this run's declaration channel is sealed with — see
-    /// `DispatchRecord.declarationToken`. Absent on every attached record and
-    /// on every record written before this existed.
+    /// The secret this run's declaration channel and worker journal are sealed
+    /// with — see `DispatchRecord.declarationToken`. Written for every run that
+    /// got a channel since 2026-09-03, attached and detached alike; absent on a
+    /// record written before that, and on any run whose channel could not be
+    /// made.
     let declarationToken: String?
     /// The NAME of the credential a detached run was launched with — see
     /// `DispatchRecord.credentialReference`. A reference, never a value.

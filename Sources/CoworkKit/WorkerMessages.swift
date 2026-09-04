@@ -47,10 +47,28 @@ public struct WorkerMessage: Equatable, Sendable, Codable {
     public let level: Level
     /// The worker's own words, bounded at `maximumFieldBytes` on the way in.
     public let text: String
+    /// WHOSE WORDS THESE ARE — the dispatch's channel token, stamped by the
+    /// journal on the way in and checked by the journal on the way out.
+    ///
+    /// Optional because a journal with no seal writes none and a line written
+    /// before this existed carries none. A reader that HAS a seal takes exactly
+    /// its own token and nothing else: absent is not a pass, or a forgery would
+    /// only have to leave the field out.
+    public let token: String?
 
-    public init(level: Level, text: String) {
+    public init(level: Level, text: String, token: String? = nil) {
         self.level = level
         self.text = text
+        self.token = token
+    }
+
+    /// The same message, under this dispatch's seal.
+    ///
+    /// The JOURNAL stamps it and no caller does. A token supplied by whoever
+    /// built the message would be a token a caller could forget, and forgetting
+    /// it silently is exactly what the read check must be able to catch.
+    func sealed(with token: String?) -> WorkerMessage {
+        WorkerMessage(level: level, text: text, token: token)
     }
 }
 
@@ -121,6 +139,17 @@ public extension DeclarationChannel {
     /// declaration's is, and against the same secret: a second token would be a
     /// second thing to leak and a second thing to get wrong, for one trust
     /// question that is already answered.
+    ///
+    /// **What the WRITE-door check is and is not**, said plainly because it was
+    /// once mistaken for the whole containment. At the only real call site the
+    /// child server passes `channel.token`, so the comparison is a value against
+    /// itself — exactly as it is at `declare`'s door, and for the same reason:
+    /// this process holds one channel, built from one environment, and there is
+    /// no other token it could offer. The door is worth having because it is the
+    /// door a KIT caller comes through, and the suite proves it by offering a
+    /// stranger's secret. What makes the check mean something in the product is
+    /// the other end: the token goes into the line, and the parent reads it back
+    /// against the one its own record names.
     func send(_ message: WorkerMessage, token offered: String) throws(Refused) {
         guard constantTimeEqual(offered, token) else { throw .notOurs }
         try journal.append(message)
@@ -133,9 +162,11 @@ public extension DeclarationChannel {
     ///
     /// The token is checked the same way `send` checks it and against the same
     /// secret, because it answers the same question: is this dispatch's own
-    /// worker speaking. What differs is only what a refusal COSTS — a message
-    /// refused is a line nobody reads, and a question refused is a worker that
-    /// must decide for itself or stop.
+    /// worker speaking — and, as there, the answer that reaches the parent is
+    /// the token written INTO the question rather than this comparison. What
+    /// differs is only what a refusal COSTS: a message refused is a line nobody
+    /// reads, and a question refused is a worker that must decide for itself or
+    /// stop.
     func ask(_ question: String, token offered: String) throws(Refused) -> WorkerQuestion {
         guard constantTimeEqual(offered, token) else { throw .notOurs }
         return try journal.ask(question)

@@ -231,7 +231,10 @@ public struct DeclarationChannel: Sendable, Equatable {
          // to report a finding as an interactive one, and the journal is
          // created with the directory either way.
          //
-         // Sealed with the SAME token as the declaration. One secret, one trust
+         // Sealed with the SAME token as the declaration — really sealed, as of
+         // 2026-09-04: the token goes into every line written here and is
+         // checked against the record's own when the parent reads it back. It
+         // was not before, and the sentence stood anyway. One secret, one trust
          // question, one thing to leak.
          "COWORK_MESSAGE_PATH": journal.messageFile.path,
          // AND THE TWO HALVES OF STOPPING TO ASK — see `WorkerJournal`. They
@@ -243,7 +246,10 @@ public struct DeclarationChannel: Sendable, Equatable {
          // needing a decision is not a turn, and a one-shot worker is the one
          // most likely to hit a fork nobody anticipated. A QUESTION is sealed
          // with the same token the declaration and the messages are, because
-         // cowork has to know the question is this dispatch's worker speaking.
+         // cowork has to know the question is this dispatch's worker speaking —
+         // and a question that is believed wrongly costs more than a message,
+         // because it stops the caller's `wait` and puts words in front of a
+         // person as their child's.
          //
          // AN ANSWER IS NOT SEALED, and that is a decision rather than an
          // omission. The seal would have to be the token written into a file
@@ -502,7 +508,12 @@ public struct DeclarationChannel: Sendable, Equatable {
     public init(directory: URL, token: String, journal: WorkerJournal? = nil) {
         self.directory = directory
         self.token = token
-        self.journal = journal ?? WorkerJournal(directory: directory)
+        // SEALED HERE AND NOWHERE ELSE, so a channel cannot exist holding a
+        // journal that writes unattributably. Every caller that hands a journal
+        // in — the dispatcher, the detached observer, the child server — gets
+        // one under this channel's own token without having to remember to ask
+        // for it, and the one secret really is one secret.
+        self.journal = (journal ?? WorkerJournal(directory: directory)).sealed(with: token)
     }
 
     /// One channel, for one dispatch, or none at all.
@@ -534,7 +545,20 @@ public struct DeclarationChannel: Sendable, Equatable {
         return prepared(directory: directory, journal: journal)
     }
 
-    public static func made(journal: WorkerJournal? = nil) -> DeclarationChannel? {
+    /// `token` names the secret this channel is to use instead of minting one.
+    ///
+    /// It exists for ONE caller: a session's per-turn launch. A turn gets a
+    /// fresh channel DIRECTORY, so a statement turn 1 wrote can never be read as
+    /// turn 2's — but the journal beside it is the CONVERSATION'S and is
+    /// deliberately shared, and once every entry in it carries the token it was
+    /// written under, the seal is part of that sameness. A per-turn secret with
+    /// the record naming turn 1's would have every later turn's words filtered
+    /// out as a stranger's and its questions invisible to the question watcher.
+    /// Sharing it costs nothing the fresh directory was already providing.
+    ///
+    /// `nil` mints one, which is every other caller.
+    public static func made(journal: WorkerJournal? = nil,
+                            token: String? = nil) -> DeclarationChannel? {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cowork-declare-\(getpid())-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(
@@ -542,7 +566,7 @@ public struct DeclarationChannel: Sendable, Equatable {
             attributes: [.posixPermissions: 0o700])) != nil else { return nil }
         // Enough that guessing is not a strategy. The mode keeps other accounts
         // out; this keeps a sibling of this user's own out.
-        return prepared(directory: directory, journal: journal)
+        return prepared(directory: directory, journal: journal, token: token)
     }
 
     /// The channel both factories hand back, with its journal's directory made
@@ -554,10 +578,10 @@ public struct DeclarationChannel: Sendable, Equatable {
     /// verdict, over a directory whose only job is to carry chatter. The worker
     /// is told the path either way and finds out by being refused, which is the
     /// same shape every other write here has.
-    private static func prepared(directory: URL,
-                                 journal: WorkerJournal?) -> DeclarationChannel {
-        let channel = DeclarationChannel(directory: directory, token: UUID().uuidString,
-                                         journal: journal)
+    private static func prepared(directory: URL, journal: WorkerJournal?,
+                                 token: String? = nil) -> DeclarationChannel {
+        let channel = DeclarationChannel(directory: directory,
+                                         token: token ?? UUID().uuidString, journal: journal)
         try? channel.journal.make()
         return channel
     }

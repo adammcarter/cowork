@@ -1613,7 +1613,13 @@ public struct Status: Sendable {
             // The question inside it is gated on the state instead, at
             // `askedOfTheCaller`, because a question is the one part that asks
             // the reader to act and a dead worker cannot be answered.
-            worker: workerJournal?.conversation(of: record.id))
+            //
+            // The record's own token is what makes the words in the journal
+            // this dispatch's rather than anybody's. It is here rather than
+            // resolved inside the reader because this caller is already holding
+            // the record that names both the journal and the secret.
+            worker: workerJournal?.conversation(of: record.id,
+                                                sealedWith: record.declarationToken))
     }
 }
 

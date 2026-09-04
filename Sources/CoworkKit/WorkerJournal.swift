@@ -1,6 +1,20 @@
 import Darwin
 import Foundation
 
+/// A journal entry that says which dispatch wrote it.
+///
+/// Two types conform and the third deliberately does not: a message and a
+/// question are the WORKER's writes and must be attributable, and an answer is
+/// cowork's own write into a directory it named after one dispatch.
+protocol SealedByItsDispatch {
+    /// The channel token this entry was written under, or `nil` for one written
+    /// by a journal that had no seal to stamp.
+    var token: String? { get }
+}
+
+extension WorkerMessage: SealedByItsDispatch {}
+extension WorkerQuestion: SealedByItsDispatch {}
+
 /// EVERYTHING A WORKER AND ITS PARENT SAY TO EACH OTHER WHILE THE WORK IS
 /// STILL GOING ON, in one directory that outlives the run.
 ///
@@ -48,18 +62,65 @@ import Foundation
 /// worst case is the product of the bounds below and nothing else: 256 messages
 /// and 32 questions of 4 KiB, and 32 answers at the bound a caller's message to
 /// a worker already has. No new number was chosen for any of them.
+///
+/// **AND WHAT MAKES THE WORDS IN IT THIS DISPATCH'S OWN.** The directory is
+/// `<root>/<id>/worker`, which is guessable for every dispatch on the machine,
+/// where a declaration directory is a UUID. So the path cannot be the answer to
+/// "whose words are these", and until 2026-09-04 nothing else was either:
+/// `send` and `ask` compared `channel.token` against `channel.token`, and the
+/// records they wrote carried no token for a reader to check. Measured: a plain
+/// shell that was not the dispatch's worker, holding a token cowork never
+/// minted, wrote a message and a question into another dispatch's journal — the
+/// victim's parent reported both as its own worker's, and its `dispatch_wait`
+/// short-circuited for ever on a question nobody had asked.
+///
+/// The rule is now the declaration channel's, which always had it right: a
+/// token goes INTO each record on the way in, and is checked on the way out.
+/// `seal` is that token. A journal that has one takes only entries carrying
+/// exactly it; a journal that has none cannot check and takes what it finds.
+///
+/// **What the seal is worth, exactly.** The same as
+/// `DispatchRecord.declarationToken` says of itself, and no more: it tells this
+/// dispatch's words from a leftover journal, a worker that wrote to the wrong
+/// path, or a process pointed at a guessed directory. It is NOT a defence
+/// against a hostile sibling — every worker here runs as the same user, and the
+/// token is in the record that names this journal (ADR 002). It is the
+/// difference between a dispatch's record being its own worker's words and
+/// being anybody's, which is the thing that was missing.
 public struct WorkerJournal: Sendable, Equatable {
     public let directory: URL
+    /// The dispatch's channel token: stamped into every message and question
+    /// written here, and required of every one read back.
+    ///
+    /// `nil` for a reader that has no token to check with — a record written
+    /// before the token was stored, or a run that never got a channel. Those
+    /// journals stay exactly as forgeable as they were, which is the honest
+    /// answer: refusing everything would silence real workers over a secret
+    /// that was never minted.
+    public let seal: String?
 
-    public init(directory: URL) {
+    public init(directory: URL, seal: String? = nil) {
         self.directory = directory
+        self.seal = seal
+    }
+
+    /// The same journal, read and written under this dispatch's token.
+    public func sealed(with seal: String?) -> WorkerJournal {
+        WorkerJournal(directory: directory, seal: seal)
     }
 
     /// The one place a dispatch's journal lives, for the writer and the reader
     /// alike.
-    public static func of(_ id: DispatchID, under root: URL) -> WorkerJournal {
+    ///
+    /// `sealedWith` is the dispatch's channel token where the caller has it —
+    /// from the record for a parent, from the environment for the child. A
+    /// caller that passes nothing gets a journal that cannot tell one writer
+    /// from another, so it is spelled at every call site rather than defaulted
+    /// quietly.
+    public static func of(_ id: DispatchID, under root: URL,
+                          sealedWith seal: String? = nil) -> WorkerJournal {
         WorkerJournal(directory: root.appendingPathComponent(id.value)
-            .appendingPathComponent("worker"))
+            .appendingPathComponent("worker"), seal: seal)
     }
 
     /// Where a worker appends what it has to say — `COWORK_MESSAGE_PATH`.
@@ -69,24 +130,32 @@ public struct WorkerJournal: Sendable, Equatable {
     /// Where COWORK writes the answers, and the worker reads them —
     /// `COWORK_ANSWER_PATH`.
     ///
-    /// **An answer is NOT token-sealed, where a question is**, and the asymmetry
-    /// is a decision rather than an omission. A question is sealed because cowork
-    /// has to establish that this dispatch's own worker is speaking. An answer is
-    /// cowork writing into a directory it named after one dispatch, and sealing
-    /// it would mean putting the secret in a file under the records root — where,
-    /// for an attached run, it is today on disk nowhere at all. What that would
-    /// buy is nothing: `DispatchRecord.declarationToken` already says the token
-    /// "is NOT a defence against a hostile sibling — every worker here runs as
-    /// the same user", and a sibling that can write into this `0700` directory
-    /// can read the victim's environment for the secret by the same authority.
+    /// **An answer is NOT token-sealed, where a message and a question now are**,
+    /// and the asymmetry is a decision rather than an omission. The two above are
+    /// sealed because they are the WORKER's writes and cowork has to establish
+    /// that this dispatch's own worker is speaking. An answer is cowork writing
+    /// into a directory it named after one dispatch, and the worker reading it
+    /// trusts that directory for the same reason it trusts its own task.
+    ///
+    /// Sealing it would need a secret the WORKER could check against, which it
+    /// has: it holds the same token. What stops that being worth doing is the
+    /// same thing that bounds what the seal above is worth —
+    /// `DispatchRecord.declarationToken` says the token "is NOT a defence
+    /// against a hostile sibling — every worker here runs as the same user", and
+    /// a sibling that can write into this `0700` directory can read the victim's
+    /// environment for the secret by the same authority. Worth revisiting the
+    /// day the threat model in ADR 002 changes, and not before.
     public var answerFile: URL { directory.appendingPathComponent("answers.jsonl") }
 
     /// Make the directory, `0700`, exactly as the declaration channel's is.
     ///
     /// Every worker on this machine runs as the same user and the records root
-    /// is listable, so the mode keeps other ACCOUNTS out and nothing more. What
-    /// keeps a sibling of this user's own out is the token each write is
-    /// checked against.
+    /// is listable, so the mode keeps other ACCOUNTS out and nothing more.
+    /// Nothing here keeps a sibling of this user's own from WRITING — the path
+    /// is `<root>/<id>/worker` and it is guessable. What the seal on each entry
+    /// does is stop those bytes being read back as this dispatch's worker's
+    /// words, which is a containment on belief rather than on access, and is
+    /// what ADR 002's threat model actually admits of.
     public func make() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -95,18 +164,33 @@ public struct WorkerJournal: Sendable, Equatable {
     // MARK: What is in it
 
     public func messages() -> [WorkerMessage] {
-        read(messageFile, ceiling: DeclarationChannel.maximumMessages
-            * DeclarationChannel.maximumFieldBytes * 2)
+        thisDispatchs(read(messageFile, ceiling: DeclarationChannel.maximumMessages
+            * DeclarationChannel.maximumFieldBytes * 2))
     }
 
     public func questions() -> [WorkerQuestion] {
-        read(questionFile, ceiling: DeclarationChannel.maximumQuestions
-            * DeclarationChannel.maximumFieldBytes * 2)
+        thisDispatchs(read(questionFile, ceiling: DeclarationChannel.maximumQuestions
+            * DeclarationChannel.maximumFieldBytes * 2))
     }
 
+    /// COWORK'S OWN WRITES, and the one journal here that is not sealed. See
+    /// `answerFile` for why that is a decision rather than an omission.
     public func answers() -> [WorkerAnswer] {
         read(answerFile, ceiling: DeclarationChannel.maximumQuestions
             * SessionBound.messageBytes * 2)
+    }
+
+    /// Only what this dispatch's own worker wrote, where that can be told.
+    ///
+    /// **A refused entry is dropped silently, and that is this journal's
+    /// existing posture rather than a new one**: a damaged line is skipped for
+    /// the same reason, because these are bytes a worker wrote. No count of
+    /// what was dropped is rendered — an honest run never has one, and a field
+    /// on every reply for a case that cannot happen honestly is paid for by
+    /// every reader of every record.
+    private func thisDispatchs<Entry: SealedByItsDispatch>(_ entries: [Entry]) -> [Entry] {
+        guard let seal else { return entries }
+        return entries.filter { $0.token == seal }
     }
 
     /// The question this worker is STOPPED ON, or `nil` when it is not stopped.
@@ -135,10 +219,13 @@ public struct WorkerJournal: Sendable, Equatable {
     /// field into this dispatch's record and tell the caller it had failed.
     public func append(_ message: WorkerMessage) throws(DeclarationChannel.Refused) {
         try bounded(message.text, at: DeclarationChannel.maximumFieldBytes)
+        // This dispatch's OWN count, because `messages()` now answers only for
+        // this dispatch. A worker's bound is not spent by somebody else's
+        // writing into the file.
         guard messages().count < DeclarationChannel.maximumMessages else {
             throw .tooMany
         }
-        try write(message, to: messageFile)
+        try write(message.sealed(with: seal), to: messageFile)
     }
 
     /// One question, numbered by what is already in the journal.
@@ -153,7 +240,12 @@ public struct WorkerJournal: Sendable, Equatable {
         guard asked.count < DeclarationChannel.maximumQuestions else {
             throw .tooMany
         }
-        let question = WorkerQuestion(number: (asked.last?.number ?? 0) + 1, text: text)
+        // NUMBERED WITHIN THIS DISPATCH'S OWN QUESTIONS, which is what
+        // `questions()` now answers. A number taken from a file somebody else
+        // had also written into would be a number this worker's answer could
+        // never be matched against.
+        let question = WorkerQuestion(number: (asked.last?.number ?? 0) + 1, text: text,
+                                      token: seal)
         try write(question, to: questionFile)
         return question
     }
@@ -164,10 +256,28 @@ public struct WorkerJournal: Sendable, Equatable {
     /// message to a worker already has. It is the same kind of thing — a
     /// caller's words handed to a worker — and a second number for one question
     /// is a second number to get wrong.
-    public func answer(_ text: String,
-                       to number: Int) throws(DeclarationChannel.Refused) {
-        try bounded(text, at: SessionBound.messageBytes)
-        try write(WorkerAnswer(number: number, text: text), to: answerFile)
+    ///
+    /// **It refuses in the PARENT'S vocabulary and not the child's**, which it
+    /// did not until 2026-09-04. It threw `DeclarationChannel.Refused.tooLong`,
+    /// whose words are `message.too_long: … a message may be 4096 at most` —
+    /// the refusal a WORKER gets for an oversized `tell_parent`, arriving at
+    /// `dispatch_reply`, naming a bound 256 times smaller than the one being
+    /// enforced. Measured: a 2 MiB answer was refused with that sentence and
+    /// 5,000 bytes were accepted in the same run, so the number a caller would
+    /// have acted on was contradicted by its own next call.
+    public func answer(_ text: String, to number: Int) throws(QuestionRefusal) {
+        let bytes = text.utf8.count
+        guard bytes <= SessionBound.messageBytes else {
+            throw .tooLong(bytes: bytes, limit: SessionBound.messageBytes)
+        }
+        do {
+            try write(WorkerAnswer(number: number, text: text), to: answerFile)
+        } catch {
+            // Cowork's own failure to write, in the caller-facing case that says
+            // so. The bound above is the one thing here that IS the caller's
+            // fault, and it has its own case for exactly that reason.
+            throw .couldNotBeWritten("\(error)")
+        }
     }
 
     // MARK: The mechanics, in one place because the three journals share them
@@ -183,6 +293,20 @@ public struct WorkerJournal: Sendable, Equatable {
     /// `O_APPEND`, so two writers racing cannot interleave a line: the offset
     /// move and the write are one operation to the kernel, which is the only
     /// reason a journal with more than one writer is safe at all.
+    ///
+    /// **The write door and the read door ask the same three questions**, and
+    /// until 2026-09-04 they did not. This one followed a link and the reader
+    /// refused one, which is worse than either door being wrong on its own:
+    /// measured against the shipped binary, `messages.jsonl` replaced by a
+    /// symlink had cowork's own child server appending into a file it was never
+    /// given, and — because the count bound is enforced by READING the journal
+    /// and the read correctly answered empty — the counter pinned at zero and
+    /// the 256-message bound never fired. Two doors disagreeing about what the
+    /// file is, and a bound falling through the gap.
+    ///
+    /// `O_NOFOLLOW` guards the LAST component only. A `worker/` directory that
+    /// has itself become a link still redirects both doors alike; that is a
+    /// wider question than this one and is not answered here.
     private func write(_ value: some Encodable,
                        to file: URL) throws(DeclarationChannel.Refused) {
         guard var line = try? JSONEncoder().encode(value) else {
@@ -194,11 +318,21 @@ public struct WorkerJournal: Sendable, Equatable {
         // shares with its declaration — and a journal that refused to exist
         // would silence a worker for a directory nobody created.
         try? make()
-        let descriptor = open(file.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        let descriptor = open(file.path,
+                              O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else {
-            throw .unwritable(String(cString: strerror(errno)))
+            // A link, named as what it is. `ELOOP` here means the final
+            // component was a symlink and the kernel refused to follow it —
+            // saying only `strerror` would send a reader looking for a full
+            // disk or a bad permission.
+            throw .unwritable(errno == ELOOP || errno == EMLINK
+                ? "the journal is a link rather than the file cowork made"
+                : String(cString: strerror(errno)))
         }
         defer { close(descriptor) }
+        guard Self.isTheFileCoworkMade(descriptor) else {
+            throw .unwritable("the journal is not a regular file this user owns under one name")
+        }
         let written = line.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
         guard written == line.count else {
             throw .unwritable("only \(written) of \(line.count) bytes reached the journal")
@@ -228,16 +362,35 @@ public struct WorkerJournal: Sendable, Equatable {
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
+        guard Self.isTheFileCoworkMade(descriptor) else { return nil }
         var status = stat()
-        guard fstat(descriptor, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else {
-            return nil
-        }
+        guard fstat(descriptor, &status) == 0 else { return nil }
         // The count bound and the field bound together cap an honest journal
         // well under this; the file bound is what stops a worker that wrote to
         // the path by some other route from deciding what cowork spends.
         guard status.st_size <= ceiling else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
         return try? handle.readToEnd()
+    }
+
+    /// THE THREE QUESTIONS BOTH DOORS ASK, spelled once so they cannot drift
+    /// apart again.
+    ///
+    /// They are `DeclarationChannel.bounded()`'s own three, against the same
+    /// reasoning: a regular file, so a pipe or a device or a directory is
+    /// refused as what it is; owned by this user, so a file another account
+    /// left on the path is not written into or believed; and with exactly one
+    /// name, because a second hard link means the same bytes are reachable by
+    /// a name cowork was never given.
+    ///
+    /// Asked of a descriptor this process already holds, never of the path
+    /// again — a second resolution is a second answer, and the swap happens
+    /// between them.
+    private static func isTheFileCoworkMade(_ descriptor: Int32) -> Bool {
+        var facts = stat()
+        guard fstat(descriptor, &facts) == 0 else { return false }
+        return facts.st_mode & S_IFMT == S_IFREG && facts.st_uid == geteuid()
+            && facts.st_nlink == 1
     }
 }
 
@@ -305,7 +458,14 @@ public struct WorkerConversation: Equatable, Sendable {
 /// that said nothing.
 public protocol WorkerJournalReader: Sendable {
     /// What one read established, or `nil` when there was nothing to read.
-    func conversation(of id: DispatchID) -> WorkerConversation?
+    ///
+    /// `sealedWith` is the dispatch's own channel token, which the caller has
+    /// because it is reading the record that names it. Without it the reader
+    /// cannot tell this dispatch's worker's words from anybody else's writing
+    /// into a directory whose path is `<root>/<id>/worker` — so it is a
+    /// parameter rather than something this reader could look up, and it is
+    /// passed from the record every caller already holds.
+    func conversation(of id: DispatchID, sealedWith seal: String?) -> WorkerConversation?
 }
 
 /// The reader over a real records root.
@@ -324,8 +484,10 @@ public struct FileSystemWorkerJournalReader: WorkerJournalReader {
         root = records.rootDirectory
     }
 
-    public func conversation(of id: DispatchID) -> WorkerConversation? {
-        let journal = WorkerJournal.of(id, under: root)
+    public func conversation(of id: DispatchID, sealedWith seal: String?)
+        -> WorkerConversation?
+    {
+        let journal = WorkerJournal.of(id, under: root, sealedWith: seal)
         let said = journal.messages()
         let conversation = WorkerConversation(said: said.count,
                                               recent: Array(said.suffix(
@@ -360,9 +522,18 @@ public enum QuestionRefusal: Error, Equatable, Sendable {
     /// This cowork has no durable root, so it has no journal to write into.
     /// Cowork's own limitation and never the caller's mistake.
     case noJournal(DispatchID)
+    /// The answer is longer than a caller's message to a worker may be.
+    ///
+    /// Its own case, and added on 2026-09-04 because it was borrowing the
+    /// CHILD's `message.too_long` — a refusal that names 4,096 bytes, at a door
+    /// enforcing 1 MiB. A caller told the wrong number twice over cannot act on
+    /// either. It carries both numbers so the sentence is checkable against
+    /// what was sent.
+    case tooLong(bytes: Int, limit: Int)
     /// The answer could not be written. Its own case for the reason
     /// `TurnRefusal.couldNotBeRecorded` has one: nothing about what the caller
-    /// asked for was wrong.
+    /// asked for was wrong — which is true again now that an oversized answer,
+    /// which IS the caller's fault, has the case above.
     case couldNotBeWritten(String)
 
     public var message: String {
@@ -379,6 +550,9 @@ public enum QuestionRefusal: Error, Equatable, Sendable {
         case let .noJournal(id):
             "noJournal: this cowork has no durable records root, so dispatch \(id.value) "
                 + "has no journal to answer into"
+        case let .tooLong(bytes, limit):
+            "tooLong: an answer of \(bytes) bytes is over the \(limit)-byte bound a "
+                + "caller's message to a worker carries"
         case let .couldNotBeWritten(why):
             "couldNotBeWritten: \(why)"
         }
@@ -402,10 +576,21 @@ public struct WorkerQuestion: Equatable, Sendable, Codable {
     public let number: Int
     /// The worker's own words, bounded on the way in.
     public let text: String
+    /// WHOSE QUESTION THIS IS — the dispatch's channel token, stamped by the
+    /// journal on the way in and checked on the way out, on exactly the terms
+    /// `WorkerMessage.token` is. A question costs more than a message when it is
+    /// believed wrongly: it stops the caller's `wait` and asks a person
+    /// something their worker never asked.
+    public let token: String?
 
-    public init(number: Int, text: String) {
+    public init(number: Int, text: String, token: String? = nil) {
         self.number = number
         self.text = text
+        self.token = token
+    }
+
+    func sealed(with token: String?) -> WorkerQuestion {
+        WorkerQuestion(number: number, text: text, token: token)
     }
 }
 

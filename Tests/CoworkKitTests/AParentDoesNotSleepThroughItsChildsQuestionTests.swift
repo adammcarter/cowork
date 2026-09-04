@@ -222,6 +222,59 @@ struct AParentDoesNotSleepThroughItsChildsQuestionTests {
         #expect(refusal == .notAsking(id))
     }
 
+    // MARK: What a parent is told when its answer is too long
+
+    @Test func `an oversized answer is refused in the bound actually in force`() async throws {
+        // MEASURED against the shipped binary: a 2 MiB answer was refused as
+        // `message.too_long: … a message may be 4096 at most`, and five thousand
+        // bytes were accepted in the same run. Wrong by 256 times, and named as
+        // the CHILD's `tell_parent` refusal at the PARENT's `dispatch_reply`
+        // door — so the one number a caller would act on was the one number that
+        // was not true.
+        let id = DispatchID(value: "d_OVERSIZED-ANSWER")
+        let registry = try await running(id)
+        try workerAsks("how big may an answer be?", of: id)
+
+        let over = String(repeating: "y", count: SessionBound.messageBytes + 1)
+        let answered = await registry.answerWorkerQuestion(id, answering: 1, with: over)
+
+        guard case let .failure(refusal) = answered else {
+            Issue.record("an answer past the bound was admitted")
+            return
+        }
+        #expect(refusal == .tooLong(bytes: SessionBound.messageBytes + 1,
+                                    limit: SessionBound.messageBytes))
+        #expect(refusal.message.contains("\(SessionBound.messageBytes)"),
+                "the bound a caller is told is the bound it will be measured against")
+        #expect(!refusal.message.contains("4096"), """
+        the field bound belongs to a worker's own message; an answer is a caller's words \
+        and carries the bound a caller's message to a worker already has
+        """)
+        #expect(!refusal.message.contains("message.too_long"),
+                "and it is not the child's refusal wearing the parent's door")
+        #expect(WorkerJournal.of(id, under: root).answers().isEmpty,
+                "refused means not written")
+    }
+
+    @Test func `an answer well past the field bound and under the real one lands`() async throws {
+        // The other side of the same measurement: five thousand bytes is over
+        // the 4,096 the old refusal named and comfortably under the 1 MiB in
+        // force, and it has always been accepted. A refusal naming 4,096 was
+        // therefore contradicted by the very next call.
+        let id = DispatchID(value: "d_LONG-BUT-FINE")
+        let registry = try await running(id)
+        try workerAsks("how big may an answer be?", of: id)
+
+        let long = String(repeating: "x", count: 5000)
+        let answered = await registry.answerWorkerQuestion(id, answering: 1, with: long)
+
+        guard case .success = answered else {
+            Issue.record("an answer inside the bound was refused: \(answered)")
+            return
+        }
+        #expect(WorkerJournal.of(id, under: root).answer(to: 1)?.text == long)
+    }
+
     @Test func `an answer to a dispatch that has ended is refused rather than written`()
         async throws
     {
