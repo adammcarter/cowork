@@ -7,8 +7,8 @@ import Testing
 /// Three layers decide it and the most specific one wins:
 ///
 /// ```
-///   [general] workers        the machine's standing answer
-///   [cli.<row>] workers      one row's answer, for every dispatch to it
+///   [general] workers.attachment     the machine's standing answer
+///   [cli.<row>] workers.attachment   one row's answer, for every dispatch to it
 ///   dispatch_start workers   one dispatch's answer
 /// ```
 ///
@@ -43,12 +43,12 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
     }
 
     @Test func `a machine may say its workers outlive the session`() throws {
-        let read = try read(row + "\n\n[general]\nworkers = \"detached\"\n")
+        let read = try read(row + "\n\n[general]\nworkers.attachment = \"detached\"\n")
         #expect(read.general.workers == .detached)
     }
 
     @Test func `a machine may say so in the word it already had`() throws {
-        let read = try read(row + "\n\n[general]\nworkers = \"attached\"\n")
+        let read = try read(row + "\n\n[general]\nworkers.attachment = \"attached\"\n")
         #expect(read.general.workers == .attached)
     }
 
@@ -56,7 +56,7 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
 
     @Test func `a word that is neither is refused naming both`() throws {
         #expect {
-            try read(row + "\n\n[general]\nworkers = \"orphaned\"\n")
+            try read(row + "\n\n[general]\nworkers.attachment = \"orphaned\"\n")
         } throws: { error in
             guard case let .unknownWorkerAttachment(table, named) =
                 error as? Configuration.Invalid else { return false }
@@ -66,11 +66,11 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
 
     @Test func `a workers value of the wrong type is refused by name`() throws {
         #expect {
-            try read(row + "\n\n[general]\nworkers = 3\n")
+            try read(row + "\n\n[general]\nworkers.attachment = 3\n")
         } throws: { error in
             guard case let .wrongType(table, key, _) =
                 error as? Configuration.Invalid else { return false }
-            return table == "general" && key == "workers"
+            return table == "general.workers" && key == "attachment"
         }
     }
 
@@ -100,27 +100,27 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
     // MARK: One row's answer
 
     @Test func `a row with no workers key defers to the machine`() throws {
-        let read = try read(row + "\n\n[general]\nworkers = \"detached\"\n")
+        let read = try read(row + "\n\n[general]\nworkers.attachment = \"detached\"\n")
         #expect(read.backends["x"]?.workers == nil)
         #expect(read.attachment(of: "x") == .detached)
     }
 
     @Test func `a row may detach every dispatch to it`() throws {
-        let read = try read(row + "\nworkers = \"detached\"\n")
+        let read = try read(row + "\nworkers.attachment = \"detached\"\n")
         #expect(read.general.workers == .attached)
         #expect(read.backends["x"]?.workers == .detached)
         #expect(read.attachment(of: "x") == .detached)
     }
 
     @Test func `a row may keep its workers attached on a detached machine`() throws {
-        let read = try read(row + "\nworkers = \"attached\"\n"
-            + "\n[general]\nworkers = \"detached\"\n")
+        let read = try read(row + "\nworkers.attachment = \"attached\"\n"
+            + "\n[general]\nworkers.attachment = \"detached\"\n")
         #expect(read.attachment(of: "x") == .attached)
     }
 
     @Test func `a row whose word is neither is refused naming the row`() throws {
         #expect {
-            try read(row + "\nworkers = \"loose\"\n")
+            try read(row + "\nworkers.attachment = \"loose\"\n")
         } throws: { error in
             guard case let .unknownWorkerAttachment(table, named) =
                 error as? Configuration.Invalid else { return false }
@@ -130,34 +130,34 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
 
     @Test func `a row whose workers value is the wrong type is refused by name`() throws {
         #expect {
-            try read(row + "\nworkers = true\n")
+            try read(row + "\nworkers.attachment = true\n")
         } throws: { error in
             guard case let .wrongType(table, key, _) =
                 error as? Configuration.Invalid else { return false }
-            return table == "cli.x" && key == "workers"
+            return table == "cli.x.workers" && key == "attachment"
         }
     }
 
     // MARK: One dispatch's answer
 
     @Test func `a dispatch may override the row and the machine`() throws {
-        let read = try read(row + "\nworkers = \"attached\"\n"
-            + "\n[general]\nworkers = \"attached\"\n")
+        let read = try read(row + "\nworkers.attachment = \"attached\"\n"
+            + "\n[general]\nworkers.attachment = \"attached\"\n")
         #expect(read.attachment(of: "x", asked: .detached) == .detached)
     }
 
     @Test func `a dispatch that asks for nothing takes the row's answer`() throws {
-        let read = try read(row + "\nworkers = \"detached\"\n")
+        let read = try read(row + "\nworkers.attachment = \"detached\"\n")
         #expect(read.attachment(of: "x", asked: nil) == .detached)
     }
 
     @Test func `a dispatch may attach a worker on a detached row`() throws {
-        let read = try read(row + "\nworkers = \"detached\"\n")
+        let read = try read(row + "\nworkers.attachment = \"detached\"\n")
         #expect(read.attachment(of: "x", asked: .attached) == .attached)
     }
 
     @Test func `a dispatch to a row this file never named still has an answer`() throws {
-        let read = try read(row + "\n\n[general]\nworkers = \"detached\"\n")
+        let read = try read(row + "\n\n[general]\nworkers.attachment = \"detached\"\n")
         #expect(read.attachment(of: "nobody") == .detached)
     }
 
@@ -172,5 +172,26 @@ struct AWorkerMayBeDetachedFromTheSessionThatStartedItTests {
 
     @Test func `the two words are the only two`() {
         #expect(Set(WorkerAttachment.allCases.map(\.rawValue)) == ["attached", "detached"])
+    }
+
+    @Test func `the older bare spelling is refused by name rather than read as nothing`() throws {
+        #expect(throws: Configuration.Invalid.self) {
+            try read(row + "\n\n[general]\nworkers = \"detached\"\n")
+        }
+        #expect {
+            try read(row + "\n\n[general]\nworkers = \"detached\"\n")
+        } throws: { error in
+            guard case let .wrongType(table, key, wanted) = error as? Configuration.Invalid else { return false }
+            return table == "general" && key == "workers" && wanted.contains("workers.attachment")
+        }
+    }
+
+    @Test func `a property the workers group does not have is refused by name`() throws {
+        #expect {
+            try read(row + "\n\n[general]\nworkers.attachmnt = \"detached\"\n")
+        } throws: { error in
+            guard case let .unknownKey(table, key) = error as? Configuration.Invalid else { return false }
+            return table == "general.workers" && key == "attachmnt"
+        }
     }
 }
