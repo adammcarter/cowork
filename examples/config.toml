@@ -579,6 +579,11 @@ credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
 # so the alphabet is letters, digits, `_` and `-`. A dot or a space would mean
 # something different in each of the three, and is refused where it was written.
 
+# There is one server you never declare: `worker`, this binary in its worker
+# mode, through which a worker speaks to its parent (tell_parent, ask_parent,
+# finish). Every worker on a row that can carry a server is handed it without
+# asking, and a `[mcp.worker]` written here is refused — the name is cowork's.
+
 [mcp.oracle]
 command = "/opt/homebrew/bin/oracle"
 args    = []

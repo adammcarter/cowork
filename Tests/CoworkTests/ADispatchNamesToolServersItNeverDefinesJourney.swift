@@ -145,13 +145,22 @@ struct ADispatchNamesToolServersItNeverDefinesJourney {
                 "the MCP config outlived its dispatch: \(configPath)")
     }
 
-    @Test func `a dispatch that names no server is launched exactly as before`() throws {
+    /// **Changed 2026-09-04.** This asserted that a dispatch naming nothing was
+    /// launched exactly as before — no file, no permit. The owner's reading:
+    /// a worker's voice is cowork's to provide, not a line in a file, so every
+    /// worker on a row that can carry a server is now handed cowork's own
+    /// `worker` server whether or not it named anything. What a bare dispatch
+    /// gets is therefore exactly that one server and nothing of the owner's.
+    @Test func `a dispatch that names no server is handed cowork's own voice and nothing else`() throws {
         let replies = try dispatching(
-            ["intent": "Prove the standing answer is none", "task": "say what you were given",
+            ["intent": "Prove the standing answer is the worker's voice", "task": "say what you were given",
              "backend": "pretend", "workspace": NSNull()], environment: try station())
         let said = spokenOnStdout(try #require(replies[4]).text)
-        #expect(!said.contains("--mcp-config"), "a dispatch that asked for nothing got a file: \(said)")
-        #expect(!said.contains("--allowed-tools"), "\(said)")
+        #expect(said.contains("--mcp-config"), "no file was handed over: \(said)")
+        let permits = said.split(separator: "\n").filter { $0.contains("mcp__") }
+        #expect(permits.count == 1 && permits.first?.contains("mcp__worker") == true,
+                "exactly one permit, for the worker server: \(permits)")
+        #expect(!said.contains("mcp__oracle"), "a server nobody named was handed over: \(said)")
     }
 
     // MARK: Every way of naming one wrongly

@@ -69,6 +69,22 @@ public struct ToolServer: Equatable, Sendable {
     /// and believes it took.
     static let keys: Set<String> = ["command", "args", "env"]
 
+    /// The one server cowork provides itself: this binary in its `worker`
+    /// mode, through which a worker speaks to its parent — `tell_parent`,
+    /// `ask_parent`, `finish`.
+    ///
+    /// **Handed to every worker on every row that can carry a server, and
+    /// never opted into.** A worker's voice is cowork's to provide, not a line
+    /// in somebody's file: a machine whose owner forgot the line would have
+    /// workers that cannot say they are stuck. The name is reserved — a
+    /// `[mcp.worker]` in the file is refused — so what a worker is told to
+    /// trust under this name is always this.
+    public static let builtInWorkerName = "worker"
+
+    public static func builtInWorker(at executable: String) -> ToolServer {
+        ToolServer(command: executable, arguments: ["worker"])
+    }
+
     /// Whether this name can be ONE server everywhere it has to appear.
     ///
     /// A name is rendered three ways before it reaches a worker, and all three

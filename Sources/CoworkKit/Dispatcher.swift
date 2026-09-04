@@ -1257,11 +1257,19 @@ public struct Dispatcher: Sendable {
     private func resolvingToolServers(
         _ named: [String], for backend: Descriptor, named name: String, row: String
     ) throws(Failure) -> [(name: String, server: ToolServer)] {
-        guard !named.isEmpty else { return [] }
+        // THE WORKER'S OWN VOICE, first and always, on every row that can
+        // carry a server. Not opted into and not nameable: a dispatch that
+        // lists it is told so, because a name that is silently already there
+        // reads as a choice the caller made.
+        var resolved: [(name: String, server: ToolServer)] = []
+        if backend.takesToolServers {
+            resolved.append((ToolServer.builtInWorkerName,
+                             ToolServer.builtInWorker(at: CoworkExecutable.path())))
+        }
+        guard !named.isEmpty else { return resolved }
         guard backend.takesToolServers else {
             throw .refused(.toolServersNotDeclared(named: name, row: row))
         }
-        var resolved: [(name: String, server: ToolServer)] = []
         for server in named {
             guard !resolved.contains(where: { $0.name == server }) else {
                 throw .refused(.toolServerNamedTwice(named: server))
