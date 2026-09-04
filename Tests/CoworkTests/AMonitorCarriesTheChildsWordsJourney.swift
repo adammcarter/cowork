@@ -171,6 +171,67 @@ struct AMonitorCarriesTheChildsWordsJourney {
         let ending = try #require(replies[5]).text
         #expect(fact("state", in: ending) == "succeeded", "\(ending)")
     }
+
+    /// THE SAME EVENTS AS OBJECTS. The stream is the product and a panel is one
+    /// consumer of it, so a fact carried only by the prose is a fact no program
+    /// can build on. Both encodings are built from one call site, which is what
+    /// makes "stated in one and missing from the other" inexpressible — and this
+    /// is what proves that claim rather than asserting it.
+    @Test func `the worker's words are objects too, for a reader that is a program`() throws {
+        let name = "objects"
+        var monitor: MonitorProcess?
+        defer { monitor?.stop() }
+
+        let worker = try talkingWorker(name, saying: "halfway through",
+                                       asking: "carry on?")
+        let environment = try stage.configured(stage.backend(name, running: worker))
+        var observed = ""
+
+        _ = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch_start",
+                         ["intent": "prove the object encoding carries the worker's words",
+                          "task": "say and ask", "backend": name, "workspace": NSNull()]) },
+            { replies in
+                monitor = try? MonitorProcess(
+                    rendering: replies[2]?.text ?? "",
+                    writingTo: URL(fileURLWithPath: stage.path("\(name)-monitor")),
+                    boundedTo: "60s", asking: ["--emit", "jsonl"])
+                _ = monitor?.waitForExit(within: 45)
+                observed = monitor?.stdout ?? ""
+                return .call(id: 3, "dispatch_cancel", ["id": identifier(replies[2])])
+            },
+        ], environment: environment)
+
+        var objects: [[String: Any]] = []
+        for line in lines(observed) {
+            let decoded = try? JSONSerialization.jsonObject(with: Data(line.utf8))
+            // EVERY line decodes, or a consumer has to tolerate a partly
+            // parseable stream — which is not a stream anybody can build on.
+            let object = try #require(decoded as? [String: Any], "\(line)")
+            objects.append(object)
+        }
+        func event(_ name: String) -> [String: Any]? {
+            objects.first { $0["event"] as? String == name }
+        }
+        let message = try #require(event("worker-message"), "\(observed)")
+        #expect(message["level"] as? String == "info", "\(message)")
+        #expect(message["text"] as? String == "halfway through", "\(message)")
+        let question = try #require(event("worker-question"), "\(observed)")
+        #expect(question["text"] as? String == "carry on?", "\(question)")
+        // A NUMBER and not prose: an answer names it, and a consumer that had to
+        // parse it back out of a sentence would get it wrong once.
+        #expect(question["question"] as? Int == 1, "\(question)")
+        let answering = try #require(event("worker-question-answer-with"), "\(observed)")
+        #expect(answering["tool"] as? String == "dispatch_reply", "\(answering)")
+        // And the boundary statement tells the object reader the same thing the
+        // prose reader is told, because telling only the humans would be telling
+        // the wrong reader.
+        let boundary = try #require(objects.first, "\(observed)")
+        #expect((boundary["note"] as? String)?.contains("worker-question") == true,
+                "\(boundary)")
+    }
 //: @use-case:end monitor.the_monitor_carries_what_the_worker_said
 
 //: @use-case:monitor.a_workers_words_cannot_forge_a_line_of_coworks
@@ -279,6 +340,41 @@ struct AMonitorCarriesTheChildsWordsJourney {
         let reply = try #require(replies[3])
         let structured = reply["structuredContent"] as? [String: Any]
         #expect(structured?["waiting-on-you"] != nil, "\(String(describing: structured))")
+
+        // THE READ MARK. Rendering the dispatch's status carries the worker's
+        // words in full, so the caller HAS them — and a nudge that went on
+        // telling them to go and read what they are already reading is noise
+        // that teaches them to skip the line.
+        //
+        // The QUESTION survives it, because the question is not a thing to read:
+        // the worker is stopped until this caller answers, and a status that
+        // silenced it would be cowork forgetting a blocked worker on the
+        // strength of somebody having looked at it.
+        let after = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch_start",
+                         ["intent": "prove a status marks a worker's words read",
+                          "task": "look again", "backend": name, "workspace": NSNull()]) },
+            { replies in
+                Thread.sleep(forTimeInterval: 4)
+                return .call(id: 3, "dispatch_status", ["id": identifier(replies[2])])
+            },
+            { _ in .call(id: 4, "backend_list", [:]) },
+            { replies in .call(id: 5, "dispatch_cancel", ["id": identifier(replies[2])]) },
+        ], environment: environment)
+
+        let shown = try #require(after[3]).text
+        #expect(fact("worker-said", in: shown) == "1", "\(shown)")
+        let again = try #require(after[4]).text
+        let line = try #require(again.split(separator: "\n").first.map(String.init), "\(again)")
+        #expect(line.hasPrefix("waiting-on-you: "), "\(again)")
+        #expect(!line.contains("unread:"), """
+        a status carried the words, so nothing is unread any more. \(line)
+        """)
+        #expect(line.contains("1 question"), """
+        and the question survives it: nobody has answered the worker. \(line)
+        """)
     }
 //: @use-case:end monitor.every_reply_says_who_is_waiting_on_the_caller
 

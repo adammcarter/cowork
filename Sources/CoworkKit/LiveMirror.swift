@@ -569,9 +569,14 @@ private struct Monitor {
         // reader that filters this stream can lose a message or a question, and
         // a question lost is a worker stopped for ever on a parent that never
         // learned it was being asked.
-        let stream = HostileScalars.escaping(
-            (ids.first.map { root.appendingPathComponent($0.value) } ?? root)
+        // The mirror this watch reads, where there is ONE of them. A session
+        // watch names none: its dispatches are discovered rather than given, so
+        // any single path here would be a path to a file that may not exist, in
+        // the one line a reader is told to trust.
+        let stream = ids.count == 1
+            ? HostileScalars.escaping(root.appendingPathComponent(ids[0].value)
                 .appendingPathComponent("live").appendingPathComponent("stdout").path)
+            : "per dispatch, under \(HostileScalars.escaping(root.path))/<id>/live/"
         let note = "transitions include every terminal state; what the worker says "
             + "(worker-message) and what it asks (worker-question) are events here the "
             + "moment they land, and a question ends a bounded watch with \(Self.askedOfYou); "

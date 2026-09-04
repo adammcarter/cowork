@@ -27,13 +27,16 @@ extension Station {
     /// line is cowork's own words over cowork's own identifiers — a worker's text
     /// never reaches it — so nothing a worker writes can forge it.
     ///
-    /// A REFUSAL gets the line and no structured member, because a refusal
-    /// carries no structured content at all by design: it is not an instance of
-    /// the tool's output schema, and a client validating one against it would
-    /// reject cowork's own message.
+    /// A REFUSAL GETS NO LINE, and that is a ruling rather than an omission.
+    /// Line one of a refusal is the `kind` word — `refused` or `fault` — and it
+    /// is there precisely so a client can branch on the difference the ADRs draw
+    /// without parsing English. Taking that position for the nudge would break
+    /// every reader of a refusal to tell them something the very next successful
+    /// call will tell them anyway. Nothing is lost: the nudge is a standing fact
+    /// about this session's workers, not news about the call that just failed.
     func nudged(_ result: CallTool.Result, _ nudge: WorkerNudge) -> CallTool.Result {
         let entries = nudge.entries
-        guard !entries.isEmpty else { return result }
+        guard !entries.isEmpty, result.isError != true else { return result }
         let prologue = Answer(entries)
         let content = result.content.map { piece -> Tool.Content in
             guard case let .text(text, annotations, meta) = piece else { return piece }
