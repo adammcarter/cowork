@@ -699,7 +699,11 @@ private struct Monitor {
             // that named its dispatches named all of them, and a monitor that
             // added one they did not ask for would be answering a different
             // question. Swept once a second rather than every poll, because the
-            // sweep lists a directory and the poll runs ten times a second.
+            // sweep lists a directory and the poll runs ten times a second —
+            // EXCEPT while this watch holds nothing, when it sweeps every poll.
+            // A session watch started before its first dispatch is a command
+            // whose whole job is to be running when the first worker starts, and
+            // a second's delay there is a second of the thing it exists for.
             if let session, now.timeIntervalSince(lastSweep) >= 1 || watches.isEmpty {
                 lastSweep = now
                 for id in ((try? store.identifiers()) ?? []).sorted(by: { $0.value < $1.value }) {
