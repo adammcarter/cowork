@@ -1734,6 +1734,13 @@ public struct Dispatcher: Sendable {
         // Only for a row that takes a FILE. A row served by repeated flags needs
         // no file, and writing one nothing would ever open is litter with a
         // lifetime.
+        // THE TOKENS, filled into every owner-authored value that reaches the
+        // worker, BEFORE the server file is written: the file is what a
+        // config-file harness reads, so a token filled after it would be one
+        // the worker never saw filled.
+        let tokens = DispatchTokens.of(backend: name, row: route.row ?? name,
+                                       effort: effort, workspace: granted?.path)
+        let toolServers = toolServers.map { ($0.name, tokens.fill($0.server)) }
         var toolServerConfig: String?
         if !toolServers.isEmpty, !backend.mcpArguments.isEmpty {
             switch await registry.claimToolServerConfig(id, servers: toolServers) {
@@ -1749,7 +1756,8 @@ public struct Dispatcher: Sendable {
                                              standingCarrier: carrier?.path, resuming: handle,
                                              model: route.model, effort: effort,
                                              toolServers: toolServers,
-                                             toolServerConfig: toolServerConfig)
+                                             toolServerConfig: toolServerConfig,
+                                             tokens: tokens)
         if let prose, let carrier {
             let offered = invocation.arguments.contains { $0.contains(carrier.path) }
             let noted = await registry.noteStanding(
@@ -2747,9 +2755,12 @@ extension Dispatcher: SessionTurnLauncher {
             return .failed("the tool servers this conversation was given cannot be "
                 + "carried now: \(error.message)")
         }
+        let turnTokens = DispatchTokens.of(backend: record.backend, row: rowName,
+                                           effort: record.effort, workspace: granted?.path)
+        let filledTurnServers = turnToolServers.map { ($0.name, turnTokens.fill($0.server)) }
         var turnToolServerConfig: String?
-        if !turnToolServers.isEmpty, !backend.mcpArguments.isEmpty {
-            switch await registry.claimToolServerConfig(id, servers: turnToolServers) {
+        if !filledTurnServers.isEmpty, !backend.mcpArguments.isEmpty {
+            switch await registry.claimToolServerConfig(id, servers: filledTurnServers) {
             case let .claimed(path): turnToolServerConfig = path
             case let .refused(because):
                 return .failed("the MCP config could not be written: \(because)")
@@ -2763,8 +2774,9 @@ extension Dispatcher: SessionTurnLauncher {
                                              // harness default would think less hard
                                              // than the turn it continues.
                                              effort: record.effort,
-                                             toolServers: turnToolServers,
-                                             toolServerConfig: turnToolServerConfig)
+                                             toolServers: filledTurnServers,
+                                             toolServerConfig: turnToolServerConfig,
+                                             tokens: turnTokens)
         let guardian = Guardian(invocation: invocation,
                                 workspace: granted, bound: backend.bound, mark: id,
                                 root: lineage.root, channel: channel,

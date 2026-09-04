@@ -153,6 +153,41 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.tool_servers.a_token_in_the_file_is_filled_at_dispatch
+    title: A token the owner wrote in the file is filled at dispatch, wherever it is
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, tool-servers, configuration]
+    actor: The owner writing one configuration that has to be right for every dispatch
+    intent: Write a value that names the running model, effort or workspace once, in the file, rather than have every dispatching agent type it inline.
+    preconditions:
+      - A row or a server whose environment or arguments carry `{model}`, `{effort}` or `{workspace}`.
+    trigger: A dispatch, a resume, or a conversation turn launches a worker.
+    scenarios:
+      - id: dispatch.tool_servers.a_token_in_the_file_is_filled_at_dispatch.main
+        kind: steps
+        steps:
+          - Dispatch a model-aware row with tokens in its own environment and in a named server's environment and arguments, naming a model and an effort.
+          - Dispatch the same row bare, naming no model.
+          - Supply an inline environment carrying a token.
+    observable_outcomes:
+      - "`{model}` is the model half of the backend id, or the row's own name for a bare dispatch; `{effort}` and `{workspace}` are the dispatch's, or left as written when nothing is known."
+      - "The same standard applies everywhere an owner-authored value reaches a worker: the row's environment, a server's environment and arguments, and an inline environment — one function, not one rule per table."
+      - "Keys are never filled, a server's command is never filled, and `{task}` is never copied into an environment: the brief is delivered where the row says and nowhere else."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.tool_servers.a_dispatch_points_a_declared_server_at_its_own_project
     title: A dispatch points a declared server at its own project, without a second declaration
     lifecycle: active

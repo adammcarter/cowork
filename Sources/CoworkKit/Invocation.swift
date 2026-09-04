@@ -156,7 +156,11 @@ public struct Invocation: Equatable, Sendable {
         model: String? = nil,
         effort: String? = nil,
         toolServers: [(name: String, server: ToolServer)] = [],
-        toolServerConfig: String? = nil
+        toolServerConfig: String? = nil,
+        /// The dispatch's own words, filled into the row's environment — the
+        /// same standard `args` has always kept, applied to every other
+        /// owner-authored value. `none` leaves every token as written.
+        tokens: DispatchTokens = .none
     ) -> Invocation {
         var arguments: [String]
         var stdin: Data?
@@ -313,7 +317,7 @@ public struct Invocation: Equatable, Sendable {
             executableIdentity: descriptor.executableIdentity,
             arguments: arguments,
             stdin: stdin,
-            environment: descriptor.environment,
+            environment: tokens.fill(descriptor.environment),
             standingFile: descriptor.standingFile.map { declared in
                 guard let workspace else { return declared }
                 return declared.replacingOccurrences(of: workspaceToken, with: workspace.path)
