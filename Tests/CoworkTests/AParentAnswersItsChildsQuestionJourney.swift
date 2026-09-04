@@ -135,6 +135,90 @@ struct AParentAnswersItsChildsQuestionJourney {
         #expect(fact("worker-question", in: ending) == nil, "\(ending)")
     }
 
+    // MARK: The harness gives up, and the person is still asked once
+
+    @Test func `a call the harness abandoned is re-asked, and the person is asked once`() throws {
+        // MEASURED CAPS, 2026-09-04: opencode abandons a silent tool call at
+        // 60s, codex at 300s of wall clock with no cancellation signal at all,
+        // and claude idles out at 30 minutes. In every one of them the agent's
+        // natural next move is to call `ask_parent` again with the same words —
+        // and a build that minted a second question would put the same decision
+        // in front of the same person twice, while the answer they already gave
+        // sat in a journal nothing was reading.
+        let binary = try coworkBinary().path
+        let replies = stage.path("child-replies.jsonl")
+        let worker = try stage.script("reasker", """
+        COWORK='\(binary)'
+        replies='\(replies)'
+        seen='\(stage.path("answer-seen"))'
+        rm -f "$replies" "$seen"; touch "$replies"
+        {
+          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"journey","version":"1"}}}'
+          printf '%s\\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+          printf '%s\\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_parent","arguments":{"question":"staging or live?"}}}'
+          sleep 0.05
+          printf '%s\\n' '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3,"reason":"harness tool timeout"}}'
+          sleep 2
+          printf '%s\\n' '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ask_parent","arguments":{"question":"staging or live?"}}}'
+          while [ ! -f "$seen" ]; do sleep 0.2; done
+        } | "$COWORK" worker > "$replies" 2>/dev/null &
+        tries=0
+        while [ $tries -lt 900 ]; do
+          if grep -q '"id":4,"jsonrpc":"2.0","result"' "$replies" 2>/dev/null; then break; fi
+          tries=$((tries+1)); sleep 0.2
+        done
+        touch "$seen"; wait
+        echo "RE-ASK-GOT: $(grep '"id":4,"jsonrpc":"2.0","result"' "$replies")"
+        exit 0
+        """)
+
+        let conversation = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch_start",
+                         ["intent": "an abandoned call", "task": "migrate", "backend": "reasker",
+                          "workspace": NSNull()]) },
+            { replies in .call(id: 3, "dispatch_wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 120]) },
+            // Answered ONCE, after the first call has already been abandoned.
+            { replies in .call(id: 4, "dispatch_reply",
+                               ["id": identifier(replies[2]), "message": "live",
+                                "answers_question": 1]) },
+            { replies in .call(id: 5, "dispatch_wait",
+                               ["id": identifier(replies[2]), "timeout_seconds": 60]) },
+            // ASKED ONCE. A second question would be waiting here, and the
+            // status would be naming it.
+            { replies in .call(id: 6, "dispatch_status", ["id": identifier(replies[2])]) },
+        ], environment: try stage.configured(stage.backend("reasker", running: worker)))
+
+        #expect(fact("worker-question-id", in: try #require(conversation[3]).text) == "1")
+        #expect(fact("answer-delivery", in: try #require(conversation[4]).text) == "written")
+
+        let ending = try #require(conversation[5]).text
+        #expect(fact("state", in: ending) == "succeeded", "\(ending)")
+        // THE RE-ASK PICKED UP THE ANSWER, rather than waiting on a second
+        // question nobody was ever shown.
+        #expect(spokenOnStdout(ending).contains("RE-ASK-GOT:"), "\(spokenOnStdout(ending))")
+        #expect(spokenOnStdout(ending).contains("live"), """
+        The second call returned the answer written for the first. \
+        \(spokenOnStdout(ending))
+        """)
+        // And nothing is outstanding: a build that minted a second question
+        // would still be asking, with the worker already gone.
+        let afterwards = try #require(conversation[6]).text
+        #expect(fact("worker-question", in: afterwards) == nil, "\(afterwards)")
+        // THE COUNT, off the journal itself, because it is the one place the
+        // claim is unambiguous: one question was written, so one question was
+        // ever put in front of the person.
+        let journal = URL(fileURLWithPath: stage.path("dispatches"))
+            .appendingPathComponent(identifier(conversation[2]))
+            .appendingPathComponent("worker")
+            .appendingPathComponent("questions.jsonl")
+        let asked = try String(contentsOf: journal, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+        #expect(asked.count == 1, "one question, asked once: \(asked)")
+    }
+
     // MARK: Naming what is being answered
 
     @Test(arguments: [["expected_turn_id": 1, "answers_question": 1], [:]])
