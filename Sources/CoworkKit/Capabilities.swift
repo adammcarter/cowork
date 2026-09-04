@@ -469,6 +469,18 @@ public struct Capabilities: Sendable {
             // backend has to be able to see it BEFORE it names one.
             Self.toolServers(descriptor.takesToolServers ? .accepted : .notDeclared),
         ]
+            // WHICH PROVIDERS this harness fronts, and only for a row that
+            // fronts any. Read exactly as the model and the effort beside it
+            // and for their reason: naming a provider this row does not front
+            // is refused, and a bare dispatch to it is refused too, so a caller
+            // choosing a backend has to be able to see the list BEFORE it names
+            // one. Absent on a row that fronts none, rather than empty — an
+            // empty field reads as "no providers reachable", which is a
+            // different and false statement about an ordinary row.
+            + (descriptor.frontsProviders
+                ? [.field("providers",
+                          .exact(descriptor.frontedProviders.joined(separator: ", ")))]
+                : [])
             + Self.conversation(descriptor.session, resuming: descriptor.carriesContinuation)
             + Self.standing(descriptor.carriesStanding ? .cliOperated : .cliNotWired)))
     }
@@ -989,6 +1001,17 @@ public struct Capabilities: Sendable {
                 // configurations — a rotated key is the same file.
                 + "\(descriptor.flatMap(\.credential).map { "\($0.form.rawValue):\($0.name)" } ?? "")\t"
                 + "\(descriptor?.credentialEnvironmentKey ?? "")\t"
+                // AND WHICH PROVIDERS THE ROW FRONTS, on exactly the rule the
+                // two lines above keep: this list is what decides which secret
+                // every dispatch to the row is handed, and which names are
+                // dispatchable at all. A file that moved `omlx` out of the list
+                // and `openai` in is a different contract in both respects, and
+                // a revision that could not tell them apart would be quoted in
+                // every `status` reply as the configuration that authorised the
+                // work. The same unit separator `args` takes, and for its
+                // reason: joined on nothing, `["ab", "c"]` and `["a", "bc"]`
+                // render identically.
+                + "\((descriptor?.frontedProviders ?? []).joined(separator: "\u{1F}"))\t"
                 // WHETHER THIS ROW'S WORKERS OUTLIVE THE SESSION, on the same
                 // rule as `verdict` and `task_delivery`: it decides something a
                 // caller can observe about every dispatch to the row — whether

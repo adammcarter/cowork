@@ -162,6 +162,29 @@ public struct Configuration: Equatable, Sendable {
         /// collision and keeps working exactly as today: only model-awareness
         /// creates the second claimant.
         case modelAwareRowCollidesWithProvider(table: String, provider: String)
+        /// A `[cli.*]` row that both fronts providers and names its own
+        /// credential.
+        ///
+        /// Two complete answers to "which key does this worker get", and
+        /// nothing in the file says which wins. Guessing either way hands a
+        /// worker a secret its author did not choose — the row's key on a
+        /// dispatch the provider list was written for, or a provider's key on a
+        /// row somebody deliberately pinned to one credential. Refused where
+        /// the second claim was written, exactly as the provider collision is.
+        case rowFrontsProvidersAndNamesACredential(table: String)
+        /// A `providers = []`. A row that fronts nothing can be dispatched no
+        /// way at all — bare is refused because there is no provider to pick,
+        /// and every `row/<provider>/<model>` names a provider it does not
+        /// front. Refused where it was written rather than left as a row whose
+        /// every dispatch fails.
+        case rowFrontsNoProvider(table: String)
+        /// A row fronts a provider with no `[provider.<name>]` behind it.
+        ///
+        /// A closed-schema fault like every other: the name resolves to
+        /// nothing, so cowork could not say where that provider's credential
+        /// is read from even if a caller named it. Refused where it was
+        /// written, rather than discovered on the one dispatch that needs it.
+        case rowFrontsUnknownProvider(table: String, provider: String)
         /// A ceiling that bounds nothing. Refused where it was written rather
         /// than clamped to something workable: a user who wrote zero or a
         /// negative meant something, and cowork guessing which would leave them
@@ -426,6 +449,10 @@ public struct Configuration: Equatable, Sendable {
         // CLI credential pair: where to READ the secret, and which child-env
         // KEY to write it under. Both are acted on at dispatch (ADR 006 clause 9).
         "credential", "credential_env",
+        // WHICH of the owner's already-declared providers this harness fronts.
+        // A harness speaking to several of them takes a different key for each,
+        // and the dispatch — `row/<provider>/<model>` — is what says which.
+        "providers",
         // HOW THIS HARNESS IS HANDED AN MCP TOOL SERVER. Three fragments, each
         // repeated over a different thing, because the harnesses genuinely
         // differ and one substitution token cannot stretch across them:
@@ -621,6 +648,16 @@ public struct Configuration: Equatable, Sendable {
             guard providers[name] == nil else {
                 throw .modelAwareRowCollidesWithProvider(table: "cli.\(name)",
                                                          provider: "provider.\(name)")
+            }
+        }
+        // And every provider a row FRONTS has a row of its own. Here for the
+        // collision check's reason: it is the only place both halves are known.
+        // Sorted twice — rows, then the names inside one — so a file with two
+        // faults is refused for the same one on every read.
+        for name in backends.keys.sorted() {
+            for fronted in (backends[name]?.frontedProviders ?? []).sorted()
+            where providers[fronted] == nil {
+                throw .rowFrontsUnknownProvider(table: "cli.\(name)", provider: fronted)
             }
         }
         for (name, value) in document["profile"]?.table ?? [:] {
@@ -1296,6 +1333,28 @@ public struct Configuration: Equatable, Sendable {
             }
             credentialEnvironmentKey = reference.name
         }
+        // WHICH PROVIDERS THIS HARNESS FRONTS. Read here; whether each one
+        // exists is settled after both loops, because `[cli.*]` rows are read
+        // before `[provider.*]` rows and this row cannot see them yet.
+        var frontedProviders: [String] = []
+        if let declared = table["providers"] {
+            guard let names = declared.strings else {
+                throw .wrongType(table: source, key: "providers",
+                                 wanted: "a list of strings")
+            }
+            guard !names.isEmpty else { throw .rowFrontsNoProvider(table: source) }
+            guard credential == nil, credentialEnvironmentKey == nil else {
+                throw .rowFrontsProvidersAndNamesACredential(table: source)
+            }
+            // A `providers` row is dispatched as `row/<provider>/<model>` and no
+            // other way, so a row with nowhere to put a model is a row no
+            // dispatch can reach. Said at load rather than left to be found one
+            // refusal at a time.
+            guard !modelArguments.isEmpty else {
+                throw .missingKey(table: source, key: "model_args")
+            }
+            frontedProviders = names
+        }
         if credential == nil, credentialEnvironmentKey != nil {
             throw .missingKey(table: source, key: "credential")
         }
@@ -1505,6 +1564,7 @@ public struct Configuration: Equatable, Sendable {
                            models: models,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey,
+                           frontedProviders: frontedProviders,
                            workers: workers),
                 path,
                 unimplemented)

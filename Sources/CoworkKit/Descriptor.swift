@@ -239,14 +239,14 @@ public struct Descriptor: Equatable, Sendable {
     /// existing `Dispatcher.Failure.Refusal.credentialUnresolvable` /
     /// `credentialSourceFaulted` cases before any task disclosure. Do not
     /// invent new Failure cases.
-    public let credential: CredentialReference?
+    public private(set) var credential: CredentialReference?
     /// The child-environment KEY the resolved secret is written under
     /// (`credential_env = "FOO_TOKEN"`). Kept separate from the reference so
     /// the source name and the destination name cannot be collapsed.
     ///
     /// BUILDER: surface only — red tests assert the secret arrives under this
     /// key and under no other observed surface (argv, record, diagnostics).
-    public let credentialEnvironmentKey: String?
+    public private(set) var credentialEnvironmentKey: String?
 
     /// Whether this row's workers outlive the session that started them, or
     /// `nil` for a row that made no choice and takes the machine's.
@@ -258,6 +258,21 @@ public struct Descriptor: Equatable, Sendable {
     /// of its rows had opted out — and `capabilities` would report a decision
     /// nobody made.
     public let workers: WorkerAttachment?
+
+    /// The already-declared `[provider.*]` rows this HARNESS fronts, in the
+    /// order the row wrote them.
+    ///
+    /// A harness like `opencode` speaks to several providers and needs a
+    /// different key for each, and the one thing a LIST OF CREDENTIALS on the
+    /// row could never say is which of them belongs to the model being
+    /// dispatched. Naming the providers says it: `opencode/nvidia/nemotron`
+    /// picks `[provider.nvidia]`, and its credential — that one and no other —
+    /// is what the worker is born with.
+    ///
+    /// Mutually exclusive with `credential` at LOAD, because a row carrying
+    /// both is two complete answers to "which key does this worker get" and
+    /// nothing in the file says which wins.
+    public let frontedProviders: [String]
 
     /// What cowork RESOLVED for this launch, or `nil` for a row declaring no
     /// credential — the values ADR 006 clause 7 says cowork replaces at its own
@@ -302,6 +317,7 @@ public struct Descriptor: Equatable, Sendable {
         models: ModelsSelection? = nil,
         credential: CredentialReference? = nil,
         credentialEnvironmentKey: String? = nil,
+        frontedProviders: [String] = [],
         workers: WorkerAttachment? = nil
     ) {
         self.workers = workers
@@ -315,6 +331,7 @@ public struct Descriptor: Equatable, Sendable {
         self.mcpEnvironmentArguments = mcpEnvironmentArguments
         self.credential = credential
         self.credentialEnvironmentKey = credentialEnvironmentKey
+        self.frontedProviders = frontedProviders
         self.executable = executable
         self.executableIdentity = executableIdentity
         self.arguments = arguments
@@ -360,6 +377,41 @@ public struct Descriptor: Equatable, Sendable {
     /// reached a descriptor at all, because the reader refuses it where the
     /// line was written.
     public var takesModel: Bool { !modelArguments.isEmpty }
+
+    /// Whether this row's credential is chosen by the DISPATCH rather than
+    /// declared by the row. Read off the list, like every other capability
+    /// here, so a row cannot claim it.
+    public var frontsProviders: Bool { !frontedProviders.isEmpty }
+
+    /// This row with the selected provider's credential pair filled in — the
+    /// one change a provider-fronting dispatch makes to its row.
+    ///
+    /// It writes the PAIR and not the secret. Everything downstream then works
+    /// unchanged, because everything downstream reads the pair: the resolve
+    /// order and its five answers (`admittingCredential`), the value the ring
+    /// redacts (`resolvedCredential`), and the reference a detached record
+    /// freezes for its adopter. A route that resolved the secret itself and
+    /// pushed it into the environment would have had to teach all three about
+    /// providers separately, and the one it forgot would be the one that leaks.
+    ///
+    /// The destination is the REFERENCE'S OWN NAME. There is no second decision
+    /// to make here — a provider row has no `credential_env`, and inventing a
+    /// destination for it would be cowork naming a variable nobody wrote down.
+    ///
+    /// A KEYLESS provider is a valid member that delivers nothing: the pair
+    /// stays `(nil, nil)` and `admittingCredential` hands back the row's own
+    /// environment untouched. oMLX on the LAN needs no key, and a rule that
+    /// refused it would make the row this whole mechanism exists for
+    /// unwritable.
+    ///
+    /// Copies whole, for `replacingEnvironment`'s reason: a rebuild that lists
+    /// fields loses the next one somebody adds.
+    func fronting(_ provider: Provider) -> Descriptor {
+        var copy = self
+        copy.credential = provider.credential
+        copy.credentialEnvironmentKey = provider.credential?.name
+        return copy
+    }
 
     /// Whether this row takes an effort at dispatch. Read the same way
     /// `takesModel` is, and refused the same way when one is named against a

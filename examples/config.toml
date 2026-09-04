@@ -358,6 +358,68 @@ standing_file = "{workspace}/.cowork-standing.md"
   seed = "~/.cowork/examples/opencode-seed"
 
 
+# ---------------------------------------------------------------------------
+# ONE HARNESS, SEVERAL PROVIDERS, ONE KEY EACH
+#
+# The row above speaks to whatever its seeded config points at, and carries no
+# credential. This one is the same harness fronting SEVERAL of the providers
+# declared further down, each of which needs a different key.
+#
+# `credential` cannot express that. A single row credential is one key for every
+# dispatch, and a LIST of them would not help either: nothing in the list says
+# which key belongs to the model being dispatched. So the row names PROVIDERS —
+# rows that already exist below, each already naming where its own secret is
+# read from — and the dispatch says which one it means:
+#
+#   dispatch_start backend="opencode-multi/nvidia/nemotron-3-super-120b-a12b"
+#                           \_____ row _____/ \prov/ \________ model ________/
+#
+# The provider is the FIRST SEGMENT OF THE MODEL. Everything after the row's own
+# name is the model, exactly as for any other model-aware row, so `{model}` still
+# receives `nvidia/nemotron-3-super-120b-a12b` whole — which is the spelling
+# opencode itself wants.
+#
+# WHAT THE WORKER IS BORN WITH is one key: NVIDIA's, resolved through the same
+# path a `provider/model` dispatch uses, delivered under the reference's own
+# variable name, and redacted out of the transcript exactly as a row credential
+# is. The other provider's key is not in that process's environment at all.
+#
+# Four things are refused, three of them where they are written:
+#
+#   providers = ["typo"]              at LOAD — no [provider.typo] exists
+#   providers = []                    at LOAD — a row no dispatch could reach
+#   providers + credential            at LOAD — two answers to "which key",
+#                                     and nothing says which wins
+#   opencode-multi                    at DISPATCH — `dispatch.provider_required`:
+#                                     a multi-provider harness at its own default
+#                                     is a choice of account, of billing and of
+#                                     key that the caller did not make
+#   opencode-multi/openai/gpt         at DISPATCH — `dispatch.provider_not_fronted`,
+#                                     naming the providers this row does front
+#
+# A KEYLESS provider is a perfectly good member and delivers nothing: `omlx`
+# below is a model server on the LAN with no auth, and a dispatch to it starts a
+# worker with no credential rather than being refused.
+#
+# `backend_list` reports the list, so a caller can see it before naming one.
+# `backend_prove` needs a model on such a row — proving is a dispatch, and a bare
+# dispatch here is refused — and says `hands: not_attempted` with
+# `basis: provider_required` rather than running something and calling it
+# unproven.
+# ---------------------------------------------------------------------------
+[cli.opencode-multi]
+executable = "/opt/homebrew/bin/opencode"
+args = ["run", "{task}"]
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
+# The model rides whole, provider segment included.
+model_args = ["-m", "{model}"]
+# The providers this harness fronts. Each names its own credential below; this
+# row names none, and may not.
+providers = ["nvidia", "omlx"]
+
+
 # ===========================================================================
 # ENDPOINTS
 #
@@ -402,6 +464,22 @@ base_url   = "https://api.anthropic.com"
 kind       = "anthropic"
 chat_path  = "v1/messages"
 credential = "env:ANTHROPIC_API_KEY"   # a POINTER, never the secret itself
+
+# The two rows `[cli.opencode-multi]` above fronts. Nothing about them is special:
+# they are ordinary provider rows, dispatchable as `nvidia/<model>` in their own
+# right, and the harness row simply names them. That is the whole point — where a
+# secret is read from is said ONCE, in the row that owns the provider.
+[provider.nvidia]
+base_url   = "https://integrate.api.nvidia.com"
+kind       = "openai_compatible"
+credential = "env:NVIDIA_API_KEY"
+
+# Keyless, and a valid member of a `providers` list all the same: a dispatch to
+# `opencode-multi/omlx/<model>` starts a worker with no credential rather than
+# being refused for having none to give.
+[provider.omlx]
+base_url = "http://192.168.64.1:8062"
+kind     = "openai_compatible"
 
 # Dispatch to `provider/model` — `local/some-model`, `anthropic/some-model`.
 # Models are never declared here: what a host serves changes minute to minute and

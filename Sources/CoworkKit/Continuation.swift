@@ -417,10 +417,62 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
     /// different command. Command shape is evidentiary, so command shape is
     /// fingerprinted — all of it.
     public let modelArguments: [String]
+    /// Which providers the row fronts, for a row whose credential is chosen by
+    /// the dispatch rather than declared.
+    ///
+    /// Here for the reason `modelArguments` is, one step further along: a row
+    /// can keep its executable, its argv, its `resume_args` and its
+    /// `continuation_field` identical, stop fronting the provider whose key its
+    /// predecessor's worker was handed, and the same recorded model then runs
+    /// under a DIFFERENT SECRET — or is refused outright. Which credential
+    /// authority a run has is evidentiary, so it is fingerprinted.
+    ///
+    /// Empty for every row that fronts none, which is every row that existed
+    /// before this key: the encoding is length-delimited, so an empty list adds
+    /// a component without changing what any other one means.
+    public let frontedProviders: [String]
     public let continuationField: String
     /// Configured environment entry name → keyed commitment to its value. The
     /// values themselves reach neither this record nor any diagnostic.
     public let environmentCommitments: [String: String]
+
+    public init(backend: String, executable: String, executableDigest: String,
+                arguments: [String], taskDelivery: String, workspaceArguments: [String],
+                resumeArguments: [String], modelArguments: [String],
+                frontedProviders: [String] = [], continuationField: String,
+                environmentCommitments: [String: String]) {
+        self.backend = backend
+        self.executable = executable
+        self.executableDigest = executableDigest
+        self.arguments = arguments
+        self.taskDelivery = taskDelivery
+        self.workspaceArguments = workspaceArguments
+        self.resumeArguments = resumeArguments
+        self.modelArguments = modelArguments
+        self.frontedProviders = frontedProviders
+        self.continuationField = continuationField
+        self.environmentCommitments = environmentCommitments
+    }
+
+    /// Old bytes read as "fronts nothing". `frontedProviders` joined the
+    /// fingerprint on 2026-09-04, and a record sealed before then carries no
+    /// such key; a synthesized decoder would refuse the whole record over it,
+    /// making every handle written before today unreadable. Absence is history,
+    /// never damage — the rule every other late-arriving field here keeps.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        backend = try c.decode(String.self, forKey: .backend)
+        executable = try c.decode(String.self, forKey: .executable)
+        executableDigest = try c.decode(String.self, forKey: .executableDigest)
+        arguments = try c.decode([String].self, forKey: .arguments)
+        taskDelivery = try c.decode(String.self, forKey: .taskDelivery)
+        workspaceArguments = try c.decode([String].self, forKey: .workspaceArguments)
+        resumeArguments = try c.decode([String].self, forKey: .resumeArguments)
+        modelArguments = try c.decode([String].self, forKey: .modelArguments)
+        frontedProviders = try c.decodeIfPresent([String].self, forKey: .frontedProviders) ?? []
+        continuationField = try c.decode(String.self, forKey: .continuationField)
+        environmentCommitments = try c.decode([String: String].self, forKey: .environmentCommitments)
+    }
 
     /// The one string an acknowledgement names this issuer by.
     ///
@@ -439,6 +491,7 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
         appendList("workspace_args", workspaceArguments, into: &canonical)
         appendList("resume_args", resumeArguments, into: &canonical)
         appendList("model_args", modelArguments, into: &canonical)
+        appendList("providers", frontedProviders, into: &canonical)
         append("continuation_field", Array(continuationField.utf8), into: &canonical)
         for name in environmentCommitments.keys.sorted() {
             append("env.\(name)", Array(environmentCommitments[name]!.utf8), into: &canonical)
@@ -500,6 +553,7 @@ public struct ContinuationFingerprint: Equatable, Sendable, Codable {
             workspaceArguments: descriptor.workspaceArguments,
             resumeArguments: descriptor.resumeArguments,
             modelArguments: descriptor.modelArguments,
+            frontedProviders: descriptor.frontedProviders,
             // The empty spelling is the row declaring none, and it is a value
             // like any other here: a row that stopped naming a field is a row
             // that reads its handle from somewhere else now.

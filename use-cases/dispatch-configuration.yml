@@ -367,6 +367,65 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.configuration.a_row_fronts_several_providers
+    title: A harness row fronts several providers, and each dispatch gets exactly that provider's key
+    lifecycle: planned
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [traced, decided, adr-006, adr-032, configuration, credentials]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: adr, ref: "ADR 006 clause 1 — a row points at its secret and never holds one"}
+          - {kind: adr, ref: "ADR 006 clause 9 — the credential gate resolves after the row is known and before every side effect"}
+          - {kind: adr, ref: "ADR 032 clause 14 — a missing credential is `credential.absent`, and a source fault is never reported as one"}
+          - {kind: decided, ref: "2026-09-04: a list of credentials on a row cannot say which one belongs to the model being dispatched. The row names PROVIDERS the owner already declared, and the dispatch — row/<provider>/<model> — says which"}
+          - {kind: decided, ref: "2026-09-04: a bare dispatch to a fronting row is REFUSED by name. A multi-provider harness at its own default is a choice of provider, account and key that the caller did not make"}
+          - {kind: decided, ref: "2026-09-04: a KEYLESS provider is a valid member that delivers nothing. oMLX on the LAN needs no key, and refusing it would make the row this mechanism exists for unwritable"}
+          - {kind: decided, ref: "2026-09-04: proving a fronting row needs a model, and is reported `not_attempted` / `provider_required` rather than run and called unproven"}
+    actor: A user whose agent harness fronts several model providers, each with its own key
+    intent: Dispatch to any of them and have the worker hold exactly one credential — the right one.
+    preconditions:
+      - Several `[provider.*]` rows exist, each naming where its own secret is read from; at least one names none.
+      - A `[cli.*]` row declares `model_args` and `providers`, and no credential of its own.
+    trigger: A dispatch names `row/<provider>/<model>`.
+    scenarios:
+      - id: dispatch.configuration.a_row_fronts_several_providers.main
+        kind: steps
+        steps:
+          - Load a row fronting two credentialled providers, and dispatch to each in turn with both secrets available.
+          - Read the variables each worker was actually spawned with, and the model that reached its argv.
+          - Dispatch to a provider the row does not front, and dispatch to the row bare.
+          - Remove one provider's secret and dispatch to the other.
+          - Load a row fronting an undeclared provider, a row fronting none, and a row that both fronts providers and names its own credential.
+          - Ask `backend_list` what the row fronts, and `backend_prove` about the row with no model.
+          - Drive the built executable with two fake keys in a `.env` beside the configuration, and read the environment each worker reports.
+    observable_outcomes:
+      - Each worker's environment carries the named provider's credential under the reference's own variable name, and the other provider's key is not in it at all.
+      - The model reaches `{model}` whole, provider segment included — `row/nvidia/x` sends `nvidia/x`.
+      - A provider the row does not front is refused `dispatch.provider_not_fronted`, naming the ones it does, before anything spawns.
+      - A bare dispatch to a fronting row is refused `dispatch.provider_required`, naming them too.
+      - A missing secret refuses only the dispatch that needs it, with the same `credential.absent` vocabulary a provider dispatch uses; the other provider's dispatch runs.
+      - A keyless provider is a member that delivers nothing, never somebody else's key.
+      - An undeclared fronted provider, an empty `providers`, a fronting row without `model_args`, and `providers` beside `credential` are all refused at LOAD, where they were written.
+      - "`backend_list` reports `providers: nvidia, omlx` for a fronting row, and no such field for a row that fronts none."
+      - "`backend_prove` on a fronting row with no model answers `hands: not_attempted` / `basis: provider_required`, and runs nothing."
+      - The value cowork resolved is redacted out of the transcript, and a detached run freezes the reference THIS dispatch used so its adopter resolves the same one.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.configuration.a_row_names_its_credential_once
     title: A row names its credential once, and the worker is handed a variable of that name
     lifecycle: planned
