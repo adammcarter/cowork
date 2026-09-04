@@ -81,21 +81,21 @@
 # COWORK'S OWN PROPERTIES, as opposed to any one backend's. Every key here is
 # optional, and the table itself is.
 #
-#   workers = "attached"   a worker dies with the session that started it. This
-#                          is what an absent key means, and what every
-#                          configuration written before this key existed does.
-#   workers = "detached"   a worker leads its own session, writes its output
-#                          straight into the records store, and SURVIVES the
-#                          cowork that started it. The next cowork over the same
-#                          records root adopts it: it resumes watching a worker
-#                          still running, and settles one that finished while
-#                          nobody was looking.
+#   workers.attachment = "attached"   a worker dies with the session that started it. This
+#                                     is what an absent key means, and what every
+#                                     configuration written before this key existed does.
+#   workers.attachment = "detached"   a worker leads its own session, writes its output
+#                                     straight into the records store, and SURVIVES the
+#                                     cowork that started it. The next cowork over the same
+#                                     records root adopts it: it resumes watching a worker
+#                                     still running, and settles one that finished while
+#                                     nobody was looking.
 #
-# A `[cli.*]` row may override this with its own `workers`, and one dispatch may
+# A `[cli.*]` row may override this with its own `workers.attachment`, and one dispatch may
 # override both. Most specific wins.
 # ---------------------------------------------------------------------------
 [general]
-workers = "attached"
+workers.attachment = "attached"
 
 # ---------------------------------------------------------------------------
 # Shape 1: stream-json in and out. The task is a JSON user-message envelope on

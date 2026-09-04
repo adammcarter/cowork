@@ -556,7 +556,7 @@ public struct Configuration: Equatable, Sendable {
     ///
     /// ```
     ///   [general]
-    ///   workers = "detached"   # or "attached", which is what absent means
+    ///   workers.attachment = "detached"   # or "attached", which is what absent means
     /// ```
     ///
     /// Closed like every other table here, and for the reason the top level is:
@@ -577,7 +577,7 @@ public struct Configuration: Equatable, Sendable {
             workers: try attachment(table["workers"], table: "general") ?? .standing)
     }
 
-    /// One `workers` value, wherever it was written.
+    /// One `workers.attachment` value, wherever it was written.
     ///
     /// ONE reader for both layers rather than two spellings of the same three
     /// lines. The table name travels in so a refusal points at the line the user
@@ -588,12 +588,25 @@ public struct Configuration: Equatable, Sendable {
         _ declared: CoworkTOML.Value?, table: String
     ) throws(Invalid) -> WorkerAttachment? {
         guard let declared else { return nil }
-        guard let word = declared.string else {
+        // `workers` is a GROUP, `workers.attachment = "..."`, so the next
+        // property of a worker has a home beside this one rather than a second
+        // top-level word to learn. A bare string is refused by name: the older
+        // spelling loaded once, and a file that still carries it must be told
+        // rather than silently read as nothing.
+        guard let group = declared.table else {
             throw .wrongType(table: table, key: "workers",
+                             wanted: "a table: workers.attachment = \(WorkerAttachment.vocabulary)")
+        }
+        for key in group.keys.sorted() where key != "attachment" {
+            throw .unknownKey(table: "\(table).workers", key: key)
+        }
+        guard let word = group["attachment"] else { return nil }
+        guard let spelled = word.string else {
+            throw .wrongType(table: "\(table).workers", key: "attachment",
                              wanted: "a string, \(WorkerAttachment.vocabulary)")
         }
-        guard let attachment = WorkerAttachment.named(word) else {
-            throw .unknownWorkerAttachment(table: table, named: word)
+        guard let attachment = WorkerAttachment.named(spelled) else {
+            throw .unknownWorkerAttachment(table: table, named: spelled)
         }
         return attachment
     }
