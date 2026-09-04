@@ -382,6 +382,23 @@ public actor Registry {
     /// offer a detached run anywhere to live — the caller then refuses the
     /// launch rather than writing a worker's transcript into a directory nobody
     /// chose.
+    /// Where this dispatch's worker journal lives, or nothing at all.
+    ///
+    /// `nil` for a cowork with no durable root — an in-memory store, a test —
+    /// and that is the honest answer rather than a fallback: there is nowhere
+    /// a later reader could look, so a journal kept anywhere else would be
+    /// bytes nobody can ever read. The channel then keeps its journal in its
+    /// own directory and loses it with the run.
+    ///
+    /// It does NOT depend on how the worker is held. Attached, detached and
+    /// per-turn channels each live somewhere different — one is temporary, one
+    /// is under `detached/`, one is fresh every turn — and the journal has ONE
+    /// spelling across all three, because the parent looks for it by dispatch
+    /// and knows nothing about how the worker was launched.
+    func workerJournal(for id: DispatchID) -> WorkerJournal? {
+        outputRoot.map { WorkerJournal.of(id, under: $0) }
+    }
+
     func detachedSinks(for id: DispatchID, carryingATask task: Bool) -> DetachedSinks? {
         outputRoot.map { DetachedSinks.of(id, under: $0, task: task) }
     }

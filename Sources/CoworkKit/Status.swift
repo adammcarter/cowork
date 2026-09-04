@@ -143,6 +143,14 @@ public struct DispatchStatus: Equatable, Sendable {
     /// say nothing rather than report `no output yet` about a worker nobody
     /// looked for, which would be cowork stating what it never established.
     public let liveness: MirrorLiveness?
+    /// WHAT THE WORKER SAID AND WHAT IT IS WAITING TO BE TOLD, or `nil` when
+    /// nothing was read — because it never used the channel, or because the
+    /// reader had no records root to look under.
+    ///
+    /// `nil` renders no worker block at all, on the same rule `liveness` keeps.
+    /// A count of zero on every dispatch would be the ordinary case charged to
+    /// every reader of every record.
+    public let worker: WorkerConversation?
 
     /// Written out rather than left to the memberwise one, so `model` and the
     /// teardown facts can be DEFAULTED: a dispatch that named none is the
@@ -169,7 +177,12 @@ public struct DispatchStatus: Equatable, Sendable {
                 configurationSnapshotRevision: String? = nil,
                 role: RoleProvenance? = nil,
                 origin: DispatchOrigin? = nil,
-                liveness: MirrorLiveness? = nil) {
+                liveness: MirrorLiveness? = nil,
+                /// What the worker said and what it is waiting to be told.
+                /// Defaulted to nothing, so every caller that predates the
+                /// child's own surface saying nothing is exactly right.
+                worker: WorkerConversation? = nil) {
+        self.worker = worker
         self.intent = intent
         self.origin = origin
         self.liveness = liveness
@@ -494,6 +507,10 @@ public extension DispatchStatus {
             lines.append(.field(declaredStop.key,
                                 .folded(declaredStop.reason)))
         }
+        // WHAT THE WORKER ITSELF SAID AND ASKED, in one block of its own so
+        // that this function has one line about it and the rules live where
+        // they can be read. See `workerLines`.
+        lines += workerLines
         // THE TASK, AS A BOUNDED HEAD AND THE COUNTS THAT SAY WHAT IS MISSING.
         //
         // This was `task: \(task)` — the whole task, raw and unbounded, on every
@@ -936,6 +953,18 @@ public extension DispatchStatus {
             .init("wait-expired-after", .string),
             .init("waits-expired", .number),
             .init("awaiting-input", .string),
+            // THE CHILD'S OWN VOICE. Every one is conditional, and the two
+            // shapes are deliberate: `worker-message` is a LIST because a
+            // JSON object cannot hold one key twice and a caller reading the
+            // third message must not have to count lines for it, while a
+            // question is at most one because `ask_parent` does not return
+            // until it is answered.
+            .init("worker-said", .number),
+            .init("worker-said-elided", .number),
+            .init("worker-message", .strings),
+            .init("worker-question", .string),
+            .init("worker-question-id", .number),
+            .init("worker-question-answer-with", .string),
             // The worker's own account of stopping, under the key its ending
             // names. Two keys and never both.
             .init("needs-input", .string),
@@ -1250,6 +1279,18 @@ public extension DispatchStatus {
             // a directive here would be an instruction no agent could carry out.
             // The requirement is stated instead, as its own line.
             guard state != .awaitingInput else { return nil }
+            // AND THE SAME FOR A WORKER STOPPED ON A QUESTION, which is the
+            // whole of the deadlock fix. The state is still `running` — the
+            // worker exists and holds its context — so every rule above would
+            // hand this caller `dispatch_wait`, and it would be cowork telling a
+            // parent to sleep on a child that is waiting for that parent.
+            // Neither would ever move.
+            //
+            // It names no call for the identical reason `awaiting_input` names
+            // none: the answer is a message only the caller can compose. The
+            // requirement is stated instead, and it carries the question's
+            // number so the caller has everything but the words.
+            guard askedOfTheCaller == nil else { return nil }
             return Self.call(CoworkTool.wait.name, ["id": id.value])
         }
         guard let remaining = unfetchedSource else { return nil }
@@ -1381,12 +1422,21 @@ public struct Status: Sendable {
     /// say; a default that guessed `no output yet` would be reporting on a
     /// worker nobody looked for.
     private let liveMirror: LiveMirrorReader?
+    /// Whatever can look at a dispatch's worker journal, or nothing.
+    ///
+    /// OPTIONAL on exactly the same terms as `liveMirror`, and for the same
+    /// reason: the journal lives under a records root, `DispatchRecords` is a
+    /// protocol with no root, and a reader that cannot look must say nothing
+    /// rather than report a worker that said nothing.
+    private let workerJournal: WorkerJournalReader?
 
     public init(records: DispatchRecords, owner: Epoch? = nil,
-                liveMirror: LiveMirrorReader? = nil) {
+                liveMirror: LiveMirrorReader? = nil,
+                workerJournal: WorkerJournalReader? = nil) {
         self.records = records
         self.owner = owner
         self.liveMirror = liveMirror
+        self.workerJournal = workerJournal
     }
 
     /// Reading back an identifier a caller was given.
@@ -1474,7 +1524,19 @@ public struct Status: Sendable {
             // present with both data files already gone, which is exactly the
             // shape that reads as "no output yet" about a dispatch that wrote
             // 500 bytes and succeeded.
-            liveness: record.state.isTerminal ? nil : liveMirror?.liveness(of: record.id))
+            liveness: record.state.isTerminal ? nil : liveMirror?.liveness(of: record.id),
+            // READ WHETHER OR NOT THE DISPATCH HAS ENDED, which is the opposite
+            // of the liveness rule above and not an inconsistency. The mirror
+            // describes a worker that is running, so reading it after the ending
+            // is a race with a deletion; the journal is what the worker SAID,
+            // and that is the record of the run — a parent whose ordinary shape
+            // is `dispatch → wait → status` reads every one of those messages
+            // after the worker has gone, or it reads none of them at all.
+            //
+            // The question inside it is gated on the state instead, at
+            // `askedOfTheCaller`, because a question is the one part that asks
+            // the reader to act and a dead worker cannot be answered.
+            worker: workerJournal?.conversation(of: record.id))
     }
 }
 
@@ -1503,5 +1565,80 @@ private extension DispatchStatus.OutputSettlement {
         case .persistenceUncertain: self = .persistenceUncertain
         case .persistenceFault: self = .fault
         }
+    }
+}
+
+// MARK: - What the worker said, and what it is waiting to be told
+
+/// THE CHILD'S OWN VOICE, in one block, kept apart from everything above it.
+///
+/// It is a separate extension rather than fifty more lines inside `answer(...)`
+/// because it is a separate question: every other field there is something
+/// cowork established ABOUT a dispatch, and these are the dispatch's worker
+/// speaking for itself. A reader deciding whether to trust a line needs to know
+/// which of those it is looking at without tracing the value back.
+///
+/// **Every worker-supplied value here is `escaped` and none is `folded`.** A
+/// message is bytes a worker wrote, and this block renders ABOVE the transcript
+/// banners — the place `Status`'s own fence rule says nothing a caller supplied
+/// may ever be rendered. Escaping is what makes that safe rather than an
+/// exception to it: a newline arrives as a visible `\u{A}` and cannot open a
+/// line, so a worker writing `--- stdout ---` or `next: …` into a message
+/// produces a value, never a field and never a banner.
+public extension DispatchStatus {
+    /// The question this dispatch's worker is stopped on and waiting for THIS
+    /// caller to answer, or `nil`.
+    ///
+    /// **Gated on the dispatch still being live, and that is not belt and
+    /// braces.** The journal outlives the run, so a dispatch that ended while a
+    /// question was outstanding still has one in its journal for ever. Reporting
+    /// it would send a caller to unblock a process that exited — and, worse,
+    /// would take `next:` away from an ending that has a transcript to fetch.
+    var askedOfTheCaller: WorkerQuestion? {
+        guard !state.isTerminal else { return nil }
+        return worker?.pending
+    }
+
+    /// The block, or nothing at all.
+    var workerLines: [Answer.Entry] {
+        guard let worker, !worker.isSilent else { return [] }
+        var lines: [Answer.Entry] = []
+        if worker.said > 0 {
+            // The TOTAL first, because it is the fact a reader checks its own
+            // view against. Stated even when nothing was left out, so a caller
+            // whose view is complete is TOLD so rather than left to infer it
+            // from an absent line.
+            lines.append(.field("worker-said", .count(worker.said)))
+            lines.append(.field("worker-said-elided", .count(worker.elided)))
+            // ONE ENTRY PER MESSAGE, repeated rather than joined, for the reason
+            // `diagnostic` is: they are separate statements and joining them
+            // loses where one ends and the next begins. A JSON object cannot
+            // hold one key twice, so the structured view gets an array.
+            lines.append(.repeated("worker-message", worker.recent.map {
+                .escaped("\($0.level.rawValue): \($0.text)")
+            }))
+        }
+        guard let asked = askedOfTheCaller else { return lines }
+        // The question LAST of the three, because it is the one that asks the
+        // reader to do something, and a reader that stops here has still read
+        // it.
+        lines.append(.field("worker-question", .escaped(asked.text)))
+        // The number an answer must name. There is no absent, zero, wildcard or
+        // latest question — the same ruling `awaiting-reply-to-turn` makes, for
+        // the same reason: a delayed answer naming none would settle a question
+        // this caller never saw.
+        lines.append(.field("worker-question-id", .count(asked.number)))
+        // A REQUIREMENT, not a call, in the voice `awaiting-input` already uses.
+        // Cowork holds the identifier and the number and cannot hold the words,
+        // so composing a `next:` here would be an instruction no agent could
+        // carry out — and a half-composed one would be worse, because a model
+        // would send it.
+        lines.append(.field("worker-question-answer-with",
+                            .exact("\(CoworkTool.reply.name), naming answers_question "
+                                   + "\(asked.number) — the message is the caller's to give, "
+                                   + "and cowork has no basis to compose one. Until it is "
+                                   + "answered this worker is stopped, so waiting advances "
+                                   + "nothing")))
+        return lines
     }
 }
