@@ -31,7 +31,7 @@ class MonitorProcess {
     ///     able to ask for one; appending here leaves every existing caller's
     ///     command byte-identical.
     ///   - alsoWatching: a second dispatch's token, spliced in beside the first.
-    init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false,
+    convenience init(rendering: String, writingTo outputFile: URL, unbounded: Bool = false,
          boundedTo boundArgument: String? = nil, asking: [String] = [],
          alsoWatching companion: String? = nil) throws {
         guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
@@ -50,6 +50,13 @@ class MonitorProcess {
         }
         for argument in asking { command += " \(argument)" }
 
+        try self.init(command: command, writingTo: outputFile)
+    }
+
+    /// One whole shell command, run and captured. Every convenience above
+    /// composes argv and arrives here, so there is one place a monitor is
+    /// actually started.
+    init(command: String, writingTo outputFile: URL) throws {
         self.outputFile = outputFile
         FileManager.default.createFile(atPath: outputFile.path, contents: nil)
         outputHandle = try FileHandle(forWritingTo: outputFile)
@@ -81,6 +88,21 @@ class MonitorProcess {
         }
         try self.init(rendering: first, writingTo: outputFile, unbounded: true,
                       asking: [], alsoWatching: try token(second))
+    }
+
+    /// The SESSION-WIDE command cowork minted, run as it stands.
+    ///
+    /// A different key from `monitor: ` on purpose — this one watches every
+    /// dispatch the session started rather than the one whose reply carried it —
+    /// so a journey about it has to read the line cowork actually mints and not
+    /// a command a test composed.
+    convenience init(watchingTheSessionIn rendering: String, writingTo outputFile: URL,
+                     boundedTo boundArgument: String? = nil) throws {
+        guard let line = rendering.split(separator: "\n", omittingEmptySubsequences: false)
+            .first(where: { $0.hasPrefix("monitor-session: ") })
+        else { throw MonitorHarnessError.commandMissing(rendering) }
+        try self.init(command: String(line.dropFirst("monitor-session: ".count))
+            + (boundArgument.map { " --for \($0)" } ?? ""), writingTo: outputFile)
     }
 
     var isRunning: Bool { process.isRunning }

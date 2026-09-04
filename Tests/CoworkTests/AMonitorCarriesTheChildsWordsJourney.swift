@@ -344,4 +344,54 @@ struct AMonitorCarriesTheChildsWordsJourney {
         #expect(!session.contains(" monitor --records"), "\(session)")
     }
 //: @use-case:end monitor.one_monitor_watches_every_worker_a_session_started
+
+    /// THE SESSION WATCH, run as cowork minted it, over work that did not exist
+    /// when it started.
+    ///
+    /// A watch over named tokens can only ever see what the caller already knew
+    /// about. An agent that starts five lanes over ten minutes knows about the
+    /// first one; the session form is the only shape that can carry the other
+    /// four, so a dispatch that begins AFTER the monitor is the case worth
+    /// proving.
+    @Test func `a session watch picks up a dispatch that started after it did`() throws {
+        var monitor: MonitorProcess?
+        defer { monitor?.stop() }
+        var observed = ""
+
+        let slow = try stage.script("late", "printf 'late\\n'\nsleep 2\nexit 0")
+        let environment = try stage.configured(stage.backend("late", running: slow))
+
+        let replies = try converse([
+            { _ in .initialize },
+            { _ in .initialized },
+            { _ in .call(id: 2, "dispatch_start",
+                         ["intent": "the lane the session watch was started from",
+                          "task": "lane one", "backend": "late", "workspace": NSNull()]) },
+            { replies in
+                monitor = try? MonitorProcess(
+                    watchingTheSessionIn: replies[2]?.text ?? "",
+                    writingTo: URL(fileURLWithPath: stage.path("session-monitor")))
+                // A SECOND LANE, started while the watch is already running and
+                // named nowhere on its command line.
+                return .call(id: 3, "dispatch_start",
+                             ["intent": "a lane the watch never heard of",
+                              "task": "lane two", "backend": "late",
+                              "workspace": NSNull()])
+            },
+            { replies in .call(id: 4, "dispatch_wait",
+                               ["id": identifier(replies[3]), "timeout_seconds": 60]) },
+            { _ in
+                _ = monitor?.waitForExit(within: 30)
+                observed = monitor?.stdout ?? ""
+                return .call(id: 5, "backend_list", [:])
+            },
+        ], environment: environment)
+
+        #expect(observed.contains("watching-session:"), "\(observed)")
+        for id in [identifier(replies[2]), identifier(replies[3])] {
+            #expect(observed.contains("[\(id)] dispatch: \(id)"), """
+            a session watch carries work it was never told about. \(observed)
+            """)
+        }
+    }
 }
