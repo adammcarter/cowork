@@ -161,8 +161,16 @@ mcp_server_args = ["--allowed-tools", "mcp__{mcp_name}"]
 # ---------------------------------------------------------------------------
 [cli.grok]
 executable = "~/.grok/bin/grok"
-args = ["-p", "{task}", "--output-format", "json", "--no-auto-update", "--always-approve"]
+# `--trust`: grok starts a repo-local (project-scoped) server only in a folder it has
+# been told to trust — its own doctor says "folder untrusted … re-run with --trust".
+# Without it the servers file cowork writes into the worker's directory is read and
+# silently ignored. Measured 2026-09-05.
+args = ["-p", "{task}", "--output-format", "json", "--no-auto-update", "--always-approve", "--trust"]
 task_delivery = "argv"
+# How this harness is handed the tool servers a dispatch names: a file in its own
+# directory, per dispatch, only ever into a workspace cowork provisioned.
+mcp_file        = ".grok/config.toml"
+mcp_file_format = "mcp_servers_toml"
 workspace_args = ["--cwd", "{workspace}"]
 resume_args = ["-r", "{resume}"]
 prepend_exe_dir_to_path = true
