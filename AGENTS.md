@@ -36,9 +36,20 @@ What that means in practice, to be expanded as the code grows:
 One module per responsibility, dependencies pointing one way, downward:
 
 ```
-cowork → CoworkWire → CoworkTools → CoworkRun → CoworkDispatch → CoworkConfig
-                                  ↘          ↘               ↘  CoworkRecords
+Sources/
+├── cowork/          the executable and its verbs
+├── CoworkWire/      transport: stdio, the socket, the daemon and the shim
+├── CoworkTools/     the MCP surface: ParentTools · ChildTools · UtilityTools · Shared
+└── Engine/          what the tools, the monitor verb and the daemon all use
+    ├── CoworkConfig/     config.toml → typed rows, a versioned schema
+    ├── CoworkRecords/    what is on disk about every dispatch
+    └── CoworkWorkers/    running one: render the command, spawn, watch, settle
 ```
+
+`cowork → CoworkWire → CoworkTools → CoworkWorkers → CoworkConfig`, with
+`CoworkRecords` read by Tools and Workers. Engine is a folder, not a module: the
+three inside it are separate targets so the compiler holds the boundary, and
+the folder says they sit beneath the tools rather than beside them.
 
 Inside `CoworkTools`, one folder per tool, each holding exactly `Schema`,
 `Handler` and `Answer`. Three groups: `ParentTools` act on a worker the caller
