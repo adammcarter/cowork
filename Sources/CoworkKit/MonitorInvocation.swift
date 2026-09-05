@@ -1,3 +1,4 @@
+import ArgumentParser
 import Foundation
 
 /// A class of PROGRESS fact a monitor states while the work is still going.
@@ -117,83 +118,29 @@ public struct MonitorInvocation: Equatable, Sendable {
     /// `monitor <token>… --records <root> [flags]`, or
     /// `monitor --session <root-id> --records <root> [flags]`.
     ///
-    /// The tokens are POSITIONAL and come first, so they are read until the
-    /// first word that looks like a flag. A token repeated is refused rather
-    /// than folded: a caller who named one dispatch twice believes they are
-    /// watching two, and a stream that silently agreed would be answering a
-    /// question nobody asked.
+    /// The words, parsed by the same declaration the binary parses them with.
+    /// A caller holding argv and no process — a test, a caller re-reading a
+    /// minted line — gets the value or `.usage`; the binary itself goes through
+    /// `MonitorArguments` directly and is told WHAT was wrong, on stderr.
     public static func parse(_ arguments: [String]) -> Parsed {
         guard arguments.first == "monitor" else { return .usage }
-
-        var tokens: [String] = []
-        var index = 1
-        while index < arguments.count, !arguments[index].hasPrefix("--") {
-            let token = arguments[index]
-            guard !token.isEmpty, !tokens.contains(token) else { return .usage }
-            tokens.append(token)
-            index += 1
+        do {
+            var asked = try MonitorArguments.parse(Array(arguments.dropFirst()))
+            try asked.validate()
+            return .invocation(try asked.invocation())
+        } catch {
+            // Help asked for, a flag unknown, a value malformed, a rule below
+            // broken: every one is the caller's, and none is recovered by
+            // cowork choosing something on the caller's behalf.
+            return .usage
         }
-
-        var root: String?
-        var session: String?
-        var bound: TimeInterval?
-        var every: TimeInterval?
-        var include: Set<MonitorFact>?
-        var emit: MonitorEncoding?
-
-        while index < arguments.count {
-            // Every flag takes a value, and a flag said twice is refused rather
-            // than resolved by position. First-wins and last-wins are both
-            // defensible, which is exactly why neither may be assumed.
-            guard index + 1 < arguments.count else { return .usage }
-            let value = arguments[index + 1]
-            switch arguments[index] {
-            case "--records":
-                guard root == nil, !value.isEmpty else { return .usage }
-                root = value
-            case "--session":
-                guard session == nil, !value.isEmpty, !value.hasPrefix("--") else {
-                    return .usage
-                }
-                session = value
-            case "--for":
-                guard bound == nil, let parsed = seconds(value), parsed >= 0 else { return .usage }
-                bound = parsed
-            case "--every":
-                // Strictly positive: zero would restate progress as fast as the
-                // record is polled and drown the events between the lines.
-                guard every == nil, let parsed = seconds(value), parsed > 0 else { return .usage }
-                every = parsed
-            case "--include":
-                guard include == nil, let parsed = facts(value) else { return .usage }
-                include = parsed
-            case "--emit":
-                guard emit == nil, let parsed = MonitorEncoding(rawValue: value) else { return .usage }
-                emit = parsed
-            default:
-                // Refused BY NAME rather than skipped. A flag this build ignores
-                // is a caller who believes they asked for something.
-                return .usage
-            }
-            index += 2
-        }
-
-        guard let root else { return .usage }
-        // EXACTLY ONE WAY OF SAYING WHAT TO WATCH. Tokens and a session together
-        // would be a command with two answers to the same question, and neither
-        // choosing one nor unioning them is something the caller asked for.
-        guard tokens.isEmpty == (session != nil) else { return .usage }
-
-        return .invocation(MonitorInvocation(
-            tokens: tokens, root: root, session: session, bound: bound,
-            every: every ?? 60, include: include ?? MonitorFact.progress, emit: emit ?? .text))
     }
 
     /// A comma-separated set, closed. A name this build does not serve is
     /// refused rather than dropped: a typo that silently selected nothing looks
     /// exactly like a worker that went quiet, and the caller debugs the wrong
     /// program.
-    private static func facts(_ text: String) -> Set<MonitorFact>? {
+    static func facts(_ text: String) -> Set<MonitorFact>? {
         guard !text.isEmpty else { return nil }
         if text == MonitorFact.silence { return [] }
         var chosen: Set<MonitorFact> = []
@@ -202,5 +149,104 @@ public struct MonitorInvocation: Equatable, Sendable {
             chosen.insert(fact)
         }
         return chosen
+    }
+}
+
+/// The monitor's flags, DECLARED. One declaration parses the command, describes
+/// it under `--help`, and names the fault when it is refused.
+///
+/// Every value-taking flag collects EVERY spelling of itself so that a flag said
+/// twice can be refused rather than resolved by position: first-wins and
+/// last-wins are both defensible, which is exactly why neither may be assumed.
+/// `unconditionalSingleValue` takes the next word whatever it looks like, so
+/// `--session --for` arrives here as a session spelled `--for` and is refused
+/// below by name rather than misread as two flags.
+public struct MonitorArguments: ParsableArguments, Sendable {
+    @Argument(help: ArgumentHelp(
+        "The dispatch tokens to watch, as cowork minted them.",
+        discussion: "Name tokens, or name a session with --session; never both."))
+    public var tokens: [String] = []
+
+    @Option(name: .customLong("records"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("The records root the dispatches live under.", valueName: "root"))
+    var recordsSpellings: [String] = []
+
+    @Option(name: .customLong("session"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("Watch every dispatch this session started, by its lineage root.",
+                               valueName: "root-id"))
+    var sessionSpellings: [String] = []
+
+    @Option(name: .customLong("for"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("Stop watching after this long, spelled in seconds: 60s. Unbounded by default.",
+                               valueName: "seconds"))
+    var boundSpellings: [String] = []
+
+    @Option(name: .customLong("every"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("How often progress is stated, spelled in seconds: 1s. Default 60s.",
+                               valueName: "seconds"))
+    var everySpellings: [String] = []
+
+    @Option(name: .customLong("include"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("Which progress facts are stated: a comma-separated set of state, output, mirror, or none. Endings are always stated.",
+                               valueName: "facts"))
+    var includeSpellings: [String] = []
+
+    @Option(name: .customLong("emit"), parsing: .unconditionalSingleValue,
+            help: ArgumentHelp("How lines are encoded: text or jsonl. Default text.", valueName: "encoding"))
+    var emitSpellings: [String] = []
+
+    public init() {}
+
+    public mutating func validate() throws {
+        for token in tokens where token.isEmpty {
+            throw ValidationError("A token cannot be empty.")
+        }
+        if Set(tokens).count != tokens.count {
+            throw ValidationError("A token was named twice. Name each dispatch once.")
+        }
+        for (flag, spellings) in [("--records", recordsSpellings), ("--session", sessionSpellings),
+                                  ("--for", boundSpellings), ("--every", everySpellings),
+                                  ("--include", includeSpellings), ("--emit", emitSpellings)]
+        where spellings.count > 1 {
+            throw ValidationError("'\(flag)' was said twice. Say it once.")
+        }
+        guard let root = recordsSpellings.first else {
+            throw ValidationError("Missing expected argument '--records <root>'.")
+        }
+        if root.isEmpty { throw ValidationError("'--records' cannot be empty.") }
+        if let session = sessionSpellings.first, session.isEmpty || session.hasPrefix("--") {
+            throw ValidationError("'--session' needs a lineage root, not '\(session)'.")
+        }
+        if tokens.isEmpty == (sessionSpellings.first == nil) {
+            throw ValidationError(
+                "Name the tokens to watch, or a session with '--session'; exactly one of the two.")
+        }
+        if let text = boundSpellings.first, MonitorInvocation.seconds(text).map({ $0 >= 0 }) != true {
+            throw ValidationError("'--for' takes a number of seconds spelled with its unit, like 60s, not '\(text)'.")
+        }
+        if let text = everySpellings.first, MonitorInvocation.seconds(text).map({ $0 > 0 }) != true {
+            throw ValidationError("'--every' takes a positive number of seconds spelled with its unit, like 1s, not '\(text)'.")
+        }
+        if let text = includeSpellings.first, MonitorInvocation.facts(text) == nil {
+            throw ValidationError(
+                "'--include' takes a comma-separated set of \(MonitorFact.allCases.map(\.rawValue).joined(separator: ", ")) or none, not '\(text)'.")
+        }
+        if let text = emitSpellings.first, MonitorEncoding(rawValue: text) == nil {
+            throw ValidationError("'--emit' takes text or jsonl, not '\(text)'.")
+        }
+    }
+
+    /// The value, once `validate()` has passed. Throws only if it was not run,
+    /// which the parser guarantees it was.
+    public func invocation() throws -> MonitorInvocation {
+        guard let root = recordsSpellings.first else {
+            throw ValidationError("Missing expected argument '--records <root>'.")
+        }
+        return MonitorInvocation(
+            tokens: tokens, root: root, session: sessionSpellings.first,
+            bound: boundSpellings.first.flatMap(MonitorInvocation.seconds),
+            every: everySpellings.first.flatMap(MonitorInvocation.seconds) ?? 60,
+            include: includeSpellings.first.flatMap(MonitorInvocation.facts) ?? MonitorFact.progress,
+            emit: emitSpellings.first.flatMap(MonitorEncoding.init(rawValue:)) ?? .text)
     }
 }

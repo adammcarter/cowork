@@ -1,3 +1,4 @@
+import ArgumentParser
 import CoworkKit
 // For `fcntl` and `F_SETNOSIGPIPE` on cowork's own stdout — see the call site.
 import Darwin
@@ -27,39 +28,72 @@ import MCP
 //                      invocation means, so `~/.claude.json` needs no edit.
 // ```
 //
-// Bare is `connect` and the test mode has a name, rather than the other way
-// round. A word on a command cannot leak; an environment variable can, and a
-// leaked one would silently return the owner's machine to one server per
-// session with nothing anywhere saying so.
-let commandArguments = Array(CommandLine.arguments.dropFirst())
+// The verbs are DECLARED, once, and the declaration that parses them is the one
+// that describes them: `cowork --help` says what cowork takes, and a word cowork
+// does not know is refused BY NAME with `EX_USAGE`, never read as the bare
+// invocation. `cowork stdioo` means somebody made a mistake, and answering it
+// with a working session would hide the mistake behind something that appeared
+// to work.
+@main
+struct Cowork: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "cowork",
+        abstract: "Dispatch work to other agents and watch it.",
+        discussion: """
+            Saying nothing means `connect`: the shim a client launches, which \
+            attaches this session to the cowork every session on the machine \
+            shares. The other verbs are for cowork's own use and for the person \
+            running it by hand.
+            """,
+        subcommands: [Monitor.self, Stdio.self, Serve.self, Worker.self, Connect.self],
+        defaultSubcommand: Connect.self)
+}
 
-switch commandArguments.first {
-case "monitor":
-    exit(MonitorDirective.run(arguments: commandArguments))
-case "stdio":
-    await serveOneSessionOverStdio()
-case "serve":
-    await serveManySessionsOverASocket()
-// THE CHILD'S OWN SURFACE, and never the parent's. Started by a WORKER as one
-// of its own MCP servers, so it inherits the environment cowork wrote and can
-// only ever speak for the one dispatch that environment names.
-case "worker":
-    await serveOneChildWorker()
-// Saying nothing means this, which is what keeps every client configuration
-// on the machine untouched; the word exists so a harness can be explicit.
-case .none, "connect":
-    await connectOneSessionThroughTheDaemon()
-case let .some(word):
-    // A WORD COWORK DOES NOT KNOW IS REFUSED BY NAME, never read as the bare
-    // invocation. Saying nothing means "serve this session"; `cowork stdioo`
-    // means somebody made a mistake, and answering it with a working session
-    // would hide the mistake behind something that appeared to work.
-    let commands = "Say nothing to serve this session, `stdio` to serve it on "
-        + "this process's own pipes, `serve` to be the cowork every session "
-        + "attaches to, or `monitor` to watch a dispatch."
-    FileHandle.standardError.write(
-        Data("cowork: `\(word)` is not a cowork command. \(commands)\n".utf8))
-    exit(64)   // EX_USAGE
+/// The watch command a dispatch's answer mints.
+struct Monitor: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Watch one or more dispatches, or every dispatch a session started, until they settle.")
+
+    @OptionGroup var asked: MonitorArguments
+
+    func run() throws {
+        // Validated by the parser before this runs; `invocation()` cannot fail
+        // here, and the exit status is the monitor's own, as it always was.
+        Foundation.exit(MonitorDirective.run(try asked.invocation()))
+    }
+}
+
+/// One session, on this process's own stdin and stdout — what cowork has always
+/// been, and what the journey suite drives.
+struct Stdio: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Serve one session on this process's own stdin and stdout.")
+    func run() async { await serveOneSessionOverStdio() }
+}
+
+/// The daemon: one per configuration, on a socket beside it, serving every
+/// session on the machine.
+struct Serve: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Be the cowork every session on this machine attaches to.")
+    func run() async { await serveManySessionsOverASocket() }
+}
+
+/// THE CHILD'S OWN SURFACE, and never the parent's. Started by a WORKER as one
+/// of its own MCP servers, so it inherits the environment cowork wrote and can
+/// only ever speak for the one dispatch that environment names.
+struct Worker: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Serve a worker its own tools: tell_parent, ask_parent, finish. Started by the worker, never by hand.")
+    func run() async { await serveOneChildWorker() }
+}
+
+/// The shim a client actually launches — and what a BARE invocation means, so
+/// `~/.claude.json` needs no edit. The word exists so a harness can be explicit.
+struct Connect: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Attach this session to the shared cowork, starting it if it is not running. The default.")
+    func run() async { await connectOneSessionThroughTheDaemon() }
 }
 
 /// One session, on this process's own stdin and stdout — cowork as it has always

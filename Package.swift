@@ -14,11 +14,15 @@ let package = Package(
         // living. The legacy repo hand-rolled its own to avoid a dependency;
         // see decisions-to-audit for why that was reversed here.
         .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),
+        // The command line: verbs and flags declared once, so the declaration
+        // that parses a command is the one that describes it.
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.0"),
     ],
     targets: [
         // What the tools mean. Speaks plain Swift; cannot import MCP.
         .target(name: "CoworkKit",
-                dependencies: [.product(name: "TOML", package: "swift-toml")]),
+                dependencies: [.product(name: "TOML", package: "swift-toml"),
+                               .product(name: "ArgumentParser", package: "swift-argument-parser")]),
         // The wire one connection is served over, and nothing about what is
         // said on it. It exists as a target of its own because the transport is
         // the one piece of the daemon a test can drive without a binary, a
@@ -30,7 +34,8 @@ let package = Package(
         // The thin MCP layer: schemas in, results out, nothing else.
         .executableTarget(name: "Cowork",
                           dependencies: ["CoworkKit", "CoworkWire",
-                                         .product(name: "MCP", package: "swift-sdk")]),
+                                         .product(name: "MCP", package: "swift-sdk"),
+                                         .product(name: "ArgumentParser", package: "swift-argument-parser")]),
         .testTarget(name: "CoworkKitTests", dependencies: ["CoworkKit"]),
         .testTarget(name: "CoworkWireTests", dependencies: ["CoworkWire", "CoworkKit"]),
         // Drives the BUILT BINARY over real stdio. It imports nothing from
