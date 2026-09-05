@@ -41,6 +41,15 @@ let package = Package(
       path: "Tests/Engine/CoworkRecordsTests", swiftSettings: strict,
     ),
 
+    .target(
+      name: "CoworkWorkers", dependencies: ["CoworkConfig", "CoworkRecords"],
+      path: "Sources/Engine/CoworkWorkers", swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkWorkersTests", dependencies: ["CoworkWorkers", "TestSupport"],
+      path: "Tests/Engine/CoworkWorkersTests", swiftSettings: strict,
+    ),
+
     // Shared by every suite that needs it: a seeded generator, hostile strings.
     .target(
       name: "TestSupport", dependencies: ["CoworkConfig", "CoworkRecords"],
