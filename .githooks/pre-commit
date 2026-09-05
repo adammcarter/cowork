@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# pre-commit: format the staged Swift files and lint them, strictly.
+#
+# Formatting is applied, not reported — the formatted file is re-staged, so what
+# lands is what swiftformat would have written anyway. Lint findings refuse the
+# commit; they are the things a formatter cannot fix for you.
+#
+# Wired by scripts/bootstrap.sh (`git config core.hooksPath .githooks`).
+set -euo pipefail
+
+staged=()
+while IFS= read -r -d '' file; do
+    staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+
+if [[ ${#staged[@]} -eq 0 ]]; then
+    exit 0
+fi
+
+for tool in swiftformat swiftlint; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "pre-commit: $tool is not installed (brew install $tool)" >&2
+        exit 1
+    fi
+done
+
+swiftformat --quiet "${staged[@]}"
+git add -- "${staged[@]}"
+
+swiftlint lint --strict --quiet -- "${staged[@]}"

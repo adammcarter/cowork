@@ -1,0 +1,70 @@
+# swiftlint — run by .githooks/pre-commit on staged Swift files in strict mode,
+# so a warning is a refusal. Style is swiftformat's job; this catches what a
+# formatter cannot: force unwraps, unused code, oversized types and functions.
+included:
+  - Sources
+  - Tests
+excluded:
+  - .build
+  - .swiftpm
+
+analyzer_rules:
+  - unused_declaration
+  - unused_import
+
+opt_in_rules:
+  - closure_spacing
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - discouraged_optional_boolean
+  - empty_collection_literal
+  - empty_count
+  - empty_string
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - modifier_order
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
+
+disabled_rules:
+  # swiftformat owns these.
+  - trailing_comma
+  - opening_brace
+  - vertical_whitespace
+  # Test names are sentences in backticks and read best long.
+  - identifier_name
+
+line_length:
+  warning: 100
+  error: 120
+  ignores_comments: true
+  ignores_urls: true
+
+type_body_length:
+  warning: 300
+  error: 400
+
+file_length:
+  warning: 500
+  error: 700
+  ignore_comment_only_lines: true
+
+function_body_length:
+  warning: 50
+  error: 80
+
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+
+nesting:
+  type_level: 2

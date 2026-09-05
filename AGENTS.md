@@ -61,6 +61,11 @@ Rows are written before the code that satisfies them.
 
 ## Working here
 
+Run `scripts/bootstrap.sh` once per clone or worktree. It points git at the
+versioned hooks in `.githooks/`: pre-commit formats staged Swift with
+swiftformat and refuses the commit on any swiftlint finding. Style is never
+reviewed by a person; the tools own it.
+
 Test-first, exhaustively: simple to complex, edge cases, and load. The gate is
 `scripts/gate.sh`; `/merge` runs it and nothing else. Landing installs through
 `scripts/install.sh`.
