@@ -1,0 +1,22 @@
+import Foundation
+
+/// What cowork remembers about one dispatch. The fields that describe the
+/// start never change; the ending is written once.
+public protocol RecordDescribing: Sendable {
+  var id: DispatchID { get }
+  /// The backend the dispatch named: a row id, or `row/model`.
+  var backend: String { get }
+  /// The title written for a person watching a panel.
+  var intent: String { get }
+  var origin: Origin { get }
+  var startedAt: Date { get }
+  /// The handle the worker's own program uses to continue this work, once known.
+  var continuation: String? { get }
+  var ending: Ending? { get }
+}
+
+public extension RecordDescribing {
+  var state: DispatchState {
+    ending?.state ?? .running
+  }
+}

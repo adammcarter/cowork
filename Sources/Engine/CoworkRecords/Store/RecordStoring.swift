@@ -1,0 +1,29 @@
+/// Where records live. One adopter writes files under a root; a test's adopter
+/// keeps them in memory. Everything above Records depends on this.
+public protocol RecordStoring: Sendable {
+  /// Writes a record that does not yet exist. Refuses one that does.
+  func create(_ record: Record) async throws(RecordStoreFailure)
+  /// The record by id, or nil when there is none.
+  func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record?
+  /// Records the ending of a running dispatch. Refuses a second ending, and an
+  /// ending for a record that does not exist.
+  func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure)
+  /// Sets the continuation handle once the worker has said what it is.
+  func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
+  /// Every record, oldest start first.
+  func list() async throws(RecordStoreFailure) -> [Record]
+  /// Removes a record and everything kept beside it. Refuses a running one.
+  func remove(_ id: DispatchID) async throws(RecordStoreFailure)
+}
+
+public extension RecordStoring {
+  /// The records a session started, oldest first.
+  func list(session: String) async throws(RecordStoreFailure) -> [Record] {
+    try await list().filter { $0.origin.session == session }
+  }
+
+  /// The records still running, oldest first.
+  func running() async throws(RecordStoreFailure) -> [Record] {
+    try await list().filter { $0.ending == nil }
+  }
+}
