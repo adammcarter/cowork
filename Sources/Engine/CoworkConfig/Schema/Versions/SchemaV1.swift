@@ -1,0 +1,219 @@
+/// Version 1: the keys the tree this package replaces actually accepted, and
+/// nothing it accepted but never built.
+public struct SchemaV1: SchemaDescribing {
+  public let version = 1
+
+  public let topLevelKeys: [any KeyDescribing] = [
+    Key(
+      "schema", .integer, .required,
+      meaning: "The schema version this file is written to. The first line of the file.",
+    ),
+  ]
+
+  public let tables: [any TableDescribing] = [
+    Self.general, Self.provider, Self.cli, Self.mcp, Self.profile, Self.retention, Self.roles,
+  ]
+
+  public init() {}
+
+  private static let general = Table("general", keys: [
+    Key(
+      "workers.attachment", .oneOf(["attached", "detached"]), .optional(default: "attached"),
+      meaning: "Whether a worker dies with the session that started it, or survives to be "
+        + "adopted by the next cowork.",
+    ),
+  ])
+
+  private static let provider = Table("provider", kind: .keyed, keys: [
+    Key(
+      "kind", .oneOf(["openai_compatible", "anthropic"]), .required,
+      meaning: "Which wire shape the endpoint speaks.",
+    ),
+    Key("base_url", .url, .required, meaning: "The origin, with no trailing path."),
+    Key(
+      "chat_path", .string,
+      meaning: "Path of the chat endpoint, when it is not the kind's standard one.",
+    ),
+    Key(
+      "models_path", .string,
+      meaning: "Path that lists models, when it is not the kind's standard one.",
+    ),
+    Key(
+      "credential", .credentialReference,
+      meaning: "Sent as the kind's authorisation header. Absent means the endpoint takes none.",
+    ),
+  ])
+
+  private static let cli = Table(
+    "cli", kind: .keyed,
+    keys: [
+      // Starting it.
+      Key("executable", .path, .required, meaning: "The program. Never substituted."),
+      Key("args", .stringList, .required, meaning: "Every launch. Tokens are filled."),
+      Key(
+        "model_args", .stringList,
+        meaning: "Appended when the dispatch names a model. Must carry {model}.",
+      ),
+      Key(
+        "effort_args", .stringList,
+        meaning: "Appended when the dispatch names an effort. Must carry {effort}.",
+      ),
+      Key(
+        "workspace_args", .stringList,
+        meaning: "Appended when a workspace is granted; must carry {workspace}. Absent, the "
+          + "worker is started in the workspace instead.",
+      ),
+      Key(
+        "resume_args", .stringList,
+        meaning: "Replaces args on a follow-up. Must carry {resume}. Requires continuation_field.",
+      ),
+      Key(
+        "credential", .credentialReference,
+        meaning: "Placed in the worker's environment under the variable the reference names.",
+      ),
+      Key(
+        "providers", .identifiers(in: "provider"),
+        meaning: "Endpoints this row fronts: a dispatch <id>/<provider>/<model> hands the worker "
+          + "that provider's credential and nothing else.",
+      ),
+      Key(
+        "timeout_seconds", .integer,
+        meaning: "The only clock. Absent, the worker runs until it ends or is cancelled.",
+      ),
+      Key(
+        "workers", .oneOf(["attached", "detached"]),
+        meaning: "Overrides [general] workers.attachment for this row.",
+      ),
+      // The task and the standing text.
+      Key(
+        "task_delivery", .oneOf(["argv", "stdin_raw", "stdin_json_stream_user"]), .required,
+        meaning: "Where the task goes. argv requires {task} to be a whole element of args.",
+      ),
+      Key(
+        "standing_file", .path,
+        meaning: "A file cowork writes the standing text to before launch. Tokens are filled.",
+      ),
+      Key(
+        "standing_args", .stringList,
+        meaning: "Appended when a standing file was written. Must carry {standing_file}.",
+      ),
+      // Reading the answer and judging it.
+      Key(
+        "output", .oneOf(["raw", "json_field", "stream_json_result"]), .required,
+        meaning: "How the answer is found in stdout.",
+      ),
+      Key(
+        "verdict", .oneOf(["exit_code", "declared_result", "stop_reason"]), .required,
+        meaning: "How success is judged. declared_result and stop_reason need an output that "
+          + "carries the field.",
+      ),
+      Key(
+        "continuation_field", .string,
+        meaning: "The field in the answer that identifies the session, kept for resume_args.",
+      ),
+      // Tool servers: by flag or by file, never both.
+      Key(
+        "mcp_args", .stringList,
+        meaning: "Appended once when servers are named. Must carry {mcp_config}, the file cowork "
+          + "writes.",
+      ),
+      Key(
+        "mcp_server_args", .stringList,
+        meaning: "Appended once per named server. May carry {mcp_name}, {mcp_command}, "
+          + "{mcp_arguments}.",
+      ),
+      Key(
+        "mcp_env_args", .stringList,
+        meaning: "Appended once per environment entry of each named server. May carry "
+          + "{mcp_name}, {mcp_env_key}, {mcp_env_value}.",
+      ),
+      Key(
+        "mcp_file", .relativePath,
+        meaning: "The file cowork writes into a provisioned workspace for a program that reads "
+          + "its servers from disk. Refused with mcp_args.",
+      ),
+      Key(
+        "mcp_file_format", .oneOf(["mcp_servers_json", "mcp_servers_toml"]),
+        meaning: "Required with mcp_file.",
+      ),
+    ],
+    subtables: [
+      Table("env", keys: []),
+      Table("models", keys: [
+        Key(
+          "source", .oneOf(["command_output", "stdio_jsonrpc_model_list"]), .required,
+          meaning: "Run the executable and read lines, or speak JSON-RPC to it over stdio.",
+        ),
+        Key("args", .stringList, .required, meaning: "The arguments for that run."),
+      ]),
+      Table("isolate", keys: [
+        Key(
+          "var", .string, .required,
+          meaning: "The environment variable that names the throwaway home, e.g. CODEX_HOME.",
+        ),
+        Key(
+          "seed", .path, .required,
+          meaning: "One file copied into the fresh home before launch, e.g. the auth file.",
+        ),
+      ]),
+      Table("session", keys: [
+        Key(
+          "protocol", .oneOf(["stream_json", "mcp", "acp"]), .required,
+          meaning: "How turns are exchanged with a long-lived worker.",
+        ),
+        Key("args", .stringList, .required, meaning: "Launch arguments for the session form."),
+        Key("resume_args", .stringList, meaning: "Re-attach arguments. Must carry {resume}."),
+        Key("driver", .string, meaning: "The turn strategy, e.g. resume-per-turn."),
+        Key("turn_seconds", .integer, meaning: "Bound on one turn. No default."),
+        Key(
+          "input_wait_seconds", .integer,
+          meaning: "Bound on waiting for input to be accepted. No default.",
+        ),
+        Key("total_seconds", .integer, meaning: "Bound on the whole session. No default."),
+      ]),
+    ],
+  )
+
+  private static let mcp = Table(
+    "mcp", kind: .keyed,
+    keys: [
+      Key(
+        "command", .path, .required,
+        meaning: "The server program. Never substituted, never overridable from a dispatch.",
+      ),
+      Key("args", .stringList, meaning: "Tokens are filled. Never overridable from a dispatch."),
+    ],
+    subtables: [Table("env", keys: [])],
+  )
+
+  private static let profile = Table("profile", kind: .keyed, keys: [
+    Key("cli", .identifiers(in: "cli"), meaning: "The rows this profile may dispatch."),
+    Key(
+      "providers", .identifiers(in: "provider"),
+      meaning: "The endpoints this profile may dispatch.",
+    ),
+    Key("models", .stringList, meaning: "The models this profile may name."),
+    Key("cli_models", .stringTable, meaning: "Per-row model lists."),
+  ])
+
+  private static let retention = Table("retention", keys: [
+    Key(
+      "live_bytes_per_source", .integer,
+      meaning: "Ceiling on one running worker's captured output.",
+    ),
+    Key("live_bytes_total", .integer, meaning: "Ceiling across all running workers."),
+    Key(
+      "live_mirror_bytes_per_source", .integer,
+      meaning: "Ceiling on one worker's monitor mirror.",
+    ),
+    Key("live_mirror_bytes_total", .integer, meaning: "Ceiling across all mirrors."),
+    Key(
+      "sealed_bytes_total", .integer,
+      meaning: "Ceiling on sealed output on disk; the oldest goes first.",
+    ),
+  ])
+
+  private static let roles = Table("roles", keys: [
+    Key("projects", .stringList, meaning: "Projects whose own cowork.toml may declare roles."),
+  ])
+}

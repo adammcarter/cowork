@@ -15,5 +15,12 @@ let package = Package(
   targets: [
     .target(name: "Cowork", swiftSettings: strict),
     .testTarget(name: "CoworkTests", dependencies: ["Cowork"], swiftSettings: strict),
+
+    // The engine. Config is first because everything above it reads it.
+    .target(name: "CoworkConfig", path: "Sources/Engine/CoworkConfig", swiftSettings: strict),
+    .testTarget(
+      name: "CoworkConfigTests", dependencies: ["CoworkConfig"],
+      path: "Tests/Engine/CoworkConfigTests", swiftSettings: strict,
+    ),
   ],
 )
