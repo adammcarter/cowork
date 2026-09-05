@@ -213,8 +213,11 @@ struct ConfigurationTests {
         #expect(try #require(file.backends["grok"]) == Descriptor(
             executable: NSHomeDirectory() + "/.grok/bin/grok",
             executableIdentity: admitted,
+            // `--trust` since 2026-09-05: grok reads a repo-local server only in
+            // a folder it has been told to trust, and the servers file cowork
+            // writes is repo-local.
             arguments: ["-p", "{task}", "--output-format", "json",
-                        "--no-auto-update", "--always-approve"],
+                        "--no-auto-update", "--always-approve", "--trust"],
             taskDelivery: .argv,
             environment: ["GROK_CLAUDE_MCPS_ENABLED": "false"],
             workspaceArguments: ["--cwd", "{workspace}"],
@@ -226,7 +229,11 @@ struct ConfigurationTests {
             // time. This row reaches the descriptor whole, and "whole" now
             // includes where grok's handle is read from and how it goes back.
             continuationField: "sessionId",
-            resumeArguments: ["-r", "{resume}"]))
+            resumeArguments: ["-r", "{resume}"],
+            // And, since 2026-09-05, how it is handed the tool servers a
+            // dispatch names: a file in its own directory.
+            mcpFile: ".grok/config.toml",
+            mcpFileFormat: .mcpServersTOML))
     }
 
     @Test func `every key of the real file is either read or named as unbuilt`() throws {
