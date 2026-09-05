@@ -223,6 +223,13 @@ public struct Dispatcher: Sendable {
             /// for the server, and a caller who wrote it twice meant something
             /// cowork cannot guess.
             case toolServerNamedTwice(named: String)
+            /// A row whose harness reads its servers from a file in its own
+            /// directory was asked for servers into a workspace that is the
+            /// CALLER'S. Cowork never writes into a caller's tree — a
+            /// `.cursor/mcp.json` in a repository is a file that gets committed
+            /// — so the dispatch is refused by name rather than the servers
+            /// dropped or the tree written into.
+            case toolServersNeedAProvisionedWorkspace(row: String, file: String)
             /// An inline environment key that decides what runs, who it runs
             /// as, or what is loaded before the server's own code. Refused by
             /// the same rule and through the same function a `[mcp.*.env]` line
@@ -569,6 +576,14 @@ public struct Dispatcher: Sendable {
                 command could not be resolved: \(because). The name is in your own \
                 configuration; the command it points at is what needs fixing. Nothing was \
                 started.
+                """
+            case let .refused(.toolServersNeedAProvisionedWorkspace(row, file)):
+                """
+                dispatch.tool_servers_need_provisioned_workspace: \(row) hands its worker \
+                servers as a file it reads from its own directory (\(file)), and cowork writes \
+                that file only into a workspace it provisioned — never into a caller's tree, \
+                where it would be committed. Dispatch with `workspace: "provisioned"`, or name \
+                no tool servers. Nothing was started.
                 """
             case let .refused(.toolServerNamedTwice(named)):
                 """
@@ -1314,6 +1329,14 @@ public struct Dispatcher: Sendable {
         // refusal takes that back.
         let resolvedToolServers = try resolvingToolServers(
             toolServers, for: backend, named: name, row: route.row ?? name)
+        // A FILE-READING row may be handed servers only into a directory
+        // cowork owns. The built-in `worker` server is cowork's own and its
+        // absence is the status quo for these harnesses, so a dispatch that
+        // NAMED nothing proceeds without a file; one that named a server is
+        // refused by name, before anything is provisioned or spawned.
+        if let file = backend.mcpFile, !toolServers.isEmpty, workspace != .provisioned {
+            throw .refused(.toolServersNeedAProvisionedWorkspace(row: route.row ?? name, file: file))
+        }
 
         return try await launch(task: task, named: name, with: backend, workspace: granted,
                                 driver: driver, standing: prose, continuation: continuation,
@@ -1829,8 +1852,23 @@ public struct Dispatcher: Sendable {
         // config-file harness reads, so a token filled after it would be one
         // the worker never saw filled.
         let tokens = DispatchTokens.of(backend: name, row: route.row ?? name,
-                                       effort: effort, workspace: granted?.path)
+                                       effort: effort, workspace: granted?.canonicalPath)
         let toolServers = toolServers.map { ($0.name, tokens.fill($0.server)) }
+        // THE FILE A FILE-READING HARNESS LOOKS FOR, written into the worker's
+        // own directory — which is only ever a PROVISIONED one: the refusal for
+        // a caller's workspace happened above, and a bare dispatch into a
+        // caller's tree carries no file at all rather than one written there.
+        if let file = backend.mcpFile, let format = backend.mcpFileFormat,
+           !toolServers.isEmpty, let provisioned {
+            switch await registry.claimToolServerFile(id, servers: toolServers, as: format,
+                                                      at: file, in: provisioned.workspace.path) {
+            case .claimed: break
+            case let .refused(because):
+                await registry.abandonStanding(id)
+                await registry.observedLaunchFailure(id, because: because)
+                throw .fault(.toolServerConfig(because))
+            }
+        }
         var toolServerConfig: String?
         if !toolServers.isEmpty, !backend.mcpArguments.isEmpty {
             switch await registry.claimToolServerConfig(id, servers: toolServers) {
@@ -2849,7 +2887,7 @@ extension Dispatcher: SessionTurnLauncher {
                 + "carried now: \(error.message)")
         }
         let turnTokens = DispatchTokens.of(backend: record.backend, row: rowName,
-                                           effort: record.effort, workspace: granted?.path)
+                                           effort: record.effort, workspace: granted?.canonicalPath)
         let filledTurnServers = turnToolServers.map { ($0.name, turnTokens.fill($0.server)) }
         var turnToolServerConfig: String?
         if !filledTurnServers.isEmpty, !backend.mcpArguments.isEmpty {

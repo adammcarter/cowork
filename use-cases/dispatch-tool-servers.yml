@@ -153,6 +153,42 @@ use_cases:
     approval_policy:
       mode: none
 
+  - id: dispatch.tool_servers.a_harness_that_reads_a_file_is_handed_its_servers_that_way
+    title: A harness that reads its servers from a file in its own directory is handed them that way, per dispatch
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [traced, decided, tool-servers, cursor, grok]
+    actor: A caller dispatching to a harness that has no command-line flag for a tool server
+    intent: Hand the worker exactly the servers the dispatch names, through the row, with nothing persistent written to the machine.
+    preconditions:
+      - A row declaring `mcp_file` and `mcp_file_format`, and at least one declared server.
+    trigger: A dispatch to that row, into a provisioned workspace or a caller's own.
+    scenarios:
+      - id: dispatch.tool_servers.a_harness_that_reads_a_file_is_handed_its_servers_that_way.main
+        kind: steps
+        steps:
+          - Dispatch into a provisioned workspace naming a server, and read the file at the row's path inside it.
+          - Dispatch into the caller's own directory naming a server.
+          - Dispatch into the caller's own directory naming nothing.
+          - Let the dispatch settle.
+    observable_outcomes:
+      - "The file is written at the row's relative path inside the worker's own directory, in the declared shape (`mcp_servers_json` or `mcp_servers_toml`), owner-only, carrying every named server and cowork's own `worker` server, with the dispatch's tokens filled; nothing on argv points at it."
+      - "A dispatch naming a server into a caller's own workspace is refused by name before anything is provisioned or spawned; a dispatch naming nothing proceeds with no file written there."
+      - "The file is gone once the dispatch settles. A row may load servers by flag or by file, never both, and a path that is not `<directory>/<file>` relative to the worker's directory is refused where it was written."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
   - id: dispatch.tool_servers.a_token_in_the_file_is_filled_at_dispatch
     title: A token the owner wrote in the file is filled at dispatch, wherever it is
     lifecycle: active

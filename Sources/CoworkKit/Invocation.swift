@@ -232,7 +232,7 @@ public struct Invocation: Equatable, Sendable {
         // is worse than no flag at all.
         if let workspace, !descriptor.workspaceArguments.isEmpty {
             arguments += descriptor.workspaceArguments.map {
-                $0 == workspaceToken ? workspace.path : $0
+                $0 == workspaceToken ? workspace.canonicalPath : $0
             }
         }
 
@@ -320,7 +320,7 @@ public struct Invocation: Equatable, Sendable {
             environment: tokens.fill(descriptor.environment),
             standingFile: descriptor.standingFile.map { declared in
                 guard let workspace else { return declared }
-                return declared.replacingOccurrences(of: workspaceToken, with: workspace.path)
+                return declared.replacingOccurrences(of: workspaceToken, with: workspace.canonicalPath)
             })
     }
 

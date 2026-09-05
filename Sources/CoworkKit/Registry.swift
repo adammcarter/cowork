@@ -689,6 +689,24 @@ public actor Registry {
     /// and no station has to identify one to remove it safely. The removal is
     /// tidiness; the standing carrier's is a correctness claim, and only the
     /// second earns durable evidence.
+    /// The servers file a FILE-READING harness looks for, written into the
+    /// worker's own (provisioned) directory. Held in the same place as the
+    /// flag-route file, because a row loads servers one way or the other and a
+    /// dispatch has one file; released at settlement by the same call.
+    public func claimToolServerFile(
+        _ id: DispatchID, servers: [(name: String, server: ToolServer)],
+        as format: ToolServerFileFormat, at path: String, in workspace: URL
+    ) -> ToolServerConfigClaim {
+        if let held = toolServerConfigs[id] { return .claimed(path: held.path) }
+        switch ToolServerConfig.claiming(servers, as: format, at: path, in: workspace) {
+        case let .claimed(file):
+            toolServerConfigs[id] = file
+            return .claimed(path: file.path)
+        case let .refused(because):
+            return .refused(because)
+        }
+    }
+
     func releaseToolServerConfig(_ id: DispatchID) {
         _ = toolServerConfigs.removeValue(forKey: id)?.relinquish()
     }

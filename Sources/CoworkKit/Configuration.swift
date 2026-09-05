@@ -245,6 +245,16 @@ public struct Configuration: Equatable, Sendable {
         /// there. That is the exact failure this whole mechanism exists to
         /// remove, so it is refused where it was written.
         case mcpServersCannotBeLoaded(table: String)
+        /// A row that would load servers two ways at once — a file its harness
+        /// reads AND a flag pointing at one. Nothing says which the harness
+        /// honours, so nothing may claim both.
+        case mcpFileAndMCPArgs(table: String)
+        /// `mcp_file` is not `<directory>/<file>` relative to the worker's own
+        /// directory: absolute, empty, `..`, or a bare name. Refused where it
+        /// was written, because a path that could leave the workspace is a file
+        /// written into somebody else's tree.
+        case mcpFileNotARelativeFile(table: String, path: String)
+        case mcpFileFormatUnknown(table: String, format: String, allowed: [String])
     }
 
     public let backends: [String: Descriptor]
@@ -463,7 +473,7 @@ public struct Configuration: Equatable, Sendable {
         //
         // A row declares whichever its own program takes, and no row declares
         // what a server IS — that is `[mcp.<name>]`, and it is the owner's.
-        "mcp_args", "mcp_server_args", "mcp_env_args",
+        "mcp_args", "mcp_server_args", "mcp_env_args", "mcp_file", "mcp_file_format",
     ]
 
     /// Keys the FORMAT has and this build does not act on. Listed rather than
@@ -1286,7 +1296,38 @@ public struct Configuration: Equatable, Sendable {
         // and never loaded — is worse, because there is nothing to list either,
         // and what the caller sees is a model being unhelpful about a tool that
         // was never there.
-        let loadsAServer = !mcpArguments.isEmpty
+        // THE FOURTH DELIVERY FORM: a file the harness reads from its own
+        // directory. Both halves or neither — a path with no shape, or a shape
+        // with no path, is a row that believes it hands servers over and does
+        // not.
+        var mcpFile: String?
+        var mcpFileFormat: ToolServerFileFormat?
+        switch (table["mcp_file"], table["mcp_file_format"]) {
+        case (nil, nil): break
+        case (.some, nil): throw .missingKey(table: source, key: "mcp_file_format")
+        case (nil, .some): throw .missingKey(table: source, key: "mcp_file")
+        case let (.some(declaredPath), .some(declaredFormat)):
+            guard let path = declaredPath.string else {
+                throw .wrongType(table: source, key: "mcp_file", wanted: "a string")
+            }
+            guard let word = declaredFormat.string else {
+                throw .wrongType(table: source, key: "mcp_file_format", wanted: "a string")
+            }
+            guard let format = ToolServerFileFormat(rawValue: word) else {
+                throw .mcpFileFormatUnknown(table: source, format: HostileScalars.escaping(word),
+                                            allowed: ToolServerFileFormat.allCases.map(\.rawValue))
+            }
+            let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard !path.hasPrefix("/"), parts.count == 2,
+                  parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+            else {
+                throw .mcpFileNotARelativeFile(table: source, path: HostileScalars.escaping(path))
+            }
+            guard mcpArguments.isEmpty else { throw .mcpFileAndMCPArgs(table: source) }
+            mcpFile = path
+            mcpFileFormat = format
+        }
+        let loadsAServer = !mcpArguments.isEmpty || mcpFile != nil
             || mcpServerArguments.contains(where: { $0.contains(Invocation.mcpCommandToken) })
         if !mcpServerArguments.isEmpty || !mcpEnvironmentArguments.isEmpty, !loadsAServer {
             throw .mcpServersCannotBeLoaded(table: source)
@@ -1561,6 +1602,8 @@ public struct Configuration: Equatable, Sendable {
                            mcpArguments: mcpArguments,
                            mcpServerArguments: mcpServerArguments,
                            mcpEnvironmentArguments: mcpEnvironmentArguments,
+                           mcpFile: mcpFile,
+                           mcpFileFormat: mcpFileFormat,
                            models: models,
                            credential: credential,
                            credentialEnvironmentKey: credentialEnvironmentKey,

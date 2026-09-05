@@ -222,6 +222,14 @@ public struct Descriptor: Equatable, Sendable {
     /// clause 1). A row with a config file carries the environment in the file
     /// instead and needs none of this.
     public let mcpEnvironmentArguments: [String]
+    /// Where a harness that takes its servers from A FILE IN ITS OWN DIRECTORY
+    /// reads it — `.cursor/mcp.json`, `.grok/config.toml` — relative to the
+    /// worker's directory, and the shape that file takes. Neither cursor nor
+    /// grok has a flag for a server, so this is the fourth delivery form beside
+    /// the three argv ones, and cowork writes the file per dispatch. Only ever
+    /// into a PROVISIONED workspace: a caller's own tree is never written into.
+    public let mcpFile: String?
+    public let mcpFileFormat: ToolServerFileFormat?
     /// Which reviewed format this row's program speaks when asked what models
     /// it offers, and the arguments that make it speak — or `nil` for a row
     /// that declares no `[cli.<name>.models]` table.
@@ -314,6 +322,8 @@ public struct Descriptor: Equatable, Sendable {
         mcpArguments: [String] = [],
         mcpServerArguments: [String] = [],
         mcpEnvironmentArguments: [String] = [],
+        mcpFile: String? = nil,
+        mcpFileFormat: ToolServerFileFormat? = nil,
         models: ModelsSelection? = nil,
         credential: CredentialReference? = nil,
         credentialEnvironmentKey: String? = nil,
@@ -329,6 +339,8 @@ public struct Descriptor: Equatable, Sendable {
         self.mcpArguments = mcpArguments
         self.mcpServerArguments = mcpServerArguments
         self.mcpEnvironmentArguments = mcpEnvironmentArguments
+        self.mcpFile = mcpFile
+        self.mcpFileFormat = mcpFileFormat
         self.credential = credential
         self.credentialEnvironmentKey = credentialEnvironmentKey
         self.frontedProviders = frontedProviders
@@ -426,7 +438,7 @@ public struct Descriptor: Equatable, Sendable {
     /// named against a row with none of them is refused rather than dropped, on
     /// the rule every dispatch choice here keeps.
     public var takesToolServers: Bool {
-        !mcpArguments.isEmpty || !mcpServerArguments.isEmpty
+        !mcpArguments.isEmpty || !mcpServerArguments.isEmpty || mcpFile != nil
     }
 
     /// Whether this row can LOAD a server, as opposed to merely permitting one
@@ -439,7 +451,7 @@ public struct Descriptor: Equatable, Sendable {
     /// them satisfies this — the property is here for the reader who wants to
     /// know WHICH route, and for the environment rule below.
     public var loadsToolServers: Bool {
-        !mcpArguments.isEmpty
+        !mcpArguments.isEmpty || mcpFile != nil
             || mcpServerArguments.contains { $0.contains(Invocation.mcpCommandToken) }
     }
 
@@ -451,7 +463,7 @@ public struct Descriptor: Equatable, Sendable {
     /// silently dropped — a server started without the variables it needs fails
     /// inside the worker, where the failure looks like the tool being broken.
     public var carriesToolServerEnvironment: Bool {
-        !mcpArguments.isEmpty || !mcpEnvironmentArguments.isEmpty
+        !mcpArguments.isEmpty || !mcpEnvironmentArguments.isEmpty || mcpFile != nil
     }
 
     /// This row with one thing changed: the environment its worker is given.
