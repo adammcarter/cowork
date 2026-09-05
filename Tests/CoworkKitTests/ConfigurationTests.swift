@@ -130,6 +130,29 @@ struct ConfigurationTests {
         }
     }
 
+    @Test func `accepts a schema version line and reads nothing by it`() throws {
+        // The package that replaces this one reads `schema = 1` first. This
+        // build lets the line stand so one file serves both, and changes
+        // nothing on its account.
+        let configuration = try read("""
+        schema = 1
+
+        [cli.c]
+        executable = "/bin/echo"
+        args = ["{task}"]
+        task_delivery = "argv"
+        output = "raw"
+        verdict = "exit_code"
+        """)
+        #expect(configuration.backends.keys.contains("c"))
+    }
+
+    @Test func `a schema version that is not an integer is refused by name`() {
+        #expect(throws: Configuration.Invalid.wrongType(table: "", key: "schema", wanted: "an integer")) {
+            try read("schema = \"1\"")
+        }
+    }
+
     @Test(arguments: ["profiels", "profile", "cli", "provider"])
     func `refuses a top-level key a project file may not carry`(key: String) {
         // Worse here than in the global file: a project's `profiels = []` read

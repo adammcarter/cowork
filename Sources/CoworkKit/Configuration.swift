@@ -576,8 +576,14 @@ public struct Configuration: Equatable, Sendable {
         // The boundary the rest of this only matters inside: without it a
         // `[providers]` or `profiels = [...]` loads perfectly and does nothing,
         // which is the exact failure the closed schema exists to prevent.
-        for key in document.keys where !topLevelTables.contains(key) {
+        // `schema = <integer>` is the version line the package that replaces
+        // this one reads first. This build accepts it and reads nothing by it,
+        // so a file written for both can carry it now.
+        for key in document.keys where !topLevelTables.contains(key) && key != "schema" {
             throw .unknownKey(table: "", key: key)
+        }
+        if let version = document["schema"], version.integer == nil {
+            throw .wrongType(table: "", key: "schema", wanted: "an integer")
         }
 
         var backends: [String: Descriptor] = [:]
