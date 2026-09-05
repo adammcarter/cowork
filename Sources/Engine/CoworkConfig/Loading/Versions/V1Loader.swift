@@ -1,0 +1,220 @@
+/// Loads a version 1 document. Shape first, through the schema; then the rules
+/// only a loader can see; then the values.
+public struct V1Loader: ConfigurationLoading {
+  let schema: any SchemaDescribing = SchemaV1()
+
+  public init() {}
+
+  public func load(_ document: [String: ConfigValue]) -> LoadOutcome {
+    let shape = schema.refusals(in: document)
+    guard shape.isEmpty else { return .refused(shape) }
+
+    var refusals: [Refusal] = []
+    let clis = rows(in: document, "cli").mapValues { Self.cli(from: $0) }
+    for (id, entries) in rows(in: document, "cli").sorted(by: { $0.key < $1.key }) {
+      refusals += Self.cliRefusals(entries, at: "cli.\(id)")
+    }
+    let servers = rows(in: document, "mcp").mapValues { Self.server(from: $0) }
+    for (id, entries) in rows(in: document, "mcp").sorted(by: { $0.key < $1.key }) {
+      refusals += Self.environmentRefusals(entries["env"]?.table ?? [:], at: "mcp.\(id).env")
+    }
+    guard refusals.isEmpty else { return .refused(refusals) }
+
+    let general = document["general"]?.table ?? [:]
+    return .loaded(Configuration(
+      schemaVersion: document["schema"]?.integer ?? 1,
+      general: General(attachment: general["workers"]?.table?["attachment"]?.string
+        .flatMap(Attachment.init(rawValue:)) ?? .attached),
+      providers: rows(in: document, "provider").mapValues { Self.provider(from: $0) },
+      clis: clis,
+      servers: servers,
+      profiles: rows(in: document, "profile").mapValues { Self.profile(from: $0) },
+      retention: Self.retention(from: document["retention"]?.table ?? [:]),
+      roleProjects: document["roles"]?.table?["projects"]?.strings ?? [],
+    ))
+  }
+
+  private func rows(
+    in document: [String: ConfigValue],
+    _ table: String,
+  ) -> [String: [String: ConfigValue]] {
+    (document[table]?.table ?? [:]).compactMapValues(\.table)
+  }
+
+  // MARK: The rules only a loader can see
+
+  static func cliRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
+    var found: [Refusal] = []
+    if row["task_delivery"]?.string == "argv", !(row["args"]?.strings ?? []).contains("{task}") {
+      found.append(.taskNotAWholeArgument(at: "\(path).args"))
+    }
+    found += tokenRefusals(row, at: path)
+    found += companionRefusals(row, at: path)
+    found += boundRefusals(row, at: path)
+    found += environmentRefusals(row["env"]?.table ?? [:], at: "\(path).env")
+    return found
+  }
+
+  /// Lists that must carry their token somewhere.
+  private static func tokenRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
+    let carried = [
+      ("model_args", "{model}"), ("effort_args", "{effort}"), ("workspace_args", "{workspace}"),
+      ("resume_args", "{resume}"), ("standing_args", "{standing_file}"), (
+        "mcp_args",
+        "{mcp_config}",
+      ),
+    ]
+    return carried.compactMap { key, token in
+      guard let list = row[key]?.strings, !list.contains(where: { $0.contains(token) }) else {
+        return nil
+      }
+      return .tokenMissing(at: "\(path).\(key)", token: token)
+    }
+  }
+
+  /// Keys that need another beside them, or cannot sit beside another.
+  private static func companionRefusals(
+    _ row: [String: ConfigValue],
+    at path: String,
+  ) -> [Refusal] {
+    var found: [Refusal] = []
+    let needs = [
+      ("resume_args", "continuation_field"), ("standing_args", "standing_file"),
+      ("mcp_file", "mcp_file_format"),
+    ]
+    for (key, other) in needs where row[key] != nil && row[other] == nil {
+      found.append(.requires(at: "\(path).\(key)", other: other))
+    }
+    if row["mcp_file"] != nil, row["mcp_args"] != nil {
+      found.append(.conflicts(at: "\(path).mcp_file", with: "mcp_args"))
+    }
+    return found
+  }
+
+  /// Durations that must be positive.
+  private static func boundRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
+    var found: [Refusal] = []
+    if let value = row["timeout_seconds"]?.integer, value <= 0 {
+      found.append(.notPositive(at: "\(path).timeout_seconds", found: value))
+    }
+    for key in ["turn_seconds", "input_wait_seconds", "total_seconds"] {
+      if let value = row["session"]?.table?[key]?.integer, value <= 0 {
+        found.append(.notPositive(at: "\(path).session.\(key)", found: value))
+      }
+    }
+    return found
+  }
+
+  static func environmentRefusals(
+    _ environment: [String: ConfigValue],
+    at path: String,
+  ) -> [Refusal] {
+    environment.keys.sorted().filter(ProtectedVariables.isProtected)
+      .map { .protectedVariable(at: "\(path).\($0)") }
+  }
+
+  // MARK: Values, from a document the rules above have passed
+
+  static func provider(from row: [String: ConfigValue]) -> Provider {
+    Provider(
+      kind: ProviderKind(rawValue: row["kind"]?.string ?? "") ?? .openAICompatible,
+      baseURL: row["base_url"]?.string ?? "",
+      chatPath: row["chat_path"]?.string,
+      modelsPath: row["models_path"]?.string,
+      credential: row["credential"]?.string.flatMap(CredentialReference.init(reference:)),
+    )
+  }
+
+  static func cli(from row: [String: ConfigValue]) -> CLI {
+    var cli = CLI(
+      executable: row["executable"]?.string ?? "",
+      args: row["args"]?.strings ?? [],
+      taskDelivery: TaskDelivery(rawValue: row["task_delivery"]?.string ?? "") ?? .argv,
+      output: OutputMode(rawValue: row["output"]?.string ?? "") ?? .raw,
+      verdict: VerdictRule(rawValue: row["verdict"]?.string ?? "") ?? .exitCode,
+    )
+    cli.modelArgs = row["model_args"]?.strings
+    cli.effortArgs = row["effort_args"]?.strings
+    cli.workspaceArgs = row["workspace_args"]?.strings
+    cli.resumeArgs = row["resume_args"]?.strings
+    cli.credential = row["credential"]?.string.flatMap(CredentialReference.init(reference:))
+    cli.providers = row["providers"]?.strings ?? []
+    cli.timeoutSeconds = row["timeout_seconds"]?.integer
+    cli.attachment = row["workers"]?.string.flatMap(Attachment.init(rawValue:))
+    cli.standingFile = row["standing_file"]?.string
+    cli.standingArgs = row["standing_args"]?.strings
+    cli.continuationField = row["continuation_field"]?.string
+    cli.mcpArgs = row["mcp_args"]?.strings
+    cli.mcpServerArgs = row["mcp_server_args"]?.strings
+    cli.mcpEnvArgs = row["mcp_env_args"]?.strings
+    cli.mcpFile = row["mcp_file"]?.string
+    cli.mcpFileFormat = row["mcp_file_format"]?.string.flatMap(ToolServerFileFormat.init(rawValue:))
+    cli.environment = row["env"]?.stringTable ?? [:]
+    if let models = row["models"]?.table {
+      cli.models = ModelListing(
+        source: ModelListSource(rawValue: models["source"]?.string ?? "") ?? .commandOutput,
+        args: models["args"]?.strings ?? [],
+      )
+    }
+    if let isolate = row["isolate"]?.table {
+      cli.isolation = Isolation(
+        variable: isolate["var"]?.string ?? "", seed: isolate["seed"]?.string ?? "",
+      )
+    }
+    if let session = row["session"]?.table {
+      cli.session = Session(
+        protocolName: SessionProtocol(rawValue: session["protocol"]?.string ?? "") ?? .streamJSON,
+        args: session["args"]?.strings ?? [],
+        resumeArgs: session["resume_args"]?.strings,
+        driver: session["driver"]?.string,
+        turnSeconds: session["turn_seconds"]?.integer,
+        inputWaitSeconds: session["input_wait_seconds"]?.integer,
+        totalSeconds: session["total_seconds"]?.integer,
+      )
+    }
+    return cli
+  }
+
+  static func server(from row: [String: ConfigValue]) -> ToolServer {
+    ToolServer(
+      command: row["command"]?.string ?? "",
+      args: row["args"]?.strings ?? [],
+      environment: row["env"]?.stringTable ?? [:],
+    )
+  }
+
+  static func profile(from row: [String: ConfigValue]) -> Profile {
+    Profile(
+      clis: row["cli"]?.strings ?? [],
+      providers: row["providers"]?.strings ?? [],
+      models: row["models"]?.strings ?? [],
+      cliModels: (row["cli_models"]?.table ?? [:]).compactMapValues(\.strings),
+    )
+  }
+
+  static func retention(from table: [String: ConfigValue]) -> Retention {
+    Retention(
+      liveBytesPerSource: table["live_bytes_per_source"]?.integer,
+      liveBytesTotal: table["live_bytes_total"]?.integer,
+      liveMirrorBytesPerSource: table["live_mirror_bytes_per_source"]?.integer,
+      liveMirrorBytesTotal: table["live_mirror_bytes_total"]?.integer,
+      sealedBytesTotal: table["sealed_bytes_total"]?.integer,
+    )
+  }
+}
+
+extension ConfigValue {
+  /// The strings of an array of strings; nil for anything else.
+  var strings: [String]? {
+    guard let items = array else { return nil }
+    let values = items.compactMap(\.string)
+    return values.count == items.count ? values : nil
+  }
+
+  /// The entries of a table of strings; nil for anything else.
+  var stringTable: [String: String]? {
+    guard let entries = table else { return nil }
+    let values = entries.compactMapValues(\.string)
+    return values.count == entries.count ? values : nil
+  }
+}

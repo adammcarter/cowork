@@ -7,19 +7,6 @@ import Testing
 struct SchemaDescribingTests {
   /// Five lines of schema: one top-level key, a plain table with a dotted key, a
   /// keyed table with a subtable.
-  struct FakeSchema: SchemaDescribing {
-    let version = 7
-    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
-    let tables: [any TableDescribing] = [
-      Table("plain", keys: [Key("dotted.name", .boolean, meaning: "a key with a dot in it")]),
-      Table(
-        "family", kind: .keyed,
-        keys: [Key("top", .string, .required, meaning: "on the row")],
-        subtables: [Table("inner", keys: [Key("deep", .integer, meaning: "beneath the row")])],
-      ),
-    ]
-  }
-
   let schema: any SchemaDescribing = FakeSchema()
 
   @Test func `a table is found by name, and a missing one is nil`() {
@@ -71,5 +58,22 @@ struct SchemaDescribingTests {
     #expect(optional.defaultValue == "x")
     #expect(required.defaultValue == nil)
     #expect(feature.defaultValue == nil)
+  }
+}
+
+// MARK: - Helpers
+
+private extension SchemaDescribingTests {
+  struct FakeSchema: SchemaDescribing {
+    let version = 7
+    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
+    let tables: [any TableDescribing] = [
+      Table("plain", keys: [Key("dotted.name", .boolean, meaning: "a key with a dot in it")]),
+      Table(
+        "family", kind: .keyed,
+        keys: [Key("top", .string, .required, meaning: "on the row")],
+        subtables: [Table("inner", keys: [Key("deep", .integer, meaning: "beneath the row")])],
+      ),
+    ]
   }
 }

@@ -15,6 +15,20 @@ public enum Refusal: Equatable, Sendable {
   case notAURL(at: String, found: String)
   case notACredentialReference(at: String, found: String)
   case unknownIdentifier(at: String, found: String, in: String)
+  // Rules the shape cannot see, found when a checked document is loaded.
+  /// A list that must carry a token does not: `model_args` without `{model}`.
+  case tokenMissing(at: String, token: String)
+  /// `task_delivery = "argv"` but `{task}` is not one whole element of `args`.
+  case taskNotAWholeArgument(at: String)
+  /// A key that only makes sense beside another: `resume_args` needs
+  /// `continuation_field`, `mcp_file` needs `mcp_file_format`.
+  case requires(at: String, other: String)
+  /// Two keys that cannot both be set: `mcp_file` and `mcp_args`.
+  case conflicts(at: String, with: String)
+  /// A count or duration that must be positive is not.
+  case notPositive(at: String, found: Int)
+  /// An environment entry that would change how the program itself runs.
+  case protectedVariable(at: String)
 
   /// The dotted path this refusal is about; empty for the file as a whole.
   public var path: String {
@@ -24,7 +38,10 @@ public enum Refusal: Equatable, Sendable {
     case let .unknownKey(at: path), let .missingKey(at: path): path
     case let .wrongType(at: path, _, _), let .notOneOf(at: path, _, _),
          let .notARelativePath(at: path, _), let .notAURL(at: path, _),
-         let .notACredentialReference(at: path, _), let .unknownIdentifier(at: path, _, _):
+         let .notACredentialReference(at: path, _), let .unknownIdentifier(at: path, _, _),
+         let .tokenMissing(at: path, _), let .taskNotAWholeArgument(at: path),
+         let .requires(at: path, _), let .conflicts(at: path, _), let .notPositive(at: path, _),
+         let .protectedVariable(at: path):
       path
     }
   }
@@ -56,6 +73,18 @@ public enum Refusal: Equatable, Sendable {
         + "it is `\(found)`."
     case let .unknownIdentifier(at: path, found, table):
       "`\(path)` names `\(found)`, which is not declared under `[\(table)]`."
+    case let .tokenMissing(at: path, token):
+      "`\(path)` must carry `\(token)` somewhere in it; it does not."
+    case let .taskNotAWholeArgument(at: path):
+      "`\(path)` must hold `{task}` as one whole element when task_delivery is argv."
+    case let .requires(at: path, other):
+      "`\(path)` needs `\(other)` beside it."
+    case let .conflicts(at: path, with):
+      "`\(path)` cannot be set together with `\(with)`."
+    case let .notPositive(at: path, found):
+      "`\(path)` must be greater than zero; it is \(found)."
+    case let .protectedVariable(at: path):
+      "`\(path)` would change how the program itself runs, and cowork refuses to set it."
     }
   }
 }

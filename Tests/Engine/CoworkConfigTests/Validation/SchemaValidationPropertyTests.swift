@@ -117,6 +117,11 @@ struct SchemaValidationPropertyTests {
   // MARK: Picking something to break
 
   /// A key chosen to break: its full path, the table it sits in, and itself.
+}
+
+// MARK: - Helpers
+
+private extension SchemaValidationPropertyTests {
   struct Pick {
     let path: String
     let table: String

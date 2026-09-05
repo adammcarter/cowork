@@ -10,6 +10,7 @@ struct FixtureCorpusTests {
     #expect(Fixtures.valid.count >= 3)
     #expect(Fixtures.malformed.count >= 5)
     #expect(Fixtures.invalid.count >= 8)
+    #expect(Fixtures.semantic.count >= 5)
   }
 
   @Test(arguments: Fixtures.valid)
@@ -34,8 +35,24 @@ struct FixtureCorpusTests {
     }
   }
 
-  @Test(arguments: Fixtures.invalid)
-  func `every invalid fixture has its expectations beside it`(file: Fixtures.File) throws {
+  @Test(arguments: Fixtures.invalid + Fixtures.semantic)
+  func `every refused fixture has its expectations beside it`(file: Fixtures.File) throws {
     _ = try Fixtures.expectedPaths(for: file)
+  }
+
+  @Test(arguments: Fixtures.valid)
+  func `a valid file loads into a configuration`(file: Fixtures.File) throws {
+    let outcome = try V1Loader().load(reader.read(file.text))
+    #expect(outcome.configuration != nil, "\(outcome.refusals)")
+  }
+
+  @Test(arguments: Fixtures.semantic)
+  func `a semantic fixture passes the shape check and is refused by the loader as listed`(
+    file: Fixtures.File,
+  ) throws {
+    let document = try reader.read(file.text)
+    #expect(KnownSchemas.shipped.refusals(in: document).isEmpty)
+    let refusals = V1Loader().load(document).refusals
+    #expect(try Set(refusals.map(\.path)) == (Fixtures.expectedPaths(for: file)), "\(refusals)")
   }
 }

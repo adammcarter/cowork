@@ -1,0 +1,29 @@
+/// One `[cli.<id>]` row: a program run as a worker, and the whole truth about
+/// how to start it, hand it the task, read its answer and judge it.
+public protocol CLIDescribing: Sendable {
+  var executable: String { get }
+  var args: [String] { get }
+  var modelArgs: [String]? { get }
+  var effortArgs: [String]? { get }
+  var workspaceArgs: [String]? { get }
+  var resumeArgs: [String]? { get }
+  var credential: CredentialReference? { get }
+  var providers: [String] { get }
+  var timeoutSeconds: Int? { get }
+  var attachment: Attachment? { get }
+  var taskDelivery: TaskDelivery { get }
+  var standingFile: String? { get }
+  var standingArgs: [String]? { get }
+  var output: OutputMode { get }
+  var verdict: VerdictRule { get }
+  var continuationField: String? { get }
+  var mcpArgs: [String]? { get }
+  var mcpServerArgs: [String]? { get }
+  var mcpEnvArgs: [String]? { get }
+  var mcpFile: String? { get }
+  var mcpFileFormat: ToolServerFileFormat? { get }
+  var environment: [String: String] { get }
+  var models: (any ModelListingDescribing)? { get }
+  var isolation: (any IsolationDescribing)? { get }
+  var session: (any SessionDescribing)? { get }
+}

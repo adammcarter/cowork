@@ -30,6 +30,10 @@ What that means in practice, to be expanded as the code grows:
   enforces the direction; the protocol keeps it swappable and testable.
 - **Fakes, not mocks.** A test double is a small type adopting the same
   protocol, kept in `TestSupport`, shared by every suite that needs it.
+- **Tests at the top, helpers at the bottom.** A test file opens with its tests;
+  the fixtures, builders and picking functions they lean on sit in a `private
+  extension` of the suite at the end of the file. A reader sees what is proven
+  before how the proof was arranged.
 - **One type per file, named for the type.** A file holds one protocol, struct,
   enum, class or actor and its extensions, and is called what the type is
   called. A nested type that grows past a few lines moves to its own file. A

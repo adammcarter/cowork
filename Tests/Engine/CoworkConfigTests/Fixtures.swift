@@ -6,7 +6,8 @@ import Testing
 /// `valid/` must read and validate with no refusal. `malformed/` must be
 /// refused by the reader. `invalid/` must read, and validate to exactly the
 /// refusal paths listed one per line in the `.refusals` file beside it, where a
-/// blank line names a refusal about the file as a whole.
+/// blank line names a refusal about the file as a whole. `semantic/` passes the
+/// shape check and is refused by the loader, to the paths beside it likewise.
 enum Fixtures {
   struct File: CustomTestStringConvertible {
     let name: String
@@ -34,6 +35,7 @@ enum Fixtures {
   static let valid = files(in: "valid")
   static let malformed = files(in: "malformed")
   static let invalid = files(in: "invalid")
+  static let semantic = files(in: "semantic")
 
   /// The refusal paths an invalid fixture is expected to earn.
   static func expectedPaths(for file: File) throws -> Set<String> {

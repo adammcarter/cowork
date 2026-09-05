@@ -4,18 +4,6 @@ import Testing
 /// The first line of a file names its schema, and the file is validated against
 /// that declaration and no other.
 struct SchemaResolvingTests {
-  struct Old: SchemaDescribing {
-    let version = 1
-    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
-    let tables: [any TableDescribing] = [Table("a", keys: [Key("x", .string, meaning: "m")])]
-  }
-
-  struct New: SchemaDescribing {
-    let version = 2
-    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
-    let tables: [any TableDescribing] = [Table("b", keys: [Key("y", .string, meaning: "m")])]
-  }
-
   let known = KnownSchemas([Old(), New()])
 
   @Test func `a version is found by number, and an unknown one is not`() {
@@ -42,5 +30,21 @@ struct SchemaResolvingTests {
 
   @Test func `the schemas cowork ships are version one alone, for now`() {
     #expect(KnownSchemas.shipped.versions == [1])
+  }
+}
+
+// MARK: - Helpers
+
+private extension SchemaResolvingTests {
+  struct Old: SchemaDescribing {
+    let version = 1
+    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
+    let tables: [any TableDescribing] = [Table("a", keys: [Key("x", .string, meaning: "m")])]
+  }
+
+  struct New: SchemaDescribing {
+    let version = 2
+    let topLevelKeys: [any KeyDescribing] = [Key("schema", .integer, .required, meaning: "v")]
+    let tables: [any TableDescribing] = [Table("b", keys: [Key("y", .string, meaning: "m")])]
   }
 }

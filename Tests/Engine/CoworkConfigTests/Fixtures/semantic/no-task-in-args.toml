@@ -1,0 +1,7 @@
+schema = 1
+[cli.c]
+executable = "/bin/c"
+args = ["-p"]
+task_delivery = "argv"
+output = "raw"
+verdict = "exit_code"
