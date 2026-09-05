@@ -1,6 +1,11 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+/// A warning is an error, in every target, from the first line. A warning that
+/// is allowed to stand teaches everyone to stop reading them, and then the one
+/// that mattered is lost in the noise.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
 /// The package is filled one feature at a time. The single target here exists so
 /// there is something for Xcode to open and for the first red test to import; it
 /// is replaced, not extended, when the first feature lands.
@@ -8,7 +13,7 @@ let package = Package(
   name: "cowork",
   platforms: [.macOS(.v14)],
   targets: [
-    .target(name: "Cowork"),
-    .testTarget(name: "CoworkTests", dependencies: ["Cowork"]),
+    .target(name: "Cowork", swiftSettings: strict),
+    .testTarget(name: "CoworkTests", dependencies: ["Cowork"], swiftSettings: strict),
   ],
 )
