@@ -43,13 +43,13 @@ let package = Package(
 
     // Shared by every suite that needs it: a seeded generator, hostile strings.
     .target(
-      name: "TestSupport", dependencies: ["CoworkConfig"], path: "Tests/TestSupport",
-      swiftSettings: strict,
+      name: "TestSupport", dependencies: ["CoworkConfig", "CoworkRecords"],
+      path: "Tests/TestSupport", swiftSettings: strict,
     ),
 
     // Load and soak. Opt-in through COWORK_STRESS=1; the gate skips it otherwise.
     .testTarget(
-      name: "CoworkStress", dependencies: ["CoworkConfig", "TestSupport"],
+      name: "CoworkStress", dependencies: ["CoworkConfig", "CoworkRecords", "TestSupport"],
       path: "Tests/CoworkStress", swiftSettings: strict,
     ),
   ],

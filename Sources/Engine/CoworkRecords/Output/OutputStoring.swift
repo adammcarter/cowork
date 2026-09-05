@@ -1,0 +1,23 @@
+import Foundation
+
+/// Where what a worker writes is kept. Beside its record; live while it runs,
+/// sealed at the ending, swept when the sealed total passes its ceiling.
+public protocol OutputStoring: Sendable {
+  /// Appends bytes to one stream of a running dispatch, trimming the oldest
+  /// bytes when a live ceiling is passed. Refuses a sealed dispatch.
+  func append(
+    _ data: Data,
+    to stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure)
+  /// What is kept of one stream. Empty for a dispatch that wrote nothing.
+  func read(_ stream: WorkerStream, of id: DispatchID) async throws(OutputStoreFailure)
+    -> CapturedOutput
+  /// Closes both streams for good. Refuses a second sealing.
+  func seal(_ id: DispatchID) async throws(OutputStoreFailure)
+  /// Bytes of sealed output kept, across every dispatch.
+  func sealedBytes() async throws(OutputStoreFailure) -> Int
+  /// Removes the oldest sealed outputs until the total is within the ceiling.
+  /// Answers the dispatches whose output went. Running output is never swept.
+  func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID]
+}

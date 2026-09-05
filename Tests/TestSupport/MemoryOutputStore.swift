@@ -1,0 +1,117 @@
+import CoworkRecords
+import Foundation
+
+/// `OutputStoring` in memory, with the same ceilings and the same refusals as
+/// the file store. It knows which dispatches exist through the record store it
+/// is given, as the file store knows through the directories.
+public actor MemoryOutputStore: OutputStoring {
+  private struct Kept {
+    var bytes: [WorkerStream: Data] = [:]
+    var dropped: [WorkerStream: Int] = [:]
+    var sealedAt: Date?
+    var sealedBytes = 0
+  }
+
+  private let records: MemoryRecordStore
+  private let ceilings: OutputCeilings
+  private var kept: [DispatchID: Kept] = [:]
+
+  public init(records: MemoryRecordStore, ceilings: OutputCeilings = .none) {
+    self.records = records
+    self.ceilings = ceilings
+  }
+
+  public func append(
+    _ data: Data,
+    to stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {
+    guard await records.read(id) != nil else { throw .noSuchDispatch(id) }
+    var entry = kept[id] ?? Kept()
+    guard entry.sealedAt == nil else { throw .alreadySealed(id) }
+    entry.bytes[stream, default: Data()].append(data)
+    if let ceiling = ceilings.liveBytesPerSource {
+      entry.dropped[stream, default: 0] += Self.trim(
+        &entry.bytes[stream, default: Data()],
+        to: ceiling,
+      )
+    }
+    kept[id] = entry
+    enforceLiveTotal()
+  }
+
+  public func read(_ stream: WorkerStream, of id: DispatchID) -> CapturedOutput {
+    let entry = kept[id] ?? Kept()
+    return CapturedOutput(
+      bytes: entry.bytes[stream] ?? Data(), droppedBytes: entry.dropped[stream] ?? 0,
+      sealed: entry.sealedAt != nil,
+    )
+  }
+
+  public func seal(_ id: DispatchID) async throws(OutputStoreFailure) {
+    guard await records.read(id) != nil else { throw .noSuchDispatch(id) }
+    var entry = kept[id] ?? Kept()
+    guard entry.sealedAt == nil else { throw .alreadySealed(id) }
+    entry.sealedAt = Date()
+    entry.sealedBytes = entry.bytes.values.reduce(0) { $0 + $1.count }
+    kept[id] = entry
+  }
+
+  public func sealedBytes() -> Int {
+    kept.values.filter { $0.sealedAt != nil }.reduce(0) { $0 + $1.sealedBytes }
+  }
+
+  public func sweepSealed() -> [DispatchID] {
+    guard let ceiling = ceilings.sealedBytesTotal else { return [] }
+    var sealed = kept.filter { $0.value.sealedAt != nil && $0.value.sealedBytes > 0 }
+      .sorted { ($0.value.sealedAt ?? .distantPast, $0.key.value) < (
+        $1.value.sealedAt ?? .distantPast,
+        $1.key.value,
+      ) }
+    var total = sealed.reduce(0) { $0 + $1.value.sealedBytes }
+    var removed: [DispatchID] = []
+    while total > ceiling, !sealed.isEmpty {
+      let (id, entry) = sealed.removeFirst()
+      var emptied = entry
+      emptied.bytes = [:]
+      emptied.dropped = Dictionary(uniqueKeysWithValues: WorkerStream.allCases.map { ($0, -1) })
+      emptied.sealedBytes = 0
+      kept[id] = emptied
+      total -= entry.sealedBytes
+      removed.append(id)
+    }
+    return removed
+  }
+
+  private func enforceLiveTotal() {
+    guard let ceiling = ceilings.liveBytesTotal else { return }
+    while true {
+      var total = 0
+      var largest: (DispatchID, WorkerStream)?
+      var largestSize = 0
+      for (id, entry) in kept where entry.sealedAt == nil {
+        for (stream, bytes) in entry.bytes {
+          total += bytes.count
+          if bytes.count > largestSize {
+            largestSize = bytes.count
+            largest = (id, stream)
+          }
+        }
+      }
+      guard total > ceiling, let (id, stream) = largest, var entry = kept[id] else { return }
+      let keep = max(0, largestSize - (total - ceiling))
+      entry.dropped[stream, default: 0] += Self.trim(
+        &entry.bytes[stream, default: Data()],
+        to: keep,
+      )
+      kept[id] = entry
+    }
+  }
+
+  private static func trim(_ bytes: inout Data, to ceiling: Int) -> Int {
+    guard bytes.count > ceiling else { return 0 }
+    let dropped = bytes.count - ceiling
+    bytes = Data(bytes.suffix(ceiling))
+    return dropped
+  }
+}
