@@ -280,6 +280,14 @@ public enum MonitorDirective {
 
     public static func run(arguments: [String]) -> Int32 {
         guard case let .invocation(asked) = MonitorInvocation.parse(arguments) else { return 64 }
+        return run(asked)
+    }
+
+    /// The command, already decided. The binary arrives here through the
+    /// declared verb, which has said its own usage fault out loud before this
+    /// is reached; `run(arguments:)` above is the same path for a caller holding
+    /// only words.
+    public static func run(_ asked: MonitorInvocation) -> Int32 {
 
         let root = URL(fileURLWithPath: asked.root)
         var ids: [DispatchID] = []

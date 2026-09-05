@@ -1,0 +1,61 @@
+schema_version: 1
+# THE COMMAND LINE.
+#
+# Five verbs — monitor, stdio, serve, worker, connect — and the flags the monitor
+# takes. They are declared rather than matched, so the one declaration that
+# parses a command also describes it: help is real, and a refusal says what was
+# wrong instead of only that something was.
+feature:
+  id: command_line
+  name: The command line explains itself
+  summary: >-
+    Every verb and flag cowork takes is declared in one place. Asking for help
+    is answered, not refused; a mistake is refused by name on stderr with the
+    usage exit code; and the words cowork mints into its own answers keep parsing
+    exactly as they did.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: command_line.the_command_line_explains_itself
+    title: Help is an answer and a mistake is refused by name, with the same exit codes as before
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [traced, decided, command-line]
+    extensions:
+      cowork.dev/provenance:
+        origin: traced
+        strength: decided
+        sources:
+          - {kind: measurement, ref: "2026-09-05: `cowork monitor --help` printed nothing and exited 64; a monitor missing `--records` exited 64 with no words"}
+    actor: A person or script running cowork by hand
+    intent: Learn what cowork takes without reading source, and be told what was wrong when a command is refused.
+    preconditions:
+      - The built binary is on the path the caller runs.
+    trigger: The caller runs cowork with --help, an unknown verb, or a monitor command missing something it needs.
+    scenarios:
+      - id: command_line.the_command_line_explains_itself.main
+        kind: steps
+        steps:
+          - Run cowork --help and cowork monitor --help.
+          - Run cowork with a verb it does not know.
+          - Run a monitor command missing its records root, and one with a flag said twice.
+    observable_outcomes:
+      - Help exits 0 and names every verb; the monitor's help names every flag.
+      - An unknown verb exits 64 and the refusal on stderr names the word; nothing is written to stdout.
+      - A monitor missing its records root, or saying a flag twice, exits 64 and stderr names the flag.
+      - Every command cowork mints into its own answers parses to the same value it did before.
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: live_demo
+          required_verifiers: [journey]
+          minimum_count: 1
+    approval_policy:
+      mode: none
