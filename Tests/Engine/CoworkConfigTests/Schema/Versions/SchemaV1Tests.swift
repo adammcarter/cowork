@@ -136,14 +136,15 @@ struct SchemaV1Tests {
     #expect(schema.key(at: "provider.kind")?.type == .oneOf(["openai_compatible", "anthropic"]))
   }
 
-  @Test func `a cli row has env, models, isolate and session beneath it`() {
-    #expect(schema.table("cli")?.subtables.map(\.name) == ["env", "models", "isolate", "session"])
+  @Test func `a cli row has models, isolate and session beneath it, and env as a table`() {
+    #expect(schema.table("cli")?.subtables.map(\.name) == ["models", "isolate", "session"])
+    #expect(schema.key(at: "cli.env")?.type == .table(of: .string))
   }
 
   @Test func `a tool server has a command nothing can override, and an env table`() {
     #expect(schema.key(at: "mcp.command")?.type == .path)
     #expect(schema.key(at: "mcp.command")?.requirement == .required)
-    #expect(schema.table("mcp")?.subtables.map(\.name) == ["env"])
+    #expect(schema.key(at: "mcp.env")?.type == .table(of: .string))
   }
 
   @Test func `a credential is a reference, never a value`() {

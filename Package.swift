@@ -6,18 +6,26 @@ import PackageDescription
 /// that mattered is lost in the noise.
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
-/// The package is filled one feature at a time. The single target here exists so
+/// The package is filled one feature at a time. The `Cowork` target exists so
 /// there is something for Xcode to open and for the first red test to import; it
 /// is replaced, not extended, when the first feature lands.
 let package = Package(
   name: "cowork",
   platforms: [.macOS(.v14)],
+  dependencies: [
+    // The one TOML reader, behind DocumentReading; nothing else imports it.
+    .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),
+  ],
   targets: [
     .target(name: "Cowork", swiftSettings: strict),
     .testTarget(name: "CoworkTests", dependencies: ["Cowork"], swiftSettings: strict),
 
     // The engine. Config is first because everything above it reads it.
-    .target(name: "CoworkConfig", path: "Sources/Engine/CoworkConfig", swiftSettings: strict),
+    .target(
+      name: "CoworkConfig",
+      dependencies: [.product(name: "TOML", package: "swift-toml")],
+      path: "Sources/Engine/CoworkConfig", swiftSettings: strict,
+    ),
     .testTarget(
       name: "CoworkConfigTests", dependencies: ["CoworkConfig"],
       path: "Tests/Engine/CoworkConfigTests", swiftSettings: strict,

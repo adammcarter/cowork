@@ -136,9 +136,14 @@ public struct SchemaV1: SchemaDescribing {
         "mcp_file_format", .oneOf(["mcp_servers_json", "mcp_servers_toml"]),
         meaning: "Required with mcp_file.",
       ),
+      // The worker's environment.
+      Key(
+        "env", .table(of: .string),
+        meaning: "Placed in the worker's environment. Tokens are filled. Protected variables "
+          + "and secret-shaped values are refused by name.",
+      ),
     ],
     subtables: [
-      Table("env", keys: []),
       Table("models", keys: [
         Key(
           "source", .oneOf(["command_output", "stdio_jsonrpc_model_list"]), .required,
@@ -182,8 +187,12 @@ public struct SchemaV1: SchemaDescribing {
         meaning: "The server program. Never substituted, never overridable from a dispatch.",
       ),
       Key("args", .stringList, meaning: "Tokens are filled. Never overridable from a dispatch."),
+      Key(
+        "env", .table(of: .string),
+        meaning: "The server's environment. Tokens are filled. A dispatch may override any "
+          + "entry except protected or secret-shaped ones.",
+      ),
     ],
-    subtables: [Table("env", keys: [])],
   )
 
   private static let profile = Table("profile", kind: .keyed, keys: [
@@ -193,7 +202,7 @@ public struct SchemaV1: SchemaDescribing {
       meaning: "The endpoints this profile may dispatch.",
     ),
     Key("models", .stringList, meaning: "The models this profile may name."),
-    Key("cli_models", .stringTable, meaning: "Per-row model lists."),
+    Key("cli_models", .table(of: .stringList), meaning: "Per-row model lists."),
   ])
 
   private static let retention = Table("retention", keys: [
