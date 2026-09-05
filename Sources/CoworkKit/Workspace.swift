@@ -38,6 +38,23 @@ public struct ResolvedWorkspace: Equatable, Sendable {
     /// descriptor.
     let directory: OpenDirectory?
 
+    /// The path AS THE KERNEL SPELLS IT — `/private/var/…` where `path` says
+    /// `/var/…` — which is the only spelling to hand a worker.
+    ///
+    /// Measured 2026-09-05 with grok: the worker is started INSIDE the
+    /// directory through a held descriptor, so its own cwd is the real path,
+    /// while `{workspace}` was filled from `path`, the standardized spelling
+    /// that drops `/private`. Grok compared the two, took them for different
+    /// projects, and ignored the servers file cowork had written into its
+    /// directory. Same directory, two names; a harness is entitled to expect
+    /// one. Falls back to `path` when the kernel cannot resolve it, which is
+    /// the spelling every reader already had.
+    public var canonicalPath: String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
+        guard realpath(path, &buffer) != nil else { return path }
+        return String(cString: buffer)
+    }
+
     public init(path: String, identity: FileIdentity) {
         self.init(path: path, identity: identity, directory: nil)
     }

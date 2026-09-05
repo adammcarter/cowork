@@ -179,8 +179,14 @@ struct TheUsersOwnFileProducesTheWorkerJourney {
             try ending(dispatching: "where", to: "untold", in: granted.path,
                        configured: environment).ending.text)
 
-        #expect(told.contains("args=[where --cwd \(canonical)]"),
-                "the flag the row declared, with the directory after it")
+        // The directory as the worker's own `pwd` spells it — the kernel's
+        // spelling, `/private/var/…`, since 2026-09-05. The journey prints
+        // both on one line, and they must agree: grok took a `--cwd` spelled
+        // one way and a cwd spelled the other for two different projects.
+        let standingIn = try #require(told.split(separator: "\n")
+            .first { $0.hasPrefix("pwd=[") }.map { String($0.dropFirst("pwd=[".count).dropLast()) })
+        #expect(told.contains("args=[where --cwd \(standingIn)]"),
+                "the flag the row declared, with the directory the worker is standing in after it: \(told)")
         #expect(!untold.contains("--cwd"),
                 "a row spawned in its workspace already is told nothing extra")
         #expect(real(directory(reportedIn: told)) == real(granted.path))

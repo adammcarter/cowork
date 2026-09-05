@@ -59,8 +59,13 @@ struct DescriptorWideningTests {
 
         let invocation = Invocation.building("work", with: descriptor, in: workspace)
 
-        #expect(invocation.arguments == ["run", "-C", path],
+        // As the KERNEL spells it since 2026-09-05 — `/private/tmp/x` for a
+        // `/tmp/x` that exists — because that is the directory the worker is
+        // standing in, and grok took the two spellings for two projects. A
+        // path the kernel cannot resolve is passed through exactly as given.
+        #expect(invocation.arguments == ["run", "-C", workspace.canonicalPath],
                 "one element in, one element out — a path is data exactly as a task is")
+        #expect(invocation.arguments.count == 3)
     }
 
     @Test(arguments: ["prefix{workspace}", "{workspace}suffix", "a {workspace} b", "{WORKSPACE}"])

@@ -230,7 +230,12 @@ struct AFollowUpIsANewDispatchNotAnAmendmentJourney {
         let handed = (try String(contentsOfFile: argv, encoding: .utf8))
             .split(separator: "\n", omittingEmptySubsequences: false)
             .dropLast().map(String.init)
-        #expect(handed == ["run", continuing, "--cwd", place, "--resume", handle],
+        // `place` as the kernel spells it, since 2026-09-05: the worker is
+        // handed the directory it is standing in, `/private/var/…`, not the
+        // standardized spelling the journey minted it under.
+        var real = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
+        let standingIn = realpath(place, &real).map { String(cString: $0) } ?? place
+        #expect(handed == ["run", continuing, "--cwd", standingIn, "--resume", handle],
                 """
                 the row's own arguments, then the workspace flags, then the resume flags — \
                 and the handle immediately after the flag that introduces it, never a flag \

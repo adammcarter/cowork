@@ -665,6 +665,20 @@ kind     = "openai_compatible"
 #   LEDGER_AUTHOR = "{model}"
 # `{task}` is deliberately not among them: the brief goes where the row says.
 #
+# A HARNESS THAT READS ITS SERVERS FROM A FILE IN ITS OWN DIRECTORY — cursor and
+# grok, which have no flag for one — is told where and in what shape, and cowork
+# writes that file per dispatch and removes it at settlement:
+#   [cli.cursor]
+#   mcp_file        = ".cursor/mcp.json"
+#   mcp_file_format = "mcp_servers_json"
+#   [cli.grok]
+#   mcp_file        = ".grok/config.toml"
+#   mcp_file_format = "mcp_servers_toml"
+# Only ever into a workspace cowork PROVISIONED. A dispatch that names a server on
+# such a row into a caller's own tree is refused by name — a `.cursor/mcp.json`
+# in a repository is a file that gets committed. `backend_list` shows the path as
+# `tool-servers-file` so a caller can see it before choosing.
+#
 # There is one server you never declare: `worker`, this binary in its worker
 # mode, through which a worker speaks to its parent (tell_parent, ask_parent,
 # finish). Every worker on a row that can carry a server is handed it without

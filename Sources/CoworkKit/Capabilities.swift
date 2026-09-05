@@ -338,6 +338,11 @@ public struct Capabilities: Sendable {
                 // CLI row can be handed a tool server, so an endpoint row states
                 // nothing rather than a word about a thing it has not.
                 .init("tool-servers", .string),
+                // Only for a row whose harness reads its servers from a file in
+                // its own directory: the relative path it reads, which is also
+                // the sign that tool servers on this row need a provisioned
+                // workspace.
+                .init("tool-servers-file", .string),
                 .init("interactive", .string, required: true),
                 .init("resume", .string, required: true),
                 .init("session-driver-display", .string),
@@ -468,7 +473,13 @@ public struct Capabilities: Sendable {
             // declares no `mcp_*` fragment is refused, so a caller choosing a
             // backend has to be able to see it BEFORE it names one.
             Self.toolServers(descriptor.takesToolServers ? .accepted : .notDeclared),
-        ]
+        ] + (descriptor.mcpFile.map {
+            // HOW this row is handed them, when it is by a file its harness reads
+            // from its own directory: that route works only into a workspace
+            // cowork provisioned, and a caller choosing this row for a dispatch
+            // into its own tree has to be able to see that before naming one.
+            [Self.toolServersFile($0)]
+        } ?? [])
             // WHICH PROVIDERS this harness fronts, and only for a row that
             // fronts any. Read exactly as the model and the effort beside it
             // and for their reason: naming a provider this row does not front
@@ -681,6 +692,10 @@ public struct Capabilities: Sendable {
     /// vocabulary because the question is the same one: may a caller name this.
     private static func toolServers(_ servers: Model) -> Answer.Entry {
         .field("tool-servers", .exact(servers.rawValue))
+    }
+
+    private static func toolServersFile(_ path: String) -> Answer.Entry {
+        .field("tool-servers-file", .exact(path))
     }
 
     private static func standing(_ standing: Standing) -> [Answer.Entry] {

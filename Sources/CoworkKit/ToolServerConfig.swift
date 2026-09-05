@@ -30,6 +30,17 @@ import Foundation
 /// directory, minted from an identifier nobody supplies, so an orphan left by a
 /// SIGKILLed station is unreachable by any other dispatch and goes when the
 /// dispatch's records go.
+/// The shapes a servers file may take. Two renderings of the same universal
+/// server — a command, its arguments, its environment — for the two harnesses
+/// that read a file from their own directory rather than take a flag.
+public enum ToolServerFileFormat: String, Equatable, Sendable, CaseIterable {
+    /// `{"mcpServers": {...}}` — what cursor reads from `.cursor/mcp.json`, and
+    /// the same document claude is pointed at through `--mcp-config`.
+    case mcpServersJSON = "mcp_servers_json"
+    /// `[mcp_servers.<name>]` tables — what grok reads from `.grok/config.toml`.
+    case mcpServersTOML = "mcp_servers_toml"
+}
+
 enum ToolServerConfig {
 
     /// The enclosure and the one name cowork ever gives this file. A name is
@@ -75,6 +86,68 @@ enum ToolServerConfig {
         // Strings in, strings out: a throw here would mean Foundation itself is
         // broken rather than a value being unencodable.
         return Array(try! encoder.encode(Document(mcpServers: entries)))
+    }
+
+    /// The same servers in the shape a harness wants.
+    static func document(for servers: [(name: String, server: ToolServer)],
+                         as format: ToolServerFileFormat) -> [UInt8] {
+        switch format {
+        case .mcpServersJSON: return document(for: servers)
+        case .mcpServersTOML: return toml(for: servers)
+        }
+    }
+
+    /// `[mcp_servers.<name>]` tables, one per server, names and keys sorted so
+    /// one set of servers is one file twice running. Values are TOML basic
+    /// strings with the four escapes that matter — backslash, quote, newline,
+    /// control characters — so a value can never open a second key.
+    private static func toml(for servers: [(name: String, server: ToolServer)]) -> [UInt8] {
+        var out = ""
+        for (name, server) in servers.sorted(by: { $0.name < $1.name }) {
+            out += "[mcp_servers.\(name)]\n"
+            out += "command = \(tomlString(server.command))\n"
+            out += "args = [" + server.arguments.map(tomlString).joined(separator: ", ") + "]\n"
+            out += "enabled = true\n"
+            if !server.environment.isEmpty {
+                out += "\n[mcp_servers.\(name).env]\n"
+                for key in server.environment.keys.sorted() {
+                    out += "\(key) = \(tomlString(server.environment[key] ?? ""))\n"
+                }
+            }
+            out += "\n"
+        }
+        return Array(out.utf8)
+    }
+
+    private static func tomlString(_ value: String) -> String {
+        var escaped = ""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\\": escaped += "\\\\"
+            case "\"": escaped += "\\\""
+            case "\n": escaped += "\\n"
+            case "\r": escaped += "\\r"
+            case "\t": escaped += "\\t"
+            case let c where c.value < 0x20 || c.value == 0x7F:
+                escaped += String(format: "\\u%04X", c.value)
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
+        return "\"" + escaped + "\""
+    }
+
+    /// Claim the file a FILE-READING harness looks for, inside the worker's own
+    /// directory, and write it — or say why not. `path` is `<dir>/<file>`,
+    /// validated at load; the directory is the enclosure `CarriedFile` seals.
+    static func claiming(_ servers: [(name: String, server: ToolServer)],
+                         as format: ToolServerFileFormat, at path: String,
+                         in workspace: URL) -> CarriedFile.Claiming {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2 else {
+            return .refused("\(path) is not <directory>/<file>, which is the only shape a servers file may have")
+        }
+        return CarriedFile.claiming(document(for: servers, as: format), named: parts[1],
+                                    inside: parts[0], under: workspace)
     }
 
     /// Claim this dispatch's config file and write it, or say why not.
