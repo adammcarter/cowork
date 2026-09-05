@@ -1,7 +1,7 @@
 # swiftformat — run by .githooks/pre-commit on staged Swift files, and by
 # `swiftformat .` for the whole tree. Formatting is not reviewed; it is applied.
 --swiftversion 6.2
---indent 4
+--indent 2
 --maxwidth 100
 --wraparguments before-first
 --wrapparameters before-first
