@@ -1,0 +1,35 @@
+/// Strings that have broken parsers before. Every suite that takes text from a
+/// file or a caller runs its rules over these as well as over friendly input.
+public enum Hostile {
+  public static let strings: [String] = [
+    "",
+    " ",
+    "\n",
+    "\r\n",
+    "\t",
+    "\0",
+    "a\0b",
+    "\u{1}\u{2}\u{1F}",
+    "\u{7F}",
+    "\u{200B}zero width",
+    "\u{202E}right to left",
+    "e\u{301}combining",
+    "λ 日本語 🙂",
+    "\u{FFFD}",
+    "\u{10FFFF}",
+    "'single'",
+    "\"double\"",
+    "back\\slash",
+    "$(touch /tmp/never)",
+    "`backtick`",
+    "{model} {task} {workspace}",
+    "..",
+    "../../etc/passwd",
+    "/",
+    "//",
+    "a/",
+    String(repeating: "x", count: 10000),
+    String(repeating: "🙂", count: 1000),
+    String(repeating: "\n", count: 100),
+  ]
+}

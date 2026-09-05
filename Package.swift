@@ -27,8 +27,24 @@ let package = Package(
       path: "Sources/Engine/CoworkConfig", swiftSettings: strict,
     ),
     .testTarget(
-      name: "CoworkConfigTests", dependencies: ["CoworkConfig"],
-      path: "Tests/Engine/CoworkConfigTests", swiftSettings: strict,
+      name: "CoworkConfigTests", dependencies: ["CoworkConfig", "TestSupport"],
+      path: "Tests/Engine/CoworkConfigTests",
+      // Real files, one case each: valid/, malformed/, invalid/ with the
+      // refusal paths each earns beside it.
+      resources: [.copy("Fixtures")],
+      swiftSettings: strict,
+    ),
+
+    // Shared by every suite that needs it: a seeded generator, hostile strings.
+    .target(
+      name: "TestSupport", dependencies: ["CoworkConfig"], path: "Tests/TestSupport",
+      swiftSettings: strict,
+    ),
+
+    // Load and soak. Opt-in through COWORK_STRESS=1; the gate skips it otherwise.
+    .testTarget(
+      name: "CoworkStress", dependencies: ["CoworkConfig", "TestSupport"],
+      path: "Tests/CoworkStress", swiftSettings: strict,
     ),
   ],
 )

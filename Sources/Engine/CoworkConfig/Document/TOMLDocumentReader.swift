@@ -5,6 +5,9 @@ public struct TOMLDocumentReader: DocumentReading {
   public init() {}
 
   public func read(_ text: String) throws(Malformed) -> [String: ConfigValue] {
+    // Depth is judged before the parser runs: the parser recurses, and a
+    // hostile file could otherwise take the process down rather than be refused.
+    try NestingGuard.check(text)
     do {
       return try TOMLDecoder().decode([String: ConfigValue].self, from: text)
     } catch {

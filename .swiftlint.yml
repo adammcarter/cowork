@@ -42,6 +42,9 @@ disabled_rules:
   - vertical_whitespace
   # Test names are sentences in backticks and read best long.
   - identifier_name
+  # `String(decoding:as:)` is the right call for bytes a program or a fuzzer
+  # produced: it never fails and shows a bad byte as U+FFFD.
+  - optional_data_string_conversion
 
 line_length:
   warning: 100

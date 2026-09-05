@@ -1,0 +1,167 @@
+# SCHEMA VERSION
+
+schema = 1
+
+
+
+# GENERAL
+
+[general]
+workers.attachment = "detached"
+
+
+
+# PROVIDERS
+
+# Dispatch id: nvidia/<model>.
+[provider.nvidia]
+kind       = "openai_compatible"
+base_url   = "https://integrate.api.nvidia.com"
+credential = "env:NVIDIA_API_KEY"
+
+
+[provider.omlx]
+kind       = "openai_compatible"
+base_url   = "http://192.168.64.1:8062"
+credential = "env:OMLX_API_KEY"
+
+
+# Dispatch id: qwen/<model>.
+[provider.qwen]
+kind       = "openai_compatible"
+base_url   = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode"
+credential = "env:ALIBABA_TOKEN_PLAN_API_KEY"
+
+
+
+# CLI
+
+[cli.claude]
+executable         = "~/.local/bin/claude"
+args               = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--allowed-tools", "Read", "Write", "Edit", "Bash", "--strict-mcp-config"]
+model_args         = ["--model", "{model}"]
+effort_args        = ["--effort", "{effort}"]
+credential         = "env:CLAUDE_CODE_OAUTH_TOKEN"
+standing_file      = "{workspace}/.cowork-standing.md"
+standing_args      = ["--append-system-prompt-file", "{standing_file}"]
+task_delivery      = "stdin_json_stream_user"
+output             = "stream_json_result"
+continuation_field = "session_id"
+resume_args        = ["--resume", "{resume}"]
+verdict            = "declared_result"
+mcp_args           = ["--mcp-config", "{mcp_config}"]
+mcp_server_args    = ["--allowed-tools", "mcp__{mcp_name}"]
+
+
+[cli.codex]
+executable         = "~/.local/bin/codex"
+args               = ["exec", "--json", "--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
+model_args         = ["-m", "{model}"]
+effort_args        = ["-c", "model_reasoning_effort={effort}"]
+task_delivery      = "stdin_raw"
+workspace_args     = ["-C", "{workspace}"]
+resume_args        = ["resume", "{resume}"]
+continuation_field = "thread_id"
+output             = "stream_json_result"
+verdict            = "exit_code"
+mcp_server_args    = ["-c", "mcp_servers.{mcp_name}.command={mcp_command}", "-c", "mcp_servers.{mcp_name}.args={mcp_arguments}"]
+mcp_env_args       = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+
+  [cli.codex.models]
+  source = "stdio_jsonrpc_model_list"
+  args   = ["app-server"]
+
+  # A throwaway home carrying only the auth file, removed on every exit.
+  [cli.codex.isolate]
+  var  = "CODEX_HOME"
+  seed = "~/.codex/auth.json"
+
+
+[cli.cursor]
+executable         = "~/.local/bin/cursor-agent"
+args               = ["-p", "{task}", "--output-format", "stream-json", "--force", "--approve-mcps"]
+model_args         = ["--model", "{model}"]
+task_delivery      = "argv"
+resume_args        = ["--resume", "{resume}"]
+output             = "stream_json_result"
+continuation_field = "session_id"
+verdict            = "declared_result"
+credential         = "env:CURSOR_API_KEY"
+mcp_file           = ".cursor/mcp.json"
+mcp_file_format    = "mcp_servers_json"
+
+  [cli.cursor.models]
+  source = "command_output"
+  args   = ["--list-models"]
+
+
+[cli.grok]
+executable         = "/opt/homebrew/bin/grok"
+args               = ["-p", "{task}", "--output-format", "streaming-messages-json", "--no-auto-update", "--always-approve", "--trust"]
+model_args         = ["-m", "{model}"]
+effort_args        = ["--reasoning-effort", "{effort}"]
+task_delivery      = "argv"
+workspace_args     = ["--cwd", "{workspace}"]
+resume_args        = ["-r", "{resume}"]
+output             = "stream_json_result"
+continuation_field = "session_id"
+verdict            = "declared_result"
+mcp_file           = ".grok/config.toml"
+mcp_file_format    = "mcp_servers_toml"
+
+  [cli.grok.models]
+  source = "command_output"
+  args   = ["models"]
+
+  # Keeps this host's MCP servers, cowork included, out of the worker.
+  [cli.grok.env]
+  GROK_CLAUDE_MCPS_ENABLED = "false"
+
+
+[cli.opencode]
+executable         = "/opt/homebrew/bin/opencode"
+args               = ["run", "--format", "json", "--auto", "{task}"]
+model_args         = ["-m", "{model}"]
+effort_args        = ["--variant", "{effort}"]
+task_delivery      = "argv"
+workspace_args     = ["--dir", "{workspace}"]
+resume_args        = ["--session", "{resume}"]
+continuation_field = "sessionID"
+output             = "raw"
+verdict            = "exit_code"
+providers          = ["nvidia", "omlx"]
+
+  [cli.opencode.models]
+  source = "command_output"
+  args   = ["models"]
+
+
+
+# MCP
+
+[mcp.oracle]
+command = "/opt/homebrew/bin/node"
+args    = ["/opt/homebrew/bin/oracle"]
+
+  [mcp.oracle.env]
+  ORACLE_AGENT      = "{model}"
+  ORACLE_TRUST_MODE = "unsigned-dev"
+  ORACLE_SCOPE      = "default"
+
+
+[mcp.xcode]
+command = "/Users/adamcarter/.local/bin/xcode-mcp-bridge"
+
+
+[mcp.asset]
+command = "/Users/adamcarter/.local/bin/pokemon-asset-tools"
+args    = ["--stdio"]
+
+
+[mcp.albus]
+command = "/Users/adamcarter/.local/bin/albus-mcp"
+
+
+[mcp.use-cases]
+command = "/opt/homebrew/bin/node"
+args    = ["/Users/adamcarter/.claude/plugins/cache/use-cases/use-cases/0.6.0/packages/mcp/dist/index.js"]
