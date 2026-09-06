@@ -8,15 +8,20 @@ public struct InvocationRequest: Equatable, Sendable {
   public let workspace: String?
   /// The handle from an earlier dispatch, for a follow-up.
   public let resume: String?
+  /// Whether the dispatch supplies standing text. A row's standing file and its
+  /// args are used only when there is text to write; declaring them is not
+  /// asking for them.
+  public let hasStandingText: Bool
 
   public init(
     task: String, model: String? = nil, effort: String? = nil, workspace: String? = nil,
-    resume: String? = nil,
+    resume: String? = nil, hasStandingText: Bool = false,
   ) {
     self.task = task
     self.model = model
     self.effort = effort
     self.workspace = workspace
     self.resume = resume
+    self.hasStandingText = hasStandingText
   }
 }

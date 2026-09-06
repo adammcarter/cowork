@@ -1,0 +1,39 @@
+//: @use-case:workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order
+import CoworkConfig
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWorkers
+
+/// Exit 0 settles as succeeded, non-zero as failed with the status; output is
+/// sealed after the ending is written, never before.
+@Suite("workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order")
+struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
+  @Test(arguments: [(Int32(0), DispatchState.succeeded), (3, .failed), (127, .failed)])
+  func `an exit status becomes the ending`(status: Int32, state: DispatchState) async throws {
+    let stage = LaunchStage(script: .init(ending: .exited(status)))
+    let ending = try await (stage.launch()).settled()
+    #expect(ending.state == state)
+    #expect(ending.exitStatus == status)
+    #expect(await stage.records.read(stage.id)?.ending == ending)
+    #expect(await stage.output.read(.stdout, of: stage.id).sealed)
+  }
+
+  @Test func `the ending is written before the output is sealed`() async throws {
+    let stage = LaunchStage(script: .init(stdout: Data("x".utf8)))
+    let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
+    let launcher = Launcher(
+      configuration: Configuration(
+        schemaVersion: 1, general: General(attachment: .attached),
+        clis: ["c": LaunchStage.minimalRow()],
+      ),
+      records: observer, output: observer, spawner: stage.spawner,
+      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork", files: stage.files,
+    )
+    _ = try await (launcher.launch(stage.request(), as: "c")).settled()
+    #expect(await observer.order == ["end", "seal"])
+  }
+}
+
+//: @use-case:end workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order

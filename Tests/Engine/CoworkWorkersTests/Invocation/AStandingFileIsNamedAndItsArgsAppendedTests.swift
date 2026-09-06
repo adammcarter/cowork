@@ -16,7 +16,7 @@ struct AStandingFileIsNamedAndItsArgsAppendedTests {
     row.standingArgs = ["--append-system-prompt-file", "{standing_file}"]
     let line = try builder.build(
       row,
-      for: InvocationRequest(task: "t", workspace: "/private/var/w"),
+      for: InvocationRequest(task: "t", workspace: "/private/var/w", hasStandingText: true),
     )
     #expect(line.standingFile == "/private/var/w/.cowork-standing.md")
     #expect(line.arguments == [

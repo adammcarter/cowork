@@ -1,0 +1,163 @@
+import CoworkConfig
+import CoworkRecords
+import Foundation
+
+/// The one launcher.
+///
+/// Order is the rule: the record first, so a refusal has somewhere to land;
+/// then the files the row needs; then the process. The ending is written before
+/// the output is sealed, so a reader who sees a sealed output can trust the
+/// record beside it. Every settlement goes through one gate, so a second exit,
+/// cancel or timeout after the first is ignored.
+public struct Launcher: Launching {
+  private let configuration: any ConfigurationDescribing
+  private let records: any RecordStoring
+  private let output: any OutputStoring
+  private let spawner: any ProcessSpawning
+  private let credentials: any Credentials
+  private let coworkExecutable: String
+  private let files: any LaunchFileWriting
+  private let clock: any Clock<Duration>
+
+  public init(
+    configuration: any ConfigurationDescribing, records: any RecordStoring,
+    output: any OutputStoring, spawner: any ProcessSpawning, credentials: any Credentials,
+    coworkExecutable: String, files: any LaunchFileWriting = LaunchFileWriter(),
+    clock: any Clock<Duration> = ContinuousClock(),
+  ) {
+    self.configuration = configuration
+    self.records = records
+    self.output = output
+    self.spawner = spawner
+    self.credentials = credentials
+    self.coworkExecutable = coworkExecutable
+    self.files = files
+    self.clock = clock
+  }
+
+  public func launch(
+    _ request: LaunchRequest,
+    as rowID: String,
+  ) async throws(LaunchRefusal) -> any LaunchHandle {
+    guard let row = configuration.clis[rowID] else { throw .noSuchRow(rowID) }
+    let record = Record(
+      id: request.id, backend: rowID, intent: request.intent, origin: request.origin,
+      startedAt: Date(),
+    )
+    do {
+      try await records.create(record)
+    } catch {
+      throw .unwritable(path: "record \(request.id)", reason: "\(error)")
+    }
+    let settler = Settler(id: request.id, records: records, output: output, files: files)
+    let refusal: LaunchRefusal
+    do {
+      let plan = try plan(row, request)
+      let handle: any ProcessHandle
+      do {
+        handle = try await spawner.spawn(plan.spec)
+      } catch {
+        throw LaunchRefusal.spawn(error)
+      }
+      let run = Run(id: request.id, handle: handle, settler: settler, output: output)
+      run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
+      return run
+    } catch let known as LaunchRefusal {
+      refusal = known
+    } catch {
+      refusal = .unwritable(path: "launch \(request.id)", reason: "\(error)")
+    }
+    // A refusal after the record exists ends it as failed, so nothing is left
+    // running on paper. The refusal itself is what the caller gets.
+    await settler.settle(Ending(state: .failed, at: Date(), reason: "\(refusal)"))
+    throw refusal
+  }
+
+  private struct Plan {
+    let spec: ProcessSpec
+  }
+
+  /// The pure pieces, in order, and the files they call for. Throws the piece's
+  /// own refusal, wrapped.
+  private func plan(
+    _ row: any CLIDescribing,
+    _ request: LaunchRequest,
+  ) throws(LaunchRefusal) -> Plan {
+    var values = TokenValues()
+    values[.model] = request.invocation.model
+    values[.effort] = request.invocation.effort
+    values[.workspace] = request.invocation.workspace
+    values[.resume] = request.invocation.resume
+
+    let servers: ToolServerHandover
+    do {
+      servers = try ToolServerResolver(coworkExecutable: coworkExecutable).resolve(
+        request.toolServers, for: row, declared: configuration.servers, values: values,
+        workspaceProvisioned: request.workspaceProvisioned,
+      )
+    } catch { throw .toolServers(error) }
+    let invocation: Invocation
+    let asked = InvocationRequest(
+      task: request.invocation.task, model: request.invocation.model,
+      effort: request.invocation.effort, workspace: request.invocation.workspace,
+      resume: request.invocation.resume, hasStandingText: request.standingText != nil,
+    )
+    do { invocation = try InvocationBuilder().build(row, for: asked) } catch {
+      throw .invocation(error)
+    }
+    let environment: WorkerEnvironment
+    do {
+      environment = try EnvironmentBuilder(credentials: credentials).build(
+        for: row, providers: configuration.providers, fronting: request.provider, values: values,
+      )
+    } catch { throw .environment(error) }
+
+    let arguments = try invocation.arguments + serverArguments(servers, request, values)
+    if let standing = invocation.standingFile, let text = request.standingText {
+      try write(text, to: standing, for: request.id)
+    }
+    return Plan(spec: ProcessSpec(
+      executable: invocation.executable, arguments: arguments, environment: environment.variables,
+      workingDirectory: invocation.workingDirectory,
+      stdin: StdinShaper().shape(request.invocation.task, as: row.taskDelivery),
+    ))
+  }
+
+  /// The servers file a file row needs in its workspace, or the flags a flag
+  /// row needs with {mcp_config} filled by a file written beside the record.
+  private func serverArguments(
+    _ servers: ToolServerHandover, _ request: LaunchRequest, _ values: TokenValues,
+  ) throws(LaunchRefusal) -> [String] {
+    if let file = servers.file, let workspace = request.invocation.workspace {
+      try write(
+        file.contents,
+        to: (workspace as NSString).appendingPathComponent(file.relativePath),
+        for: request.id,
+      )
+      return []
+    }
+    guard !servers.arguments.isEmpty else { return [] }
+    var perLaunch = values
+    let configPath = files.toolServerConfigPath(for: request.id)
+    if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
+      try write(
+        ToolServerDocument.render(servers.servers, as: .mcpServersJSON),
+        to: configPath,
+        for: request.id,
+      )
+    }
+    perLaunch[.mcpConfig] = configPath
+    return Substitution().fill(servers.arguments, with: perLaunch)
+  }
+
+  private func write(
+    _ contents: String,
+    to path: String,
+    for id: DispatchID,
+  ) throws(LaunchRefusal) {
+    do { try files.write(contents, to: path, for: id) } catch { throw .unwritable(
+      path: path,
+      reason: "\(error)",
+    ) }
+  }
+}

@@ -27,7 +27,7 @@ public struct InvocationBuilder: InvocationBuilding {
     var arguments = try base(row, request) + choices(row, request)
     // A granted workspace the row cannot name in args is where the process starts.
     let workingDirectory = row.workspaceArgs == nil ? request.workspace : nil
-    let standingFile = standing(row, &values, &arguments)
+    let standingFile = request.hasStandingText ? standing(row, &values, &arguments) : nil
     arguments = filler.fill(arguments, with: values)
 
     let stdinTask: String?

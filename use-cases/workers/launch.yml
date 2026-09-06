@@ -1,0 +1,377 @@
+schema_version: 1
+feature:
+  id: workers.launch
+  name: "Starting a worker for real"
+  summary: >-
+    The launcher puts the pure pieces together: it creates the record, writes any files the row needs, builds the process, streams what it says into the output store, and settles the record when it ends, by exit, cancel or timeout. Nothing is ever left running on paper that is not running in fact.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.launch.the_record_exists_before_the_process_starts
+    title: "A launch creates the record as running before the process starts, and a refused spawn ends it as failed"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch, records]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.the_record_exists_before_the_process_starts.golden
+        kind: steps
+        steps:
+          - "Launch on a fake spawner and read the record while the worker runs."
+      - id: workers.launch.the_record_exists_before_the_process_starts.bad
+        kind: steps
+        steps:
+          - "Launch against a spawner that refuses."
+    observable_outcomes:
+      - "The record is running before spawn is called."
+      - "A refused spawn ends the record as failed with the refusal in its reason; it is never left running."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.the_worker_gets_what_the_pure_pieces_built
+    title: "The spawner receives exactly the invocation's argv, the built environment, the shaped stdin and the workspace"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch, contract]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.the_worker_gets_what_the_pure_pieces_built.golden
+        kind: steps
+        steps:
+          - "Launch on the fake spawner and read the spec it was handed; launch on the real spawner with the recording harness."
+      - id: workers.launch.the_worker_gets_what_the_pure_pieces_built.edge
+        kind: steps
+        steps:
+          - "A task with newlines and shell syntax; a workspace with spaces."
+    observable_outcomes:
+      - "argv, environment, stdin and working directory match what the invocation, environment and stdin builders say, item for item."
+      - "The recording harness confirms the same on a real process."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement
+    title: "A file row's servers file is written owner-only into the provisioned workspace before spawn and removed once the dispatch settles"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch, tool-servers]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement.golden
+        kind: steps
+        steps:
+          - "Launch a file row naming a server with a provisioned workspace."
+      - id: workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement.bad
+        kind: steps
+        steps:
+          - "Launch a file row naming a server without a provisioned workspace."
+    observable_outcomes:
+      - "The file exists with the resolved contents and mode 0600 when spawn is called."
+      - "The file is gone after the ending is recorded."
+      - "Without a provisioned workspace the launch is refused by name and no record is left running."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_standing_file_is_written_before_launch
+    title: "A standing file is written at the path the invocation named, owner-only, with the standing text, before spawn"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_standing_file_is_written_before_launch.golden
+        kind: steps
+        steps:
+          - "Launch a row with a standing file and text."
+      - id: workers.launch.a_standing_file_is_written_before_launch.edge
+        kind: steps
+        steps:
+          - "Empty standing text."
+    observable_outcomes:
+      - "The file exists at the named path with the text and mode 0600 when spawn is called."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.output_reaches_the_store_as_it_arrives
+    title: "Everything the worker writes is appended to its stream while it runs, and the record stays running throughout"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch, output]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.output_reaches_the_store_as_it_arrives.golden
+        kind: steps
+        steps:
+          - "A scripted worker writes on both streams and lingers."
+      - id: workers.launch.output_reaches_the_store_as_it_arrives.edge
+        kind: steps
+        steps:
+          - "Binary bytes; a hostile string."
+    observable_outcomes:
+      - "Each chunk is in the output store on its stream before the worker ends."
+      - "The record reads as running while the worker lingers."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order
+    title: "Exit 0 settles as succeeded, non-zero as failed with the status; output is sealed after the ending is written, never before"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order.golden
+        kind: steps
+        steps:
+          - "Workers that exit 0 and 3."
+    observable_outcomes:
+      - "Exit 0 is succeeded with exit status 0; exit 3 is failed with exit status 3."
+      - "At the moment the ending is written the output is not yet sealed; afterwards it is."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_timeout_stops_the_worker_and_says_so
+    title: "Past the row's timeout the worker is stopped and the record ends timed out, naming the bound"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, launch, timeout]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_timeout_stops_the_worker_and_says_so.bad
+        kind: steps
+        steps:
+          - "A row with a one-second timeout and a worker that lingers."
+      - id: workers.launch.a_timeout_stops_the_worker_and_says_so.edge
+        kind: steps
+        steps:
+          - "A row with no timeout and a lingering worker is not stopped."
+    observable_outcomes:
+      - "The worker is stopped once the bound passes; the ending is timed_out and its reason names the bound."
+      - "Without a timeout nothing stops the worker."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_cancel_stops_the_worker_and_says_so
+    title: "Cancelling a running launch stops the worker and ends the record as cancelled, not failed"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, launch, cancel]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_cancel_stops_the_worker_and_says_so.bad
+        kind: steps
+        steps:
+          - "Cancel a lingering worker."
+      - id: workers.launch.a_cancel_stops_the_worker_and_says_so.edge
+        kind: steps
+        steps:
+          - "Cancel a worker that has already ended."
+    observable_outcomes:
+      - "The worker is stopped; the ending is cancelled."
+      - "Cancelling after an ending changes nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_launch_cannot_be_settled_twice
+    title: "A second exit, cancel or timeout after an ending is ignored and the first ending stands"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, launch]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_launch_cannot_be_settled_twice.bad
+        kind: steps
+        steps:
+          - "Cancel after exit; a timeout firing after a cancel."
+    observable_outcomes:
+      - "The first ending stands; no second ending is written; nothing is thrown."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly
+    title: "A worker that exits at once while its stdin is still being fed settles as it exited, and cowork is untouched"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, launch, regression]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.a_worker_that_exits_before_reading_stdin_settles_cleanly.bad
+        kind: steps
+        steps:
+          - "A real program that exits 0 without reading eight megabytes of stdin."
+    observable_outcomes:
+      - "The record ends succeeded; the output is sealed; no signal reaches cowork."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.many_launches_at_once_keep_their_records_apart
+    title: "Twenty launches at once each keep their own record, output and ending"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, launch, concurrency]
+    actor: "Cowork, starting a worker for a dispatch"
+    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    preconditions:
+      - "A loaded row, a request, a record store, an output store and a spawner."
+    trigger: "A dispatch is launched."
+    scenarios:
+      - id: workers.launch.many_launches_at_once_keep_their_records_apart.stress
+        kind: steps
+        steps:
+          - "Twenty scripted workers at once, each writing its own number."
+    observable_outcomes:
+      - "Twenty records, each ended with its own status and holding only its own bytes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

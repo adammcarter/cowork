@@ -50,6 +50,12 @@ let package = Package(
       path: "Tests/Engine/CoworkWorkersTests", swiftSettings: strict,
     ),
 
+    // SCRATCH: a hand-run proof against the owner's real config. Not product.
+    .executableTarget(
+      name: "Prove", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      path: "Sources/Prove", swiftSettings: strict,
+    ),
+
     // Shared by every suite that needs it: a seeded generator, hostile strings.
     .target(
       name: "TestSupport", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],

@@ -43,7 +43,9 @@ struct ArgumentsComeInTheRowsOrderTests {
     row.standingArgs = ["F{standing_file}"]
     let line = try builder.build(
       row,
-      for: InvocationRequest(task: "t", model: "m", effort: "e", workspace: "/w"),
+      for: InvocationRequest(
+        task: "t", model: "m", effort: "e", workspace: "/w", hasStandingText: true,
+      ),
     )
     #expect(line.arguments == ["t", "Mm", "Ee", "W/w", "FS"])
   }
