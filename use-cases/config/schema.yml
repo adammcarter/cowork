@@ -1,0 +1,233 @@
+schema_version: 1
+feature:
+  id: config.schema
+  name: "The schema is one value every reader agrees on"
+  summary: >-
+    What the config file may contain is declared once, as a value with a version. The parser validates against it, capabilities lists it, the document is rendered from it; nothing above Config names a version.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: config.schema.version_one_names_its_tables_and_its_one_top_level_key
+    title: "Version one is version one: seven tables and the schema key alone at the top"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, schema]
+    actor: "A person or agent writing a config file"
+    intent: "Know which tables a file may hold and that the first line names the version."
+    preconditions:
+      - "The version one declaration is loaded."
+    trigger: "A reader asks for the tables and top-level keys."
+    scenarios:
+      - id: config.schema.version_one_names_its_tables_and_its_one_top_level_key.golden
+        kind: steps
+        steps:
+          - "Read the version, the top-level keys, the tables and each table's kind."
+      - id: config.schema.version_one_names_its_tables_and_its_one_top_level_key.edge
+        kind: steps
+        steps:
+          - "Ask for a table that does not exist."
+    observable_outcomes:
+      - "The version is 1; the one top-level key is schema, an integer, required."
+      - "The tables are general, provider, cli, mcp, profile, retention, roles, in that order."
+      - "provider, cli and mcp are keyed by an id the user chooses; general and retention are single."
+      - "A table that does not exist is nil, not an error."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.schema.every_key_is_well_formed
+    title: "Every key of version one is lower snake case, declared once, with a meaning"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, schema, hygiene]
+    actor: "A person or agent writing a config file"
+    intent: "Trust that a key added carelessly is caught before any file is read against it."
+    preconditions:
+      - "The version one declaration is loaded."
+    trigger: "The hygiene tests walk every key there is."
+    scenarios:
+      - id: config.schema.every_key_is_well_formed.golden
+        kind: steps
+        steps:
+          - "Walk every key and every table."
+      - id: config.schema.every_key_is_well_formed.bad
+        kind: steps
+        steps:
+          - "Declare a key twice, a subtable that shadows a key, a key with a capital letter."
+      - id: config.schema.every_key_is_well_formed.edge
+        kind: steps
+        steps:
+          - "A key whose own name holds a dot."
+    observable_outcomes:
+      - "Every key name is lower snake case, dots allowed between words, never leading or trailing."
+      - "No table declares a key or a subtable twice; no subtable shadows a key."
+      - "Every key says what it means; no key arrived after the version that declares it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.schema.closed_sets_and_defaults_are_coherent
+    title: "An enumerated value set has at least two lower snake case spellings, and a default is one of them"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, schema]
+    actor: "A person or agent writing a config file"
+    intent: "Never see a default the file would refuse."
+    preconditions:
+      - "The version one declaration is loaded."
+    trigger: "The hygiene tests read every oneOf and every default."
+    scenarios:
+      - id: config.schema.closed_sets_and_defaults_are_coherent.golden
+        kind: steps
+        steps:
+          - "Read every oneOf key and every default."
+      - id: config.schema.closed_sets_and_defaults_are_coherent.bad
+        kind: steps
+        steps:
+          - "A default outside its own set; a default on a required key."
+      - id: config.schema.closed_sets_and_defaults_are_coherent.edge
+        kind: steps
+        steps:
+          - "A oneOf with one value."
+    observable_outcomes:
+      - "Every enumerated value is lower snake case and there are at least two."
+      - "A default is only on an optional key and is one of its own values."
+      - "The closed sets are the ones the old tree shipped: task_delivery, output, verdict, mcp_file_format, provider kind."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.schema.a_reference_names_a_keyed_table_that_exists
+    title: "A key that names ids in another table names a keyed table that exists"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, schema]
+    actor: "A person or agent writing a config file"
+    intent: "Never write providers = [...] against a table that has no ids."
+    preconditions:
+      - "The version one declaration is loaded."
+    trigger: "The hygiene tests read every identifiers(in:) key."
+    scenarios:
+      - id: config.schema.a_reference_names_a_keyed_table_that_exists.golden
+        kind: steps
+        steps:
+          - "Read every identifiers key."
+      - id: config.schema.a_reference_names_a_keyed_table_that_exists.bad
+        kind: steps
+        steps:
+          - "Refer to a table that does not exist; refer to a single table."
+    observable_outcomes:
+      - "Every identifiers(in:) names a table that exists and is keyed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.schema.the_never_built_keys_are_absent
+    title: "Keys the old tree accepted but never built are not in version one"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: rare
+    tags: [decided, config, schema]
+    actor: "A person or agent writing a config file"
+    intent: "Never be offered a key that does nothing."
+    preconditions:
+      - "The version one declaration is loaded."
+    trigger: "A reader looks up declare_args, prepend_exe_dir_to_path, output_field, stop_reason_field, idle_seconds, credential_env."
+    scenarios:
+      - id: config.schema.the_never_built_keys_are_absent.golden
+        kind: steps
+        steps:
+          - "Look up each never-built key on cli."
+    observable_outcomes:
+      - "Each is nil."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.schema.a_key_is_found_by_its_dotted_path_on_any_schema
+    title: "Any schema answers a key by dotted path, through subtables, dotted names included"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, schema, protocol]
+    actor: "Cowork, at start-up"
+    intent: "Find a key the way the file spells it, on version one or any other schema."
+    preconditions:
+      - "A schema written for the test, five lines long."
+    trigger: "A reader asks for a key by path."
+    scenarios:
+      - id: config.schema.a_key_is_found_by_its_dotted_path_on_any_schema.golden
+        kind: steps
+        steps:
+          - "Find a key on a row, a key beneath a subtable, a key whose own name holds a dot."
+      - id: config.schema.a_key_is_found_by_its_dotted_path_on_any_schema.bad
+        kind: steps
+        steps:
+          - "Ask for a path that names no key, an empty path, a table as if it were a key."
+      - id: config.schema.a_key_is_found_by_its_dotted_path_on_any_schema.edge
+        kind: steps
+        steps:
+          - "A dotted key name versus a subtable of the same first segment."
+    observable_outcomes:
+      - "A key is found through subtables; a key whose own name holds a dot is found."
+      - "A path that names no key is nil."
+      - "Every table and every key is listed with its path, depth first, top level first."
+      - "Version one gets this behaviour for free: it is in the protocol extension."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

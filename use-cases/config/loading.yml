@@ -1,0 +1,290 @@
+schema_version: 1
+feature:
+  id: config.loading
+  name: "A checked file becomes values"
+  summary: >-
+    A validated document becomes typed values the rest of cowork uses, and the rules the shape cannot see are refused into the same list.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: config.loading.every_key_lands_in_its_value
+    title: "A minimal row loads with its five values and nothing invented; every key lands in its value"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Hold every row as values, exactly as written."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.every_key_lands_in_its_value.golden
+        kind: steps
+        steps:
+          - "Load the minimal row; load a row using every key and subtable; load general, servers, profiles, retention and roles."
+      - id: config.loading.every_key_lands_in_its_value.edge
+        kind: steps
+        steps:
+          - "An absent optional key is nil, not a default, except workers.attachment which defaults to attached."
+    observable_outcomes:
+      - "Every key lands in its value: args, model_args, credential as a reference, providers, timeout, workers, standing file, mcp keys, env, models, isolate, session."
+      - "Nothing is invented for an absent optional key."
+      - "Every valid fixture loads, the owner's live file included."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_shape_fault_is_refused_before_any_loader_rule
+    title: "A shape fault is refused first; loader rules are judged only on a document that passed the shape"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.a_shape_fault_is_refused_before_any_loader_rule.bad
+        kind: steps
+        steps:
+          - "An unknown table together with a loader-rule fault."
+    observable_outcomes:
+      - "Only the shape refusal is reported."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.task_is_one_whole_argument_under_argv
+    title: "Under argv delivery, {task} must be one whole element of args; stdin delivery needs no {task}"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.task_is_one_whole_argument_under_argv.bad
+        kind: steps
+        steps:
+          - "args = []; args = [\"-p\"]; --task={task}; \"{ task }\"; \"{TASK}\"."
+    observable_outcomes:
+      - "Each is refused at cli.<id>.args as the task not being a whole argument."
+      - "[\"-p\", \"{task}\"], [\"{task}\"] and [\"--prefix={task}\", \"{task}\"] are accepted; a stdin row with no {task} is accepted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_list_that_carries_a_token_must_carry_it
+    title: "model_args, effort_args, workspace_args, resume_args, standing_args and mcp_args must carry their token, anywhere inside an element"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.a_list_that_carries_a_token_must_carry_it.bad
+        kind: steps
+        steps:
+          - "Each list without its token."
+    observable_outcomes:
+      - "Each is refused at its path naming the missing token."
+      - "The token inside a word, like --flag={model}, is accepted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_key_that_needs_a_companion_says_so
+    title: "resume_args needs continuation_field; standing_args needs standing_file; mcp_file needs mcp_file_format"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.a_key_that_needs_a_companion_says_so.bad
+        kind: steps
+        steps:
+          - "Each alone."
+    observable_outcomes:
+      - "Each is refused at its path naming the key it needs beside it, once."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.servers_by_file_and_by_flag_cannot_both_be_set
+    title: "mcp_file and mcp_args cannot both be set on one row"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.servers_by_file_and_by_flag_cannot_both_be_set.bad
+        kind: steps
+        steps:
+          - "A row with mcp_file, mcp_file_format and mcp_args."
+    observable_outcomes:
+      - "Refused at cli.<id>.mcp_file as conflicting with mcp_args."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_duration_must_be_positive
+    title: "timeout_seconds and every session bound must be greater than zero"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.a_duration_must_be_positive.bad
+        kind: steps
+        steps:
+          - "timeout_seconds of 0 and of -600; turn_seconds, input_wait_seconds, total_seconds of 0."
+    observable_outcomes:
+      - "Each is refused at its path with the number found."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table
+    title: "PATH, HOME, SHELL, TMPDIR, DYLD_* and LD_* may not be set in a row's or a server's env"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading, security]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.bad
+        kind: steps
+        steps:
+          - "Each protected name in cli.<id>.env and in mcp.<name>.env."
+    observable_outcomes:
+      - "Each is refused at its full path."
+      - "ORACLE_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.every_loader_fault_is_reported_together
+    title: "A row with several loader faults reports them all in one list"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, loading]
+    actor: "Cowork, at start-up"
+    intent: "Refuse a row whose parts do not fit together, in the same list as every other fault."
+    preconditions:
+      - "A document has passed the shape check."
+    trigger: "The loader is asked for a configuration."
+    scenarios:
+      - id: config.loading.every_loader_fault_is_reported_together.bad
+        kind: steps
+        steps:
+          - "A row breaking five rules at once."
+    observable_outcomes:
+      - "Five refusals, in one list."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

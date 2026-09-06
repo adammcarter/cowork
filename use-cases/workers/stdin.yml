@@ -1,0 +1,106 @@
+schema_version: 1
+feature:
+  id: workers.stdin
+  name: "The task on stdin"
+  summary: >-
+    The task is shaped into the bytes a row's stdin takes: nothing for argv, raw bytes, or one stream-json user message per line.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.stdin.argv_delivery_feeds_nothing
+    title: "An argv row is fed nothing on stdin"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, feeding a worker its task"
+    intent: "Do not feed a program that took its task in argv."
+    preconditions:
+      - "The task and the row's delivery."
+    trigger: "The task is shaped."
+    scenarios:
+      - id: workers.stdin.argv_delivery_feeds_nothing.golden
+        kind: steps
+        steps:
+          - "Shape for argv."
+    observable_outcomes:
+      - "The result is nil."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.stdin.raw_delivery_feeds_the_exact_bytes
+    title: "A stdin_raw row is fed the task's bytes exactly"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, feeding a worker its task"
+    intent: "Hand the task over untouched."
+    preconditions:
+      - "The task and the row's delivery."
+    trigger: "The task is shaped."
+    scenarios:
+      - id: workers.stdin.raw_delivery_feeds_the_exact_bytes.golden
+        kind: steps
+        steps:
+          - "Shape every hostile string."
+    observable_outcomes:
+      - "The bytes equal the task's UTF-8."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.stdin.stream_json_delivery_feeds_one_user_message_per_line
+    title: "A stdin_json_stream_user row is fed one line: a user message with the task as its content, newlines included, byte-stable"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, feeding a worker its task"
+    intent: "Speak the stream-json shape exactly, whatever the task holds."
+    preconditions:
+      - "The task and the row's delivery."
+    trigger: "The task is shaped."
+    scenarios:
+      - id: workers.stdin.stream_json_delivery_feeds_one_user_message_per_line.golden
+        kind: steps
+        steps:
+          - "Shape a simple task."
+      - id: workers.stdin.stream_json_delivery_feeds_one_user_message_per_line.edge
+        kind: steps
+        steps:
+          - "Every hostile string, newlines included."
+    observable_outcomes:
+      - "One line ending in a newline; type user, role user, content the task."
+      - "The line is byte-stable across runs with sorted keys."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

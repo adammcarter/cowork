@@ -1,0 +1,233 @@
+schema_version: 1
+feature:
+  id: workers.process
+  name: "Starting a program and hearing it"
+  summary: >-
+    ProcessSpawning is the one seam between cowork and the operating system. The real spawner and the fake pass the same contract.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.process.the_program_gets_exactly_what_was_specified
+    title: "Arguments, environment, stdin and working directory arrive exactly as specified, with nothing beyond what sh itself sets"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, process, security]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.the_program_gets_exactly_what_was_specified.golden
+        kind: steps
+        steps:
+          - "Spawn the recording harness with hostile arguments, an environment, stdin and a directory."
+      - id: workers.process.the_program_gets_exactly_what_was_specified.edge
+        kind: steps
+        steps:
+          - "An empty argument; a newline in an argument; an empty variable."
+    observable_outcomes:
+      - "The recording matches the spec item for item; no variable beyond the spec and sh's own is present."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.both_streams_arrive_and_the_ending_comes_last
+    title: "stdout and stderr arrive on their own streams, the ending comes last, and the stream finishes after it"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, process, contract]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.both_streams_arrive_and_the_ending_comes_last.golden
+        kind: steps
+        steps:
+          - "Spawn a program that writes both and exits 3."
+    observable_outcomes:
+      - "Each stream's bytes arrive on their own; the ending is exited(3) and is last; reading again yields nothing."
+      - "The real spawner and the fake agree."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.stdin_is_fed_whole_and_closed
+    title: "No stdin means EOF at once; a megabyte of stdin is delivered whole to a slow reader"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, process]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.stdin_is_fed_whole_and_closed.golden
+        kind: steps
+        steps:
+          - "Spawn with no stdin; spawn with a megabyte."
+    observable_outcomes:
+      - "A program that reads stdin does not hang on none; the megabyte arrives entire."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.a_lingering_program_is_stopped
+    title: "A program that lingers is stopped: TERM, a grace period, then KILL, ending by signal within the grace period"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, process, contract]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.a_lingering_program_is_stopped.golden
+        kind: steps
+        steps:
+          - "Spawn a program that sleeps thirty seconds and stop it."
+    observable_outcomes:
+      - "The ending is a signal and arrives well within five seconds."
+      - "The real spawner and the fake agree."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.a_child_that_goes_away_mid_write_does_not_kill_cowork
+    title: "A child that exits or is stopped while its stdin is still being written does not take cowork down"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, process, security, regression]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.a_child_that_goes_away_mid_write_does_not_kill_cowork.bad
+        kind: steps
+        steps:
+          - "A program that exits at once while eight megabytes are being fed; a lingering program stopped mid-feed."
+    observable_outcomes:
+      - "Both end cleanly; no signal reaches cowork."
+      - "Measured before the fix: nine runs in ten died of SIGPIPE."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.a_missing_program_or_directory_is_refused_by_path
+    title: "A program that is not there, or a directory that is not there, is refused by path and never started"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, process, contract]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.a_missing_program_or_directory_is_refused_by_path.bad
+        kind: steps
+        steps:
+          - "/no/such/program; /no/such/dir."
+    observable_outcomes:
+      - "Each is refused naming the path."
+      - "The real spawner and the fake agree on the missing program."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.process.the_pid_is_the_childs_and_many_run_at_once
+    title: "The pid is the child's and is alive until it exits; twenty processes at once each get their own bytes"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, process, concurrency]
+    actor: "Cowork, running a worker"
+    intent: "Start the program, hear everything it says, and end it cleanly when asked, whatever it does with its pipes."
+    preconditions:
+      - "A spec with a program to run."
+    trigger: "The process is spawned."
+    scenarios:
+      - id: workers.process.the_pid_is_the_childs_and_many_run_at_once.golden
+        kind: steps
+        steps:
+          - "Spawn one and check its pid."
+      - id: workers.process.the_pid_is_the_childs_and_many_run_at_once.stress
+        kind: steps
+        steps:
+          - "Twenty at once."
+    observable_outcomes:
+      - "The pid is positive and alive; each of twenty gets its own stdout."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

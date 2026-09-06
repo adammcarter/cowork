@@ -39,12 +39,12 @@ check "build" swift build --build-tests
 check "format" swiftformat --lint .
 check "lint" swiftlint lint --strict --quiet
 
-# The suites. Stress is opt-in: it exists to be run on purpose, not to make
-# every landing wait on a soak.
+# The suites. Soak cases carry the `.soak` trait and run only under
+# COWORK_STRESS=1, so every landing stays fast and the soak still exists.
 if [[ "${COWORK_STRESS:-0}" == "1" ]]; then
-  check "tests (with stress)" swift test
+  check "tests (with soak)" swift test
 else
-  check "tests" swift test --skip CoworkStress
+  check "tests" swift test
 fi
 
 # The matrix, once there is one. A repo with rows must validate them and scan

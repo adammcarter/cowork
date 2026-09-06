@@ -1,0 +1,406 @@
+schema_version: 1
+feature:
+  id: config.validation
+  name: "A document is held to its schema and every fault is named"
+  summary: >-
+    A document is validated against the schema its first line names. Every refusal carries the dotted path of what is wrong and one sentence a person can act on; all are collected, not only the first.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: config.validation.a_conforming_document_earns_nothing
+    title: "A document that conforms to its schema earns no refusal"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, validation, property]
+    actor: "A person fixing a config file"
+    intent: "Know a clean file is clean."
+    preconditions:
+      - "A document has been read."
+    trigger: "It is validated."
+    scenarios:
+      - id: config.validation.a_conforming_document_earns_nothing.golden
+        kind: steps
+        steps:
+          - "Validate the minimal document; validate every valid fixture."
+      - id: config.validation.a_conforming_document_earns_nothing.stress
+        kind: steps
+        steps:
+          - "Two hundred random conforming documents on the gate, two thousand more in the soak."
+    observable_outcomes:
+      - "The refusal list is empty."
+      - "Validation is deterministic: the same document earns the same list twice."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.the_version_line_comes_first
+    title: "A file without a schema line, or with one that is not an integer, is refused for that alone"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.the_version_line_comes_first.bad
+        kind: steps
+        steps:
+          - "No schema line."
+          - "schema = \"1\"."
+    observable_outcomes:
+      - "A missing version is refused first, before anything else is said."
+      - "A version that is not an integer is refused by type."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.a_version_nobody_knows_is_refused_by_number
+    title: "A file naming a version this build does not know is refused by number, and nothing else is said"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.a_version_nobody_knows_is_refused_by_number.bad
+        kind: steps
+        steps:
+          - "schema = 9 with other faults beneath."
+      - id: config.validation.a_version_nobody_knows_is_refused_by_number.edge
+        kind: steps
+        steps:
+          - "Two known versions: each file is judged against the one it names."
+    observable_outcomes:
+      - "The one refusal names the version; no other fault is judged against a schema that is not the file's."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.unknown_tables_and_keys_are_refused_by_name
+    title: "A table the schema does not know, or a key a table does not know, is refused by its path"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.unknown_tables_and_keys_are_refused_by_name.bad
+        kind: steps
+        steps:
+          - "A stray top-level table; a stray top-level key; a typo inside a row; a stray key inside a dotted group; an unknown subtable."
+    observable_outcomes:
+      - "Each is refused by its full dotted path."
+      - "A stray top-level value that is not a table is an unknown key, not an unknown table."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.a_required_key_that_is_absent_is_refused_by_path
+    title: "A required key that is missing is refused by its path, and a missing single table is a missing key not a missing table"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.a_required_key_that_is_absent_is_refused_by_path.bad
+        kind: steps
+        steps:
+          - "A row missing one required key; a row missing all five; a single table absent entirely."
+    observable_outcomes:
+      - "Each missing required key is one refusal at its path."
+      - "A missing single table with required keys is refused as those keys missing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.a_value_of_the_wrong_type_says_what_was_wanted_and_found
+    title: "A value of the wrong type is refused with what was wanted and what was found"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.a_value_of_the_wrong_type_says_what_was_wanted_and_found.bad
+        kind: steps
+        steps:
+          - "A string for an integer, an integer for a string, a string for a list, an array holding an integer for a string list, a string for an env table, a table holding an integer for an env table."
+    observable_outcomes:
+      - "Each is refused with the wanted type and the found kind, in words: an integer, a string, an array holding an integer, a table holding a string."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.a_spelling_outside_a_closed_set_is_refused_with_the_set
+    title: "A value outside a closed set is refused with the allowed spellings"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.a_spelling_outside_a_closed_set_is_refused_with_the_set.bad
+        kind: steps
+        steps:
+          - "output = \"text\"; workers.attachment = \"sometimes\"."
+      - id: config.validation.a_spelling_outside_a_closed_set_is_refused_with_the_set.edge
+        kind: steps
+        steps:
+          - "A spelling that differs only in case."
+    observable_outcomes:
+      - "The refusal lists every allowed spelling and the one found."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.paths_urls_and_credentials_have_a_grammar
+    title: "A relative path is exactly dir/file; a URL is http or https with a host; a credential is env:UPPER_SNAKE"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation, security]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.paths_urls_and_credentials_have_a_grammar.bad
+        kind: steps
+        steps:
+          - "An absolute mcp_file; a bare file; three segments; dot and dot-dot segments; a trailing slash."
+          - "ftp://, a host with no scheme, a scheme with no host, empty, prose."
+          - "A literal key; env: with nothing; env:lower; env:1ABC; file:/x; ENV:NAME."
+    observable_outcomes:
+      - "Each is refused with its grammar in the message and the value found."
+      - ".grok/config.toml, https://api.example.com and env:NVIDIA_API_KEY are accepted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.an_identifier_names_a_row_that_is_declared
+    title: "A list of ids names rows declared under the referenced keyed table"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.an_identifier_names_a_row_that_is_declared.bad
+        kind: steps
+        steps:
+          - "providers = [\"nobody\"] with no such provider."
+      - id: config.validation.an_identifier_names_a_row_that_is_declared.edge
+        kind: steps
+        steps:
+          - "One good id and one bad in the same list: one refusal, for the bad one."
+    observable_outcomes:
+      - "The refusal names the id and the table it is missing from."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.every_row_of_a_keyed_table_is_judged_under_its_own_name
+    title: "Each row of a keyed table is validated under its own id, and a row that is not a table is refused by name"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "See the fault named by where it is, in one pass with every other fault."
+    preconditions:
+      - "A document has been read."
+    trigger: "The document is held to the schema its first line names."
+    scenarios:
+      - id: config.validation.every_row_of_a_keyed_table_is_judged_under_its_own_name.bad
+        kind: steps
+        steps:
+          - "A keyed table where one row is missing a key and another is fine; a row that is a string."
+    observable_outcomes:
+      - "The fault is at family.bad.top; the good row earns nothing."
+      - "A row that is not a table is refused at its own path."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.one_fault_earns_one_refusal_and_many_earn_them_all
+    title: "Breaking a conforming document one way earns exactly one refusal at that path; several faults are all reported once each"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, validation, property]
+    actor: "A person fixing a config file"
+    intent: "Trust that the list is complete and has no phantoms."
+    preconditions:
+      - "A random conforming document, from a seed."
+    trigger: "The document is broken one way, then several ways."
+    scenarios:
+      - id: config.validation.one_fault_earns_one_refusal_and_many_earn_them_all.bad
+        kind: steps
+        steps:
+          - "Remove a required key; add an unknown key; break one value's type; add an unknown table; three at once."
+      - id: config.validation.one_fault_earns_one_refusal_and_many_earn_them_all.edge
+        kind: steps
+        steps:
+          - "Every hostile string as a value and as a key or row id."
+      - id: config.validation.one_fault_earns_one_refusal_and_many_earn_them_all.stress
+        kind: steps
+        steps:
+          - "Two hundred seeds on the gate."
+    observable_outcomes:
+      - "One fault is exactly one refusal at exactly that path."
+      - "Three faults are three refusals with three distinct paths."
+      - "A hostile value is judged, never crashed on; a hostile key is refused by name with a non-empty message."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.validation.every_refusal_is_one_sentence_a_person_can_act_on
+    title: "Every refusal kind has a message naming its path and what to do"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, validation]
+    actor: "A person fixing a config file"
+    intent: "Fix the file from the message alone."
+    preconditions:
+      - "Every refusal case exists."
+    trigger: "A message is rendered for each."
+    scenarios:
+      - id: config.validation.every_refusal_is_one_sentence_a_person_can_act_on.golden
+        kind: steps
+        steps:
+          - "Render every case."
+    observable_outcomes:
+      - "No message is empty; every message with a path contains it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

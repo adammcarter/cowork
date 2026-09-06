@@ -1,0 +1,194 @@
+schema_version: 1
+feature:
+  id: workers.environment
+  name: "What a worker sees around it"
+  summary: >-
+    A worker's environment is built from nothing so cowork's shell never leaks in; credentials are placed by reference; one fronted provider's key and no other's.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.environment.a_worker_starts_from_the_base_and_nothing_leaks_in
+    title: "A minimal row gets the base path and nothing else; nothing from the launcher's shell leaks in"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, environment, security]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.a_worker_starts_from_the_base_and_nothing_leaks_in.golden
+        kind: steps
+        steps:
+          - "Build for a minimal row with a shell full of variables."
+    observable_outcomes:
+      - "The environment is exactly the base."
+      - "SECRET, HOME and TERM from the shell are absent."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.the_rows_env_is_placed_with_tokens_filled_in_values_only
+    title: "The row's env entries are placed with tokens filled in values and never in keys, hostile values verbatim"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, environment]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.the_rows_env_is_placed_with_tokens_filled_in_values_only.golden
+        kind: steps
+        steps:
+          - "Build with an env holding tokens in values and in a key."
+    observable_outcomes:
+      - "Values are filled; the key with a token is left as written."
+      - "Every hostile value is carried verbatim."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.the_rows_credential_is_placed_by_reference
+    title: "The row's credential is placed under its variable from the launcher's shell, and wins over a row's own value"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, environment, credentials]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.the_rows_credential_is_placed_by_reference.golden
+        kind: steps
+        steps:
+          - "Build with a credential the shell has."
+    observable_outcomes:
+      - "The variable holds the shell's value; other shell variables are absent; the credential beats an env entry of the same name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.a_missing_credential_is_refused_by_variable_never_by_value
+    title: "A credential the shell does not have is refused naming the variable, never any value"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, environment, credentials, security]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.a_missing_credential_is_refused_by_variable_never_by_value.bad
+        kind: steps
+        steps:
+          - "A credential reference with no value in the shell."
+    observable_outcomes:
+      - "Refused as credentialUnavailable with the variable name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.a_fronted_providers_key_is_placed_and_no_others
+    title: "A dispatch naming a fronted provider places that provider's key and no other's; a bare dispatch places none"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, environment, credentials]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.a_fronted_providers_key_is_placed_and_no_others.golden
+        kind: steps
+        steps:
+          - "Build fronting one of two providers; build bare."
+    observable_outcomes:
+      - "Only the named provider's variable is present; a bare dispatch places no provider key."
+      - "A fronted provider with no credential places nothing and refuses nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.an_unfronted_or_undeclared_provider_is_refused_by_name
+    title: "A provider the row does not front, or nobody declared, is refused by name"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, environment]
+    actor: "Cowork, launching a worker"
+    intent: "Give the worker exactly what its row says and no secret it was not meant to have."
+    preconditions:
+      - "A loaded row, the declared providers, and the launcher's shell."
+    trigger: "The environment is built."
+    scenarios:
+      - id: workers.environment.an_unfronted_or_undeclared_provider_is_refused_by_name.bad
+        kind: steps
+        steps:
+          - "Front omlx on a row that fronts nvidia; front nobody."
+    observable_outcomes:
+      - "Each is refused by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

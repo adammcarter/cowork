@@ -1,0 +1,117 @@
+schema_version: 1
+feature:
+  id: records.model
+  name: "What cowork remembers about a dispatch"
+  summary: >-
+    A dispatch id is a closed grammar because it becomes a directory name and a word in a shell command. Running is the only state with a future.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back
+    title: "A minted id is d_ plus twenty-six characters from the alphabet, unique, sorts by creation, and parses back to itself"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, minting and reading ids"
+    intent: "Mint ids that are safe as directory names and shell words and list in creation order."
+    preconditions:
+      - "A seeded generator and a time."
+    trigger: "An id is minted."
+    scenarios:
+      - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back.golden
+        kind: steps
+        steps:
+          - "Mint an id; mint two at the same time; mint at two times."
+      - id: records.model.a_minted_id_is_unique_time_ordered_and_parses_back.stress
+        kind: steps
+        steps:
+          - "Two hundred seeds: unique and within the alphabet."
+    observable_outcomes:
+      - "The value is d_ and 26 characters; it parses back to itself."
+      - "Two ids minted at once differ; an id minted later sorts later."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.model.anything_outside_the_grammar_is_not_an_id
+    title: "Every hostile string and every near-miss spelling is refused as an id, on parse and on decode"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork, minting and reading ids"
+    intent: "Never let a caller-supplied string become a directory name."
+    preconditions:
+      - "A spelling arrives from outside."
+    trigger: "It is parsed, or decoded from JSON."
+    scenarios:
+      - id: records.model.anything_outside_the_grammar_is_not_an_id.golden
+        kind: steps
+        steps:
+          - "Parse the one valid spelling."
+      - id: records.model.anything_outside_the_grammar_is_not_an_id.bad
+        kind: steps
+        steps:
+          - "Every hostile string; too short, too long, lower case, capital prefix, wrong letters, leading space, trailing slash."
+    observable_outcomes:
+      - "The valid spelling parses; everything else is nil."
+      - "A bad id inside JSON is refused on decode; a good one round-trips."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.model.running_is_the_only_state_with_a_future
+    title: "Running may become any ending; an ending may become nothing"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, minting and reading ids"
+    intent: "Never move a record past its ending."
+    preconditions:
+      - "The state set exists."
+    trigger: "A transition is asked for."
+    scenarios:
+      - id: records.model.running_is_the_only_state_with_a_future.golden
+        kind: steps
+        steps:
+          - "Check every transition from every state."
+      - id: records.model.running_is_the_only_state_with_a_future.bad
+        kind: steps
+        steps:
+          - "An ending to any state; running to running."
+    observable_outcomes:
+      - "Running is the one state that is not an ending."
+      - "Running may become each ending and not running; every ending may become nothing."
+      - "States are spelled in lower snake case on disk."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

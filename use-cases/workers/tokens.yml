@@ -1,0 +1,170 @@
+schema_version: 1
+feature:
+  id: workers.tokens
+  name: "Filling in a row's blanks"
+  summary: >-
+    Twelve known tokens are filled at dispatch, once, in values and never in keys; the task is never spliced into text.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.tokens.a_known_token_is_replaced_wherever_it_appears
+    title: "A known token with a value is replaced everywhere in a value, and lists and tables keep their shape"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, preparing a launch"
+    intent: "Fill a row's placeholders exactly as the dispatch's values say."
+    preconditions:
+      - "A dispatch has values for some tokens."
+    trigger: "A row's values are filled."
+    scenarios:
+      - id: workers.tokens.a_known_token_is_replaced_wherever_it_appears.golden
+        kind: steps
+        steps:
+          - "Fill text with one token, two, a repeated one, a token inside a path; fill a list; fill a table."
+      - id: workers.tokens.a_known_token_is_replaced_wherever_it_appears.edge
+        kind: steps
+        steps:
+          - "Empty text; text with no token."
+    observable_outcomes:
+      - "Every occurrence is replaced; a list is filled element by element; a table's values are filled and its keys are never touched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.tokens.what_is_not_a_known_token_with_a_value_stays_as_written
+    title: "A token with no value, an unknown word in braces, a stray brace, or a spelling in the wrong case stays exactly as written"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided]
+    actor: "Cowork, preparing a launch"
+    intent: "Keep a typo or an unsupplied token visible rather than silently blanked."
+    preconditions:
+      - "A dispatch has values for some tokens."
+    trigger: "Text with unknown or unsupplied braces is filled."
+    scenarios:
+      - id: workers.tokens.what_is_not_a_known_token_with_a_value_stays_as_written.bad
+        kind: steps
+        steps:
+          - "{unknown}, {, }, {}, { model }, {MODEL}, and every known token with no value."
+    observable_outcomes:
+      - "Each stays as written."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.tokens.the_task_is_never_a_substitution
+    title: "{task} is never filled by substitution, whatever a caller passes as its value"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork, preparing a launch"
+    intent: "Never splice a task into text; it goes into one whole argument or onto stdin."
+    preconditions:
+      - "A caller passes a task among the values."
+    trigger: "Values are built and text is filled."
+    scenarios:
+      - id: workers.tokens.the_task_is_never_a_substitution.bad
+        kind: steps
+        steps:
+          - "Pass a task value on construction and by subscript."
+    observable_outcomes:
+      - "The task value is dropped; {task} in text stays as written."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.tokens.a_value_is_inserted_verbatim_and_never_filled_again
+    title: "A value is inserted as it is, hostile text included, and a value containing a token is not filled again"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork, preparing a launch"
+    intent: "Make a second fill impossible, so no value can smuggle a token in."
+    preconditions:
+      - "A value holds a token or hostile text."
+    trigger: "Text is filled."
+    scenarios:
+      - id: workers.tokens.a_value_is_inserted_verbatim_and_never_filled_again.bad
+        kind: steps
+        steps:
+          - "A model value of {effort}; every hostile string as a value."
+    observable_outcomes:
+      - "The value is inserted verbatim; a token inside a value is not filled."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.tokens.the_filling_rules_hold_for_random_templates
+    title: "After filling, no known token with a value remains; text without tokens is unchanged; filling twice equals once; every non-token character survives in order"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, property]
+    actor: "Cowork, preparing a launch"
+    intent: "Trust the rules on text nobody wrote."
+    preconditions:
+      - "A random template and random values, from a seed."
+    trigger: "The template is filled."
+    scenarios:
+      - id: workers.tokens.the_filling_rules_hold_for_random_templates.edge
+        kind: steps
+        steps:
+          - "Every hostile string as the template."
+      - id: workers.tokens.the_filling_rules_hold_for_random_templates.stress
+        kind: steps
+        steps:
+          - "Two hundred seeds per property; a megabyte of template in bounded time."
+    observable_outcomes:
+      - "All four properties hold for every seed."
+      - "A hostile template is filled or left, never crashed on."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

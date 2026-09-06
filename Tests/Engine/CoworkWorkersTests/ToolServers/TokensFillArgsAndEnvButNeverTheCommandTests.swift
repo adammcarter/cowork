@@ -1,0 +1,74 @@
+//: @use-case:workers.tool_servers.tokens_fill_args_and_env_but_never_the_command
+import CoworkConfig
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWorkers
+
+/// The servers a dispatch names become what the worker gets: by flag or by
+/// file, the built-in worker server first, overrides applied except protected.
+@Suite("workers.tool_servers.tokens_fill_args_and_env_but_never_the_command")
+struct TokensFillArgsAndEnvButNeverTheCommandTests {
+  let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
+
+  @Test func `tokens are filled in a server's args and env values, never its command`() throws {
+    let handover = try resolve(
+      [.init(name: "oracle")],
+      row: Self.flagRow(),
+      values: TokenValues([.model: "opus"]),
+    )
+    let oracle = handover.servers[1]
+    #expect(oracle.command == "/usr/bin/node")
+    #expect(oracle.args == ["/opt/oracle", "--agent", "opus"])
+    #expect(oracle.environment == ["ORACLE_AGENT": "opus", "ORACLE_SCOPE": "default"])
+  }
+}
+
+// MARK: - Helpers
+
+private extension TokensFillArgsAndEnvButNeverTheCommandTests {
+  static let declared: [String: any ToolServerDescribing] = [
+    "oracle": ToolServer(
+      command: "/usr/bin/node", args: ["/opt/oracle", "--agent", "{model}"],
+      environment: ["ORACLE_AGENT": "{model}", "ORACLE_SCOPE": "default"],
+    ),
+    "xcode": ToolServer(command: "/usr/local/bin/xcode-bridge"),
+  ]
+
+  static func bareRow() -> CLI {
+    CLI(
+      executable: "/bin/c",
+      args: ["{task}"],
+      taskDelivery: .argv,
+      output: .raw,
+      verdict: .exitCode,
+    )
+  }
+
+  static func flagRow() -> CLI {
+    var row = bareRow()
+    row.mcpArgs = ["--mcp-config", "{mcp_config}"]
+    row.mcpServerArgs = ["--allowed-tools", "mcp__{mcp_name}"]
+    row.mcpEnvArgs = ["--env", "mcp__{mcp_name}", "{mcp_env_key}={mcp_env_value}"]
+    return row
+  }
+
+  static func fileRow(_ format: ToolServerFileFormat) -> CLI {
+    var row = bareRow()
+    row.mcpFile = format == .mcpServersJSON ? ".cursor/mcp.json" : ".grok/config.toml"
+    row.mcpFileFormat = format
+    return row
+  }
+
+  func resolve(
+    _ requests: [ToolServerRequest], row: CLI, provisioned: Bool = false,
+    values: TokenValues = TokenValues(),
+  ) throws(ToolServerRefusal) -> ToolServerHandover {
+    try resolver.resolve(
+      requests, for: row, declared: Self.declared, values: values,
+      workspaceProvisioned: provisioned,
+    )
+  }
+}
+
+//: @use-case:end workers.tool_servers.tokens_fill_args_and_env_but_never_the_command

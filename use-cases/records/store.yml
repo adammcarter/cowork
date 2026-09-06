@@ -1,0 +1,267 @@
+schema_version: 1
+feature:
+  id: records.store
+  name: "Where records live"
+  summary: >-
+    RecordStoring is the protocol; the file store and the memory store pass the same contract, so the memory one is a true stand-in above Records.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: records.store.a_created_record_reads_back_equal
+    title: "A created record reads back equal, on disk and in memory"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.a_created_record_reads_back_equal.golden
+        kind: steps
+        steps:
+          - "Create and read."
+    observable_outcomes:
+      - "The record read equals the record written."
+      - "On disk the directory is 0700 and the file 0600."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.an_unknown_id_reads_nil_and_every_change_to_it_is_refused
+    title: "An unknown id reads nil; ending, continuing or removing it is refused as not found"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.an_unknown_id_reads_nil_and_every_change_to_it_is_refused.bad
+        kind: steps
+        steps:
+          - "End, continue and remove an id that was never created."
+    observable_outcomes:
+      - "read is nil; each change is refused by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.creating_twice_is_refused_and_the_first_stands
+    title: "Creating the same id twice is refused and the first record stands untouched"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.creating_twice_is_refused_and_the_first_stands.bad
+        kind: steps
+        steps:
+          - "Create, then create again with a different continuation."
+    observable_outcomes:
+      - "The second is refused as already existing; the first reads back unchanged."
+      - "On disk mkdir is the lock, so two creators cannot both succeed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.an_ending_is_written_once
+    title: "An ending is written once; a second is refused and the first stands"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.an_ending_is_written_once.golden
+        kind: steps
+        steps:
+          - "End a running record."
+      - id: records.store.an_ending_is_written_once.bad
+        kind: steps
+        steps:
+          - "End it again."
+    observable_outcomes:
+      - "The state is the ending's; the second is refused as already ended; the first ending stands."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.a_continuation_lands_and_removal_needs_an_ending
+    title: "A continuation is set on a running record; removal is refused while running and succeeds after an ending"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.golden
+        kind: steps
+        steps:
+          - "Continue, end, remove."
+      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.bad
+        kind: steps
+        steps:
+          - "Remove while running."
+    observable_outcomes:
+      - "The continuation reads back; removal while running is refused; after an ending the record and its directory are gone."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.listing_is_oldest_first_with_session_and_running_filters
+    title: "Listing is oldest start first; the protocol filters by session and by running"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, store, contract]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.listing_is_oldest_first_with_session_and_running_filters.golden
+        kind: steps
+        steps:
+          - "Create four out of order, end one, list, filter."
+    observable_outcomes:
+      - "Listed oldest first; list(session:) and running() follow from list() in the protocol extension."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.the_disk_is_never_half_written_and_never_over_read
+    title: "Writes are temp-then-rename with no temp file left; a stray directory is not a record; corrupt bytes are refused, not read as empty"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, store, contract, disk]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.the_disk_is_never_half_written_and_never_over_read.golden
+        kind: steps
+        steps:
+          - "Write and check the directory."
+      - id: records.store.the_disk_is_never_half_written_and_never_over_read.bad
+        kind: steps
+        steps:
+          - "Corrupt a record's bytes; leave a directory whose name is not an id."
+    observable_outcomes:
+      - "Only record.json remains after a write."
+      - "A directory that is not an id is skipped; corrupt bytes are refused by name."
+      - "The file is readable JSON with sorted keys and ISO dates; an unwritten ending is absent, not null."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.store.many_writers_take_turns
+    title: "Fifty concurrent create, continue, end sequences all survive"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, store, contract, concurrency]
+    actor: "Cowork, keeping the truth about every dispatch"
+    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    preconditions:
+      - "A store exists on disk or in memory."
+    trigger: "A dispatch is created, changed, listed or removed."
+    scenarios:
+      - id: records.store.many_writers_take_turns.stress
+        kind: steps
+        steps:
+          - "Fifty writers at once, on disk and in memory."
+    observable_outcomes:
+      - "Fifty records, each continued and ended."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

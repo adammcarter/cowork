@@ -1,0 +1,36 @@
+//: @use-case:records.model.running_is_the_only_state_with_a_future
+import Testing
+@testable import CoworkRecords
+
+/// Running is the only state with a future.
+@Suite("records.model.running_is_the_only_state_with_a_future")
+struct RunningIsTheOnlyStateWithAFutureTests {
+  @Test func `running is the one state that is not an ending`() {
+    for state in DispatchState.allCases {
+      #expect(state.isEnding == (state != .running), "\(state)")
+    }
+  }
+
+  @Test(arguments: DispatchState.allCases.filter(\.isEnding))
+  func `running may become any ending`(ending: DispatchState) {
+    #expect(DispatchState.running.mayBecome(ending))
+  }
+
+  @Test(arguments: DispatchState.allCases.filter(\.isEnding), DispatchState.allCases)
+  func `an ending may become nothing`(from: DispatchState, to: DispatchState) {
+    #expect(!from.mayBecome(to))
+  }
+
+  @Test func `running may not become running`() {
+    #expect(!DispatchState.running.mayBecome(.running))
+  }
+
+  @Test func `states are spelled in lower snake case on disk`() {
+    #expect(DispatchState.timedOut.rawValue == "timed_out")
+    for state in DispatchState.allCases {
+      #expect(state.rawValue == state.rawValue.lowercased())
+    }
+  }
+}
+
+//: @use-case:end records.model.running_is_the_only_state_with_a_future

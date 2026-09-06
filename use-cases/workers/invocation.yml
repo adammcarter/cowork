@@ -1,0 +1,269 @@
+schema_version: 1
+feature:
+  id: workers.invocation
+  name: "The exact command a dispatch would run"
+  summary: >-
+    A CLI row and a request become the program, its arguments word for word, where it starts and what it is fed. Nothing is started.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: workers.invocation.arguments_come_in_the_rows_order
+    title: "Arguments are args, then model, effort, workspace and standing-file args, each only when the request asks for it"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.arguments_come_in_the_rows_order.golden
+        kind: steps
+        steps:
+          - "Build with nothing; with model and effort; with only a model; with all five."
+    observable_outcomes:
+      - "The minimal row yields its args with the task in the {task} slot."
+      - "Each optional list is appended only when asked for, in the row's order."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_choice_the_row_cannot_take_is_refused_by_name
+    title: "A model on a row without model_args, an effort without effort_args, or a follow-up without resume_args is refused by name"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_choice_the_row_cannot_take_is_refused_by_name.bad
+        kind: steps
+        steps:
+          - "Each choice on the minimal row."
+    observable_outcomes:
+      - "Each is refused as the row not taking that choice."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.the_task_is_exactly_one_argument
+    title: "The task occupies exactly one argument, the one {task} element, whatever it holds; {task} inside a word is left; an empty task is refused"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation, security]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.the_task_is_exactly_one_argument.golden
+        kind: steps
+        steps:
+          - "Build with every hostile string as the task."
+      - id: workers.invocation.the_task_is_exactly_one_argument.bad
+        kind: steps
+        steps:
+          - "An empty task."
+      - id: workers.invocation.the_task_is_exactly_one_argument.edge
+        kind: steps
+        steps:
+          - "Newlines, shell syntax, unicode in the task."
+    observable_outcomes:
+      - "The task is one whole element; --prefix={task} and {task}-suffix are left as written."
+      - "An empty task is refused."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_stdin_row_holds_the_task_for_the_launcher
+    title: "A row that takes its task on stdin keeps it out of argv and hands it to the launcher"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_stdin_row_holds_the_task_for_the_launcher.golden
+        kind: steps
+        steps:
+          - "Build on a stdin_raw row and a stdin_json_stream_user row."
+    observable_outcomes:
+      - "argv holds only the row's args; the task is carried separately for stdin."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_workspace_goes_into_args_or_becomes_the_directory
+    title: "A granted workspace goes into workspace_args when the row has them, otherwise becomes the directory the process starts in"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_workspace_goes_into_args_or_becomes_the_directory.golden
+        kind: steps
+        steps:
+          - "Build with a workspace on a row with workspace_args, and on one without."
+    observable_outcomes:
+      - "With workspace_args the path is in argv and the directory is nil; without, the directory is the workspace and argv is unchanged."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_follow_up_uses_resume_args_in_place_of_args
+    title: "A follow-up uses resume_args instead of args, filled, and still takes model and effort"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_follow_up_uses_resume_args_in_place_of_args.golden
+        kind: steps
+        steps:
+          - "Build with a resume handle and a model."
+    observable_outcomes:
+      - "argv is resume_args with {resume} filled, then the model args; the task is not spliced in when resume_args has no {task} slot."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_standing_file_is_named_and_its_args_appended
+    title: "A standing file's path is filled from its template, its args appended, and the path handed to the launcher to write"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_standing_file_is_named_and_its_args_appended.golden
+        kind: steps
+        steps:
+          - "Build with a standing file and a workspace."
+    observable_outcomes:
+      - "The path is the template filled; {standing_file} in standing_args is filled with it; the path is carried for the launcher."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.invocation.a_tilde_executable_is_home_and_nothing_else_is_expanded
+    title: "A leading ~ in the executable is the user's home; ~ elsewhere and $HOME are left alone"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, workers, invocation]
+    actor: "Cowork, about to launch a worker"
+    intent: "Know exactly what would run before anything runs."
+    preconditions:
+      - "A loaded CLI row and a request."
+    trigger: "The invocation is built."
+    scenarios:
+      - id: workers.invocation.a_tilde_executable_is_home_and_nothing_else_is_expanded.golden
+        kind: steps
+        steps:
+          - "~/.local/bin/c."
+      - id: workers.invocation.a_tilde_executable_is_home_and_nothing_else_is_expanded.bad
+        kind: steps
+        steps:
+          - "/opt/~/c; $HOME/c."
+      - id: workers.invocation.a_tilde_executable_is_home_and_nothing_else_is_expanded.edge
+        kind: steps
+        steps:
+          - "A token with no value in this dispatch stays visible in argv, never blanked."
+    observable_outcomes:
+      - "The leading tilde becomes the home directory; the others are unchanged."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

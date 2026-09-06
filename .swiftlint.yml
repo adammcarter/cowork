@@ -71,3 +71,9 @@ cyclomatic_complexity:
 
 nesting:
   type_level: 2
+
+# A test suite is named for the row it proves, a sentence in camel case.
+type_name:
+  max_length:
+    warning: 80
+    error: 90

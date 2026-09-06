@@ -1,0 +1,271 @@
+schema_version: 1
+feature:
+  id: records.output
+  name: "What a worker writes"
+  summary: >-
+    Output is kept beside its record, within the ceilings from [retention], sealed for good at the ending, and swept oldest-first when the sealed total passes its ceiling.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: records.output.bytes_append_in_order_per_stream
+    title: "Appended bytes read back in order, per stream, byte for byte, binary and hostile text included"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.bytes_append_in_order_per_stream.golden
+        kind: steps
+        steps:
+          - "Append to stdout and stderr."
+      - id: records.output.bytes_append_in_order_per_stream.edge
+        kind: steps
+        steps:
+          - "A stream never written reads as empty, not an error."
+    observable_outcomes:
+      - "Each stream reads back its own bytes in order with nothing dropped."
+      - "Every hostile string and all 256 byte values survive."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.output_goes_beside_a_record_and_nowhere_else
+    title: "Appending to a dispatch with no record is refused"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.output_goes_beside_a_record_and_nowhere_else.bad
+        kind: steps
+        steps:
+          - "Append to an id that was never created."
+    observable_outcomes:
+      - "Refused as no such dispatch."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes
+    title: "A per-source ceiling keeps the newest bytes and counts the dropped, per stream"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes.golden
+        kind: steps
+        steps:
+          - "Exceed the ceiling across two appends and within one."
+      - id: records.output.a_per_source_ceiling_keeps_the_newest_bytes.stress
+        kind: steps
+        steps:
+          - "Ten megabytes through a one-megabyte ceiling in bounded time."
+    observable_outcomes:
+      - "The tail within the ceiling is kept; the dropped count is exact; the other stream is untouched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_live_total_ceiling_trims_the_largest_live_stream_first
+    title: "A live total ceiling trims the largest live stream first and never a sealed one"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.a_live_total_ceiling_trims_the_largest_live_stream_first.golden
+        kind: steps
+        steps:
+          - "Two live dispatches past the total."
+    observable_outcomes:
+      - "The small one is untouched; the large one is trimmed to fit; a sealed dispatch beside them is never touched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.sealing_is_once_and_closes_both_streams
+    title: "Sealing closes both streams; a second seal or any further write is refused; sealed files are read-only"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.sealing_is_once_and_closes_both_streams.golden
+        kind: steps
+        steps:
+          - "Seal after writing."
+      - id: records.output.sealing_is_once_and_closes_both_streams.bad
+        kind: steps
+        steps:
+          - "Seal again; append after sealing."
+    observable_outcomes:
+      - "Both streams read as sealed; the second seal and the append are refused as already sealed; bytes are unchanged."
+      - "On disk the files become 0400."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling
+    title: "Sealed bytes count only sealed output; the sweep removes the oldest sealed output until under the ceiling and says which"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, output, contract]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling.golden
+        kind: steps
+        steps:
+          - "Seal four, sweep with a ceiling that fits two."
+      - id: records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling.stress
+        kind: steps
+        steps:
+          - "A thousand sealed dispatches swept to the ceiling in bounded time."
+    observable_outcomes:
+      - "Live output is never counted or swept."
+      - "The two oldest go, in order, and are named; a swept dispatch still reads as sealed and empty."
+      - "A second sweep does nothing; without a ceiling the sweep does nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.concurrent_appends_all_arrive
+    title: "Two hundred concurrent appends all arrive"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, records, output, contract, concurrency]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.concurrent_appends_all_arrive.stress
+        kind: steps
+        steps:
+          - "Two hundred tasks appending at once."
+    observable_outcomes:
+      - "Every appended number is present."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: records.output.a_corrupt_ledger_is_refused
+    title: "A corrupt output ledger is refused by name, not read as a fresh one"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, records, output, contract, disk]
+    actor: "Cowork, capturing a worker"
+    intent: "Keep everything a worker says, within the limits the file sets, and never lose the newest bytes."
+    preconditions:
+      - "A record exists for the dispatch."
+    trigger: "The worker writes, ends, or the sweep runs."
+    scenarios:
+      - id: records.output.a_corrupt_ledger_is_refused.bad
+        kind: steps
+        steps:
+          - "Overwrite output.json with bytes that are not JSON."
+    observable_outcomes:
+      - "read is refused by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

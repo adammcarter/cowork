@@ -1,0 +1,147 @@
+//: @use-case:workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace
+import CoworkConfig
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWorkers
+
+/// The servers a dispatch names become what the worker gets: by flag or by
+/// file, the built-in worker server first, overrides applied except protected.
+@Suite("workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace")
+struct AFileRowGetsAFileInItsProvisionedWorkspaceTests {
+  let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
+
+  @Test func `a file row gets no arguments and a file to write into the workspace`() throws {
+    let handover = try resolve(
+      [.init(name: "xcode")],
+      row: Self.fileRow(.mcpServersJSON),
+      provisioned: true,
+    )
+    #expect(handover.arguments.isEmpty)
+    let file = try #require(handover.file)
+    #expect(file.relativePath == ".cursor/mcp.json")
+    let object = try JSONSerialization.jsonObject(with: Data(file.contents.utf8)) as? [String: Any]
+    let servers = object?["mcpServers"] as? [String: Any]
+    #expect(Set(servers?.keys ?? [:].keys) == ["worker", "xcode"])
+    let worker = servers?["worker"] as? [String: Any]
+    #expect(worker?["command"] as? String == "/opt/cowork")
+    #expect(worker?["args"] as? [String] == ["worker"])
+  }
+
+  @Test func `a file row without a provisioned workspace is refused, naming the file`() {
+    #expect(throws: ToolServerRefusal.fileNeedsAProvisionedWorkspace(file: ".cursor/mcp.json")) {
+      try resolve([.init(name: "xcode")], row: Self.fileRow(.mcpServersJSON), provisioned: false)
+    }
+  }
+
+  @Test func `the TOML shape is one table per server with enabled and an env table`() throws {
+    let handover = try resolve(
+      [.init(name: "oracle")],
+      row: Self.fileRow(.mcpServersTOML),
+      provisioned: true,
+      values: TokenValues([.model: "m"]),
+    )
+    let file = try #require(handover.file)
+    #expect(file.contents == """
+    [mcp_servers.worker]
+    command = "/opt/cowork"
+    args = ["worker"]
+    enabled = true
+
+    [mcp_servers.oracle]
+    command = "/usr/bin/node"
+    args = ["/opt/oracle", "--agent", "m"]
+    enabled = true
+
+    [mcp_servers.oracle.env]
+    ORACLE_AGENT = "m"
+    ORACLE_SCOPE = "default"
+
+    """)
+  }
+
+  @Test(arguments: Hostile.strings)
+  func `a hostile value survives both file shapes as itself`(value: String) throws {
+    let request = ToolServerRequest(name: "oracle", environment: ["V": value])
+    let toml = try #require(try resolve(
+      [request],
+      row: Self.fileRow(.mcpServersTOML),
+      provisioned: true,
+    ).file)
+    #expect(toml.contents.contains("V = \(ToolServerDocument.tomlString(value))"))
+    let json = try #require(try resolve(
+      [request],
+      row: Self.fileRow(.mcpServersJSON),
+      provisioned: true,
+    ).file)
+    let object = try JSONSerialization.jsonObject(with: Data(json.contents.utf8)) as? [String: Any]
+    let env =
+      ((object?["mcpServers"] as? [
+        String: Any
+      ])?["oracle"] as? [String: Any])?["env"] as? [String: String]
+    #expect(env?["V"] == value)
+  }
+
+  @Test(arguments: [
+    "plain",
+    "with \"quotes\"",
+    "back\\slash",
+    "line\nbreak",
+    "tab\there",
+    "\u{1}ctrl",
+    "λ🙂",
+  ])
+  func `a TOML string round-trips through the reader`(text: String) throws {
+    let document = try TOMLDocumentReader().read("x = \(ToolServerDocument.tomlString(text))")
+    #expect(document["x"] == .string(text))
+  }
+}
+
+// MARK: - Helpers
+
+private extension AFileRowGetsAFileInItsProvisionedWorkspaceTests {
+  static let declared: [String: any ToolServerDescribing] = [
+    "oracle": ToolServer(
+      command: "/usr/bin/node", args: ["/opt/oracle", "--agent", "{model}"],
+      environment: ["ORACLE_AGENT": "{model}", "ORACLE_SCOPE": "default"],
+    ),
+    "xcode": ToolServer(command: "/usr/local/bin/xcode-bridge"),
+  ]
+
+  static func bareRow() -> CLI {
+    CLI(
+      executable: "/bin/c",
+      args: ["{task}"],
+      taskDelivery: .argv,
+      output: .raw,
+      verdict: .exitCode,
+    )
+  }
+
+  static func flagRow() -> CLI {
+    var row = bareRow()
+    row.mcpArgs = ["--mcp-config", "{mcp_config}"]
+    row.mcpServerArgs = ["--allowed-tools", "mcp__{mcp_name}"]
+    row.mcpEnvArgs = ["--env", "mcp__{mcp_name}", "{mcp_env_key}={mcp_env_value}"]
+    return row
+  }
+
+  static func fileRow(_ format: ToolServerFileFormat) -> CLI {
+    var row = bareRow()
+    row.mcpFile = format == .mcpServersJSON ? ".cursor/mcp.json" : ".grok/config.toml"
+    row.mcpFileFormat = format
+    return row
+  }
+
+  func resolve(
+    _ requests: [ToolServerRequest], row: CLI, provisioned: Bool = false,
+    values: TokenValues = TokenValues(),
+  ) throws(ToolServerRefusal) -> ToolServerHandover {
+    try resolver.resolve(
+      requests, for: row, declared: Self.declared, values: values,
+      workspaceProvisioned: provisioned,
+    )
+  }
+}
+
+//: @use-case:end workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace

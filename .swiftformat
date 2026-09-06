@@ -15,3 +15,7 @@
 --header strip
 --exclude .build,.swiftpm
 --disable docComments
+# `//: @use-case:` marker lines belong to the matrix and must never be wrapped.
+--linebreaks lf
+# `//: @use-case:` marker lines are read by the matrix and must stay on one line.
+--disable wrapSingleLineComments

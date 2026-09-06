@@ -1,0 +1,192 @@
+schema_version: 1
+feature:
+  id: config.document
+  name: "A file is read into a value tree or refused"
+  summary: >-
+    The TOML library sits behind one protocol. Text becomes a five-shape value tree, or is refused as malformed before any key is judged. Nothing nested past sixty-four levels reaches the parser.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: config.document.every_value_kind_arrives_as_itself
+    title: "A string, integer, boolean, array and table each arrive as themselves; a dotted key is a nested table"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, document]
+    actor: "Cowork, reading its own config file"
+    intent: "Turn the file into values the validator can judge, with nothing coerced."
+    preconditions:
+      - "The reader is built over the library."
+    trigger: "Text with one of each value kind is read."
+    scenarios:
+      - id: config.document.every_value_kind_arrives_as_itself.golden
+        kind: steps
+        steps:
+          - "Read a file with one of each kind; read a dotted key; read a keyed table family."
+      - id: config.document.every_value_kind_arrives_as_itself.edge
+        kind: steps
+        steps:
+          - "An empty file; a file holding only a comment."
+    observable_outcomes:
+      - "Each kind arrives as its own case; a dotted key is a nested table; a keyed family is a table of tables."
+      - "An empty file, or one holding only a comment, is an empty document."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.document.text_that_is_not_a_file_is_refused_as_malformed
+    title: "Text that is not TOML, or holds a float, is refused as malformed, never read as empty"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, document]
+    actor: "Cowork, reading its own config file"
+    intent: "Tell a broken file from an empty one."
+    preconditions:
+      - "The reader is built over the library."
+    trigger: "Malformed text is read."
+    scenarios:
+      - id: config.document.text_that_is_not_a_file_is_refused_as_malformed.bad
+        kind: steps
+        steps:
+          - "A missing value, an unclosed table, a duplicate key, an unterminated string, a float."
+    observable_outcomes:
+      - "Each is refused as Malformed with the library's own words."
+      - "None is read as an empty or partial document."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.document.any_bytes_are_a_document_or_a_refusal
+    title: "Corrupted, truncated or random bytes are a document or a refusal, never a crash or a hang"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, document, fuzz]
+    actor: "Cowork, reading its own config file"
+    intent: "Never let a bad file take cowork down."
+    preconditions:
+      - "The valid fixtures exist."
+    trigger: "One byte of a valid file is corrupted; a valid file is truncated; random bytes arrive."
+    scenarios:
+      - id: config.document.any_bytes_are_a_document_or_a_refusal.bad
+        kind: steps
+        steps:
+          - "A hundred corruptions and fifty truncations of every valid fixture; three hundred random byte strings."
+      - id: config.document.any_bytes_are_a_document_or_a_refusal.edge
+        kind: steps
+        steps:
+          - "Every hostile string as a value, escaped, round-trips or is refused."
+      - id: config.document.any_bytes_are_a_document_or_a_refusal.stress
+        kind: steps
+        steps:
+          - "Twenty thousand random inputs in the soak."
+    observable_outcomes:
+      - "Every input is a document or a Malformed refusal."
+      - "A hostile value that parses reads back as itself."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs
+    title: "Text nested deeper than sixty-four levels is refused by name in one pass, before the library sees it"
+    lifecycle: active
+    value_tier: core
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, config, document, security]
+    actor: "Cowork, reading its own config file"
+    intent: "Never overflow the parser's stack: measured, a thousand dotted levels killed the process inside the library."
+    preconditions:
+      - "The reader is built over the library."
+    trigger: "Deeply nested text is read."
+    scenarios:
+      - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs.golden
+        kind: steps
+        steps:
+          - "Read a real file: depth at most four."
+      - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs.bad
+        kind: steps
+        steps:
+          - "A dotted key, an inline table, an array and a table header each past the ceiling."
+      - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs.edge
+        kind: steps
+        steps:
+          - "Dots and brackets inside strings and comments do not count."
+      - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs.stress
+        kind: steps
+        steps:
+          - "Ten thousand dotted levels."
+    observable_outcomes:
+      - "A real file is nowhere near the ceiling."
+      - "Past the ceiling, the refusal names the depth and the ceiling; the parser is never reached."
+      - "Dots and brackets inside strings and comments are ignored."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.document.the_corpus_does_what_its_folders_say
+    title: "Every file under Fixtures does what its folder says: valid loads, malformed is refused, invalid and semantic earn exactly the listed paths"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, config, document, corpus]
+    actor: "Cowork, reading its own config file"
+    intent: "Add a case by adding a file, and have the whole corpus checked every gate."
+    preconditions:
+      - "The Fixtures folders are populated."
+    trigger: "The corpus test walks every file."
+    scenarios:
+      - id: config.document.the_corpus_does_what_its_folders_say.golden
+        kind: steps
+        steps:
+          - "Walk valid/, malformed/, invalid/, semantic/."
+    observable_outcomes:
+      - "No group is empty; every valid file reads and loads; every malformed file is refused by the reader."
+      - "Every invalid file and every semantic file earns exactly the refusal paths in the .refusals beside it."
+      - "The owner's live file is among the valid fixtures."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
