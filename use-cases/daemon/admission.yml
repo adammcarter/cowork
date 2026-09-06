@@ -1,0 +1,227 @@
+schema_version: 1
+feature:
+  id: daemon.admission
+  name: "It decides who it serves"
+  summary: >-
+    A connection is three things in order: the session says who it is, the daemon says whether it is serving that session, and only then does a protocol start. The middle line exists because every way this can go wrong has to have a name a person reads — a records root that is not this daemon's, a build the daemon is not running, a configuration edit that will not load — and none of them can be said in JSON-RPC, because at that point there is no session to say it to. The daemon has no way to observe who is calling: its own pid, cwd and environment are its own, and a record stamped from them would say every dispatch on the machine came from one place.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: daemon.admission.a_record_is_stamped_with_what_the_session_said
+    title: "Records are stamped with what the session said about itself, never with the daemon's own pid, directory or environment"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, admission, records]
+    actor: "A Claude session attaching to the cowork serving this machine"
+    intent: "Have my dispatches filed under me, not under the process that happens to be serving them."
+    preconditions:
+      - "A daemon serving, and a session that has said who it is."
+    trigger: "The session asks the daemon to start a worker."
+    scenarios:
+      - id: daemon.admission.a_record_is_stamped_with_what_the_session_said.golden
+        kind: steps
+        steps:
+          - "Two sessions with different lineage each start a worker."
+      - id: daemon.admission.a_record_is_stamped_with_what_the_session_said.bad
+        kind: steps
+        steps:
+          - "A session asks for a launch carrying somebody else's origin."
+      - id: daemon.admission.a_record_is_stamped_with_what_the_session_said.edge
+        kind: steps
+        steps:
+          - "A session that names no workspace; a session stating no lineage at all."
+    observable_outcomes:
+      - "The record's origin is the one derived from what the session said, and never the daemon's own process."
+      - "An origin the session tried to state for itself is replaced by the daemon's; a session cannot file work under another session's name."
+      - "A worker whose ask names no workspace runs in the directory the session stated, never in the daemon's own."
+      - "A session that states no lineage is filed under its own process, not the daemon's."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.the_sessions_whole_environment_travels
+    title: "The session's whole environment travels, because its lineage and its credentials live in it"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, admission, credentials]
+    actor: "A Claude session attaching to the cowork serving this machine"
+    intent: "Have my own shell's keys and my own lineage reach my own workers, without anybody deciding which of my variables I am allowed to see."
+    preconditions:
+      - "A daemon serving, and a session whose environment holds a key and a lineage root."
+    trigger: "The session attaches and starts a worker."
+    scenarios:
+      - id: daemon.admission.the_sessions_whole_environment_travels.golden
+        kind: steps
+        steps:
+          - "A session states two hundred variables including its lineage and a key."
+      - id: daemon.admission.the_sessions_whole_environment_travels.edge
+        kind: steps
+        steps:
+          - "Hostile names and values; an empty environment; two sessions whose keys differ."
+    observable_outcomes:
+      - "Every variable the session stated is held for that session, byte for byte, with nothing dropped or renamed."
+      - "A credential the row names is answered from the attaching session's environment, not from the daemon's."
+      - "Two sessions holding different values for one variable each get their own."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.retiring_is_answered_first
+    title: "Whether the daemon is retiring is answered before the session's build is even looked at"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, admission, retirement, order]
+    actor: "A Claude session attaching to a cowork that is on its way out"
+    intent: "Be told the daemon is going, rather than kept waiting behind work it should not have taken."
+    preconditions:
+      - "A daemon that has been retired and is draining."
+    trigger: "Any session connects."
+    scenarios:
+      - id: daemon.admission.retiring_is_answered_first.bad
+        kind: steps
+        steps:
+          - "A retiring daemon meets a same-build session, a different-build session and a wrong-root session."
+    observable_outcomes:
+      - "Every one of them is told the daemon is retiring, with the reason, and none of them is refused for any other cause."
+      - "A retiring daemon takes no new work: nothing it is asked for is ever started."
+      - "A daemon that goes on serving same-build sessions while draining would extend its own drain indefinitely; it does not."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.a_different_build_drains_this_daemon
+    title: "A session on a different build at the daemon's own path retires it; one from anywhere else is a stray and is refused"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, admission, retirement, regression]
+    actor: "A freshly installed cowork attaching to the one it replaced"
+    intent: "Take over from the code the user has since replaced, without a debug build from a worktree retiring the daemon everybody else is using."
+    preconditions:
+      - "A daemon serving, knowing its own build and where its own binary lives."
+    trigger: "A session whose build differs connects."
+    scenarios:
+      - id: daemon.admission.a_different_build_drains_this_daemon.golden
+        kind: steps
+        steps:
+          - "A different build at the daemon's own path connects."
+      - id: daemon.admission.a_different_build_drains_this_daemon.bad
+        kind: steps
+        steps:
+          - "A different build from a worktree connects while three workers run."
+    observable_outcomes:
+      - "A different build at the daemon's own path retires it, is told so with what is left to finish, and the socket is let go at once rather than when the last worker finishes."
+      - "A different build from anywhere else is refused by name, naming both paths, and the daemon is not retired."
+      - "A stray build never takes the machine's daemon away from the sessions using it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.a_different_records_root_is_refused_by_name
+    title: "A session expecting a different records root is refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, admission]
+    actor: "A session pointed at a records root this daemon does not serve"
+    intent: "Be told where my work would have gone, rather than have it filed somewhere I will never look for it."
+    preconditions:
+      - "A daemon serving one records root."
+    trigger: "A session expecting another root connects."
+    scenarios:
+      - id: daemon.admission.a_different_records_root_is_refused_by_name.bad
+        kind: steps
+        steps:
+          - "A session naming another root connects."
+      - id: daemon.admission.a_different_records_root_is_refused_by_name.edge
+        kind: steps
+        steps:
+          - "A root differing only by a trailing separator; an empty root."
+    observable_outcomes:
+      - "The refusal names both roots and says that one cowork is one records root."
+      - "Nothing is started for that session and it holds no live work."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.a_refusal_is_said_in_plain_words
+    title: "Every refusal is said in plain words, because there is no session yet to say JSON-RPC to"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, admission]
+    actor: "A person reading why their session was not served"
+    intent: "Read one sentence that says what is wrong and what to do about it."
+    preconditions:
+      - "A daemon with every refusal path reachable."
+    trigger: "Any refusal is answered on a connection."
+    scenarios:
+      - id: daemon.admission.a_refusal_is_said_in_plain_words.bad
+        kind: steps
+        steps:
+          - "Every greeting the daemon can say, read as words."
+      - id: daemon.admission.a_refusal_is_said_in_plain_words.edge
+        kind: steps
+        steps:
+          - "A session that hangs up before saying who it is; a session that says nothing at all."
+    observable_outcomes:
+      - "Every greeting reads as one sentence a person can act on, with no type names, no error codes and no empty text."
+      - "A refusal carries a status a shell can exit with."
+      - "A session that hangs up before saying who it is is closed and never greeted, and leaves nothing behind."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,0 +1,158 @@
+schema_version: 1
+feature:
+  id: daemon.detachment
+  name: "It outlives whoever started it"
+  summary: >-
+    The daemon is started by whichever shim happened to look first, and without detaching it inherits that shim's process group, controlling terminal and working directory. Closing one terminal would then send SIGHUP to the cowork serving every session on the machine and take all of their workers with it, and holding a directory open would keep a worktree from being removed under it. Detaching is what makes "outlives the client that started it" true rather than intended.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: daemon.detachment.it_gets_a_session_of_its_own
+    title: "The daemon takes a session of its own, so the terminal that started it cannot kill it"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, detachment, contract]
+    actor: "Cowork, serving every session on the machine"
+    intent: "Outlive whichever shim happened to start it, so a closed terminal never takes the machine's workers with it."
+    preconditions:
+      - "A daemon that has just won the lock."
+    trigger: "The daemon detaches."
+    scenarios:
+      - id: daemon.detachment.it_gets_a_session_of_its_own.golden
+        kind: steps
+        steps:
+          - "Detach on the real detacher and on the fake, and read the session each says it is now in."
+      - id: daemon.detachment.it_gets_a_session_of_its_own.edge
+        kind: steps
+        steps:
+          - "Detaching twice is the same answer as detaching once."
+    observable_outcomes:
+      - "After detaching, the process leads a session of its own and reports which one."
+      - "The detacher is asked before any session may attach and before any worker is adopted."
+      - "Detaching twice changes nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.detachment.the_starting_terminal_takes_nothing_with_it
+    title: "Closing the starting terminal leaves the daemon and every worker it holds running"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, detachment]
+    actor: "Cowork, serving every session on the machine"
+    intent: "Outlive whichever shim happened to start it, so a closed terminal never takes the machine's workers with it."
+    preconditions:
+      - "A daemon holding workers for one or more sessions."
+    trigger: "The terminal that started the daemon is closed."
+    scenarios:
+      - id: daemon.detachment.the_starting_terminal_takes_nothing_with_it.golden
+        kind: steps
+        steps:
+          - "Detach, adopt an inherited worker, serve a session that starts another, then read the order and the live work."
+      - id: daemon.detachment.the_starting_terminal_takes_nothing_with_it.bad
+        kind: steps
+        steps:
+          - "A detacher that refuses: the daemon says so and never serves a session it cannot outlive."
+    observable_outcomes:
+      - "Every worker the daemon ever holds is started after it has left the starting session, so nothing it holds is in that terminal's session."
+      - "A hang-up on the starting side is not a departure: the daemon is still serving and its work is still live."
+      - "A detacher that refuses stops the daemon before it accepts anything, in words a person can act on."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.detachment.it_leaves_the_directory_it_was_started_in
+    title: "The daemon leaves the directory it was started in, so a worktree can still be removed"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, detachment, contract]
+    actor: "Cowork, serving every session on the machine"
+    intent: "Hold no directory open, because the daemon's own working directory means nothing here — every session states its own."
+    preconditions:
+      - "A daemon started inside some project's worktree."
+    trigger: "The daemon detaches."
+    scenarios:
+      - id: daemon.detachment.it_leaves_the_directory_it_was_started_in.golden
+        kind: steps
+        steps:
+          - "Detach on the real detacher and on the fake and read the directory each moved to."
+      - id: daemon.detachment.it_leaves_the_directory_it_was_started_in.edge
+        kind: steps
+        steps:
+          - "The directory it was started in is removed under it and the daemon goes on serving."
+    observable_outcomes:
+      - "After detaching the process is in the directory the detacher names, and that is never the one it was started in."
+      - "Removing the starting directory afterwards succeeds and the daemon goes on serving."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.detachment.which_process_is_serving_is_written_down
+    title: "Which process is serving is written beside the configuration, where anything can read it"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, detachment, contract]
+    actor: "Anything that needs to address this daemon rather than every cowork on the machine"
+    intent: "Address one daemon by name, which killing by program name cannot do without reaching somebody else's session."
+    preconditions:
+      - "A daemon that has won the lock and is about to serve."
+    trigger: "The daemon detaches."
+    scenarios:
+      - id: daemon.detachment.which_process_is_serving_is_written_down.golden
+        kind: steps
+        steps:
+          - "Detach on the real detacher and on the fake and read what was written."
+      - id: daemon.detachment.which_process_is_serving_is_written_down.bad
+        kind: steps
+        steps:
+          - "A path that cannot be written is refused by path."
+      - id: daemon.detachment.which_process_is_serving_is_written_down.edge
+        kind: steps
+        steps:
+          - "A stale pid left by a daemon that died is replaced, not appended to."
+    observable_outcomes:
+      - "The file beside the configuration holds the serving process and nothing else, and reads back as a number."
+      - "It is written only after the lock is won, so a cowork that lost the race never claims to be serving."
+      - "An unwritable path is refused by path, and the daemon stops rather than serving unaddressably."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

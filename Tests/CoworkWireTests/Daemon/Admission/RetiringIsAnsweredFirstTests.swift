@@ -1,0 +1,71 @@
+//: @use-case:daemon.admission.retiring_is_answered_first
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// Asked before this session's build is even looked at. A daemon that went on
+/// serving same-build sessions while draining would extend its own drain
+/// indefinitely — every new session's work is another dispatch the new build
+/// has to wait for — and the whole point of retiring is that it ends.
+@Suite("daemon.admission.retiring_is_answered_first")
+struct RetiringIsAnsweredFirstTests {
+  enum Caller: CaseIterable, CustomTestStringConvertible {
+    case sameBuild
+    case aDifferentBuild
+    case aDifferentRecordsRoot
+
+    var testDescription: String {
+      "\(self)"
+    }
+  }
+
+  @Test(arguments: Caller.allCases)
+  func `everybody is told the daemon is retiring, whatever else is wrong with them`(
+    caller: Caller,
+  ) async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    #expect(await eventually { await stage.journal.noted("accept") })
+    await stage.daemon.attachments.retire(because: "a newer cowork is installed")
+
+    let session = await stage.attach(Self.hello(caller, on: stage))
+    #expect(await eventually { await session.greeting != nil })
+
+    #expect(await session.greeting == .retiring(reason: "a newer cowork is installed"))
+    await stage.stop(running)
+  }
+
+  @Test func `a retiring daemon takes no new work`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let session = await stage.attach(stage.hello())
+    #expect(await eventually { await session.greeting != nil })
+    await stage.daemon.attachments.retire(because: "a newer cowork is installed")
+
+    await session.ask(.start(stage.request(1), row: "c"))
+    // Nothing to await for a thing that must not happen; give it every chance.
+    #expect(await eventually(within: .milliseconds(200)) {
+      await stage.daemon.attachments.liveCount > 0
+    } == false)
+
+    #expect(try await stage.records.list().isEmpty, "nothing was even recorded")
+    await stage.stop(running)
+  }
+}
+
+// MARK: - Helpers
+
+private extension RetiringIsAnsweredFirstTests {
+  static func hello(_ caller: Caller, on stage: DaemonStage) -> SessionHello {
+    switch caller {
+    case .sameBuild:
+      stage.hello()
+    case .aDifferentBuild:
+      stage.hello(build: "sha-something-else")
+    case .aDifferentRecordsRoot:
+      stage.hello(recordsPath: "/somewhere/else")
+    }
+  }
+}
+
+//: @use-case:end daemon.admission.retiring_is_answered_first

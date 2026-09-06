@@ -1,0 +1,45 @@
+import CoworkRecords
+
+/// `RecordStoring` that notes every ending as it is written.
+///
+/// The rule it exists for is a rule about order — every ending claimed and made
+/// durable BEFORE any worker is signalled — and neither half of that is visible
+/// in the final state of a record. Everything else is the memory store's, so a
+/// suite reading through this reads the same answers.
+public actor JournalledRecords: RecordStoring {
+  public let records: MemoryRecordStore
+  private let journal: DaemonJournal
+
+  public init(records: MemoryRecordStore, journal: DaemonJournal) {
+    self.records = records
+    self.journal = journal
+  }
+
+  public func create(_ record: Record) async throws(RecordStoreFailure) {
+    try await records.create(record)
+  }
+
+  public func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record? {
+    await records.read(id)
+  }
+
+  public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
+    await journal.note("end \(id.value)")
+    try await records.end(id, with: ending)
+  }
+
+  public func continueWith(
+    _ continuation: String, for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    try await records.continueWith(continuation, for: id)
+  }
+
+  public func list() async throws(RecordStoreFailure) -> [Record] {
+    await journal.note("list")
+    return await records.list()
+  }
+
+  public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.remove(id)
+  }
+}

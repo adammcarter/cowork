@@ -1,0 +1,120 @@
+schema_version: 1
+feature:
+  id: daemon.configuration
+  name: "Today's configuration, and the last one that loaded"
+  summary: >-
+    A fix installed at lunchtime used to reach nothing that was already running, because a session's server was frozen at whatever the configuration was when that session started. One daemon means one place to fix, and a configuration re-read for every session that attaches. A file somebody is halfway through editing is not a reason to take a daemon down, and it is not a reason to replace a snapshot six sessions are running under either — so the last one that loaded stands, and the session is told, by name, on the connection that asked.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: daemon.configuration.the_file_is_reread_for_every_session
+    title: "The configuration is read afresh for every session that attaches"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, configuration]
+    actor: "Someone who has just edited their configuration file"
+    intent: "Have an edit reach the next session that attaches, without restarting anything."
+    preconditions:
+      - "A daemon serving, and a configuration file that changes between sessions."
+    trigger: "A session attaches."
+    scenarios:
+      - id: daemon.configuration.the_file_is_reread_for_every_session.golden
+        kind: steps
+        steps:
+          - "Attach a session, change the file, attach another."
+      - id: daemon.configuration.the_file_is_reread_for_every_session.stress
+        kind: steps
+        steps:
+          - "Twenty sessions attach at once against a file that changes under them."
+    observable_outcomes:
+      - "The file is read once per attaching session and never cached across two."
+      - "The second session's workers are built from the edited file; the first session's are not disturbed by it."
+      - "Twenty sessions attaching at once produce twenty reads and no lost session."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing
+    title: "A configuration that will not load leaves the last one that did standing"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, configuration]
+    actor: "Someone editing their configuration while six sessions are attached"
+    intent: "Not lose every backend on the machine because a file is halfway through being typed."
+    preconditions:
+      - "A daemon that established a configuration that loaded."
+    trigger: "A session attaches while the file will not load."
+    scenarios:
+      - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing.bad
+        kind: steps
+        steps:
+          - "Establish a good file, break it, attach a session, then fix it and attach another."
+      - id: daemon.configuration.a_file_that_will_not_load_leaves_the_last_good_standing.edge
+        kind: steps
+        steps:
+          - "A file that will not load at startup: the daemon refuses to start rather than serving nothing."
+    observable_outcomes:
+      - "The attaching session is served under the last configuration that loaded, and its workers are built from that one."
+      - "The daemon goes on serving; it does not stop and it does not replace what it holds with a file that will not load."
+      - "A file that will not load when the daemon starts stops the daemon, in words a person can act on."
+      - "Once the file loads again the new one is what the next session gets."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.configuration.the_session_is_told_the_file_would_not_load
+    title: "The session is told plainly that today's file would not load and what it is being served instead"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, configuration]
+    actor: "Someone whose edit has not taken effect"
+    intent: "Find out why nothing changed, rather than wondering."
+    preconditions:
+      - "A daemon holding a last-good configuration and a file that will not load."
+    trigger: "A session attaches."
+    scenarios:
+      - id: daemon.configuration.the_session_is_told_the_file_would_not_load.bad
+        kind: steps
+        steps:
+          - "Attach while the file is broken and read the greeting."
+      - id: daemon.configuration.the_session_is_told_the_file_would_not_load.edge
+        kind: steps
+        steps:
+          - "A file that loads: the session is told nothing at all."
+    observable_outcomes:
+      - "The serving greeting carries a note naming the file, what is wrong with it, and that the last configuration that loaded is being served."
+      - "The session is still served; the note is a fact it is entitled to, not a refusal."
+      - "A file that loads earns no note: silence means today's file."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

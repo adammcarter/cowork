@@ -50,6 +50,17 @@ let package = Package(
       path: "Tests/Engine/CoworkWorkersTests", swiftSettings: strict,
     ),
 
+    // Transport. The daemon lives here; the socket it accepts on is the next
+    // slice, and until it exists `Accepting` has a test adopter and no other.
+    .target(
+      name: "CoworkWire", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      path: "Sources/CoworkWire", swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkWireTests", dependencies: ["CoworkWire", "TestSupport"],
+      path: "Tests/CoworkWireTests", swiftSettings: strict,
+    ),
+
     // SCRATCH: a hand-run proof against the owner's real config. Not product.
     .executableTarget(
       name: "Prove", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
@@ -58,7 +69,8 @@ let package = Package(
 
     // Shared by every suite that needs it: a seeded generator, hostile strings.
     .target(
-      name: "TestSupport", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      name: "TestSupport",
+      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers", "CoworkWire"],
       path: "Tests/TestSupport", swiftSettings: strict,
     ),
 

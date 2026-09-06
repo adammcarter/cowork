@@ -1,0 +1,119 @@
+schema_version: 1
+feature:
+  id: daemon.inheritance
+  name: "It picks up the last daemon's workers"
+  summary: >-
+    A daemon has just taken the lock, so nothing else is serving this records root — which makes every record still reading running the work of a cowork that is gone. Those workers are this daemon's to finish. They are taken on before the first session may attach, so a daemon asked to retire before anybody connects still counts the worker it adopted; a daemon that retired out from under an inherited worker would be killing work that had just survived one death. The age sweep runs in the same window, once, because a machine that comes back after a fortnight off has a root full of expired transcripts and no seal coming.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches
+    title: "Workers a previous daemon left running are adopted before any session may attach"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, inheritance, order]
+    actor: "Cowork, starting where a previous cowork stopped"
+    intent: "Owe an ending to every worker the last daemon left behind, before anything else can happen to them."
+    preconditions:
+      - "A records root holding records that still read running."
+    trigger: "A daemon starts."
+    scenarios:
+      - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches.golden
+        kind: steps
+        steps:
+          - "Three running records left by a previous daemon; start a daemon and hand it a session."
+      - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches.edge
+        kind: steps
+        steps:
+          - "Nothing left behind; a root of nothing but ended records; a root of fifty running records."
+    observable_outcomes:
+      - "Adoption happens before the acceptor is ever asked for arrivals."
+      - "Every record that read running is live work of this daemon, filed under the session that started it."
+      - "Records that already ended are not adopted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted
+    title: "A daemon told to retire before anyone connects still counts the worker it adopted"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: rare
+    tags: [decided, daemon, inheritance, retirement]
+    actor: "Cowork, starting where a previous cowork stopped"
+    intent: "Never retire out from under a worker that has just survived one death."
+    preconditions:
+      - "A records root holding one record that still reads running."
+    trigger: "The daemon is retired before any session has connected."
+    scenarios:
+      - id: daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted.bad
+        kind: steps
+        steps:
+          - "Start over one running record, retire at once, and watch."
+      - id: daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted.edge
+        kind: steps
+        steps:
+          - "Retire with nothing adopted: the daemon goes at once."
+    observable_outcomes:
+      - "The daemon does not leave while the adopted worker is live, however long it takes."
+      - "It leaves as retired once that worker has an ending."
+      - "With nothing adopted a retirement is immediate."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.inheritance.the_age_sweep_runs_once_at_startup
+    title: "The age sweep runs once at startup, not once per session"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, inheritance, retention]
+    actor: "Cowork, starting on a machine that has been off for a fortnight"
+    intent: "Clear the expired transcripts a machine that came back from a fortnight off is holding, once, rather than on every session that attaches."
+    preconditions:
+      - "A records root holding ended records older than what is kept, and fresh ones."
+    trigger: "A daemon starts."
+    scenarios:
+      - id: daemon.inheritance.the_age_sweep_runs_once_at_startup.golden
+        kind: steps
+        steps:
+          - "A fortnight passes on the clock; start a daemon over stale and fresh records."
+      - id: daemon.inheritance.the_age_sweep_runs_once_at_startup.edge
+        kind: steps
+        steps:
+          - "A record that expires after the daemon started survives every session that attaches; a record still running is never swept however old."
+    observable_outcomes:
+      - "Records ended longer ago than what is kept are gone; fresher ones stay."
+      - "A record still running is never swept, whatever its age."
+      - "Attaching sessions afterwards sweeps nothing: a record that expired after startup is still there."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
