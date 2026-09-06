@@ -1,7 +1,6 @@
-import CoworkConfig
-
-/// Answers a credential reference with its value, or nothing. The launcher's
-/// own environment is one adopter; a test's dictionary is another.
+/// Answers a credential reference with its value, or nothing. The file beside
+/// the configuration and the process environment are the adopters that ship;
+/// a test's dictionary is another.
 public protocol Credentials: Sendable {
   func value(for reference: CredentialReference) -> String?
 }

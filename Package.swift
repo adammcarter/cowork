@@ -27,7 +27,7 @@ let package = Package(
       path: "Sources/Engine/CoworkConfig", swiftSettings: strict,
     ),
     .testTarget(
-      name: "CoworkConfigTests", dependencies: ["CoworkConfig", "TestSupport"],
+      name: "CoworkConfigTests", dependencies: ["CoworkConfig", "CoworkWorkers", "TestSupport"],
       path: "Tests/Engine/CoworkConfigTests",
       // Real files, one case each: valid/, malformed/, invalid/ with the
       // refusal paths each earns beside it.

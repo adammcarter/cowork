@@ -25,7 +25,10 @@ let records = FileRecordStore(root: root)
 let output = FileOutputStore(root: root)
 let launcher = Launcher(
   configuration: configuration, records: records, output: output, spawner: ProcessSpawner(),
-  credentials: EnvironmentCredentials(ProcessInfo.processInfo.environment),
+  credentials: ResolvedCredentials(
+    file: CredentialFile(besides: NSHomeDirectory() + "/.cowork/config.toml"),
+    environment: ProcessInfo.processInfo.environment,
+  ),
   coworkExecutable: CommandLine.arguments[0],
 )
 var random = SystemRandomNumberGenerator()
