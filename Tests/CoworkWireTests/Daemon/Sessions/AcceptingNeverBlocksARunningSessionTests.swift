@@ -1,0 +1,59 @@
+//: @use-case:daemon.sessions.accepting_never_blocks_a_running_session
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// Accepting is the one place where one session's slowness could become
+/// everybody's. A connection that never finishes saying who it is must hold up
+/// nobody: every session is answered on a task of its own.
+@Suite("daemon.sessions.accepting_never_blocks_a_running_session")
+struct AcceptingNeverBlocksARunningSessionTests {
+  @Test func `a connection that never says who it is holds up nobody`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    #expect(await eventually { await stage.journal.noted("accept") })
+
+    await stage.acceptor.hand(MemorySession(.stalls))
+    let after = await stage.attach(stage.hello(session: "s_after"))
+
+    #expect(await eventually { await after.greeting != nil })
+    await after.ask(.start(stage.request(1), row: "c"))
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await stage.stop(running)
+  }
+
+  @Test func `a worker started before a stall goes on running and settles`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let before = await stage.attach(stage.hello(session: "s_before"))
+    #expect(await eventually { await before.greeting != nil })
+    await before.ask(.start(stage.request(1), row: "c"))
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+
+    await stage.acceptor.hand(MemorySession(.stalls))
+    await stage.acceptor.hand(MemorySession(.stalls))
+
+    #expect(await stage.stillRunning() == [DaemonStage.id(1)])
+    await stage.finish(0)
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
+    await stage.stop(running)
+  }
+
+  @Test func `two connections racing to attach are both served`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    #expect(await eventually { await stage.journal.noted("accept") })
+
+    async let one = stage.attach(stage.hello(session: "s_one"))
+    async let other = stage.attach(stage.hello(session: "s_other"))
+    let sessions = await [one, other]
+
+    for session in sessions {
+      #expect(await eventually { await session.greeting != nil })
+      #expect(await session.greeting == .serving(notes: [], resuming: []))
+    }
+    await stage.stop(running)
+  }
+}
+
+//: @use-case:end daemon.sessions.accepting_never_blocks_a_running_session

@@ -1,0 +1,166 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkWire
+import CoworkWorkers
+import Foundation
+
+/// Everything a daemon test needs, in memory.
+///
+/// Every seam is a fake: the lock takes no file, the detacher detaches nothing,
+/// the stop signal is delivered by hand, sessions are handed in rather than
+/// accepted, the clock is a dial and the workers are scripted. Nothing here
+/// starts a process, takes a socket, changes this process's session or waits on
+/// real time.
+public struct DaemonStage: Sendable {
+  public let daemon: Daemon
+  public let journal: DaemonJournal
+  public let lock: StubLock
+  public let detacher: RecordingDetacher
+  public let signals: HandSignals
+  public let acceptor: MemoryAcceptor
+  public let clock: ManualClock
+  public let configuration: ScriptedConfiguration
+  /// The records the daemon writes to, journalled. Read through this.
+  public let records: JournalledRecords
+  public let output: MemoryOutputStore
+  public let spawner: FakeSpawner
+  public let launchers: JournalledLaunchers
+  /// Where the configuration and the daemon's own files live for this test.
+  public let root: TemporaryRoot
+  public let configurationPath: String
+
+  /// The build this daemon is, and where its own binary lives.
+  public static let build = "sha-this-daemon"
+  public static let ownPath = "/usr/local/bin/cowork"
+  public static let recordsPath = "/records"
+
+  public init(
+    script: FakeSpawner.Script = FakeSpawner.Script(lingers: .seconds(600)),
+    configuration: [ScriptedConfiguration.Says] = [],
+    afterwards: ScriptedConfiguration.Says = .loads(ScriptedConfiguration.oneRow()),
+    keeping: Duration = .seconds(14 * 24 * 60 * 60),
+    over memory: MemoryRecordStore = MemoryRecordStore(),
+    detaching: RecordingDetacher? = nil,
+    signals watching: (any SignalWatching)? = nil,
+    clock clocking: (any Clocking)? = nil,
+    watchingEvery: Duration = .seconds(1),
+  ) throws {
+    root = try TemporaryRoot()
+    configurationPath = root.url.appending(path: "config.toml").path(percentEncoded: false)
+    journal = DaemonJournal()
+    lock = StubLock(journal: journal)
+    detacher = detaching ?? RecordingDetacher(journal: journal)
+    signals = HandSignals()
+    acceptor = MemoryAcceptor(journal: journal)
+    clock = ManualClock()
+    self.configuration = ScriptedConfiguration(
+      at: configurationPath, configuration, afterwards: afterwards, journal: journal,
+    )
+    records = JournalledRecords(records: memory, journal: journal)
+    output = MemoryOutputStore(records: memory)
+    spawner = FakeSpawner(fallback: script)
+    launchers = JournalledLaunchers(
+      making: LauncherFactory(
+        records: records, output: output, spawner: spawner, coworkExecutable: Self.ownPath,
+      ),
+      journal: journal,
+    )
+    daemon = Daemon(
+      configurationPath: configurationPath, recordsPath: Self.recordsPath, build: Self.build,
+      executablePath: Self.ownPath, locking: lock, detaching: detacher,
+      signals: watching ?? signals, accepting: acceptor, clock: clocking ?? clock,
+      configuration: self.configuration, records: records, launchers: launchers,
+      credentialFile: CredentialFile(besides: configurationPath),
+      keeping: keeping, watchingEvery: watchingEvery,
+    )
+  }
+
+  /// Starts the daemon. Its departure arrives on the answered task.
+  public func start() -> Task<Departure, Never> {
+    Task { await daemon.run() }
+  }
+
+  /// What a session says about itself. Everything it does not care about is
+  /// this daemon's own, so an attach succeeds unless the test says otherwise.
+  public func hello(
+    session: String? = "s_one", pid: Int32 = 900, at workingDirectory: String = "/work/one",
+    environment: [String: String] = [:], recordsPath: String = DaemonStage.recordsPath,
+    build: String = DaemonStage.build, executablePath: String? = DaemonStage.ownPath,
+  ) -> SessionHello {
+    var stated = environment
+    stated[SessionHello.lineageVariable] = session
+    return SessionHello(
+      processID: pid, workingDirectory: workingDirectory, environment: stated,
+      recordsPath: recordsPath, configurationPath: configurationPath, build: build,
+      executablePath: executablePath,
+    )
+  }
+
+  /// A connection that says who it is and is handed straight in.
+  @discardableResult
+  public func attach(_ hello: SessionHello) async -> MemorySession {
+    let session = MemorySession(saying: hello)
+    await acceptor.hand(session)
+    return session
+  }
+
+  /// One dispatch a session asks for. The origin it carries is deliberately
+  /// wrong: the daemon replaces it with what the session said.
+  public func request(
+    _ number: Int, task: String = "do the thing", workspace: String? = nil,
+    origin: Origin = Origin(session: "an-impostor"),
+  ) -> LaunchRequest {
+    LaunchRequest(
+      id: Self.id(number), intent: "dispatch \(number)", origin: origin,
+      invocation: InvocationRequest(task: task, workspace: workspace),
+    )
+  }
+
+  /// A record a previous daemon left behind, still reading running.
+  public func leftRunning(
+    _ number: Int, session: String = "s_one", startedAt: Date = Date(timeIntervalSince1970: 0),
+  ) -> Record {
+    Record(
+      id: Self.id(number), backend: "c", intent: "left by a daemon that is gone",
+      origin: Origin(session: session), startedAt: startedAt,
+    )
+  }
+
+  /// Starts the daemon, and answers something that can be ASKED whether it has
+  /// gone yet — which a task cannot be, without waiting for it.
+  public func startWatched() -> (Task<Departure, Never>, Departed) {
+    let departed = Departed()
+    let running = Task {
+      let departure = await daemon.run()
+      await departed.note(departure)
+      return departure
+    }
+    return (running, departed)
+  }
+
+  /// Stops the daemon and waits for it to go, so no test leaves one serving.
+  @discardableResult
+  public func stop(_ running: Task<Departure, Never>) async -> Departure {
+    await signals.deliverStop()
+    return await running.value
+  }
+
+  /// A live worker finishes of its own accord, as one that ran out of work
+  /// would. The scripted process ends; the launcher settles the record; the
+  /// daemon lets it go.
+  public func finish(_ which: Int) async {
+    await spawner.handles[which].stop(gracePeriod: .zero)
+  }
+
+  /// The records still reading running, oldest first.
+  public func stillRunning() async -> [DispatchID] {
+    let running = await (try? records.running()) ?? []
+    return running.map(\.id)
+  }
+
+  /// A predictable dispatch id, ordered by its number.
+  public static func id(_ number: Int) -> DispatchID {
+    var random = SeededGenerator(seed: UInt64(number))
+    return DispatchID(minting: &random, at: UInt64(number))
+  }
+}

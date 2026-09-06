@@ -1,0 +1,33 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
+
+/// `LauncherMaking` that builds the one real launcher. Everything a launcher
+/// needs that is the DAEMON's — where records go, where output goes, how a
+/// process is started, where cowork's own binary is — is held here; everything
+/// that is the SESSION's arrives per call.
+public struct LauncherFactory: LauncherMaking {
+  private let records: any RecordStoring
+  private let output: any OutputStoring
+  private let spawner: any ProcessSpawning
+  private let coworkExecutable: String
+
+  public init(
+    records: any RecordStoring, output: any OutputStoring, spawner: any ProcessSpawning,
+    coworkExecutable: String,
+  ) {
+    self.records = records
+    self.output = output
+    self.spawner = spawner
+    self.coworkExecutable = coworkExecutable
+  }
+
+  public func launcher(
+    for configuration: any ConfigurationDescribing, credentials: any Credentials,
+  ) -> any Launching {
+    Launcher(
+      configuration: configuration, records: records, output: output, spawner: spawner,
+      credentials: credentials, coworkExecutable: coworkExecutable,
+    )
+  }
+}

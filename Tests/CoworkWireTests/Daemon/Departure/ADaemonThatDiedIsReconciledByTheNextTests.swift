@@ -1,0 +1,76 @@
+//: @use-case:daemon.departure.a_daemon_that_died_is_reconciled_by_the_next
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// A daemon that dies without draining leaves records reading running about
+/// workers nobody owns. The next one to take the lock knows nothing else is
+/// serving this root, so all of it is its to finish — however many died in
+/// between, the first clean departure settles the lot.
+@Suite("daemon.departure.a_daemon_that_died_is_reconciled_by_the_next")
+struct ADaemonThatDiedIsReconciledByTheNextTests {
+  @Test func `the next daemon takes on what the last one left and settles it on the way out`()
+    async throws
+  {
+    let root = MemoryRecordStore()
+    let died = try DaemonStage(over: root)
+    for number in 1 ... 2 {
+      try await died.records.create(died.leftRunning(number, session: "s_gone"))
+    }
+    // No daemon ran them out: this is exactly what a death leaves behind.
+
+    let next = try DaemonStage(over: root)
+    let running = next.start()
+    #expect(await eventually { await next.daemon.attachments.liveCount == 2 })
+    #expect(await next.daemon.attachments.live(for: "s_gone").count == 2)
+
+    #expect(await next.stop(running) == .stopped)
+
+    #expect(await next.stillRunning().isEmpty)
+  }
+
+  @Test func `however many daemons died in between, the first clean departure settles all of it`()
+    async throws
+  {
+    let root = MemoryRecordStore()
+    var number = 1
+    for _ in 1 ... 3 {
+      let died = try DaemonStage(over: root)
+      try await died.records.create(died.leftRunning(number, session: "s_gone"))
+      number += 1
+      // Started, left something running, and went without a word.
+    }
+
+    let last = try DaemonStage(over: root)
+    let running = last.start()
+    #expect(await eventually { await last.daemon.attachments.liveCount == 3 })
+
+    #expect(await last.stop(running) == .stopped)
+
+    #expect(await last.stillRunning().isEmpty)
+    #expect(try await last.records.list().count == 3)
+  }
+
+  @Test func `work the next daemon starts of its own is settled beside what it inherited`()
+    async throws
+  {
+    let root = MemoryRecordStore()
+    let died = try DaemonStage(over: root)
+    try await died.records.create(died.leftRunning(9, session: "s_gone"))
+
+    let next = try DaemonStage(over: root)
+    let running = next.start()
+    let session = await next.attach(next.hello(session: "s_new"))
+    #expect(await eventually { await session.greeting != nil })
+    await session.ask(.start(next.request(1), row: "c"))
+    #expect(await eventually { await next.daemon.attachments.liveCount == 2 })
+
+    #expect(await next.stop(running) == .stopped)
+
+    #expect(await next.stillRunning().isEmpty)
+    #expect(try await next.records.read(DaemonStage.id(9))?.ending?.reason == "cowork was stopped")
+    #expect(try await next.records.read(DaemonStage.id(1))?.ending?.reason == "cowork was stopped")
+  }
+}
+
+//: @use-case:end daemon.departure.a_daemon_that_died_is_reconciled_by_the_next

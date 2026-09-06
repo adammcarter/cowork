@@ -1,0 +1,228 @@
+schema_version: 1
+feature:
+  id: daemon.departure
+  name: "How it goes, and what it leaves behind"
+  summary: >-
+    There are two departures and they are different. Retiring is graceful: it takes no new sessions and waits for the last worker, however late that is — the last worker of a draining daemon may finish an hour after the session that asked it to retire hung up, and nothing else would be awake to notice, so it is watched rather than checked at a convenient moment. Stopping does not wait, and its whole job is to leave nothing running behind it: a bare stop signal used to kill the process outright with no Swift running, leaving every worker alive with a record still reading running. Either way, every ending is claimed and made durable before any worker is signalled, so a caller reads cowork's own ending rather than the failure cowork's signal would otherwise have produced.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: daemon.departure.retirement_waits_for_the_last_worker
+    title: "Retirement waits for the last worker, however late that is"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, departure, retirement]
+    actor: "A freshly installed cowork waiting for the one it replaced to go"
+    intent: "Take over without swapping code under live work."
+    preconditions:
+      - "A retired daemon still holding workers."
+    trigger: "The daemon has been retired."
+    scenarios:
+      - id: daemon.departure.retirement_waits_for_the_last_worker.golden
+        kind: steps
+        steps:
+          - "Retire a daemon holding two workers; let an hour pass; settle them one at a time."
+      - id: daemon.departure.retirement_waits_for_the_last_worker.edge
+        kind: steps
+        steps:
+          - "Retire with nothing running; a worker that ends before the retirement; a session that hangs up leaving a worker."
+    observable_outcomes:
+      - "The daemon stays while any worker is live, however much time passes."
+      - "It leaves as retired the moment the last one settles, and never before."
+      - "A worker left by a session that hung up still holds it."
+      - "Retiring with nothing live leaves at once."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.retirement_is_watched_not_checked
+    title: "Retirement is watched on a clock, not checked at whatever moment happens to be convenient"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, departure, retirement, contract]
+    actor: "A freshly installed cowork waiting for the one it replaced to go"
+    intent: "Have the daemon notice the last worker finishing when nothing else is awake to notice it."
+    preconditions:
+      - "A retired daemon with no connection, no session and nothing else happening."
+    trigger: "The last worker settles an hour later."
+    scenarios:
+      - id: daemon.departure.retirement_is_watched_not_checked.golden
+        kind: steps
+        steps:
+          - "Retire, settle the last worker with nothing else touching the daemon, and let the clock run — on the real clock and on the manual one."
+      - id: daemon.departure.retirement_is_watched_not_checked.edge
+        kind: steps
+        steps:
+          - "No time passes: the daemon does not leave; a fortnight passes with work still live: it still does not leave."
+    observable_outcomes:
+      - "The daemon leaves without any connection, session or ask waking it — the watch alone notices."
+      - "Nothing happens on a clock that has not moved."
+      - "A watch that ran but found live work leaves the daemon serving, however many ticks pass."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.a_stop_ends_every_worker_and_orphans_none
+    title: "A stop signal ends every worker the daemon holds and orphans none"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, daemon, departure, signals, contract]
+    actor: "An operator stopping the cowork serving this machine"
+    intent: "Stop it by hand without leaving a machine full of workers nobody owns."
+    preconditions:
+      - "A daemon holding workers for several sessions, and inherited ones besides."
+    trigger: "A stop signal is delivered."
+    scenarios:
+      - id: daemon.departure.a_stop_ends_every_worker_and_orphans_none.bad
+        kind: steps
+        steps:
+          - "Deliver a stop while three sessions' workers and one inherited worker are live — on the real signal watch and on the fake."
+      - id: daemon.departure.a_stop_ends_every_worker_and_orphans_none.edge
+        kind: steps
+        steps:
+          - "A stop with nothing running; a stop delivered twice; a stop while the daemon is already retiring."
+    observable_outcomes:
+      - "Every worker is stopped and the daemon departs as stopped."
+      - "What the sessions reach is let go before the drain begins, so nothing new attaches to a daemon on its way out."
+      - "A second stop changes nothing; a stop with nothing running departs at once."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.every_ending_is_durable_before_any_signal
+    title: "Every ending is claimed and made durable before any worker is signalled"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, departure, order, records]
+    actor: "Anyone reading why a dispatch ended"
+    intent: "Read cowork's own ending rather than the failure cowork's own signal produced."
+    preconditions:
+      - "A daemon holding workers, about to depart."
+    trigger: "A stop signal is delivered."
+    scenarios:
+      - id: daemon.departure.every_ending_is_durable_before_any_signal.golden
+        kind: steps
+        steps:
+          - "Journal every write to the record store and every signal to a worker, then stop the daemon."
+      - id: daemon.departure.every_ending_is_durable_before_any_signal.edge
+        kind: steps
+        steps:
+          - "A worker that ends by itself between the claim and the signal; a record store that refuses the ending."
+    observable_outcomes:
+      - "For every worker, its ending is written before that worker is signalled, never after."
+      - "The ending a reader finds is cowork's own, naming the stop, not a signal's."
+      - "A worker that had already ended keeps its first ending."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.a_stopped_daemon_leaves_nothing_running
+    title: "A stopped daemon leaves no record still reading running"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, daemon, departure, records]
+    actor: "The next cowork to start, and anyone listing dispatches"
+    intent: "Never find a record that says running about a worker nobody owns."
+    preconditions:
+      - "A daemon holding started and inherited workers."
+    trigger: "The daemon departs, by stop or by retirement."
+    scenarios:
+      - id: daemon.departure.a_stopped_daemon_leaves_nothing_running.golden
+        kind: steps
+        steps:
+          - "Stop a daemon holding three started workers and two inherited ones."
+      - id: daemon.departure.a_stopped_daemon_leaves_nothing_running.edge
+        kind: steps
+        steps:
+          - "A daemon that retires rather than stopping; a daemon that never held anything."
+    observable_outcomes:
+      - "No record reads running once the daemon has gone, whichever way it went."
+      - "An inherited worker with no handle to signal is still given an ending."
+      - "A daemon that held nothing leaves nothing changed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.a_daemon_that_died_is_reconciled_by_the_next
+    title: "A daemon that dies without draining is reconciled by the next one"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: rare
+    tags: [decided, daemon, departure, inheritance]
+    actor: "The next cowork to start on a root a previous one abandoned"
+    intent: "Leave no dispatch owned by nobody, however the last daemon went."
+    preconditions:
+      - "A records root left with records reading running by a cowork that is gone."
+    trigger: "A daemon starts, serves, and departs."
+    scenarios:
+      - id: daemon.departure.a_daemon_that_died_is_reconciled_by_the_next.bad
+        kind: steps
+        steps:
+          - "Stop a daemon holding workers without letting it drain, then start another over the same root and stop it properly."
+      - id: daemon.departure.a_daemon_that_died_is_reconciled_by_the_next.edge
+        kind: steps
+        steps:
+          - "Three daemons in succession, each dying uncleanly, before one departs properly."
+    observable_outcomes:
+      - "The next daemon takes on everything the last one left running, and owes it an ending."
+      - "When that daemon departs cleanly nothing reads running any more."
+      - "However many daemons died in between, the first clean departure settles all of it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

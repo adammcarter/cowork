@@ -1,0 +1,101 @@
+//: @use-case:daemon.admission.a_record_is_stamped_with_what_the_session_said
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// The daemon has no way to observe who is calling, and that is the point: its
+/// own pid, working directory and environment are the daemon's, and a record
+/// stamped from them would say every dispatch on the machine came from one
+/// place.
+@Suite("daemon.admission.a_record_is_stamped_with_what_the_session_said")
+struct ARecordIsStampedWithWhatTheSessionSaidTests {
+  @Test func `two sessions with different lineage each get their own`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let one = await stage.attach(stage.hello(session: "s_one", pid: 111))
+    let other = await stage.attach(stage.hello(session: "s_other", pid: 222))
+    #expect(await eventually { await other.greeting != nil })
+
+    await one.ask(.start(stage.request(1), row: "c"))
+    await other.ask(.start(stage.request(2), row: "c"))
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+
+    #expect(try await stage.origin(of: 1)?.session == "s_one")
+    #expect(try await stage.origin(of: 2)?.session == "s_other")
+    await stage.stop(running)
+  }
+
+  @Test func `an origin the session states for itself is replaced by the daemon's`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let session = await stage.attach(stage.hello(session: "s_one"))
+    #expect(await eventually { await session.greeting != nil })
+
+    await session.ask(.start(
+      stage.request(1, origin: Origin(session: "s_other", host: "a lie")), row: "c",
+    ))
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+
+    #expect(try await stage.origin(of: 1)?.session == "s_one")
+    #expect(try await stage.origin(of: 1)?.host == nil)
+    #expect(
+      await stage.daemon.attachments.live(for: "s_other").isEmpty,
+      "a session cannot file work under another session's name",
+    )
+    await stage.stop(running)
+  }
+
+  @Test func `a session stating no lineage is filed under its own process, not the daemon's`()
+    async throws
+  {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let session = await stage.attach(stage.hello(session: nil, pid: 4242))
+    #expect(await eventually { await session.greeting != nil })
+    await session.ask(.start(stage.request(1), row: "c"))
+    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+
+    #expect(try await stage.origin(of: 1)?.session == "pid-4242")
+    #expect(try await stage.origin(of: 1)?.session
+      != "pid-\(ProcessInfo.processInfo.processIdentifier)")
+    await stage.stop(running)
+  }
+
+  @Test func `a worker whose ask names no workspace runs where the session is`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let session = await stage.attach(stage.hello(at: "/work/theirs"))
+    #expect(await eventually { await session.greeting != nil })
+
+    await session.ask(.start(stage.request(1, workspace: nil), row: "c"))
+    #expect(await eventually { await stage.spawner.specs.count == 1 })
+
+    #expect(await stage.spawner.specs[0].workingDirectory == "/work/theirs")
+    await stage.stop(running)
+  }
+
+  @Test func `a workspace the ask does name is left alone`() async throws {
+    let stage = try DaemonStage()
+    let running = stage.start()
+    let session = await stage.attach(stage.hello(at: "/work/theirs"))
+    #expect(await eventually { await session.greeting != nil })
+
+    await session.ask(.start(stage.request(1, workspace: "/granted"), row: "c"))
+    #expect(await eventually { await stage.spawner.specs.count == 1 })
+
+    #expect(await stage.spawner.specs[0].workingDirectory == "/granted")
+    await stage.stop(running)
+  }
+}
+
+// MARK: - Helpers
+
+private extension DaemonStage {
+  func origin(of number: Int) async throws -> Origin? {
+    try await records.read(DaemonStage.id(number))?.origin
+  }
+}
+
+//: @use-case:end daemon.admission.a_record_is_stamped_with_what_the_session_said
