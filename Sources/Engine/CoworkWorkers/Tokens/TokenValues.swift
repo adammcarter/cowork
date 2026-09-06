@@ -1,5 +1,5 @@
 /// The values known at one dispatch, by token. A token with no value here is
-/// left as written, so a reader of the rendered command can see it was never
+/// left as written, so a reader of the built invocation can see it was never
 /// supplied rather than see an empty string.
 public struct TokenValues: Equatable, Sendable {
   private var values: [Token: String]

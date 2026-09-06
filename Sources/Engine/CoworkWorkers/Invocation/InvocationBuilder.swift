@@ -1,0 +1,94 @@
+import CoworkConfig
+import Foundation
+
+/// The one builder.
+///
+/// Order is the row's order: `args` first, then `model_args`, `effort_args`,
+/// `workspace_args` and `standing_args` when the request asks for each. A
+/// follow-up uses `resume_args` in place of `args`. The task is placed last:
+/// into the one `{task}` element as a whole, or held for stdin.
+public struct InvocationBuilder: InvocationBuilding {
+  private let filler: any TokenFilling
+
+  public init(filler: any TokenFilling = Substitution()) {
+    self.filler = filler
+  }
+
+  public func build(
+    _ row: any CLIDescribing, for request: InvocationRequest,
+  ) throws(InvocationRefusal) -> Invocation {
+    guard !request.task.isEmpty else { throw .emptyTask }
+    var values = TokenValues()
+    values[.model] = request.model
+    values[.effort] = request.effort
+    values[.workspace] = request.workspace
+    values[.resume] = request.resume
+
+    var arguments = try base(row, request) + choices(row, request)
+    // A granted workspace the row cannot name in args is where the process starts.
+    let workingDirectory = row.workspaceArgs == nil ? request.workspace : nil
+    let standingFile = standing(row, &values, &arguments)
+    arguments = filler.fill(arguments, with: values)
+
+    let stdinTask: String?
+    switch row.taskDelivery {
+    case .argv:
+      arguments = arguments.map { $0 == Token.task.rawValue ? request.task : $0 }
+      stdinTask = nil
+    case .stdinRaw, .stdinJSONStreamUser:
+      stdinTask = request.task
+    }
+    return Invocation(
+      executable: Self.expandingHome(row.executable), arguments: arguments,
+      workingDirectory: workingDirectory, stdinTask: stdinTask, standingFile: standingFile,
+    )
+  }
+
+  /// `args`, or `resume_args` for a follow-up.
+  private func base(
+    _ row: any CLIDescribing,
+    _ request: InvocationRequest,
+  ) throws(InvocationRefusal) -> [String] {
+    guard request.resume != nil else { return row.args }
+    guard let resumeArgs = row.resumeArgs else { throw .rowCannotResume }
+    return resumeArgs
+  }
+
+  /// The arguments each choice in the request adds, refused when the row has no
+  /// way to say that choice.
+  private func choices(
+    _ row: any CLIDescribing,
+    _ request: InvocationRequest,
+  ) throws(InvocationRefusal) -> [String] {
+    var added: [String] = []
+    if request.model != nil {
+      guard let modelArgs = row.modelArgs else { throw .rowTakesNoModel }
+      added += modelArgs
+    }
+    if request.effort != nil {
+      guard let effortArgs = row.effortArgs else { throw .rowTakesNoEffort }
+      added += effortArgs
+    }
+    if request.workspace != nil, let workspaceArgs = row.workspaceArgs {
+      added += workspaceArgs
+    }
+    return added
+  }
+
+  /// The standing file's path, filled from its template, and its args appended.
+  private func standing(
+    _ row: any CLIDescribing, _ values: inout TokenValues, _ arguments: inout [String],
+  ) -> String? {
+    guard let template = row.standingFile, let standingArgs = row.standingArgs else { return nil }
+    let path = filler.fill(template, with: values)
+    values[.standingFile] = path
+    arguments += standingArgs
+    return path
+  }
+
+  /// `~` at the start means the user's home and nothing else is expanded.
+  static func expandingHome(_ path: String) -> String {
+    guard path == "~" || path.hasPrefix("~/") else { return path }
+    return NSHomeDirectory() + path.dropFirst()
+  }
+}
