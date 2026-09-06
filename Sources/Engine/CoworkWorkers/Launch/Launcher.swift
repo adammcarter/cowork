@@ -131,7 +131,7 @@ public struct Launcher: Launching {
     if let file = servers.file, let workspace = request.invocation.workspace {
       try write(
         file.contents,
-        to: (workspace as NSString).appendingPathComponent(file.relativePath),
+        to: URL(filePath: workspace).appending(path: file.relativePath).path,
         for: request.id,
       )
       return []

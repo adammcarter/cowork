@@ -34,7 +34,7 @@ public final class LaunchFileWriter: LaunchFileWriting, @unchecked Sendable {
   }
 
   public func toolServerConfigPath(for id: DispatchID) -> String {
-    (scratch as NSString).appendingPathComponent("cowork-\(id.value)-servers.json")
+    URL(filePath: scratch).appending(path: "cowork-\(id.value)-servers.json").path
   }
 
   public func removeAll(for id: DispatchID) {

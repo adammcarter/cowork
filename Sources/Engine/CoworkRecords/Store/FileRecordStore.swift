@@ -41,12 +41,18 @@ public actor FileRecordStore: RecordStoring {
     } catch {
       throw .unwritable(nil, "\(error)")
     }
-    // mkdir(2) is the lock: it succeeds for exactly one creator.
-    guard mkdir(directory(record.id).path, 0o700) == 0 else {
-      throw errno == EEXIST ? .alreadyExists(record.id) : .unwritable(
-        record.id,
-        String(cString: strerror(errno)),
+    // Creating the directory IS the lock: without `withIntermediateDirectories`
+    // it succeeds for exactly one creator and throws `fileWriteFileExists` for
+    // every other, which is mkdir(2)'s EEXIST with a type on it.
+    do {
+      try FileManager.default.createDirectory(
+        at: directory(record.id), withIntermediateDirectories: false,
+        attributes: [.posixPermissions: 0o700],
       )
+    } catch CocoaError.fileWriteFileExists {
+      throw .alreadyExists(record.id)
+    } catch {
+      throw .unwritable(record.id, "\(error)")
     }
     try write(record)
   }
@@ -98,22 +104,16 @@ public actor FileRecordStore: RecordStoring {
     }
   }
 
-  /// Temporary file beside the record, then rename: atomic on the same volume.
+  /// `.atomic` IS the temp-file-then-rename: Foundation writes an auxiliary
+  /// file beside the target and renames it into place, so a reader sees the old
+  /// record or the new one and never half of either. The mode is set after the
+  /// rename; the enclosing directory is 0700, so no other party can reach the
+  /// file in the moment between.
   private func write(_ record: Record) throws(RecordStoreFailure) {
     let target = file(record.id)
-    let temporary = directory(record.id).appendingPathComponent(".record.json.\(getpid())")
     do {
-      let data = try encoder.encode(record)
-      try data.write(to: temporary, options: [.atomic])
-      try FileManager.default.setAttributes(
-        [.posixPermissions: 0o600],
-        ofItemAtPath: temporary.path,
-      )
-      guard rename(temporary.path, target.path) == 0 else {
-        throw RecordStoreFailure.unwritable(record.id, String(cString: strerror(errno)))
-      }
-    } catch let failure as RecordStoreFailure {
-      throw failure
+      try encoder.encode(record).write(to: target, options: [.atomic])
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     } catch {
       throw .unwritable(record.id, "\(error)")
     }

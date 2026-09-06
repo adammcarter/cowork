@@ -79,18 +79,11 @@ public actor FileOutputStore: OutputStoring {
       guard size > ceiling else { return 0 }
       let bytes = try Data(contentsOf: target)
       let kept = bytes.suffix(ceiling)
-      let temporary = target.appendingPathExtension("trim.\(getpid())")
-      try Data(kept).write(to: temporary)
-      try FileManager.default.setAttributes(
-        [.posixPermissions: 0o600],
-        ofItemAtPath: temporary.path,
-      )
-      guard rename(temporary.path, target.path) == 0 else {
-        throw OutputStoreFailure.unwritable(id, String(cString: strerror(errno)))
-      }
+      // `.atomic` writes an auxiliary file beside the target and renames it in,
+      // so a reader never sees a half-trimmed stream.
+      try Data(kept).write(to: target, options: [.atomic])
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
       return size - kept.count
-    } catch let failure as OutputStoreFailure {
-      throw failure
     } catch {
       throw .unwritable(id, "\(error)")
     }
@@ -237,21 +230,12 @@ public actor FileOutputStore: OutputStoring {
 
   private func writeLedger(_ ledger: Ledger, _ id: DispatchID) throws(OutputStoreFailure) {
     let target = ledgerFile(id)
-    let temporary = directory(id).appendingPathComponent(".output.json.\(getpid())")
     do {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       encoder.dateEncodingStrategy = .iso8601
-      try encoder.encode(ledger).write(to: temporary)
-      try FileManager.default.setAttributes(
-        [.posixPermissions: 0o600],
-        ofItemAtPath: temporary.path,
-      )
-      guard rename(temporary.path, target.path) == 0 else {
-        throw OutputStoreFailure.unwritable(id, String(cString: strerror(errno)))
-      }
-    } catch let failure as OutputStoreFailure {
-      throw failure
+      try encoder.encode(ledger).write(to: target, options: [.atomic])
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     } catch {
       throw .unwritable(id, "\(error)")
     }

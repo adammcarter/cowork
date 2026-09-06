@@ -22,7 +22,8 @@ public struct CredentialFile: CredentialSource {
 
   public init(besides configurationPath: String) {
     self.configurationPath = configurationPath
-    path = (configurationPath as NSString).deletingLastPathComponent + "/" + Self.filename
+    path = URL(filePath: configurationPath).deletingLastPathComponent()
+      .appending(path: Self.filename).path
   }
 
   public func value(for reference: CredentialReference) throws(CredentialSourceFault) -> String? {

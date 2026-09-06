@@ -8,10 +8,12 @@ public final class TemporaryRoot: Sendable {
   public let url: URL
 
   public init() throws {
+    // realpath(3) rather than Foundation's resolver: that one strips `/private`
+    // from `/private/var`, which is the spelling a worker's own getcwd reports.
     var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-    let base = realpath(NSTemporaryDirectory(), &buffer) != nil
-      ? String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-      : NSTemporaryDirectory()
+    let base = buffer.withUnsafeMutableBufferPointer { out in
+      realpath(NSTemporaryDirectory(), out.baseAddress).flatMap { String(validatingCString: $0) }
+    } ?? NSTemporaryDirectory()
     url = URL(fileURLWithPath: base, isDirectory: true)
       .appendingPathComponent("cowork-test-\(UUID().uuidString.prefix(8))", isDirectory: true)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
