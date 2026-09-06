@@ -355,3 +355,72 @@ struct DispatchOriginPersistenceAndProjectionTests {
         }
     }
 }
+
+/// The dispatch's OWN start reaches both readers, beside the origin's.
+///
+/// `origin-started-at-*` is when the session that asked was born, and a
+/// session open since the morning dispatches all afternoon. A card that read
+/// it as the dispatch's start counted a lane dispatched at 15:19 as two hours
+/// and forty minutes old the moment it appeared (measured 2026-09-06). The
+/// record has known the worker's own start since it began carrying the
+/// worker; neither reader said it.
+@Suite
+struct WorkerStartProjectionTests {
+    private static let helper = Descriptor(executable: "/bin/cat", arguments: [],
+                                           taskDelivery: .stdinRaw)
+
+    private func harness() throws -> (root: URL, store: FileSystemDispatchRecords,
+                                      dispatcher: Dispatcher) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("worker-start-\(UUID().uuidString)")
+        let store = try FileSystemDispatchRecords(root: root)
+        let registry = Registry(records: store, owner: Epoch.minted())
+        let dispatcher = Dispatcher(
+            configuration: Configuration(backends: ["helper": Self.helper]),
+            registry: registry,
+            control: RecordingProcessControl(),
+            events: { RecordingProcessEventSource() },
+            workspaces: WorkspacesStub())
+        return (root, store, dispatcher)
+    }
+
+    @Test func `status and listing both state the worker's own start`() async throws {
+        let (root, store, dispatcher) = try harness()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = try await dispatcher.dispatch(
+            task: "state when the worker began", backend: "helper", workspace: .unconfined)
+        let started = ProcessStartTime(seconds: 1_788_704_376, microseconds: 59_093)
+        try store.noteWorker(id, RecordedWorker(pid: 4242, started: started, group: 4242))
+
+        let status = try Status(records: store).of(id).rendered
+        let row = try #require(Listing(records: store).page(maxRows: 1).rows.first).rendered
+
+        for (reader, rendered) in [("status", status), ("listing", row)] {
+            #expect(rendered.contains("worker-started-at-seconds: 1788704376"),
+                    "\(reader) does not say when the worker began")
+            #expect(rendered.contains("worker-started-at-microseconds: 59093"),
+                    "\(reader) drops the microseconds that make the pair an identity")
+        }
+    }
+
+    @Test func `a record with no worker yet states no worker start`() async throws {
+        let (root, store, dispatcher) = try harness()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = try await dispatcher.dispatch(
+            task: "nothing has been spawned", backend: "helper", workspace: .unconfined)
+
+        let status = try Status(records: store).of(id).rendered
+        let row = try #require(Listing(records: store).page(maxRows: 1).rows.first).rendered
+
+        #expect(!status.contains("worker-started-at"))
+        #expect(!row.contains("worker-started-at"))
+    }
+
+    @Test func `both schemas declare the worker start keys`() {
+        for schema in [DispatchStatus.schema, DispatchRow.schema] {
+            let keys = Set(schema.properties.map(\.key))
+            #expect(keys.contains("worker-started-at-seconds"))
+            #expect(keys.contains("worker-started-at-microseconds"))
+        }
+    }
+}

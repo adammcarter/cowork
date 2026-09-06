@@ -485,6 +485,9 @@ public struct DispatchRow: Equatable, Sendable {
         /// fact from this reader's process and rendered through the same
         /// escaping boundary as every external string.
         public let origin: DispatchOrigin?
+        /// The worker the record holds, for the one fact a row states about
+        /// it: when it began. Nil until something has been spawned.
+        public let worker: RecordedWorker?
         /// Caller-chosen worker groups. Each is rendered independently so a
         /// separator can never become part of, or be forged by, a tag.
         public let tags: [RenderedField]
@@ -594,6 +597,7 @@ public struct DispatchRow: Equatable, Sendable {
                 // and every freedom to.
                 lines += DispatchOrigin.entries(of: origin)
             }
+            lines += WorkerStart.entries(of: facts.worker)
             return Answer(lines)
         }
     }
@@ -630,7 +634,7 @@ public extension DispatchRow {
             // whose membership cowork could not establish.
             .init("filter-membership", .string),
             .init("filter-unknown-fields", .string),
-        ] + DispatchOrigin.schemaProperties)
+        ] + DispatchOrigin.schemaProperties + WorkerStart.schemaProperties)
     }
 }
 
@@ -1311,6 +1315,7 @@ public struct Listing: Sendable {
             // one, and a row is not the place to find that out.
             intent: record.intent.map { RenderedField($0, within: Bound.intentBytes) },
             origin: record.origin,
+            worker: record.worker,
             tags: record.tags.map { RenderedField($0, within: Bound.tagBytes) },
             taskBytes: record.task.utf8.count,
             workspace: record.workspace.map {
