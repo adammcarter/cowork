@@ -2,7 +2,10 @@ import CoworkRecords
 
 /// Everything one launch needs beyond the row: who is asking, what for, and
 /// the choices the pure pieces are built from.
-public struct LaunchRequest: Sendable {
+/// `Codable` because a session asks for a launch across a socket, and the ask
+/// is one line of JSON. Nothing here is derived from the process that decodes
+/// it: what the session said is what the daemon acts on.
+public struct LaunchRequest: Sendable, Codable {
   public let id: DispatchID
   public let intent: String
   public let origin: Origin

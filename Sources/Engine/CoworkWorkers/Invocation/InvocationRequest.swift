@@ -1,5 +1,5 @@
 /// What one dispatch asks of a row: the task, and the choices the caller made.
-public struct InvocationRequest: Equatable, Sendable {
+public struct InvocationRequest: Equatable, Sendable, Codable {
   public let task: String
   public let model: String?
   public let effort: String?

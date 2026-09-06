@@ -2,7 +2,10 @@ import CoworkRecords
 import CoworkWorkers
 
 /// What a session asks its daemon for while it is attached.
-public enum SessionAsk: Sendable {
+/// `Codable` because this is what crosses the socket: one ask is one
+/// newline-terminated line, and a line that will not decode into one of these
+/// is refused BY NAME without costing the connection.
+public enum SessionAsk: Sendable, Codable {
   /// Start a worker on this row.
   ///
   /// The request's own origin is IGNORED and replaced with the one derived from

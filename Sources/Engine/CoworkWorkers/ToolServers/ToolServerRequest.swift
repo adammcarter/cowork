@@ -1,5 +1,5 @@
 /// One server a dispatch names, with the env entries it wants overridden.
-public struct ToolServerRequest: Equatable, Sendable {
+public struct ToolServerRequest: Equatable, Sendable, Codable {
   public let name: String
   public let environment: [String: String]
 
