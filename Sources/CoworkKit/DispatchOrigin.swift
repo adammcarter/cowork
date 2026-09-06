@@ -162,3 +162,39 @@ public extension DispatchOrigin {
             }
     }
 }
+
+/// The dispatch's OWN start, beside the origin's, from one spelling for both
+/// readers.
+///
+/// `origin-started-at-*` is when the session that asked was born, and a
+/// session open since the morning dispatches all afternoon. A reader that
+/// took it for the dispatch's start counted a lane dispatched at 15:19 as two
+/// hours and forty minutes old the moment it appeared. The record has known
+/// the worker's start since it began carrying the worker; this is where it is
+/// said. Seconds and microseconds stay separate for the reason the origin's
+/// do: the pair is an identity, and a date rounds it.
+///
+/// A record with no worker yet states no line: nothing has started, and a
+/// zero would read as 1970.
+public enum WorkerStart {
+    public static func entries(of worker: RecordedWorker?) -> [Answer.Entry] {
+        guard let worker else { return [] }
+        return [
+            .field("worker-started-at-seconds", .count(Int(worker.started.seconds))),
+            .field("worker-started-at-microseconds", .count(Int(worker.started.microseconds))),
+        ]
+    }
+
+    /// Every key the entries above can state, for a schema to declare — read
+    /// off one construction, as the origin's are.
+    public static var schemaProperties: [AnswerSchema.Property] {
+        entries(of: RecordedWorker(pid: 0,
+                                   started: ProcessStartTime(seconds: 0, microseconds: 0),
+                                   group: 0)).map { entry in
+            guard case let .field(key, _, _, _) = entry.content else {
+                return AnswerSchema.Property("", .string)
+            }
+            return AnswerSchema.Property(key, .number)
+        }
+    }
+}

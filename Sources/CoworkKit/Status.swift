@@ -159,6 +159,8 @@ public struct DispatchStatus: Equatable, Sendable {
     /// A count of zero on every dispatch would be the ordinary case charged to
     /// every reader of every record.
     public let worker: WorkerConversation?
+    /// The worker the record holds, for when it began. Nil until spawned.
+    public let recordedWorker: RecordedWorker?
 
     /// Written out rather than left to the memberwise one, so `model` and the
     /// teardown facts can be DEFAULTED: a dispatch that named none is the
@@ -193,9 +195,11 @@ public struct DispatchStatus: Equatable, Sendable {
                 /// What the worker said and what it is waiting to be told.
                 /// Defaulted to nothing, so every caller that predates the
                 /// child's own surface saying nothing is exactly right.
-                worker: WorkerConversation? = nil) {
+                worker: WorkerConversation? = nil,
+                recordedWorker: RecordedWorker? = nil) {
         self.deliverables = deliverables
         self.worker = worker
+        self.recordedWorker = recordedWorker
         self.intent = intent
         self.origin = origin
         self.liveness = liveness
@@ -498,6 +502,7 @@ public extension DispatchStatus {
         if let origin {
             lines += DispatchOrigin.entries(of: origin)
         }
+        lines += WorkerStart.entries(of: recordedWorker)
         // WHICH TEMPLATE composed this task (ADR 013 clause 6), off the record
         // and frozen at admission. The DIGEST is what makes it worth reading: a
         // name alone answers "which template was this?" with whatever the file
@@ -1013,6 +1018,7 @@ public extension DispatchStatus {
             .init("configuration-snapshot-revision", .string),
         ]
         + DispatchOrigin.schemaProperties
+        + WorkerStart.schemaProperties
         + [
             .init("role", .string),
             .init("role-origin", .string),
@@ -1619,7 +1625,8 @@ public struct Status: Sendable {
             // resolved inside the reader because this caller is already holding
             // the record that names both the journal and the secret.
             worker: workerJournal?.conversation(of: record.id,
-                                                sealedWith: record.declarationToken))
+                                                sealedWith: record.declarationToken),
+            recordedWorker: record.worker)
     }
 }
 
