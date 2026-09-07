@@ -269,3 +269,155 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: records.output.live_trimming_respects_store_ownership
+    title: "Live trimming respects store ownership"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Live trimming respects store ownership."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.output.live_trimming_respects_store_ownership.golden
+        kind: steps
+        steps:
+          - "One store trims its own dispatches to its live-total ceiling."
+      - id: records.output.live_trimming_respects_store_ownership.bad
+        kind: steps
+        steps:
+          - "A second store appends to a different dispatch sharing the root; its global trim must not rewrite the first store output or ledger."
+      - id: records.output.live_trimming_respects_store_ownership.edge
+        kind: steps
+        steps:
+          - "The other dispatch is sealed or gains newest bytes during independent writes."
+    observable_outcomes:
+      - "The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.output.failed_sweeps_keep_their_accounting
+    title: "Failed sweeps keep their accounting"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Failed sweeps keep their accounting."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.output.failed_sweeps_keep_their_accounting.golden
+        kind: steps
+        steps:
+          - "A successful sweep deletes both streams and books zero."
+      - id: records.output.failed_sweeps_keep_their_accounting.bad
+        kind: steps
+        steps:
+          - "Make one sealed stream immutable so unlink fails; sweep throws and retains the ledger byte count."
+      - id: records.output.failed_sweeps_keep_their_accounting.edge
+        kind: steps
+        steps:
+          - "One stream deletes before the other fails; clearing the fault allows a later sweep to retry, treating already absent streams as absent."
+    observable_outcomes:
+      - "A failed stream deletion is never returned as a removed dispatch or written as zero sealed bytes; the next sweep retries."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.output.fractional_seals_preserve_sweep_order
+    title: "Fractional seals preserve sweep order"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Fractional seals preserve sweep order."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.output.fractional_seals_preserve_sweep_order.golden
+        kind: steps
+        steps:
+          - "Seal the larger id first and the smaller id later within the same second; sweep removes the older seal."
+      - id: records.output.fractional_seals_preserve_sweep_order.edge
+        kind: steps
+        steps:
+          - "Inspect a fractional ledger fixture and verify the exact seal time survives decoding."
+    observable_outcomes:
+      - "Fractional seal timestamps are preserved and take precedence over the id tie-break."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.output.negative_ceilings_are_refused_by_name
+    title: "Negative ceilings are refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Negative ceilings are refused by name."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.output.negative_ceilings_are_refused_by_name.golden
+        kind: steps
+        steps:
+          - "Construct nil, zero and positive ceilings."
+      - id: records.output.negative_ceilings_are_refused_by_name.bad
+        kind: steps
+        steps:
+          - "Construct each of liveBytesPerSource, liveBytesTotal and sealedBytesTotal with a negative value."
+      - id: records.output.negative_ceilings_are_refused_by_name.edge
+        kind: steps
+        steps:
+          - "Int.min is refused at construction; no negative value reaches a suffix operation."
+    observable_outcomes:
+      - "OutputCeilings construction throws a named negative-ceiling error before any store can use the value."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

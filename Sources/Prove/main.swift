@@ -45,7 +45,7 @@ let request = LaunchRequest(
 let started = Date()
 let handle = try await launcher.launch(request, as: rowID)
 try await print("launched", id, "as", rowID, "record:", records.read(id)?.state as Any)
-let ending = await handle.settled()
+let ending = try await handle.settled()
 print(
   "ended:",
   ending.state,

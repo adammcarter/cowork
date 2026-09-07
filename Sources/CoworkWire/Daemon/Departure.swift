@@ -9,6 +9,6 @@ public enum Departure: Equatable, Sendable {
   case retired(String)
   /// Stopped, without waiting. Everything it held was given an ending first.
   case stopped
-  /// It never started, and this is what to print and what to exit with.
+  /// Startup or durable shutdown was refused. This is what to print and exit with.
   case refused(message: String, status: Int32)
 }

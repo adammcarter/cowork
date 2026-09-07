@@ -15,7 +15,7 @@ struct ALaunchCannotBeSettledTwiceTests {
     let handle = try await stage.launch()
     await handle.cancel()
     try await Task.sleep(for: .milliseconds(1500))
-    #expect(await handle.settled().state == .cancelled)
+    #expect(try await handle.settled().state == .cancelled)
     #expect(await stage.records.read(stage.id)?.state == .cancelled)
   }
 
@@ -40,7 +40,7 @@ struct ALaunchCannotBeSettledTwiceTests {
     async let first: Void = handle.cancel()
     async let second: Void = handle.cancel()
     _ = await (first, second)
-    #expect(await handle.settled().state == .cancelled)
+    #expect(try await handle.settled().state == .cancelled)
     #expect(await observer.order == ["end", "seal"], "one end, one seal, however many cancels")
   }
 
@@ -64,7 +64,7 @@ struct ALaunchCannotBeSettledTwiceTests {
     await handle.cancel()
     try await Task.sleep(for: .milliseconds(600))
     #expect(await observer.order == ["end", "seal"])
-    #expect(await handle.settled().state == .cancelled)
+    #expect(try await handle.settled().state == .cancelled)
   }
 }
 

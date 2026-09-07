@@ -2,8 +2,10 @@
 public protocol ProcessHandle: Sendable {
   var pid: Int32 { get }
   /// Output as it arrives and, last, how the process ended. Finishes after
-  /// the ending event; nothing follows it.
+  /// the ending event; nothing follows it. Output has a 250 ms drain allowance
+  /// after the leader exits, even when descendants keep the pipes open.
   var events: AsyncStream<ProcessEvent> { get }
-  /// Asks the process to stop, then makes it: TERM, a grace period, then KILL.
+  /// Stops the whole process group: TERM, a grace period, then KILL, including
+  /// descendants that outlive the leader.
   func stop(gracePeriod: Duration) async
 }

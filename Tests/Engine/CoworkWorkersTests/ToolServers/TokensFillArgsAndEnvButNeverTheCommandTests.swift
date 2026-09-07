@@ -47,7 +47,7 @@ struct TokensFillArgsAndEnvButNeverTheCommandTests {
       workspace: "{model}",
       toolServers: requests,
     ))
-    _ = await run.settled()
+    _ = try await run.settled()
     let spec = try #require(await stage.spawner.specs.first)
     let expected = Substitution().fill(handover.arguments, with: TokenValues([
       .mcpConfig: stage.files.toolServerConfigPath(for: stage.id),

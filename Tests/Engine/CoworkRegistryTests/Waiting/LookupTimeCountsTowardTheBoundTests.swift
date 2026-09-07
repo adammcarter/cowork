@@ -1,0 +1,45 @@
+//: @use-case:registry.waiting.lookup_time_counts_toward_the_bound
+import CoworkRecords
+import CoworkRegistry
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("registry.waiting.lookup_time_counts_toward_the_bound")
+struct LookupTimeCountsTowardTheBoundTests {
+  @Test(arguments: ["read", "question"])
+  func `the caller returns while its lookup is still held`(operation: String) async throws {
+    let store = HeldStorage()
+    let id = WaitStage.mint()
+    try await store.create(WaitStage.record(id))
+    let questions = HeldQuestions()
+    let clock = ManualClock()
+    if operation == "read" {
+      await store.hold("read")
+    }
+    let waits = Waits(
+      records: store,
+      questions: operation == "question" ? questions : NoQuestions(),
+      clock: clock,
+    )
+    let answer = Observed<Waited>()
+    let pending = Task { await answer.put(waits.wait(for: id, bound: .seconds(5))) }
+    #expect(await eventually {
+      operation == "read" ? await store.isHolding : await questions.isHolding
+    })
+    clock.advance(by: .seconds(30))
+    #expect(await eventually(within: .milliseconds(100)) { await answer.value == .boundElapsed(
+      after: .seconds(5),
+      waitsRunOut: 1,
+    ) })
+    await store.release()
+    await questions.release()
+    pending.cancel()
+    clock.advance(by: .seconds(10))
+    await pending.value
+    #expect(await waits.parkedCount == 0)
+    #expect(await store.records.read(id)?.ending == nil)
+  }
+}
+
+//: @use-case:end registry.waiting.lookup_time_counts_toward_the_bound

@@ -413,3 +413,112 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.launch.settlement_failures_are_faults
+    title: "Settlement failures are faults"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Settlement failures are faults."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.launch.settlement_failures_are_faults.golden
+        kind: steps
+        steps:
+          - "Successful settlement returns the ending actually held by the record, including a previously installed ending."
+      - id: workers.launch.settlement_failures_are_faults.bad
+        kind: steps
+        steps:
+          - "Fail records.end or output.seal; return a distinct typed settlement fault, never a successful ending; notify the watcher of the same fault."
+      - id: workers.launch.settlement_failures_are_faults.edge
+        kind: steps
+        steps:
+          - "Early and late launch waiters receive the same fault; a failed record write leaves a running ledger explicitly reported as a fault, and a failed seal leaves the recorded ending intact."
+    observable_outcomes:
+      - "LaunchHandle.settled throws SettlementFault naming the failed stage and original storage error. No unwritten fallback ending is published."
+      - "A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.launch.late_waiters_wait_for_persistence
+    title: "Late waiters wait for persistence"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Late waiters wait for persistence."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.launch.late_waiters_wait_for_persistence.golden
+        kind: steps
+        steps:
+          - "Hold records.end, start a late waiter, then release the write."
+      - id: workers.launch.late_waiters_wait_for_persistence.edge
+        kind: steps
+        steps:
+          - "Hold output.seal and repeat; neither waiter nor watcher can finish early."
+    observable_outcomes:
+      - "Settled waiters return only after both durable operations complete, including waiters arriving during actor reentrancy."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.launch.stop_causes_precede_competing_exits
+    title: "Stop causes precede competing exits"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Stop causes precede competing exits."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.launch.stop_causes_precede_competing_exits.golden
+        kind: steps
+        steps:
+          - "Cancel a worker whose stop emits exited(0) before returning."
+      - id: workers.launch.stop_causes_precede_competing_exits.edge
+        kind: steps
+        steps:
+          - "Timeout a worker whose stop emits signalled(SIGTERM) before returning; prove both events for both causes."
+    observable_outcomes:
+      - "Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -222,8 +222,8 @@ use_cases:
           - "Corrupt a record's bytes; leave a directory whose name is not an id."
     observable_outcomes:
       - "Only record.json remains after a write."
-      - "A directory that is not an id is skipped; corrupt bytes are refused by name."
-      - "The file is readable JSON with sorted keys and ISO dates; an unwritten ending is absent, not null."
+      - "A directory that is not an id is skipped; corrupt bytes throw unreadable with the dispatch id and reason. Only an absent record reads nil, so Registry reports recordUnreadable distinctly from noSuchDispatch."
+      - "The file is readable JSON with sorted keys and whole-second ISO dates; fractional dates use exact reference-epoch numbers. An unwritten ending is absent, not null."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -254,6 +254,85 @@ use_cases:
           - "Fifty writers at once, on disk and in memory."
     observable_outcomes:
       - "Fifty records, each continued and ended."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.record_updates_exclude_other_processes
+    title: "Record updates exclude other processes"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Record updates exclude other processes."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.store.record_updates_exclude_other_processes.golden
+        kind: steps
+        steps:
+          - "Hold the dispatch lock from a real second process while two independent FileRecordStore instances attempt end and continueWith."
+      - id: records.store.record_updates_exclude_other_processes.bad
+        kind: steps
+        steps:
+          - "Competing endings cannot both succeed."
+      - id: records.store.record_updates_exclude_other_processes.edge
+        kind: steps
+        steps:
+          - "The lock holder installs an ending before release; the contender cannot overwrite it or resurrect the record."
+      - id: records.store.record_updates_exclude_other_processes.stress
+        kind: steps
+        steps:
+          - "Race many independent stores on the same id; exactly one ending is accepted."
+    observable_outcomes:
+      - "A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency."
+      - "Locks persist outside the removable record directory to avoid split lock identities. Continuation updates preserve a recorded ending."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.fractional_record_dates_round_trip
+    title: "Fractional record dates round trip"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Fractional record dates round trip."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: records.store.fractional_record_dates_round_trip.golden
+        kind: steps
+        steps:
+          - "Write and read a fractional fixture and real Date() for start and ending."
+      - id: records.store.fractional_record_dates_round_trip.edge
+        kind: steps
+        steps:
+          - "Read existing whole-second ISO records."
+    observable_outcomes:
+      - "Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss."
     host_applicability:
       - host_surface: claude.cli
         supported: true

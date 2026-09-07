@@ -7,6 +7,6 @@ public protocol LaunchHandle: Sendable {
   /// record has already ended.
   func cancel() async
   /// Returns once the record has been ended and the output sealed, however it
-  /// ended.
-  func settled() async -> Ending
+  /// ended. A storage failure throws a fault rather than announcing completion.
+  func settled() async throws(SettlementFault) -> Ending
 }

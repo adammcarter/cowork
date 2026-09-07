@@ -226,3 +226,42 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: daemon.departure.storage_faults_refuse_clean_departure
+    title: "Storage faults refuse clean departure"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Storage faults refuse clean departure."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: daemon.departure.storage_faults_refuse_clean_departure.golden
+        kind: steps
+        steps:
+          - "All durable endings permit a clean stopped departure."
+      - id: daemon.departure.storage_faults_refuse_clean_departure.bad
+        kind: steps
+        steps:
+          - "Refuse a daemon ending write; shutdown returns a named storage refusal with status 74, never stopped."
+      - id: daemon.departure.storage_faults_refuse_clean_departure.edge
+        kind: steps
+        steps:
+          - "A worker settlement fault retains failed bookkeeping and a later stop reports the fault; output-seal faults cannot be reaped as clean settlement."
+    observable_outcomes:
+      - "An unwritable ledger or unsealed output is a settlement fault. The daemon cannot announce clean completion while its durable state disagrees."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

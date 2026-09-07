@@ -2,8 +2,7 @@ import CoworkRecords
 
 /// WHETHER A WORKER IS WAITING ON ITS CALLER RIGHT NOW.
 ///
-/// Asked by a wait BEFORE it parks, for the question that arrived before the
-/// call did: nothing about such a worker's record has changed, so this is the
+/// Asked after the wait registers, for a question already outstanding: nothing about such a worker's record has changed, so this is the
 /// only thing that can say the work cannot move without the person asking.
 ///
 /// The mechanism that answers it — the child tool, the conversation, the reply —

@@ -11,7 +11,7 @@ struct ACancelStopsTheWorkerAndSaysSoTests {
     let stage = LaunchStage(script: .init(lingers: .seconds(60)))
     let handle = try await stage.launch()
     await handle.cancel()
-    let ending = await handle.settled()
+    let ending = try await handle.settled()
     #expect(ending.state == .cancelled)
     #expect(await stage.spawner.handles.first?.stopped == true)
     #expect(await stage.output.read(.stdout, of: stage.id).sealed)
@@ -20,9 +20,9 @@ struct ACancelStopsTheWorkerAndSaysSoTests {
   @Test func `cancelling a worker that has already ended changes nothing`() async throws {
     let stage = LaunchStage(script: .init(ending: .exited(3)))
     let handle = try await stage.launch()
-    let first = await handle.settled()
+    let first = try await handle.settled()
     await handle.cancel()
-    #expect(await handle.settled() == first)
+    #expect(try await handle.settled() == first)
     #expect(await stage.records.read(stage.id)?.state == .failed)
   }
 }

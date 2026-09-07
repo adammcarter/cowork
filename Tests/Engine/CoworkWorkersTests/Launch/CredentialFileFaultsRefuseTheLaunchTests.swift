@@ -35,7 +35,7 @@ struct CredentialFileFaultsRefuseTheLaunchTests {
       )
       do {
         let run = try await stage.launch(stage.request(provider: fronted ? "p" : nil))
-        _ = await run.settled()
+        _ = try? await run.settled()
         Issue.record("credential file fault did not refuse launch")
       } catch {
         let description = String(describing: error)
