@@ -18,6 +18,9 @@ public struct Launcher: Launching {
   private let coworkExecutable: String
   private let files: any LaunchFileWriting
   private let clock: any Clock<Duration>
+  /// Told when a launch settles, so anything holding waiters on it is fed by
+  /// this path rather than keeping an account of endings of its own.
+  private let watching: (any SettlementWatching)?
 
   public init(
     configuration: any ConfigurationDescribing,
@@ -28,6 +31,7 @@ public struct Launcher: Launching {
     coworkExecutable: String,
     files: any LaunchFileWriting = LaunchFileWriter(),
     clock: any Clock<Duration> = ContinuousClock(),
+    watching: (any SettlementWatching)? = nil,
   ) {
     self.configuration = configuration
     self.records = records
@@ -37,6 +41,7 @@ public struct Launcher: Launching {
     self.coworkExecutable = coworkExecutable
     self.files = files
     self.clock = clock
+    self.watching = watching
   }
 
   public func launch(
@@ -56,7 +61,13 @@ public struct Launcher: Launching {
     } catch {
       throw .unwritable(path: "record \(request.id)", reason: "\(error)")
     }
-    let settler = Settler(id: request.id, records: records, output: output, files: files)
+    let settler = Settler(
+      id: request.id,
+      records: records,
+      output: output,
+      files: files,
+      watching: watching,
+    )
     let refusal: LaunchRefusal
     do {
       let plan = try plan(row, request)

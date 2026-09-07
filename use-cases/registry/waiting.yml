@@ -1,0 +1,364 @@
+schema_version: 1
+feature:
+  id: registry.waiting
+  name: "Waiting on a dispatch"
+  summary: >-
+    A caller that started a worker asks one question over and over: is it done yet. Answering it by polling costs a wake-up per caller per tick and answers late; answering it with a thread per waiter spends the machine at a handful of dispatches. So a wait is a SUSPENSION, resumed by whoever settles the dispatch, and a bound is a race against the clock rather than a loop around it. A thousand callers parked on one dispatch cost a thousand continuations and no threads. What the call comes back with says WHY it came back — the ending, the bound running out, a worker that stopped to ask its caller something, or an id nobody minted — because the record alone cannot tell those apart, and a caller that waits twice is owed the difference between them.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: registry.waiting.a_wait_returns_when_the_dispatch_ends
+    title: "A wait returns when the dispatch ends, with the ending the ledger holds"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller that started a worker"
+    intent: "Be told the moment my work is finished, and told how it finished."
+    preconditions:
+      - "A dispatch that has been started and has not ended."
+    trigger: "The dispatch settles."
+    scenarios:
+      - id: registry.waiting.a_wait_returns_when_the_dispatch_ends.golden
+        kind: steps
+        steps:
+          - "A caller waits on a running dispatch with a bound it will not reach; the worker exits; the wait returns with that ending."
+      - id: registry.waiting.a_wait_returns_when_the_dispatch_ends.edge
+        kind: steps
+        steps:
+          - "Every kind of ending releases the wait the same way: a clean exit, a non-zero exit, a cancellation, a timeout, and a launch that was refused before any process existed."
+          - "A settlement that lands WHILE the wait is registering is not lost: the wait returns with the ending rather than sleeping out its bound on work that has finished."
+    observable_outcomes:
+      - "The wait returns as soon as the dispatch has settled, without the caller having asked a second time."
+      - "The answer says the dispatch ended, and carries the ending the ledger holds — the state, the exit status and the reason, whichever the settlement wrote."
+      - "A dispatch that ended by cancellation, by timeout or by a refused launch releases its waiters exactly as an exit does."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_wait_returns_when_its_bound_passes_and_says_so
+    title: "A wait returns when its bound passes, and says that is why"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller with somewhere else to be"
+    intent: "Put a ceiling on how long I block, without putting a ceiling on the work."
+    preconditions:
+      - "A running dispatch."
+    trigger: "The caller's bound elapses before the dispatch settles."
+    scenarios:
+      - id: registry.waiting.a_wait_returns_when_its_bound_passes_and_says_so.golden
+        kind: steps
+        steps:
+          - "A caller waits with a bound; the dispatch does not settle; the bound elapses and the wait returns saying the bound elapsed, not saying the dispatch ended."
+      - id: registry.waiting.a_wait_returns_when_its_bound_passes_and_says_so.bad
+        kind: steps
+        steps:
+          - "A bound that is not a length of time — a negative one — is refused by name rather than treated as zero or as forever."
+      - id: registry.waiting.a_wait_returns_when_its_bound_passes_and_says_so.edge
+        kind: steps
+        steps:
+          - "A zero bound on a running dispatch is a read: it is answered at once, saying the bound elapsed."
+          - "A zero bound on a dispatch that has already ended answers with the ending, not with the bound."
+          - "The worker is untouched by the bound running out: it goes on running and can still be waited on and still settles."
+    observable_outcomes:
+      - "The answer distinguishes 'still running, your time is up' from 'ended', so a caller never reads a ceiling as a result."
+      - "The bound bounds the CALL and never the dispatch: nothing is written, no ending is invented and the worker is not signalled."
+      - "A zero bound is answered at once and never parks."
+      - "A negative bound is refused by name and the caller is never parked on it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_dispatch_that_has_already_ended_answers_at_once
+    title: "A dispatch that has already ended answers at once"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller coming back to work it started earlier"
+    intent: "Collect a result I already have without waiting for anything."
+    preconditions:
+      - "A dispatch that has already settled."
+    trigger: "A wait is asked for on it."
+    scenarios:
+      - id: registry.waiting.a_dispatch_that_has_already_ended_answers_at_once.golden
+        kind: steps
+        steps:
+          - "A dispatch ends; a caller then waits on it with a long bound; the answer comes back with the ending and the clock is never turned."
+      - id: registry.waiting.a_dispatch_that_has_already_ended_answers_at_once.edge
+        kind: steps
+        steps:
+          - "Waiting on an ended dispatch many times over answers the same way every time and parks nobody."
+          - "A bound of any size, including zero, makes no difference: nothing about an ended dispatch will ever change."
+    observable_outcomes:
+      - "The wait returns with the ending without suspending on the clock: no sleeper is registered on it."
+      - "Nothing is parked, so an ended dispatch cannot accumulate waiters."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_wait_on_an_id_nobody_minted_is_an_answer_not_a_hang
+    title: "A wait on an id nobody minted is an answer, not a hang"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller that mistyped an id, or held one from a machine that has been wiped"
+    intent: "Be told there is no such dispatch instead of blocking until my ceiling runs out."
+    preconditions:
+      - "An id the ledger has no record of."
+    trigger: "A wait is asked for on it."
+    scenarios:
+      - id: registry.waiting.a_wait_on_an_id_nobody_minted_is_an_answer_not_a_hang.bad
+        kind: steps
+        steps:
+          - "A caller waits on a well-formed id that was never minted, with a bound of an hour; it is refused by name at once."
+      - id: registry.waiting.a_wait_on_an_id_nobody_minted_is_an_answer_not_a_hang.edge
+        kind: steps
+        steps:
+          - "An id whose record was removed after it ended; an id minted by a different machine; the same unknown id waited on twice."
+    observable_outcomes:
+      - "The answer names the id and says there is no such dispatch."
+      - "Nothing is parked and the clock is never turned: an unknown id costs nothing and cannot hang a caller."
+      - "The answer is never an ending, so a caller cannot read a mistyped id as work that failed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.many_waiters_on_one_dispatch_are_all_released_once_each
+    title: "Many waiters on one dispatch are all released, once each"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting, concurrency]
+    actor: "Every caller watching the same piece of work"
+    intent: "Share one dispatch between many watchers without any of them being missed or served twice."
+    preconditions:
+      - "One running dispatch with many callers waiting on it."
+    trigger: "The dispatch settles once."
+    scenarios:
+      - id: registry.waiting.many_waiters_on_one_dispatch_are_all_released_once_each.golden
+        kind: steps
+        steps:
+          - "Ten callers wait on one dispatch; it ends once; all ten return with the same ending."
+      - id: registry.waiting.many_waiters_on_one_dispatch_are_all_released_once_each.stress
+        kind: steps
+        steps:
+          - "A thousand callers wait on one dispatch; it ends once; all thousand return, none twice and none left parked."
+      - id: registry.waiting.many_waiters_on_one_dispatch_are_all_released_once_each.edge
+        kind: steps
+        steps:
+          - "Waiters on OTHER dispatches are not released by this one's ending."
+          - "A second settlement after the first releases nobody a second time."
+    observable_outcomes:
+      - "Every waiter on the dispatch is released by the one settlement, and each is released exactly once."
+      - "No waiter is left parked after the settlement."
+      - "A waiter on a different dispatch is untouched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_caller_that_waits_twice_is_told_what_changed
+    title: "A caller that waits twice is told what changed"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller waiting again on work that outlasted its first wait"
+    intent: "Learn something from the second call rather than reading the first one again."
+    preconditions:
+      - "A dispatch on which one wait has already run to its bound."
+    trigger: "The same caller waits again."
+    scenarios:
+      - id: registry.waiting.a_caller_that_waits_twice_is_told_what_changed.golden
+        kind: steps
+        steps:
+          - "A wait runs to its bound and says so once; a second wait on the same dispatch runs to its bound and says so a second time — the answers differ."
+      - id: registry.waiting.a_caller_that_waits_twice_is_told_what_changed.edge
+        kind: steps
+        steps:
+          - "A second wait that the ENDING releases carries the ending, and says nothing about a bound: the count is what this call established, not a running total the answer always carries."
+          - "The count is per dispatch: a bound running out on one dispatch does not raise the count on another."
+    observable_outcomes:
+      - "A second wait that also runs to its bound is never a byte-identical repeat of the first: it carries how many waits on this dispatch have now run out, counting itself."
+      - "The count is only ever carried by an answer the bound released; an answer the ending released carries the ending alone."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question
+    title: "A wait is released when the worker stops to ask its caller a question"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, registry, waiting, regression]
+    actor: "A caller whose worker needs an answer from it"
+    intent: "Not sleep to my ceiling on a worker that is waiting for me."
+    preconditions:
+      - "A running dispatch whose worker has asked its caller something."
+    trigger: "A wait is asked for on it, or a question arrives while a wait is parked."
+    scenarios:
+      - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.bad
+        kind: steps
+        steps:
+          - "A worker asks its caller a question. Its record still reads running — it holds its process and its context — so nothing about the state says anything is wrong, and a wait that trusted the record alone would sleep until its ceiling ran out on work that was never going to move. That is the deadlock with one extra step."
+      - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.golden
+        kind: steps
+        steps:
+          - "A question is outstanding before the wait begins: the wait returns at once carrying the question."
+          - "A question arrives while a wait is parked: the wait is released at once carrying the question."
+      - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.edge
+        kind: steps
+        steps:
+          - "A dispatch with no question outstanding is unaffected and waits normally."
+          - "A question on one dispatch releases no waiter on another."
+          - "A dispatch that has already ended answers with its ending, whatever any question watcher says: an ending is final and a question is not."
+    observable_outcomes:
+      - "The wait returns at once and says a question is waiting, carrying the question itself."
+      - "The answer is not an ending: the dispatch is still running and nothing is written."
+      - "The question mechanism is reached through a protocol, so this rule holds whatever supplies the questions."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.a_waiters_own_cancellation_ends_its_wait_and_nothing_else
+    title: "A waiter's own cancellation ends its wait and nothing else"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, registry, waiting]
+    actor: "A caller that gave up, and everybody else watching the same work"
+    intent: "Walk away from a wait without stopping the work or disturbing anyone else waiting on it."
+    preconditions:
+      - "A dispatch with several callers waiting on it."
+    trigger: "One waiting caller's task is cancelled."
+    scenarios:
+      - id: registry.waiting.a_waiters_own_cancellation_ends_its_wait_and_nothing_else.golden
+        kind: steps
+        steps:
+          - "Two callers wait on one dispatch; one is cancelled and returns at once; the other stays parked and is released by the ending when it comes."
+      - id: registry.waiting.a_waiters_own_cancellation_ends_its_wait_and_nothing_else.edge
+        kind: steps
+        steps:
+          - "A task already cancelled before the wait begins is answered rather than parked."
+          - "Cancelling the same waiter twice changes nothing."
+          - "The dispatch itself is untouched: no ending is written and the worker goes on running."
+    observable_outcomes:
+      - "The cancelled waiter's call returns rather than hanging, and says it gave up rather than reporting an ending."
+      - "No ending is written and no worker is signalled: giving up on a wait stops nothing."
+      - "Every other waiter on the same dispatch stays parked and is released by the settlement as if nothing had happened."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.waiting_costs_no_thread
+    title: "Waiting costs no thread"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, waiting, concurrency]
+    actor: "One cowork serving every session on the machine"
+    intent: "Hold a thousand parked waiters without spending the machine on them."
+    preconditions:
+      - "A running dispatch."
+    trigger: "A thousand callers wait on it at once."
+    scenarios:
+      - id: registry.waiting.waiting_costs_no_thread.stress
+        kind: steps
+        steps:
+          - "A thousand callers park on one dispatch; the process thread count is read before and during; it does not grow with the number of waiters."
+      - id: registry.waiting.waiting_costs_no_thread.edge
+        kind: steps
+        steps:
+          - "The parked waiters are all released afterwards, so the measurement is of parking and not of leaking."
+    observable_outcomes:
+      - "A thousand parked waiters are a thousand suspended tasks: the thread count does not move with them."
+      - "Nothing polls: a parked wait does no work until somebody settles the dispatch or its bound elapses."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

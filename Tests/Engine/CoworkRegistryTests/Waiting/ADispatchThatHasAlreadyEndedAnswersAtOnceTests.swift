@@ -1,0 +1,52 @@
+//: @use-case:registry.waiting.a_dispatch_that_has_already_ended_answers_at_once
+import CoworkRecords
+import CoworkRegistry
+import Foundation
+import Testing
+import TestSupport
+
+/// Nothing about an ended dispatch will ever change, so there is nothing to wait
+/// for. A wait that parked on one would hold a caller for a bound it could never
+/// need, and would let work that is over accumulate watchers.
+@Suite("registry.waiting.a_dispatch_that_has_already_ended_answers_at_once")
+struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
+  @Test(arguments: [Duration.zero, .seconds(1), .seconds(3600)])
+  func `whatever the bound, an ended dispatch answers with its ending`(bound: Duration) async {
+    let stage = WaitStage()
+    let id = await stage.started()
+    await stage.settle(id, stage.ending(.succeeded, exitStatus: 0))
+
+    guard case let .ended(ending) = await stage.waits.wait(for: id, bound: bound) else {
+      Issue.record("an ended dispatch must answer with its ending")
+      return
+    }
+    #expect(ending.state == .succeeded)
+  }
+
+  @Test func `nothing is parked and the clock is never turned`() async {
+    let stage = WaitStage()
+    let id = await stage.started()
+    await stage.settle(id, stage.ending(.failed, exitStatus: 1))
+
+    _ = await stage.waits.wait(for: id, bound: .seconds(3600))
+    #expect(await stage.waits.parkedCount == 0)
+    #expect(stage.clock.sleeping == 0, "an ended dispatch registers no sleeper")
+  }
+
+  @Test func `waiting on ended work many times over answers the same way every time`() async {
+    let stage = WaitStage()
+    let id = await stage.started()
+    await stage.settle(id, stage.ending(.timedOut, reason: "timed out after 30 seconds"))
+
+    for _ in 0 ..< 20 {
+      guard case let .ended(ending) = await stage.waits.wait(for: id, bound: .seconds(3600)) else {
+        Issue.record("every wait on ended work answers with the ending")
+        return
+      }
+      #expect(ending.reason == "timed out after 30 seconds")
+    }
+    #expect(await stage.waits.parkedCount == 0, "ended work cannot accumulate waiters")
+  }
+}
+
+//: @use-case:end registry.waiting.a_dispatch_that_has_already_ended_answers_at_once

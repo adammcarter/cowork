@@ -51,13 +51,19 @@ Sources/
 └── Engine/          what the tools, the monitor verb and the daemon all use
     ├── CoworkConfig/     config.toml → typed rows, a versioned schema
     ├── CoworkRecords/    what is on disk about every dispatch
-    └── CoworkWorkers/    running one: render the command, spawn, watch, settle
+    ├── CoworkWorkers/    running one: render the command, spawn, watch, settle
+    └── CoworkRegistry/   holding many: what one cowork owes an answer about
 ```
 
-`cowork → CoworkWire → CoworkTools → CoworkWorkers → CoworkConfig`, with
-`CoworkRecords` read by Tools and Workers. Engine is a folder, not a module: the
-three inside it are separate targets so the compiler holds the boundary, and
-the folder says they sit beneath the tools rather than beside them.
+`cowork → CoworkWire → CoworkTools → CoworkRegistry → CoworkWorkers →
+CoworkConfig`, with `CoworkRecords` read by Tools, Registry and Workers. Engine
+is a folder, not a module: the four inside it are separate targets so the
+compiler holds the boundary, and the folder says they sit beneath the tools
+rather than beside them.
+
+Workers RUNS one dispatch and Registry HOLDS them: waiting, and later the
+ledger, adoption and conversations. Registry is fed by the settlement path
+Workers already has rather than keeping an account of endings of its own.
 
 Inside `CoworkTools`, one folder per tool, each holding exactly `Schema`,
 `Handler` and `Answer`. Three groups: `ParentTools` act on a worker the caller

@@ -20,6 +20,9 @@ public struct LaunchStage: Sendable {
   ///   - servers: the [mcp.<name>] declarations.
   ///   - shell: the launcher's own environment, for credentials.
   ///   - clock: the clock timeouts run on.
+  ///   - records: the ledger, when a test needs to hold it itself — a registry
+  ///     waiting on this launch reads the same one the launcher writes.
+  ///   - watching: whoever is told when a launch settles.
   public init(
     row: CLI = LaunchStage.minimalRow(),
     script: FakeSpawner.Script = .init(),
@@ -27,8 +30,10 @@ public struct LaunchStage: Sendable {
     providers: [String: any ProviderDescribing] = [:],
     shell: [String: String] = [:],
     clock: any Clock<Duration> = ContinuousClock(),
+    records: MemoryRecordStore = MemoryRecordStore(),
+    watching: (any SettlementWatching)? = nil,
   ) {
-    records = MemoryRecordStore()
+    self.records = records
     output = MemoryOutputStore(records: records)
     spawner = FakeSpawner(fallback: script)
     files = MemoryLaunchFiles()
@@ -50,6 +55,7 @@ public struct LaunchStage: Sendable {
       coworkExecutable: "/opt/cowork",
       files: files,
       clock: clock,
+      watching: watching,
     )
   }
 

@@ -24,10 +24,12 @@ let package = Package(
     .target(
       name: "CoworkConfig",
       dependencies: [.product(name: "TOML", package: "swift-toml")],
-      path: "Sources/Engine/CoworkConfig", swiftSettings: strict,
+      path: "Sources/Engine/CoworkConfig",
+      swiftSettings: strict,
     ),
     .testTarget(
-      name: "CoworkConfigTests", dependencies: ["CoworkConfig", "CoworkWorkers", "TestSupport"],
+      name: "CoworkConfigTests",
+      dependencies: ["CoworkConfig", "CoworkWorkers", "TestSupport"],
       path: "Tests/Engine/CoworkConfigTests",
       // Real files, one case each: valid/, malformed/, invalid/ with the
       // refusal paths each earns beside it.
@@ -37,42 +39,74 @@ let package = Package(
 
     .target(name: "CoworkRecords", path: "Sources/Engine/CoworkRecords", swiftSettings: strict),
     .testTarget(
-      name: "CoworkRecordsTests", dependencies: ["CoworkRecords", "TestSupport"],
-      path: "Tests/Engine/CoworkRecordsTests", swiftSettings: strict,
+      name: "CoworkRecordsTests",
+      dependencies: ["CoworkRecords", "TestSupport"],
+      path: "Tests/Engine/CoworkRecordsTests",
+      swiftSettings: strict,
     ),
 
     .target(
-      name: "CoworkWorkers", dependencies: ["CoworkConfig", "CoworkRecords"],
-      path: "Sources/Engine/CoworkWorkers", swiftSettings: strict,
+      name: "CoworkWorkers",
+      dependencies: ["CoworkConfig", "CoworkRecords"],
+      path: "Sources/Engine/CoworkWorkers",
+      swiftSettings: strict,
     ),
     .testTarget(
-      name: "CoworkWorkersTests", dependencies: ["CoworkWorkers", "TestSupport"],
-      path: "Tests/Engine/CoworkWorkersTests", swiftSettings: strict,
+      name: "CoworkWorkersTests",
+      dependencies: ["CoworkWorkers", "TestSupport"],
+      path: "Tests/Engine/CoworkWorkersTests",
+      swiftSettings: strict,
     ),
 
-    // Transport. The daemon lives here; the socket it accepts on is the next
-    // slice, and until it exists `Accepting` has a test adopter and no other.
+    // What one cowork holds about the dispatches it is responsible for. Waiting
+    // is the first piece: a suspension fed by the settlement path in Workers.
     .target(
-      name: "CoworkWire", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
-      path: "Sources/CoworkWire", swiftSettings: strict,
+      name: "CoworkRegistry",
+      dependencies: ["CoworkRecords", "CoworkWorkers"],
+      path: "Sources/Engine/CoworkRegistry",
+      swiftSettings: strict,
     ),
     .testTarget(
-      name: "CoworkWireTests", dependencies: ["CoworkWire", "TestSupport"],
-      path: "Tests/CoworkWireTests", swiftSettings: strict,
+      name: "CoworkRegistryTests",
+      dependencies: ["CoworkRegistry", "CoworkRecords", "CoworkWorkers", "TestSupport"],
+      path: "Tests/Engine/CoworkRegistryTests",
+      swiftSettings: strict,
+    ),
+
+    // Transport: the daemon, the socket it accepts on, and who is on the other end.
+    .target(
+      name: "CoworkWire",
+      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      path: "Sources/CoworkWire",
+      swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkWireTests",
+      dependencies: ["CoworkWire", "TestSupport"],
+      path: "Tests/CoworkWireTests",
+      swiftSettings: strict,
     ),
 
     // SCRATCH: a hand-run proof against the owner's real config. Not product.
     .executableTarget(
-      name: "Prove", dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
-      path: "Sources/Prove", swiftSettings: strict,
+      name: "Prove",
+      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      path: "Sources/Prove",
+      swiftSettings: strict,
     ),
 
     // Shared by every suite that needs it: a seeded generator, hostile strings.
     .target(
       name: "TestSupport",
-      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers", "CoworkWire"],
-      path: "Tests/TestSupport", swiftSettings: strict,
+      dependencies: [
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "CoworkRegistry",
+        "CoworkWire",
+      ],
+      path: "Tests/TestSupport",
+      swiftSettings: strict,
     ),
-
   ],
 )

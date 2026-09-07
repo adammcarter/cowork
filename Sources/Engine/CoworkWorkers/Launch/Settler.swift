@@ -8,6 +8,9 @@ actor Settler {
   private let records: any RecordStoring
   private let output: any OutputStoring
   private let files: any LaunchFileWriting
+  /// Whoever else is holding waiters on this dispatch. Told LAST, so nothing
+  /// this launch already promised is delayed by somebody else's actor.
+  private let watching: (any SettlementWatching)?
   private var ending: Ending?
   private var waiters: [CheckedContinuation<Ending, Never>] = []
 
@@ -16,11 +19,13 @@ actor Settler {
     records: any RecordStoring,
     output: any OutputStoring,
     files: any LaunchFileWriting,
+    watching: (any SettlementWatching)? = nil,
   ) {
     self.id = id
     self.records = records
     self.output = output
     self.files = files
+    self.watching = watching
   }
 
   var isSettled: Bool {
@@ -38,6 +43,7 @@ actor Settler {
     for waiter in waiting {
       waiter.resume(returning: proposed)
     }
+    await watching?.settled(id, with: proposed)
   }
 
   func settled() async -> Ending {
