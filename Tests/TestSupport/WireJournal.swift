@@ -1,24 +1,23 @@
-import Foundation
+import Synchronization
 
-/// What happened on a wire, in the order it happened, WITHOUT an await.
+/// What happened on a wire, in the order it happened.
 ///
-/// The rules that matter most on this wire are rules about order — a message
-/// written whole before the next begins, every blocking wait inside the
-/// serialiser — and the calls that carry them are deliberately synchronous and
-/// blocking. An actor journal cannot be reached from inside one of those
-/// without suspending, which would change the very thing being observed.
-public final class WireJournal: @unchecked Sendable {
-  private let guarded = NSLock()
-  private var noted: [String] = []
+/// The rules that matter most on this wire are rules about ORDER — a message
+/// written whole before the next begins, every wait for room inside the turn —
+/// and order is not visible in the state of anything afterwards. A `Mutex`
+/// rather than an actor so a note costs no suspension, which would change the
+/// very interleaving being observed.
+public final class WireJournal: Sendable {
+  private let noted = Mutex<[String]>([])
 
   public init() {}
 
   public func note(_ what: String) {
-    guarded.withLock { noted.append(what) }
+    noted.withLock { $0.append(what) }
   }
 
   public var entries: [String] {
-    guarded.withLock { noted }
+    noted.withLock { $0 }
   }
 
   /// Whether one thing happened before another. False when either never
@@ -31,8 +30,8 @@ public final class WireJournal: @unchecked Sendable {
   }
 
   /// Whether every one of these happened, and only ever between the two
-  /// bookends given. This is how "the blocking wait happens inside the
-  /// serialiser" is proved rather than assumed.
+  /// bookends given. This is how "the wait for room happens inside the turn"
+  /// is proved rather than assumed.
   public func always(_ what: Set<String>, between opening: String, and closing: String) -> Bool {
     var inside = false
     var sawOne = false

@@ -1,14 +1,13 @@
 import CoworkWire
-import Foundation
+import Synchronization
 
 /// `ByteChannel` with no socket: the test decides what arrives, how much of a
 /// write is taken, and when the far end goes.
 ///
-/// A LOCK rather than an actor, because the two calls that matter are the ones
-/// the real channel makes BLOCKING on purpose — `push` and `waitForRoom` — and
-/// a fake that made them async would prove nothing about the type whose whole
-/// job is to keep those two off the cooperative pool.
-public final class MemoryChannel: ByteChannel, @unchecked Sendable {
+/// A `Mutex` rather than an actor so a test can read what happened without a
+/// suspension of its own — the rules under test are rules about ordering, and
+/// an observer that suspends changes what it observes.
+public final class MemoryChannel: ByteChannel, Sendable {
   /// How much of each push the far end will take. `nil` means all of it.
   public enum Room: Sendable {
     /// Takes everything, every time.
@@ -19,40 +18,43 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
     case none
   }
 
-  private let guarded = NSLock()
-  private var written: [UInt8] = []
-  private var faults: [WireFault] = []
-  private var room: Room
-  private var held: Int?
-  private var lets = 0
-  private var waits = 0
-  private var attempts = 0
-  private var arriving: AsyncStream<[UInt8]>.Continuation?
-  private var waiting: [[UInt8]] = []
-  private var closed = false
+  private struct State {
+    var written: [UInt8] = []
+    var faults: [WireFault] = []
+    var room: Room
+    var held: Int?
+    var lets = 0
+    var waits = 0
+    var attempts = 0
+    var arriving: AsyncStream<[UInt8]>.Continuation?
+    var waiting: [[UInt8]] = []
+    var closed = false
+  }
+
+  private let state: Mutex<State>
   private let journal: WireJournal?
   private let named: String
 
   public init(room: Room = .unlimited, journal: WireJournal? = nil, named: String = "channel") {
-    self.room = room
+    state = Mutex(State(room: room))
     self.journal = journal
     self.named = named
   }
 
   // MARK: - What the wire sees
 
-  public func bytes() async -> AsyncStream<[UInt8]> {
+  public func bytes() -> AsyncStream<[UInt8]> {
     let (stream, continuation) = AsyncStream<[UInt8]>.makeStream()
-    let held = guarded.withLock {
-      let held = waiting
-      waiting = []
-      arriving = continuation
-      return held
+    let (held, closed) = state.withLock { state -> ([[UInt8]], Bool) in
+      let held = state.waiting
+      state.waiting = []
+      state.arriving = continuation
+      return (held, state.closed)
     }
     for chunk in held {
       continuation.yield(chunk)
     }
-    if guarded.withLock({ closed }) {
+    if closed {
       continuation.finish()
     }
     return stream
@@ -62,24 +64,24 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
     note("push")
     // The fault is answered rather than thrown from inside the lock: a typed
     // throw does not travel out through `withLock`.
-    let (taken, fault): (Int, WireFault?) = guarded.withLock {
-      attempts += 1
-      if lets > 0 {
+    let (taken, fault): (Int, WireFault?) = state.withLock { state in
+      state.attempts += 1
+      if state.lets > 0 {
         return (0, .theWireHasBeenLetGo)
       }
-      if !faults.isEmpty {
-        return (0, faults.removeFirst())
+      if !state.faults.isEmpty {
+        return (0, state.faults.removeFirst())
       }
-      if let held, written.count >= held {
+      if let held = state.held, state.written.count >= held {
         return (0, nil)
       }
-      switch room {
+      switch state.room {
       case .unlimited:
-        written.append(contentsOf: bytes)
+        state.written.append(contentsOf: bytes)
         return (bytes.count, nil)
       case let .atMost(most):
         let taking = Swift.min(most, bytes.count)
-        written.append(contentsOf: bytes.prefix(taking))
+        state.written.append(contentsOf: bytes.prefix(taking))
         return (taking, nil)
       case .none:
         return (0, nil)
@@ -91,22 +93,21 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
     return taken
   }
 
-  /// Blocks, briefly, exactly as the real one does. A fake that returned at
-  /// once would let a write with no room spin a thread flat out, and would
-  /// prove nothing about the type whose job is to keep that wait off the
-  /// threads every session's work shares.
-  public func waitForRoom() {
+  /// Suspends, briefly, exactly as the real one does. A fake that returned at
+  /// once would let a write with no room spin flat out, and would prove nothing
+  /// about a wire whose job is to hold its turn across this wait.
+  public func waitForRoom() async {
     note("wait")
-    guarded.withLock { waits += 1 }
-    Thread.sleep(forTimeInterval: 0.005)
+    state.withLock { $0.waits += 1 }
+    try? await Task.sleep(for: .milliseconds(5))
   }
 
   public func letGo() async {
     note("letGo")
-    let continuation = guarded.withLock { () -> AsyncStream<[UInt8]>.Continuation? in
-      lets += 1
-      closed = true
-      return arriving
+    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
+      state.lets += 1
+      state.closed = true
+      return state.arriving
     }
     continuation?.finish()
   }
@@ -116,9 +117,9 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
   /// Bytes arrive from the far end. Handed before anybody is reading, they are
   /// held rather than lost.
   public func arrive(_ chunk: [UInt8]) {
-    let continuation = guarded.withLock { () -> AsyncStream<[UInt8]>.Continuation? in
-      guard let arriving else {
-        waiting.append(chunk)
+    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
+      guard let arriving = state.arriving else {
+        state.waiting.append(chunk)
         return nil
       }
       return arriving
@@ -128,16 +129,16 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
 
   /// The far end hangs up.
   public func hangUp() {
-    let continuation = guarded.withLock { () -> AsyncStream<[UInt8]>.Continuation? in
-      closed = true
-      return arriving
+    let continuation = state.withLock { state -> AsyncStream<[UInt8]>.Continuation? in
+      state.closed = true
+      return state.arriving
     }
     continuation?.finish()
   }
 
   /// The far end starts taking bytes again.
   public func makeRoom(_ room: Room = .unlimited) {
-    guarded.withLock { self.room = room }
+    state.withLock { $0.room = room }
   }
 
   /// Take nothing more once this many bytes are in, until let through.
@@ -147,27 +148,27 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
   /// to prove "nothing splices into a reply in flight" proves nothing at all,
   /// because no reply was ever in flight.
   public func hold(after bytes: Int) {
-    guarded.withLock { held = bytes }
+    state.withLock { $0.held = bytes }
   }
 
   /// The far end starts reading again.
   public func letThrough() {
-    guarded.withLock { held = nil }
+    state.withLock { $0.held = nil }
   }
 
   /// The next push fails with this, once.
   public func fail(with fault: WireFault) {
-    guarded.withLock { faults.append(fault) }
+    state.withLock { $0.faults.append(fault) }
   }
 
   /// How many times anything has tried to push, taken or not.
   public var pushAttempts: Int {
-    guarded.withLock { attempts }
+    state.withLock { $0.attempts }
   }
 
   /// Every byte the wire has pushed, in the order it pushed them.
   public var pushed: [UInt8] {
-    guarded.withLock { written }
+    state.withLock { $0.written }
   }
 
   /// What was pushed, as the whole lines it framed up into.
@@ -181,12 +182,12 @@ public final class MemoryChannel: ByteChannel, @unchecked Sendable {
 
   /// How many times the wire waited for room.
   public var waitedForRoom: Int {
-    guarded.withLock { waits }
+    state.withLock { $0.waits }
   }
 
   /// How many times this end was let go.
   public var releases: Int {
-    guarded.withLock { lets }
+    state.withLock { $0.lets }
   }
 
   private func note(_ what: String) {
