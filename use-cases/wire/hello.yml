@@ -1,0 +1,306 @@
+schema_version: 1
+feature:
+  id: wire.hello
+  name: "Who is on the other end"
+  summary: >-
+    The daemon's own pid, working directory and environment are the DAEMON's, and a record stamped from them would say every dispatch on the machine came from one place. So the session states who it is as the first line of the connection, and the daemon stamps records with what it was told and assumes nothing. The build a session states is the digest of its executable's own bytes rather than a version string, because every development build of a release carries the same version — and a version comparison would let a freshly installed binary attach to the daemon running the code it just replaced.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: wire.hello.the_first_line_states_the_session
+    title: "The first line states the session, and the daemon assumes nothing about it"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, hello]
+    actor: "A session attaching to its cowork"
+    intent: "Have my work filed under me rather than under the daemon."
+    preconditions:
+      - "A connected socket."
+    trigger: "The session sends its first line."
+    scenarios:
+      - id: wire.hello.the_first_line_states_the_session.golden
+        kind: steps
+        steps:
+          - "A session states its pid, working directory, records root, configuration and build; the daemon reads them back."
+      - id: wire.hello.the_first_line_states_the_session.edge
+        kind: steps
+        steps:
+          - "A session whose pid, working directory and environment differ from the reader's in every field; a session naming no lineage; a session that hangs up before saying anything."
+    observable_outcomes:
+      - "Every field the daemon holds is the one the session sent, and none of it comes from the reading process."
+      - "A session naming no lineage is filed under its own process, which is still its own and never the daemon's."
+      - "A connection that hangs up before its first newline is refused by name and becomes no session."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.the_environment_travels_whole
+    title: "The environment travels whole, never a chosen subset"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, hello, security]
+    actor: "A session whose worker needs a key from its own shell"
+    intent: "Have my worker see the variables my shell held, without anybody deciding which."
+    preconditions:
+      - "A session with a large and awkward environment."
+    trigger: "The session attaches."
+    scenarios:
+      - id: wire.hello.the_environment_travels_whole.golden
+        kind: steps
+        steps:
+          - "Attach with an environment of several hundred entries and read every one back."
+      - id: wire.hello.the_environment_travels_whole.edge
+        kind: steps
+        steps:
+          - "Empty values; hostile strings from the shared corpus as names and as values; a very large value; an empty environment."
+    observable_outcomes:
+      - "Every name and value the session held arrives byte-identical, and nothing is dropped, renamed or reordered away."
+      - "No name is filtered out, however it is spelled, and no value is trimmed or escaped."
+      - "An empty environment is an empty environment, not a missing one."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.a_hello_written_before_a_field_existed_still_decodes
+    title: "A hello written before a field existed still decodes"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: rare
+    tags: [decided, wire, hello, compatibility]
+    actor: "A session from a build older than the daemon's"
+    intent: "Attach rather than fail on a field my build never had."
+    preconditions:
+      - "A hello line written without the newest field."
+    trigger: "The daemon reads it."
+    scenarios:
+      - id: wire.hello.a_hello_written_before_a_field_existed_still_decodes.bad
+        kind: steps
+        steps:
+          - "Read a hello line with no executable path in it at all."
+      - id: wire.hello.a_hello_written_before_a_field_existed_still_decodes.edge
+        kind: steps
+        steps:
+          - "The field present and null; the field present and empty; unknown extra fields the reader has never heard of."
+    observable_outcomes:
+      - "A hello with the field absent decodes, and the field reads as absent rather than as a value."
+      - "An absent executable path is not the install, so such a build is a stray and never retires the daemon."
+      - "Fields the reader does not know are ignored rather than refused."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.a_first_line_that_is_not_a_hello_is_refused
+    title: "A first line that is not a hello is refused before anything else happens"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: rare
+    tags: [decided, wire, hello, security]
+    actor: "The cowork daemon"
+    intent: "Never serve a connection that has not said who it is."
+    preconditions:
+      - "A connected socket."
+    trigger: "The first line is not a hello."
+    scenarios:
+      - id: wire.hello.a_first_line_that_is_not_a_hello_is_refused.bad
+        kind: steps
+        steps:
+          - "Send an ask as the first line; send text that is not JSON; send JSON that is not a hello."
+      - id: wire.hello.a_first_line_that_is_not_a_hello_is_refused.edge
+        kind: steps
+        steps:
+          - "A first line past the ceiling; a first line that never ends; hostile strings from the shared corpus as the first line."
+    observable_outcomes:
+      - "The connection is refused by name and becomes no session: no configuration is read and nothing is launched."
+      - "A first line that never ends is refused as such rather than buffered without end."
+      - "Nothing is said back: there is no session on the other end to say it to."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.the_build_is_the_digest_of_the_executables_bytes
+    title: "The build is the digest of the executable's own bytes, never a version string"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, hello, regression]
+    actor: "Somebody who has just installed a fix"
+    intent: "Have the running cowork actually be replaced by the one I installed."
+    preconditions:
+      - "Two builds carrying the same version string but different bytes."
+    trigger: "Each states which build it is."
+    scenarios:
+      - id: wire.hello.the_build_is_the_digest_of_the_executables_bytes.golden
+        kind: steps
+        steps:
+          - "Name two files that differ by one byte, and one file twice."
+      - id: wire.hello.the_build_is_the_digest_of_the_executables_bytes.edge
+        kind: steps
+        steps:
+          - "An empty file; a file of several megabytes; a path that does not exist; a path that is a directory."
+    observable_outcomes:
+      - "Two builds differing by a single byte have different names, and the same bytes always have the same name."
+      - "The name is the digest of the bytes, so nothing about a version string can make two different builds look alike."
+      - "A file that cannot be read names itself as unknown rather than as some other build."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.a_new_install_at_the_daemons_own_path_retires_it
+    title: "A new install at the daemon's own path retires it, over a real connection"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, hello, regression]
+    actor: "Somebody who has just installed a newer cowork"
+    intent: "Have the old daemon stand down so the build I installed serves the machine."
+    preconditions:
+      - "A daemon serving, and a different build now sitting at the daemon's own path."
+    trigger: "A session from the new build attaches over the socket."
+    scenarios:
+      - id: wire.hello.a_new_install_at_the_daemons_own_path_retires_it.golden
+        kind: steps
+        steps:
+          - "Compose a hello from a real binary at the daemon's own path whose bytes have changed, send it over a real connection, and read what comes back."
+      - id: wire.hello.a_new_install_at_the_daemons_own_path_retires_it.edge
+        kind: steps
+        steps:
+          - "The same bytes at the same path, which is not a new install; a new install while workers are still running."
+    observable_outcomes:
+      - "The session is told in plain words that the daemon is retiring, and why."
+      - "The way in is let go at once, so the newly installed build can take it rather than waiting for the last worker."
+      - "A binary with the same bytes at the same path is the same build and retires nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.a_stray_build_somewhere_else_does_not_retire_it
+    title: "A stray build somewhere else does NOT retire the daemon"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, hello, regression]
+    actor: "Every session using the installed cowork"
+    intent: "Not have somebody's debug build take the machine's cowork away."
+    preconditions:
+      - "A daemon serving, and a different build at some other path."
+    trigger: "A session from that build attaches over the socket."
+    scenarios:
+      - id: wire.hello.a_stray_build_somewhere_else_does_not_retire_it.bad
+        kind: steps
+        steps:
+          - "Compose a hello from a real binary in a worktree, send it over a real connection, and read what comes back."
+      - id: wire.hello.a_stray_build_somewhere_else_does_not_retire_it.edge
+        kind: steps
+        steps:
+          - "A build stating no path at all; two strays in a row; a stray while workers are running."
+    observable_outcomes:
+      - "The stray is refused by name, and the refusal names both its path and the serving cowork's."
+      - "The daemon is not retiring and has not let go of the way in: everybody else is still served."
+      - "A build that will not say where it lives is a stray too."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.hello.the_records_root_is_stated_and_a_mismatch_is_refused
+    title: "The records root is stated, and a mismatch is refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, hello]
+    actor: "A session pointing at a different records root"
+    intent: "Be told plainly rather than have my work filed where I will never look for it."
+    preconditions:
+      - "A daemon serving one records root."
+    trigger: "A session states a different one."
+    scenarios:
+      - id: wire.hello.the_records_root_is_stated_and_a_mismatch_is_refused.bad
+        kind: steps
+        steps:
+          - "Attach over a real connection stating a records root the daemon does not serve, and read the refusal."
+      - id: wire.hello.the_records_root_is_stated_and_a_mismatch_is_refused.edge
+        kind: steps
+        steps:
+          - "The same root, which is served; a root differing only by a trailing slash; an empty root."
+    observable_outcomes:
+      - "The refusal names both roots and says one cowork is one records root."
+      - "It carries an exit status a shell can act on, and nothing is launched."
+      - "A session stating the served root is served."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

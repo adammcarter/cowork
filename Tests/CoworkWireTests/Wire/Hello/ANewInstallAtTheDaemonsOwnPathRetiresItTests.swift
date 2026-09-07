@@ -1,0 +1,115 @@
+//: @use-case:wire.hello.a_new_install_at_the_daemons_own_path_retires_it
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// The whole point of naming a build by its bytes, proved end to end: a real
+/// binary whose bytes have changed, at the daemon's own path, over a real
+/// connection. A fix installed at lunchtime used to reach nothing that was
+/// already running.
+@Suite("wire.hello.a_new_install_at_the_daemons_own_path_retires_it")
+struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
+  @Test func `a newly installed binary at the daemon's own path retires it`() async throws {
+    let serving = try Serving()
+    let running = serving.stage.start()
+    let caller = try await Caller.waitingFor(serving.address)
+
+    // The install: the same path, different bytes, and so a different build.
+    try serving.install("the new cowork")
+    try await caller.say(StatedHello.line(serving.stating()))
+
+    let said = try #require(await caller.hearsGreeting()).plainWords
+    #expect(said.contains("retiring"), "the session is told in plain words")
+    #expect(await eventually { await serving.stage.daemon.attachments.retiring != nil })
+    await serving.stage.stop(running)
+  }
+
+  @Test func `the way in is let go at once, not when the last worker finishes`() async throws {
+    let serving = try Serving()
+    let running = serving.stage.start()
+    let caller = try await Caller.waitingFor(serving.address)
+    try serving.install("the new cowork")
+    try await caller.say(StatedHello.line(serving.stating()))
+    _ = await caller.hearsGreeting()
+
+    #expect(
+      await eventually { (try? Caller(connectingTo: serving.address)) == nil },
+      "the newly installed build can take the address now",
+    )
+    await serving.stage.stop(running)
+  }
+
+  @Test func `a binary with the same bytes at the same path is the same build`() async throws {
+    let serving = try Serving()
+    let running = serving.stage.start()
+    let caller = try await Caller.waitingFor(serving.address)
+
+    // No install: the bytes are the ones the daemon is already running.
+    try await caller.say(StatedHello.line(serving.stating()))
+
+    let said = try #require(await caller.hearsGreeting()).plainWords
+    #expect(said.contains("serving this session"))
+    #expect(await serving.stage.daemon.attachments.retiring == nil, "and it retires nothing")
+    await serving.stage.stop(running)
+  }
+
+  @Test func `a new install while workers are running still retires, and says what is left`()
+    async throws
+  {
+    let serving = try Serving()
+    for number in 1 ... 2 {
+      try await serving.stage.records.create(serving.stage.leftRunning(number))
+    }
+    let running = serving.stage.start()
+    #expect(await eventually { await serving.stage.daemon.attachments.liveCount == 2 })
+    let caller = try await Caller.waitingFor(serving.address)
+    try serving.install("the new cowork")
+
+    try await caller.say(StatedHello.line(serving.stating()))
+
+    let said = try #require(await caller.hearsGreeting()).plainWords
+    #expect(said.contains("finishing 2 dispatches"))
+    await serving.stage.stop(running)
+  }
+}
+
+// MARK: - Helpers
+
+/// A daemon serving on a real socket, with a real binary at a real path whose
+/// build is the digest of its real bytes.
+private struct Serving {
+  let root: TemporaryRoot
+  let address: SocketAddress
+  let stage: DaemonStage
+  let binary: String
+
+  init() throws {
+    root = try TemporaryRoot()
+    address = try SocketAddress(forConfigurationAt: root.configuration)
+    binary = root.url.appending(path: "cowork").path(percentEncoded: false)
+    try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
+    stage = try DaemonStage(
+      at: root.configuration,
+      accepting: SocketAcceptor(at: address, over: UnixListener()),
+      build: ExecutableDigest().build(of: binary), executablePath: binary,
+    )
+  }
+
+  /// Somebody installs a different cowork at the same path.
+  func install(_ bytes: String) throws {
+    try Data(bytes.utf8).write(to: URL(filePath: binary))
+  }
+
+  /// What the connecting build says about itself, with its build named from the
+  /// bytes actually at its path right now.
+  func stating(at path: String? = nil) -> SessionHello {
+    Introduction(
+      of: StatedProcess(
+        environment: ["COWORK_SESSION": "s_installer"], executablePath: path ?? binary,
+      ),
+    ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)
+  }
+}
+
+//: @use-case:end wire.hello.a_new_install_at_the_daemons_own_path_retires_it

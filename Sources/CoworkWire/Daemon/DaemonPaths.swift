@@ -32,6 +32,13 @@ public struct DaemonPaths: Equatable, Sendable {
     inRun("\(name).pid")
   }
 
+  /// The way in, owner-only, taken only by whoever holds the lock. Named after
+  /// the configuration file for the same reason the lock is: a fixed name would
+  /// give two configuration files sitting side by side one socket between them.
+  public var socket: String {
+    inRun("\(name).sock")
+  }
+
   /// **NAMED AFTER THE CONFIGURATION FILE, not just its directory.** A fixed
   /// name under `run/` would give two configuration files sitting side by side
   /// one lock between them — which is the opposite of the rule this whole thing

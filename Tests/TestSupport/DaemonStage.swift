@@ -35,6 +35,7 @@ public struct DaemonStage: Sendable {
   public static let recordsPath = "/records"
 
   public init(
+    at configurationAt: String? = nil,
     script: FakeSpawner.Script = FakeSpawner.Script(lingers: .seconds(600)),
     configuration: [ScriptedConfiguration.Says] = [],
     afterwards: ScriptedConfiguration.Says = .loads(ScriptedConfiguration.oneRow()),
@@ -42,12 +43,20 @@ public struct DaemonStage: Sendable {
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: RecordingDetacher? = nil,
     signals watching: (any SignalWatching)? = nil,
-    clocking: (any Clock<Duration>)? = nil,
-    wall: (any WallClock)? = nil,
+    clocking: (any Clock<Duration>)? = nil, wall: (any WallClock)? = nil,
+    /// A real way in, for the tests that need one. Left alone, sessions are
+    /// handed straight in and no socket exists anywhere.
+    accepting: (any Accepting)? = nil,
+    /// Which build this daemon is, and where its own binary lives. Left alone
+    /// they are made-up names; a test proving the build rules end to end names
+    /// real files here so the digests are real ones.
+    build: String = DaemonStage.build,
+    executablePath: String = DaemonStage.ownPath,
     watchingEvery: Duration = .seconds(1),
   ) throws {
     root = try TemporaryRoot()
-    configurationPath = root.url.appending(path: "config.toml").path(percentEncoded: false)
+    configurationPath = configurationAt
+      ?? root.url.appending(path: "config.toml").path(percentEncoded: false)
     journal = DaemonJournal()
     lock = StubLock(journal: journal)
     detacher = detaching ?? RecordingDetacher(journal: journal)
@@ -55,27 +64,21 @@ public struct DaemonStage: Sendable {
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
     self.configuration = ScriptedConfiguration(
-      at: configurationPath,
-      configuration,
-      afterwards: afterwards,
-      journal: journal,
+      at: configurationPath, configuration, afterwards: afterwards, journal: journal,
     )
     records = JournalledRecords(records: memory, journal: journal)
     output = MemoryOutputStore(records: memory)
     spawner = FakeSpawner(fallback: script)
     launchers = JournalledLaunchers(
       making: LauncherFactory(
-        records: records,
-        output: output,
-        spawner: spawner,
-        coworkExecutable: Self.ownPath,
+        records: records, output: output, spawner: spawner, coworkExecutable: Self.ownPath,
       ),
       journal: journal,
     )
     daemon = Daemon(
-      configurationPath: configurationPath, recordsPath: Self.recordsPath, build: Self.build,
-      executablePath: Self.ownPath, locking: lock, detaching: detacher,
-      signals: watching ?? signals, accepting: acceptor,
+      configurationPath: configurationPath, recordsPath: Self.recordsPath, build: build,
+      executablePath: executablePath, locking: lock, detaching: detacher,
+      signals: watching ?? signals, accepting: accepting ?? acceptor,
       configuration: self.configuration, records: records, launchers: launchers,
       credentialFile: CredentialFile(besides: configurationPath),
       clock: clocking ?? clock, wall: wall ?? clock,

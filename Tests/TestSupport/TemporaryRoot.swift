@@ -7,6 +7,13 @@ import Foundation
 public final class TemporaryRoot: Sendable {
   public let url: URL
 
+  /// A configuration file path inside it. Everything a cowork owns hangs off
+  /// this one path — the lock, the pid file and the socket — so a test that
+  /// names it has a whole daemon's worth of places of its own.
+  public var configuration: String {
+    url.appending(path: "config.toml").path(percentEncoded: false)
+  }
+
   public init() throws {
     // realpath(3) rather than Foundation's resolver: that one strips `/private`
     // from `/private/var`, which is the spelling a worker's own getcwd reports.
