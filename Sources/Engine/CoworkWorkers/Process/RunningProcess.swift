@@ -30,7 +30,11 @@ actor RunningProcess: ProcessHandle {
     _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
 
     let (events, continuation) = AsyncStream<ProcessEvent>.makeStream()
-    let drains = Drains(continuation: continuation)
+    let drains = Drains(
+      continuation: continuation,
+      stdout: stdout.fileHandleForReading,
+      stderr: stderr.fileHandleForReading,
+    )
     stdout.fileHandleForReading.readabilityHandler = { handle in
       drains.read(handle, as: .stdout)
     }
@@ -61,14 +65,15 @@ actor RunningProcess: ProcessHandle {
   }
 
   func stop(gracePeriod: Duration) async {
-    guard process.isRunning else { return }
-    process.terminate()
+    // Foundation launches the child as its process-group leader. The group
+    // survives that leader, so do not use process.isRunning as a guard here.
+    _ = kill(-pid, SIGTERM)
     let deadline = ContinuousClock.now + gracePeriod
-    while process.isRunning, ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(20))
+    while kill(-pid, 0) == 0, ContinuousClock.now < deadline {
+      do { try await Task.sleep(for: .milliseconds(20)) } catch { break }
     }
-    if process.isRunning {
-      kill(pid, SIGKILL)
+    if kill(-pid, 0) == 0 {
+      kill(-pid, SIGKILL)
     }
     // Wait for the ending to be recorded. A handle released while its pipes
     // are still draining is a readability handler running on freed state.

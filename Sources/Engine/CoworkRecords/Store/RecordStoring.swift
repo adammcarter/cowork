@@ -3,7 +3,8 @@
 public protocol RecordStoring: Sendable {
   /// Writes a record that does not yet exist. Refuses one that does.
   func create(_ record: Record) async throws(RecordStoreFailure)
-  /// The record by id, or nil when there is none.
+  /// The record by id, or nil only when absent. Unreadable bytes or a failed
+  /// disk read throw a named failure; callers must not collapse it into absence.
   func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record?
   /// Records the ending of a running dispatch. Refuses a second ending, and an
   /// ending for a record that does not exist.

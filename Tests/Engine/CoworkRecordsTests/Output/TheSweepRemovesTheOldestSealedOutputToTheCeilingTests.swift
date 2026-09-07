@@ -8,17 +8,8 @@ import TestSupport
 /// memory store alike.
 @Suite("records.output.the_sweep_removes_the_oldest_sealed_output_to_the_ceiling")
 struct TheSweepRemovesTheOldestSealedOutputToTheCeilingTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case file
-    case memory
-
-    var testDescription: String {
-      "\(self)"
-    }
-  }
-
   @Test(arguments: Adopter.allCases)
-  func `sealed bytes count only sealed output, and the sweep removes the oldest to the ceiling`(
+  private func `sealed bytes exclude live output and the sweep removes oldest to the ceiling`(
     adopter: Adopter,
   ) async throws {
     let stage = try await Stage(
@@ -49,7 +40,7 @@ struct TheSweepRemovesTheOldestSealedOutputToTheCeilingTests {
   ) async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
-    let store = FileOutputStore(
+    let store = try FileOutputStore(
       root: root.url,
       ceilings: OutputCeilings(sealedBytesTotal: 100 * 1000),
     )
@@ -73,6 +64,15 @@ struct TheSweepRemovesTheOldestSealedOutputToTheCeilingTests {
 // MARK: - Helpers
 
 private extension TheSweepRemovesTheOldestSealedOutputToTheCeilingTests {
+  enum Adopter: CaseIterable, CustomTestStringConvertible {
+    case file
+    case memory
+
+    var testDescription: String {
+      "\(self)"
+    }
+  }
+
   /// An adopter with `dispatches` records already created, ids in creation order.
   struct Stage {
     let output: any OutputStoring

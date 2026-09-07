@@ -231,3 +231,73 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: workers.process.descendant_pipes_have_a_drain_bound
+    title: "Descendant pipes have a drain bound"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Descendant pipes have a drain bound."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.process.descendant_pipes_have_a_drain_bound.golden
+        kind: steps
+        steps:
+          - "Spawn /bin/sh -c '/bin/sleep 60 & exit 0'; observe exited(0) without waiting for the descendant."
+      - id: workers.process.descendant_pipes_have_a_drain_bound.edge
+        kind: steps
+        steps:
+          - "Capture output emitted before the leader exit; the ending is last and both read handles close within a 250 ms post-exit drain window."
+    observable_outcomes:
+      - "Leader exit starts a 250 ms output drain allowance, then closes lingering pipes and emits the leader ending exactly once."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.process.stopping_ends_the_process_group
+    title: "Stopping ends the process group"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Stopping ends the process group."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.process.stopping_ends_the_process_group.golden
+        kind: steps
+        steps:
+          - "Stop a leader and its descendant; both receive TERM."
+      - id: workers.process.stopping_ends_the_process_group.edge
+        kind: steps
+        steps:
+          - "Stop after the leader has exited; a surviving descendant ignoring TERM receives KILL after the grace period."
+    observable_outcomes:
+      - "Each real launch has its own process group; stop targets the entire group even when the leader has exited."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,0 +1,36 @@
+//: @use-case:records.output.live_trimming_respects_store_ownership
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("records.output.live_trimming_respects_store_ownership")
+struct LiveTrimmingRespectsStoreOwnershipTests {
+  @Test(arguments: [false, true])
+  func `another stores newest bytes and seal survive a global trim`(sealed: Bool) async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let foreign = WaitStage.mint(seed: 1)
+    let local = WaitStage.mint(seed: 2)
+    try await records.create(WaitStage.record(foreign))
+    try await records.create(WaitStage.record(local))
+    let first: any OutputStoring = FileOutputStore(root: root.url)
+    let second: any OutputStoring = try FileOutputStore(
+      root: root.url,
+      ceilings: OutputCeilings(liveBytesTotal: 20),
+    )
+    try await first.append(Data("foreign-newest-bytes".utf8), to: .stdout, of: foreign)
+    if sealed {
+      try await first.seal(foreign)
+    }
+    let before = try await first.read(.stdout, of: foreign)
+    let ledger = root.url.appending(path: "dispatches/\(foreign.value)/output.json")
+    let ledgerBefore = try Data(contentsOf: ledger)
+    try await second.append(Data(repeating: 1, count: 30), to: .stdout, of: local)
+    #expect(try await first.read(.stdout, of: foreign) == before)
+    #expect(try Data(contentsOf: ledger) == ledgerBefore)
+    #expect(try await second.read(.stdout, of: local).bytes.count == 20)
+  }
+}
+
+//: @use-case:end records.output.live_trimming_respects_store_ownership

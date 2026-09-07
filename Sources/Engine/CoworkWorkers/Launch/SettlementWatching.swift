@@ -11,5 +11,10 @@ import CoworkRecords
 /// — is fed by the settlement path that already runs, rather than keeping a
 /// second account of how dispatches end and having to keep the two in step.
 public protocol SettlementWatching: Sendable {
+  /// Persistence is about to start. A reader must not publish the intermediate
+  /// ended-but-unsealed record as completed settlement.
+  func settling(_ id: DispatchID) async
   func settled(_ id: DispatchID, with ending: Ending) async
+  /// The persistence stage failed. No successful settlement is announced.
+  func faulted(_ id: DispatchID, with fault: SettlementFault) async
 }

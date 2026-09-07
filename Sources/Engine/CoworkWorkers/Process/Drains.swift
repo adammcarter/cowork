@@ -2,7 +2,7 @@ import CoworkRecords
 import Foundation
 import Synchronization
 
-/// The two streams drain into one continuation, and the ending waits for both.
+/// Streams drain before the ending, for at most 250 ms after the leader exits.
 ///
 /// A `Mutex` rather than an actor because the calls into it are the pipes'
 /// own readability handlers and the process's termination handler, which are
@@ -17,26 +17,43 @@ final class Drains: Sendable {
 
   private let continuation: AsyncStream<ProcessEvent>.Continuation
   private let state = Mutex(State())
+  private let handles: [FileHandle]
 
-  init(continuation: AsyncStream<ProcessEvent>.Continuation) {
+  init(
+    continuation: AsyncStream<ProcessEvent>.Continuation,
+    stdout: FileHandle,
+    stderr: FileHandle,
+  ) {
     self.continuation = continuation
+    handles = [stdout, stderr]
   }
 
   func read(_ handle: FileHandle, as stream: WorkerStream) {
-    let data = handle.availableData
-    if data.isEmpty {
-      handle.readabilityHandler = nil
-      close(stream)
-    } else {
+    complete(state.withLock { state in
+      guard !state.finished else { return nil }
+      let data = handle.availableData
+      if data.isEmpty {
+        handle.readabilityHandler = nil
+        state.open.remove(stream)
+        return Self.settle(&state)
+      }
+      // Serialized with marking completion, so an in-flight callback cannot
+      // publish bytes after the ending or use a handle the deadline has closed.
       continuation.yield(.output(stream, data))
-    }
+      return nil
+    })
   }
 
   func finish(with ending: ProcessEvent) {
     complete(state.withLock { state -> (ProcessEvent, [CheckedContinuation<Void, Never>])? in
+      guard !state.finished else { return nil }
       state.ending = ending
       return Self.settle(&state)
     })
+    Task {
+      try? await Task.sleep(for: .milliseconds(250))
+      self.expire()
+    }
   }
 
   /// Returns once the ending has been sent; at once if it already was.
@@ -55,9 +72,9 @@ final class Drains: Sendable {
     }
   }
 
-  private func close(_ stream: WorkerStream) {
+  private func expire() {
     complete(state.withLock { state -> (ProcessEvent, [CheckedContinuation<Void, Never>])? in
-      state.open.remove(stream)
+      state.open.removeAll()
       return Self.settle(&state)
     })
   }
@@ -77,6 +94,10 @@ final class Drains: Sendable {
 
   private func complete(_ decided: (ProcessEvent, [CheckedContinuation<Void, Never>])?) {
     guard let (ending, waiters) = decided else { return }
+    for handle in handles {
+      handle.readabilityHandler = nil
+      try? handle.close()
+    }
     continuation.yield(ending)
     continuation.finish()
     for waiter in waiters {

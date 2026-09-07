@@ -1,6 +1,5 @@
 import CoworkRecords
 import Foundation
-import Synchronization
 
 /// One launched worker: follows its events into the output store, settles it
 /// when it ends, and stops it on cancel or timeout.
@@ -11,7 +10,6 @@ actor Run: LaunchHandle {
   private let output: any OutputStoring
   private var follower: Task<Void, Never>?
   private var timer: Task<Void, Never>?
-  private let cancelled = Atomic<Bool>(false)
 
   init(id: DispatchID, handle: any ProcessHandle, settler: Settler, output: any OutputStoring) {
     self.id = id
@@ -29,40 +27,43 @@ actor Run: LaunchHandle {
         case let .exited(status):
           let state: DispatchState = status == 0 ? .succeeded : .failed
           await settler.settle(Ending(state: state, at: Date(), exitStatus: status))
+          timer?.cancel()
         case let .signalled(signal):
-          let state: DispatchState = cancelled.load(ordering: .acquiring) ? .cancelled : .failed
           await settler.settle(Ending(
-            state: state,
+            state: .failed,
             at: Date(),
             exitStatus: signal,
-            reason: cancelled.load(ordering: .acquiring) ? "cancelled" : "signal \(signal)",
+            reason: "signal \(signal)",
           ))
+          timer?.cancel()
         }
       }
     }
     if let timeout {
       timer = Task { [self] in
         try? await clock.sleep(for: timeout)
-        guard !Task.isCancelled, await !settler.isSettled else { return }
-        await handle.stop(gracePeriod: .seconds(2))
-        await settler.settle(Ending(
+        guard !Task.isCancelled else { return }
+        let ending = Ending(
           state: .timedOut,
           at: Date(),
           reason: "timed out after \(timeout)",
-        ))
+        )
+        guard await settler.reserve(ending) else { return }
+        await handle.stop(gracePeriod: .seconds(2))
+        await settler.settle(ending)
       }
     }
   }
 
   func cancel() async {
-    guard await !settler.isSettled else { return }
-    cancelled.store(true, ordering: .releasing)
+    let ending = Ending(state: .cancelled, at: Date(), reason: "cancelled")
+    guard await settler.reserve(ending) else { return }
     timer?.cancel()
     await handle.stop(gracePeriod: .seconds(2))
-    await settler.settle(Ending(state: .cancelled, at: Date(), reason: "cancelled"))
+    await settler.settle(ending)
   }
 
-  func settled() async -> Ending {
-    await settler.settled()
+  func settled() async throws(SettlementFault) -> Ending {
+    try await settler.settled()
   }
 }

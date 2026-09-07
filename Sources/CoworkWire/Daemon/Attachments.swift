@@ -1,4 +1,5 @@
 import CoworkRecords
+import CoworkWorkers
 
 /// EVERYTHING THIS DAEMON OWES AN ENDING TO, and whether it is on its way out.
 ///
@@ -11,6 +12,8 @@ import CoworkRecords
 public actor Attachments {
   private var held: [DispatchID: HeldDispatch] = [:]
   private var stated: [String: SessionHello] = [:]
+  private var faults: [DispatchID: SettlementFault] = [:]
+  private var draining = false
   /// Once set, this daemon takes no new sessions and no new work, and leaves
   /// when the last thing it holds has an ending. Never unset: retirement is a
   /// decision, and a daemon that changed its mind would be one nobody waiting
@@ -24,7 +27,20 @@ public actor Attachments {
   }
 
   public func finished(_ id: DispatchID) {
+    guard faults[id] == nil else { return }
     held[id] = nil
+  }
+
+  func faulted(_ id: DispatchID, with fault: SettlementFault) {
+    faults[id] = fault
+  }
+
+  var settlementFault: SettlementFault? {
+    faults.min { $0.key.value < $1.key.value }?.value
+  }
+
+  func beginDrain() {
+    draining = true
   }
 
   public func holding(_ id: DispatchID) -> HeldDispatch? {
@@ -61,6 +77,6 @@ public actor Attachments {
 
   /// Retired, and nothing left to finish.
   public var mayLeave: Bool {
-    retiring != nil && held.isEmpty
+    retiring != nil && held.isEmpty && !draining && faults.isEmpty
   }
 }

@@ -4,20 +4,21 @@ import Foundation
 ///
 /// Every write goes to a sibling temporary file and is renamed into place, so a
 /// reader never sees half a record and a crash mid-write leaves the old one.
-/// An actor, so two writers in one process take turns; two processes are kept
-/// honest by the create-only open of the directory, which cannot succeed twice.
+/// Every mutation takes a per-dispatch OS lock across its complete transaction.
 public actor FileRecordStore: RecordStoring {
   public let root: URL
   private let encoder: JSONEncoder
   private let decoder: JSONDecoder
+  private let exclusion: any DispatchExcluding
 
   public init(root: URL) {
     self.root = root
+    exclusion = FileDispatchExclusion(root: root)
     encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    encoder.dateEncodingStrategy = .iso8601
+    encoder.dateEncodingStrategy = RecordDates.encoding
     decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .iso8601
+    decoder.dateDecodingStrategy = RecordDates.decoding
   }
 
   private var dispatches: URL {
@@ -33,6 +34,8 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func create(_ record: Record) async throws(RecordStoreFailure) {
+    let held = try await exclusion.take(record.id)
+    defer { held.release() }
     do {
       try FileManager.default.createDirectory(
         at: dispatches,
@@ -60,17 +63,24 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record? {
+    try snapshot(id)
+  }
+
+  private func snapshot(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
     let path = file(id)
-    guard FileManager.default.fileExists(atPath: path.path) else { return nil }
     do {
       return try decoder.decode(Record.self, from: Data(contentsOf: path))
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
     } catch {
       throw .unreadable(id, "\(error)")
     }
   }
 
   public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
-    guard var record = try await read(id) else { throw .notFound(id) }
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }
     record.ending = ending
     try write(record)
@@ -80,7 +90,9 @@ public actor FileRecordStore: RecordStoring {
     _ continuation: String,
     for id: DispatchID,
   ) async throws(RecordStoreFailure) {
-    guard var record = try await read(id) else { throw .notFound(id) }
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
     record.continuation = continuation
     try write(record)
   }
@@ -97,7 +109,9 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {
-    guard let record = try await read(id) else { throw .notFound(id) }
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard let record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending != nil else { throw .stillRunning(id) }
     do {
       try FileManager.default.removeItem(at: directory(id))

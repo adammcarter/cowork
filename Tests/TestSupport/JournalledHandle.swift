@@ -21,7 +21,7 @@ public struct JournalledHandle: LaunchHandle {
     await handle.cancel()
   }
 
-  public func settled() async -> Ending {
-    await handle.settled()
+  public func settled() async throws(SettlementFault) -> Ending {
+    try await handle.settled()
   }
 }

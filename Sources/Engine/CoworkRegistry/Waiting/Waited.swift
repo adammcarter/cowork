@@ -1,4 +1,5 @@
 import CoworkRecords
+import CoworkWorkers
 
 /// WHY ONE WAIT CAME BACK, which is a different question from what the record
 /// says.
@@ -25,10 +26,11 @@ public enum Waited: Equatable, Sendable {
   /// work that will never settle, and never dressed up as an ending: a caller
   /// told its mistyped id "failed" will go looking for a worker that never
   /// existed.
-  ///
-  /// A ledger that will not READ is answered the same way today, which is the
-  /// limit of this slice and not a decision about the two being the same thing.
   case noSuchDispatch(DispatchID)
+  /// A record read failed; this does not mean the dispatch is absent.
+  case recordUnreadable(RecordStoreFailure)
+  /// Persistence failed; the associated fault makes no claim of a durable ending.
+  case settlementFault(SettlementFault)
   /// A bound that is not a length of time. Refused by name rather than quietly
   /// read as zero or as forever, both of which are somebody's whole afternoon.
   case badBound(Duration)

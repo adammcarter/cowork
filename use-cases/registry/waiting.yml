@@ -362,3 +362,186 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: registry.waiting.settlement_faults_never_invent_endings
+    title: "Settlement faults never invent endings"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Settlement faults never invent endings."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: registry.waiting.settlement_faults_never_invent_endings.golden
+        kind: steps
+        steps:
+          - "A stored ending wins over a conflicting notification."
+      - id: registry.waiting.settlement_faults_never_invent_endings.bad
+        kind: steps
+        steps:
+          - "An ending notification with a still-running ledger returns a settlement fault."
+      - id: registry.waiting.settlement_faults_never_invent_endings.edge
+        kind: steps
+        steps:
+          - "A launcher storage fault releases existing and subsequent waits with the same fault, without inventing a ledger ending."
+    observable_outcomes:
+      - "Waited distinguishes a settlement fault from an ending; no notification substitutes for a ledger write."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.unreadable_records_are_not_missing
+    title: "Unreadable records are not missing"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Unreadable records are not missing."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: registry.waiting.unreadable_records_are_not_missing.golden
+        kind: steps
+        steps:
+          - "A never-created id returns noSuchDispatch."
+      - id: registry.waiting.unreadable_records_are_not_missing.bad
+        kind: steps
+        steps:
+          - "Wait on an existing record containing corrupt JSON."
+      - id: registry.waiting.unreadable_records_are_not_missing.edge
+        kind: steps
+        steps:
+          - "Repeat the wait and preserve the named storage failure."
+    observable_outcomes:
+      - "Waited.recordUnreadable carries the RecordStoreFailure; noSuchDispatch means a successful read returned nil."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.questions_during_lookup_are_not_lost
+    title: "Questions during lookup are not lost"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Questions during lookup are not lost."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: registry.waiting.questions_during_lookup_are_not_lost.golden
+        kind: steps
+        steps:
+          - "Hold a question lookup after it captured nil, publish a question and notification, then release it."
+      - id: registry.waiting.questions_during_lookup_are_not_lost.edge
+        kind: steps
+        steps:
+          - "The only notification arrives during registration; no second notification is needed."
+    observable_outcomes:
+      - "Registration precedes asynchronous lookups, or a post-park check includes outstanding questions; the wait returns the question before its bound."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.lookup_time_counts_toward_the_bound
+    title: "Lookup time counts toward the bound"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Lookup time counts toward the bound."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: registry.waiting.lookup_time_counts_toward_the_bound.golden
+        kind: steps
+        steps:
+          - "Hold a SlowLedger read and advance ManualClock past a five-second bound."
+      - id: registry.waiting.lookup_time_counts_toward_the_bound.edge
+        kind: steps
+        steps:
+          - "Hold a question lookup instead; zero remains an immediate snapshot read and negative bounds are refused."
+    observable_outcomes:
+      - "A positive bound starts at entry, before any lookup suspends; it returns while the lookup remains held, without another clock advance."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.waiting.cancellation_covers_suspended_lookups
+    title: "Cancellation covers suspended lookups"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Cancellation covers suspended lookups."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: registry.waiting.cancellation_covers_suspended_lookups.golden
+        kind: steps
+        steps:
+          - "Cancel a wait while SlowLedger holds its first read."
+      - id: registry.waiting.cancellation_covers_suspended_lookups.edge
+        kind: steps
+        steps:
+          - "Cancel during a held question lookup or before registration."
+    observable_outcomes:
+      - "The caller receives gaveUp without releasing the held lookup; other waits and the dispatch are untouched."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

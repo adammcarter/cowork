@@ -9,6 +9,7 @@ import Foundation
 public actor FileOutputStore: OutputStoring {
   public let root: URL
   public let ceilings: OutputCeilings
+  private var owned: Set<DispatchID> = []
 
   private struct Ledger: Codable, Equatable {
     var dropped: [String: Int] = [:]
@@ -46,6 +47,7 @@ public actor FileOutputStore: OutputStoring {
   ) async throws(OutputStoreFailure) {
     guard FileManager.default.fileExists(atPath: directory(id).path)
     else { throw .noSuchDispatch(id) }
+    try createLedgerIfNeeded(id)
     var ledger = try readLedger(id)
     guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
     let target = file(stream, id)
@@ -89,14 +91,14 @@ public actor FileOutputStore: OutputStoring {
     }
   }
 
-  /// Every running dispatch together within the live total: the largest live
+  /// This store's running dispatches within the live total: the largest live
   /// stream gives way first, because it is the one crowding the others out.
   private func enforceLiveTotal() throws(OutputStoreFailure) {
     guard let ceiling = ceilings.liveBytesTotal else { return }
     while true {
       var largest: LiveStream?
       var total = 0
-      for id in try ids() where try readLedger(id).sealedAt == nil {
+      for id in owned.sorted(by: { $0.value < $1.value }) where try readLedger(id).sealedAt == nil {
         for stream in WorkerStream.allCases {
           let size = self.size(file(stream, id))
           total += size
@@ -175,7 +177,13 @@ public actor FileOutputStore: OutputStoring {
     while total > ceiling, !remaining.isEmpty {
       let oldest = remaining.removeFirst()
       for stream in WorkerStream.allCases {
-        try? FileManager.default.removeItem(at: file(stream, oldest.id))
+        do {
+          try FileManager.default.removeItem(at: file(stream, oldest.id))
+        } catch CocoaError.fileNoSuchFile {
+          continue
+        } catch {
+          throw .unwritable(oldest.id, "\(error)")
+        }
       }
       var ledger = try readLedger(oldest.id)
       ledger.sealedBytes = 0
@@ -221,7 +229,7 @@ public actor FileOutputStore: OutputStoring {
     guard FileManager.default.fileExists(atPath: target.path) else { return Ledger() }
     do {
       let decoder = JSONDecoder()
-      decoder.dateDecodingStrategy = .iso8601
+      decoder.dateDecodingStrategy = RecordDates.decoding
       return try decoder.decode(Ledger.self, from: Data(contentsOf: target))
     } catch {
       throw .unreadable(id, "\(error)")
@@ -233,11 +241,25 @@ public actor FileOutputStore: OutputStoring {
     do {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-      encoder.dateEncodingStrategy = .iso8601
+      encoder.dateEncodingStrategy = RecordDates.encoding
       try encoder.encode(ledger).write(to: target, options: [.atomic])
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     } catch {
       throw .unwritable(id, "\(error)")
     }
+  }
+
+  /// Only the store that creates the ledger owns it for live-total trimming.
+  /// Exclusive creation prevents two independent stores from both claiming it.
+  private func createLedgerIfNeeded(_ id: DispatchID) throws(OutputStoreFailure) {
+    let target = ledgerFile(id)
+    guard !FileManager.default.fileExists(atPath: target.path) else { return }
+    do {
+      try JSONEncoder().encode(Ledger()).write(to: target, options: .withoutOverwriting)
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+      owned.insert(id)
+    } catch CocoaError.fileWriteFileExists {
+      return
+    } catch { throw .unwritable(id, "\(error)") }
   }
 }

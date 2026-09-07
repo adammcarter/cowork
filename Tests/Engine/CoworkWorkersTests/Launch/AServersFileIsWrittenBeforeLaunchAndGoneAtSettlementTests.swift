@@ -30,7 +30,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
     #expect(contents.contains("\"worker\""))
     #expect(!stage.files.wasRemoved(stage.id), "still there while the worker runs")
     await handle.cancel()
-    _ = await handle.settled()
+    _ = try await handle.settled()
     #expect(stage.files.wasRemoved(stage.id))
   }
 

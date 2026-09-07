@@ -166,8 +166,7 @@ public struct Daemon: Sendable {
         /// while the drain runs finds nothing rather than attaching to a
         /// daemon on its way out.
         await accepting.release()
-        await drain(because: "cowork was stopped")
-        saying.yield(.stopped)
+        await saying.yield(drain(because: "cowork was stopped"))
         break
       }
     }
@@ -208,26 +207,9 @@ public struct Daemon: Sendable {
   private func reapEnded() async {
     guard let all = try? await records.list() else { return }
     let ended = Set(all.filter { $0.ending != nil }.map(\.id))
-    for dispatch in await attachments.everything where ended.contains(dispatch.id) {
-      await attachments.finished(dispatch.id)
-    }
-  }
-
-  /// EVERY ENDING CLAIMED AND MADE DURABLE BEFORE ANY WORKER IS SIGNALLED, so
-  /// a caller reads cowork's own ending rather than the failure cowork's own
-  /// signal would otherwise have produced. All of them, then all the signals:
-  /// a worker that wedges on the way out must not leave the ones behind it
-  /// unclaimed.
-  private func drain(because reason: String) async {
-    let holding = await attachments.everything
-    let now = await wall.date
-    for dispatch in holding {
-      try? await records.end(
-        dispatch.id, with: Ending(state: .cancelled, at: now, reason: reason),
-      )
-    }
-    for dispatch in holding {
-      await dispatch.handle?.cancel()
+    for dispatch in await attachments.everything
+      where dispatch.handle == nil && ended.contains(dispatch.id)
+    {
       await attachments.finished(dispatch.id)
     }
   }
@@ -354,7 +336,9 @@ public struct Daemon: Sendable {
       guard let held = await attachments.holding(id),
             held.session == hello.origin.session else { return }
       await held.handle?.cancel()
-      await attachments.finished(id)
+      if let handle = held.handle {
+        await finish(handle)
+      }
     }
   }
 
@@ -372,10 +356,7 @@ public struct Daemon: Sendable {
       return
     }
     await attachments.take(HeldDispatch(id: request.id, session: session, handle: handle))
-    Task {
-      _ = await handle.settled()
-      await attachments.finished(request.id)
-    }
+    Task { await finish(handle) }
   }
 
   /// What the session SAID, over anything the request states for itself. A
@@ -416,5 +397,54 @@ public struct Daemon: Sendable {
   /// shell started the DAEMON never decides which key a session's worker gets.
   func credentials(for hello: SessionHello) -> any Credentials {
     ResolvedCredentials(file: credentialFile, environment: hello.environment)
+  }
+}
+
+private extension Daemon {
+  /// EVERY ENDING CLAIMED AND MADE DURABLE BEFORE ANY WORKER IS SIGNALLED, so
+  /// a caller reads cowork's own ending rather than the failure cowork's own
+  /// signal would otherwise have produced. All of them, then all the signals:
+  /// a worker that wedges on the way out must not leave the ones behind it
+  /// unclaimed.
+  private func drain(because reason: String) async -> Departure {
+    await attachments.beginDrain()
+    let holding = await attachments.everything
+    let now = await wall.date
+    var failed: RecordStoreFailure?
+    for dispatch in holding {
+      do {
+        try await records.end(
+          dispatch.id, with: Ending(state: .cancelled, at: now, reason: reason),
+        )
+      } catch RecordStoreFailure.alreadyEnded {
+        continue
+      } catch { failed = error }
+    }
+    // A refused durable claim is a refused shutdown, not permission to signal
+    // unclaimed work. Retain the attachments so the refusal describes reality.
+    if let failed {
+      return .refused(message: SettlementFault.ending(failed).description, status: 74)
+    }
+    for dispatch in holding {
+      await dispatch.handle?.cancel()
+      if let handle = dispatch.handle {
+        await finish(handle)
+      } else {
+        await attachments.finished(dispatch.id)
+      }
+    }
+    if let fault = await attachments.settlementFault {
+      return .refused(message: fault.description, status: 74)
+    }
+    return .stopped
+  }
+
+  private func finish(_ handle: any LaunchHandle) async {
+    do {
+      _ = try await handle.settled()
+      await attachments.finished(handle.id)
+    } catch {
+      await attachments.faulted(handle.id, with: error)
+    }
   }
 }

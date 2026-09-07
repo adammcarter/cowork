@@ -3,7 +3,7 @@
 public struct OutputCeilings: Equatable, Sendable {
   /// The most bytes one stream of one running dispatch keeps; older bytes go.
   public let liveBytesPerSource: Int?
-  /// The most bytes every running dispatch keeps together.
+  /// The most live bytes kept by dispatches whose output this store owns.
   public let liveBytesTotal: Int?
   /// The most bytes of sealed output kept on disk; the oldest sealed go first.
   public let sealedBytesTotal: Int?
@@ -12,10 +12,25 @@ public struct OutputCeilings: Equatable, Sendable {
     liveBytesPerSource: Int? = nil,
     liveBytesTotal: Int? = nil,
     sealedBytesTotal: Int? = nil,
-  ) {
+  ) throws(OutputCeilingFailure) {
+    for (name, value) in [
+      ("liveBytesPerSource", liveBytesPerSource),
+      ("liveBytesTotal", liveBytesTotal),
+      ("sealedBytesTotal", sealedBytesTotal),
+    ] {
+      if let value, value < 0 {
+        throw .negative(name: name, value: value)
+      }
+    }
     self.liveBytesPerSource = liveBytesPerSource
     self.liveBytesTotal = liveBytesTotal
     self.sealedBytesTotal = sealedBytesTotal
+  }
+
+  public init() {
+    liveBytesPerSource = nil
+    liveBytesTotal = nil
+    sealedBytesTotal = nil
   }
 
   public static let none = OutputCeilings()

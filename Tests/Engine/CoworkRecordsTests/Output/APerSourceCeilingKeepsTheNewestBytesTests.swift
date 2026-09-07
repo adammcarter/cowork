@@ -8,17 +8,8 @@ import TestSupport
 /// memory store alike.
 @Suite("records.output.a_per_source_ceiling_keeps_the_newest_bytes")
 struct APerSourceCeilingKeepsTheNewestBytesTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case file
-    case memory
-
-    var testDescription: String {
-      "\(self)"
-    }
-  }
-
   @Test(arguments: Adopter.allCases)
-  func `a per-source ceiling keeps the newest bytes and counts the dropped`(
+  private func `a per-source ceiling keeps the newest bytes and counts the dropped`(
     adopter: Adopter,
   ) async throws {
     let stage = try await Stage(
@@ -50,7 +41,7 @@ struct APerSourceCeilingKeepsTheNewestBytesTests {
   ) async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)
-    let store = FileOutputStore(
+    let store = try FileOutputStore(
       root: root.url,
       ceilings: OutputCeilings(liveBytesPerSource: 1 << 20),
     )
@@ -75,6 +66,15 @@ struct APerSourceCeilingKeepsTheNewestBytesTests {
 // MARK: - Helpers
 
 private extension APerSourceCeilingKeepsTheNewestBytesTests {
+  enum Adopter: CaseIterable, CustomTestStringConvertible {
+    case file
+    case memory
+
+    var testDescription: String {
+      "\(self)"
+    }
+  }
+
   /// An adopter with `dispatches` records already created, ids in creation order.
   struct Stage {
     let output: any OutputStoring

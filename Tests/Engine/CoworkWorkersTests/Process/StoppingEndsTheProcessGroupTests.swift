@@ -1,0 +1,65 @@
+//: @use-case:workers.process.stopping_ends_the_process_group
+import CoworkRecords
+import CoworkWorkers
+import Darwin
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("workers.process.stopping_ends_the_process_group")
+struct StoppingEndsTheProcessGroupTests {
+  @Test(arguments: [false, true])
+  func `stop kills descendants even after their leader exits`(leaderExits: Bool) async throws {
+    let suffix = leaderExits ? "exit 0" : "wait"
+    // The descendant ignores TERM, so group KILL must still happen after the leader is gone.
+    let script = "(trap '' TERM; echo ready; exec /bin/sleep 60) & child=$!; echo $child; " + suffix
+    let spawner: any ProcessSpawning = ProcessSpawner()
+    let process = try await spawner.spawn(ProcessSpec(
+      executable: "/bin/sh",
+      arguments: ["-c", script],
+      environment: [:],
+    ))
+    let output = Observed<Data>()
+    let consuming = Task {
+      var bytes = Data()
+      for await event in process.events {
+        if case let .output(.stdout, data) = event {
+          bytes.append(data)
+          await output.put(bytes)
+        }
+      }
+    }
+    #expect(await eventually {
+      await output.value.map { String(decoding: $0, as: UTF8.self).contains("ready") } == true
+    })
+    let bytes = try #require(await output.value)
+    let child = try #require(String(decoding: bytes, as: UTF8.self).split(separator: "\n")
+      .compactMap { Int32($0) }.first)
+    defer { _ = kill(child, SIGKILL)
+      _ = kill(-process.pid, SIGKILL)
+    }
+    #expect(getpgid(child) == process.pid, "Foundation launches an isolated process group")
+    if leaderExits {
+      #expect(await eventually { kill(process.pid, 0) != 0 })
+    }
+    let stopped = Observed<Bool>()
+    let stopping = Task {
+      await process.stop(gracePeriod: .milliseconds(50))
+      await stopped.put(true)
+    }
+    #expect(
+      await eventually(within: .seconds(1)) { await stopped.value == true },
+      "stop must have a bounded drain",
+    )
+    #expect(
+      await eventually(within: .milliseconds(500)) { kill(child, 0) != 0 },
+      "stop must terminate the surviving descendant",
+    )
+    _ = kill(child, SIGKILL)
+    _ = kill(-process.pid, SIGKILL)
+    await stopping.value
+    await consuming.value
+  }
+}
+
+//: @use-case:end workers.process.stopping_ends_the_process_group

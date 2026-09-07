@@ -6,8 +6,7 @@ import Synchronization
 ///
 /// Stdin is written on a task of its own, so a program that never reads it
 /// cannot block the spawn. Each stream is read on its own handler into the
-/// event stream, and the ending is sent once both streams have drained, so a
-/// reader never sees an exit before the last bytes that preceded it.
+/// event stream. The ending follows EOF or the 250 ms post-exit drain allowance.
 public struct ProcessSpawner: ProcessSpawning {
   public init() {}
 

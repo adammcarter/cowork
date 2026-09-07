@@ -31,7 +31,8 @@ public final class ManualClock: Clock, WallClock, Sendable {
   private struct Dial {
     var turned: Swift.Duration = .zero
     var date: Date
-    var sleepers: [(until: Swift.Duration, waiter: CheckedContinuation<Void, Never>)] = []
+    var sleepers: [ManualClockSleeper] = []
+    var nextTicket: UInt64 = 0
   }
 
   private let dial: Mutex<Dial>
@@ -64,23 +65,44 @@ public final class ManualClock: Clock, WallClock, Sendable {
   }
 
   public func sleep(until deadline: Instant, tolerance _: Swift.Duration?) async throws {
-    await withCheckedContinuation { waiter in
-      let due = dial.withLock { dial -> Bool in
-        if deadline.turned <= dial.turned {
-          return true
+    let ticket = dial.withLock { dial in
+      dial.nextTicket += 1
+      return dial.nextTicket
+    }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, any Error>) in
+        let immediate: Bool = dial.withLock { dial in
+          if Task.isCancelled || deadline.turned <= dial.turned {
+            return true
+          }
+          dial.sleepers.append(ManualClockSleeper(
+            ticket: ticket,
+            until: deadline.turned,
+            waiter: waiter,
+          ))
+          return false
         }
-        dial.sleepers.append((deadline.turned, waiter))
-        return false
+        if immediate {
+          if Task.isCancelled {
+            waiter.resume(throwing: CancellationError())
+          } else {
+            waiter.resume()
+          }
+        }
       }
-      if due {
-        waiter.resume()
+    } onCancel: {
+      let waiter = self.dial.withLock { dial -> CheckedContinuation<Void, any Error>? in
+        guard let index = dial.sleepers.firstIndex(where: { $0.ticket == ticket })
+        else { return nil }
+        return dial.sleepers.remove(at: index).waiter
       }
+      waiter?.resume(throwing: CancellationError())
     }
   }
 
   /// Moves the dial, waking everything whose wait has been paid.
   public func advance(by duration: Swift.Duration) {
-    let woken = dial.withLock { dial -> [CheckedContinuation<Void, Never>] in
+    let woken = dial.withLock { dial -> [CheckedContinuation<Void, any Error>] in
       dial.turned += duration
       dial.date = dial.date.addingTimeInterval(duration.inSeconds)
       let due = dial.sleepers.filter { $0.until <= dial.turned }
