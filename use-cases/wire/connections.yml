@@ -1,0 +1,272 @@
+schema_version: 1
+feature:
+  id: wire.connections
+  name: "The life of one connection"
+  summary: >-
+    A connection is opened by somebody else, lasts as long as they want it to, and ends in one of two ways: they hang up, or the daemon lets go. Both have to be noticed, because a descriptor nobody notices the end of is a descriptor the daemon holds until it runs out of them. Who closes what is a rule rather than a habit: the daemon owns the sockets it accepted and closes them, and a descriptor a caller hands in stays the caller's. A far end that vanishes mid-write is an error to that one sender and must never be a signal that kills a daemon serving six other sessions.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: wire.connections.a_session_hanging_up_is_noticed
+    title: "A session hanging up is noticed and its end let go"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, connections]
+    actor: "The cowork daemon"
+    intent: "Let go of a connection whose session has gone, without letting go of its work."
+    preconditions:
+      - "An attached session."
+    trigger: "The session hangs up."
+    scenarios:
+      - id: wire.connections.a_session_hanging_up_is_noticed.golden
+        kind: steps
+        steps:
+          - "A session attaches over a real connection, then closes its end."
+      - id: wire.connections.a_session_hanging_up_is_noticed.edge
+        kind: steps
+        steps:
+          - "A hang-up mid-message; a hang-up with nothing sent; a hang-up while a write is in flight; hanging up twice."
+    observable_outcomes:
+      - "The stream of asks finishes, so whoever was serving the session stops waiting on it."
+      - "A partial message left unfinished at the hang-up is never delivered."
+      - "The connection's end is let go, and letting go twice changes nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.the_daemon_closes_the_connections_it_accepted
+    title: "The daemon closes the connections it accepted"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, connections]
+    actor: "The cowork daemon"
+    intent: "Not run out of descriptors after a few hundred sessions."
+    preconditions:
+      - "A daemon that has accepted a connection."
+    trigger: "The connection is let go."
+    scenarios:
+      - id: wire.connections.the_daemon_closes_the_connections_it_accepted.golden
+        kind: steps
+        steps:
+          - "Accept a real connection, let it go, and check the descriptor is no longer open."
+      - id: wire.connections.the_daemon_closes_the_connections_it_accepted.edge
+        kind: steps
+        steps:
+          - "Letting go twice; letting go after the far end has already gone; many connections accepted and let go in turn."
+    observable_outcomes:
+      - "A connection the daemon accepted is closed when it is let go."
+      - "Letting go twice closes one descriptor once, and never a descriptor that has since been reused."
+      - "Accepting and letting go many times leaves no descriptor behind."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.a_handed_in_descriptor_is_not_closed
+    title: "A descriptor handed in by a caller is not closed by the transport"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, connections]
+    actor: "A caller managing its own descriptor"
+    intent: "Keep using the descriptor I opened after the wire on it is done."
+    preconditions:
+      - "A descriptor a caller opened and handed in."
+    trigger: "The wire on it is let go."
+    scenarios:
+      - id: wire.connections.a_handed_in_descriptor_is_not_closed.bad
+        kind: steps
+        steps:
+          - "Hand in a descriptor, let the wire go, then use the descriptor."
+      - id: wire.connections.a_handed_in_descriptor_is_not_closed.edge
+        kind: steps
+        steps:
+          - "Two wires over one handed-in descriptor; letting go without ever having read or written."
+    observable_outcomes:
+      - "The handed-in descriptor is still open and still usable after the wire is let go."
+      - "Ownership is stated at the point the wire is made, not guessed from how it is used."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error
+    title: "A peer that vanishes mid-write is an error to that sender alone"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, wire, connections, regression]
+    actor: "Every other session the daemon is serving"
+    intent: "Not have somebody else's dead pipe take the whole cowork down."
+    preconditions:
+      - "A connection whose far end has gone."
+    trigger: "Something is written to it."
+    scenarios:
+      - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error.bad
+        kind: steps
+        steps:
+          - "Close the far end of a real connection, then write to it."
+      - id: wire.connections.a_peer_that_vanishes_mid_write_is_one_senders_error.edge
+        kind: steps
+        steps:
+          - "A far end that goes mid-message; several senders on the dead connection; another connection serving throughout."
+    observable_outcomes:
+      - "The write fails with a named fault handed to that sender."
+      - "The process is not signalled: nothing else on the machine notices."
+      - "Another connection open at the same time goes on carrying messages."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.many_connections_are_served_at_once
+    title: "Many connections are served at once"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, connections, concurrency]
+    actor: "Every session on the machine"
+    intent: "Share one cowork without queueing behind each other."
+    preconditions:
+      - "A daemon listening."
+    trigger: "Several sessions connect at once."
+    scenarios:
+      - id: wire.connections.many_connections_are_served_at_once.stress
+        kind: steps
+        steps:
+          - "Open twenty real connections at once, each saying who it is and asking for something."
+      - id: wire.connections.many_connections_are_served_at_once.edge
+        kind: steps
+        steps:
+          - "A connection that never says who it is beside ones that do; connections opened and closed while others are attaching."
+    observable_outcomes:
+      - "Every connection is accepted and every hello is read, none waiting on another."
+      - "A connection that never says who it is holds up nobody else."
+      - "Each connection's messages stay on that connection and reach no other."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.releasing_the_way_in_stops_new_arrivals
+    title: "Releasing the way in stops new arrivals without disturbing those attached"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, connections, regression]
+    actor: "A retiring cowork and the sessions still attached to it"
+    intent: "Let a successor take over now, while my running workers finish undisturbed."
+    preconditions:
+      - "A daemon listening with sessions attached."
+    trigger: "The way in is let go."
+    scenarios:
+      - id: wire.connections.releasing_the_way_in_stops_new_arrivals.golden
+        kind: steps
+        steps:
+          - "Attach a session, let go of the way in, then try to connect again and also use the attached session."
+      - id: wire.connections.releasing_the_way_in_stops_new_arrivals.edge
+        kind: steps
+        steps:
+          - "Letting go twice; letting go before anything ever connected; a connection racing the release."
+    observable_outcomes:
+      - "New connections no longer arrive, and the stream of arrivals finishes."
+      - "A session already attached goes on sending and receiving as if nothing had happened."
+      - "The address is free for a successor to take, and letting go twice changes nothing."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed
+    title: "A let-go channel has stopped reading before its descriptor number is freed"
+    lifecycle: active
+    value_tier: critical
+    journey_role: negative
+    usage_frequency: common
+    tags: [decided, wire, connections, security]
+    actor: "The cowork daemon"
+    intent: "Never let a reader that belongs to a finished connection take bytes off the connection that inherits its descriptor number."
+    preconditions:
+      - "A connection with its reader thread waiting on the descriptor."
+    trigger: "The daemon lets the connection go."
+    scenarios:
+      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.golden
+        kind: steps
+        steps:
+          - "A channel is reading; it is let go; letting go does not return until its reader has stopped."
+      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.bad
+        kind: steps
+        steps:
+          - "Measured 2026-09-06: the reader was cancelled and the descriptor closed at once; the thread was still inside poll/read for up to another tick, the number was handed to the next connection, and the zombie took its first bytes — a hello that arrived short and lines that never arrived."
+      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.edge
+        kind: steps
+        steps:
+          - "A channel let go before any reader was started; a handed-in descriptor, which is not closed but whose reader still has to stop; a new connection opened immediately after, on the same number."
+    observable_outcomes:
+      - "When letting go returns, no thread of that channel is still reading its descriptor."
+      - "The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone."
+      - "A reader blocked waiting for bytes is woken at once rather than after its next tick."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
