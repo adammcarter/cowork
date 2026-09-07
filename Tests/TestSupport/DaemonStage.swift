@@ -42,7 +42,8 @@ public struct DaemonStage: Sendable {
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: RecordingDetacher? = nil,
     signals watching: (any SignalWatching)? = nil,
-    clock clocking: (any Clocking)? = nil,
+    clocking: (any Clock<Duration>)? = nil,
+    wall: (any WallClock)? = nil,
     watchingEvery: Duration = .seconds(1),
   ) throws {
     root = try TemporaryRoot()
@@ -54,23 +55,30 @@ public struct DaemonStage: Sendable {
     acceptor = MemoryAcceptor(journal: journal)
     clock = ManualClock()
     self.configuration = ScriptedConfiguration(
-      at: configurationPath, configuration, afterwards: afterwards, journal: journal,
+      at: configurationPath,
+      configuration,
+      afterwards: afterwards,
+      journal: journal,
     )
     records = JournalledRecords(records: memory, journal: journal)
     output = MemoryOutputStore(records: memory)
     spawner = FakeSpawner(fallback: script)
     launchers = JournalledLaunchers(
       making: LauncherFactory(
-        records: records, output: output, spawner: spawner, coworkExecutable: Self.ownPath,
+        records: records,
+        output: output,
+        spawner: spawner,
+        coworkExecutable: Self.ownPath,
       ),
       journal: journal,
     )
     daemon = Daemon(
       configurationPath: configurationPath, recordsPath: Self.recordsPath, build: Self.build,
       executablePath: Self.ownPath, locking: lock, detaching: detacher,
-      signals: watching ?? signals, accepting: acceptor, clock: clocking ?? clock,
+      signals: watching ?? signals, accepting: acceptor,
       configuration: self.configuration, records: records, launchers: launchers,
       credentialFile: CredentialFile(besides: configurationPath),
+      clock: clocking ?? clock, wall: wall ?? clock,
       keeping: keeping, watchingEvery: watchingEvery,
     )
   }

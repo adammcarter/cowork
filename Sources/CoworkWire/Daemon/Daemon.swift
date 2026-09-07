@@ -33,7 +33,8 @@ public struct Daemon: Sendable {
   private let detaching: any Detaching
   private let signals: any SignalWatching
   private let accepting: any Accepting
-  private let clock: any Clocking
+  private let clock: any Clock<Duration>
+  private let wall: any WallClock
   private let lastGood: LastGood
   private let records: any RecordStoring
   private let launchers: any LauncherMaking
@@ -47,11 +48,20 @@ public struct Daemon: Sendable {
   private let watchingEvery: Duration
 
   public init(
-    configurationPath: String, recordsPath: String, build: String, executablePath: String,
-    locking: any Locking, detaching: any Detaching, signals: any SignalWatching,
-    accepting: any Accepting, clock: any Clocking, configuration: any ConfigurationReading,
-    records: any RecordStoring, launchers: any LauncherMaking,
+    configurationPath: String,
+    recordsPath: String,
+    build: String,
+    executablePath: String,
+    locking: any Locking,
+    detaching: any Detaching,
+    signals: any SignalWatching,
+    accepting: any Accepting,
+    configuration: any ConfigurationReading,
+    records: any RecordStoring,
+    launchers: any LauncherMaking,
     credentialFile: any CredentialSource,
+    clock: any Clock<Duration> = ContinuousClock(),
+    wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
     watchingEvery: Duration = .milliseconds(250),
   ) {
@@ -65,6 +75,7 @@ public struct Daemon: Sendable {
     self.signals = signals
     self.accepting = accepting
     self.clock = clock
+    self.wall = wall
     lastGood = LastGood(reading: configuration)
     self.records = records
     self.launchers = launchers
@@ -135,7 +146,7 @@ public struct Daemon: Sendable {
   /// root full of expired transcripts and no seal coming. Once per session
   /// would be a sweep running beside somebody's live launches.
   private func sweepByAge() async {
-    let now = await clock.now
+    let now = await wall.date
     let seconds = keeping.inSeconds
     guard let all = try? await records.list() else { return }
     for record in all {
@@ -162,7 +173,7 @@ public struct Daemon: Sendable {
     }
     let watching = Task {
       while !Task.isCancelled {
-        await clock.sleep(for: watchingEvery)
+        try? await clock.sleep(for: watchingEvery)
         await reapEnded()
         guard await attachments.mayLeave else { continue }
         await saying.yield(.retired(attachments.retiring ?? "asked to"))
@@ -209,7 +220,7 @@ public struct Daemon: Sendable {
   /// unclaimed.
   private func drain(because reason: String) async {
     let holding = await attachments.everything
-    let now = await clock.now
+    let now = await wall.date
     for dispatch in holding {
       try? await records.end(
         dispatch.id, with: Ending(state: .cancelled, at: now, reason: reason),

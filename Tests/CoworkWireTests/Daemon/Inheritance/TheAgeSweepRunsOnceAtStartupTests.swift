@@ -77,7 +77,7 @@ private extension DaemonStage {
   /// A dispatch that ended this many seconds before the daemon's clock now
   /// reads.
   func put(_ number: Int, endedAgo seconds: Double, on stage: DaemonStage) async throws {
-    let now = await stage.clock.now
+    let now = stage.clock.date
     try await records.create(
       Record(
         id: DaemonStage.id(number), backend: "c", intent: "an old one",

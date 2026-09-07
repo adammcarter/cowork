@@ -67,7 +67,7 @@ struct RetirementIsWatchedNotCheckedTests {
     #expect(await turning(stage.clock, by: .seconds(3600), ticks: 336, until: { false }) == false)
 
     #expect(await departed.hasGone == false)
-    #expect(await stage.clock.now.timeIntervalSince1970 >= 1_700_000_000 + 14 * 24 * 60 * 60)
+    #expect(stage.clock.date.timeIntervalSince1970 >= 1_700_000_000 + 14 * 24 * 60 * 60)
     await stage.finish(0)
     #expect(await turning(stage.clock, until: { await departed.hasGone }))
     _ = await running.value
@@ -82,7 +82,11 @@ private extension RetirementIsWatchedNotCheckedTests {
     case .real:
       // A real clock, and a watch short enough that a test does not wait on a
       // daemon's production cadence.
-      try DaemonStage(clock: SystemClock(), watchingEvery: .milliseconds(5))
+      try DaemonStage(
+        clocking: ContinuousClock(),
+        wall: SystemClock(),
+        watchingEvery: .milliseconds(5),
+      )
     case .fake:
       try DaemonStage()
     }
