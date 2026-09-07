@@ -14,8 +14,12 @@ public struct InvocationRequest: Equatable, Sendable, Codable {
   public let hasStandingText: Bool
 
   public init(
-    task: String, model: String? = nil, effort: String? = nil, workspace: String? = nil,
-    resume: String? = nil, hasStandingText: Bool = false,
+    task: String,
+    model: String? = nil,
+    effort: String? = nil,
+    workspace: String? = nil,
+    resume: String? = nil,
+    hasStandingText: Bool = false,
   ) {
     self.task = task
     self.model = model

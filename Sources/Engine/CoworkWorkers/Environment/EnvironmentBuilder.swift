@@ -11,8 +11,10 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
   }
 
   public func build(
-    for row: any CLIDescribing, providers: [String: any ProviderDescribing],
-    fronting provider: String?, values: TokenValues,
+    for row: any CLIDescribing,
+    providers: [String: any ProviderDescribing],
+    fronting provider: String?,
+    values: TokenValues,
   ) throws(EnvironmentRefusal) -> WorkerEnvironment {
     var variables = WorkerEnvironment.base
     for (name, value) in filler.fill(row.environment, with: values) {

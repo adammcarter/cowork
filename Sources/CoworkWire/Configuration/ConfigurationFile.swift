@@ -12,7 +12,8 @@ public struct ConfigurationFile: ConfigurationReading {
   private let loader: any ConfigurationLoading
 
   public init(
-    at path: String, documents: any DocumentReading = TOMLDocumentReader(),
+    at path: String,
+    documents: any DocumentReading = TOMLDocumentReader(),
     loader: any ConfigurationLoading = V1Loader(),
   ) {
     self.path = path

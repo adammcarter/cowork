@@ -12,7 +12,8 @@ public struct StatedProcess: ProcessDescribing {
   public let executablePath: String
 
   public init(
-    processID: Int32 = 4242, workingDirectory: String = "/somewhere/else",
+    processID: Int32 = 4242,
+    workingDirectory: String = "/somewhere/else",
     environment: [String: String] = ["COWORK_SESSION": "s_stated"],
     executablePath: String = "/usr/local/bin/cowork",
   ) {

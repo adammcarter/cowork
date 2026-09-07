@@ -64,7 +64,10 @@ private extension SealingIsOnceAndClosesBothStreamsTests {
       }
       func record(_ id: DispatchID) -> Record {
         Record(
-          id: id, backend: "b", intent: "Keep output", origin: Origin(session: "s"),
+          id: id,
+          backend: "b",
+          intent: "Keep output",
+          origin: Origin(session: "s"),
           startedAt: Date(timeIntervalSince1970: 1_725_000_000),
         )
       }
@@ -99,7 +102,10 @@ private extension SealingIsOnceAndClosesBothStreamsTests {
 
   static func record(_ id: DispatchID) -> Record {
     Record(
-      id: id, backend: "b", intent: "Keep output", origin: Origin(session: "s"),
+      id: id,
+      backend: "b",
+      intent: "Keep output",
+      origin: Origin(session: "s"),
       startedAt: Date(timeIntervalSince1970: 1_725_000_000),
     )
   }

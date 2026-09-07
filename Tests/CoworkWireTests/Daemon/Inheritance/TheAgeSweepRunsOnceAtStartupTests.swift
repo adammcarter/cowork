@@ -80,8 +80,11 @@ private extension DaemonStage {
     let now = stage.clock.date
     try await records.create(
       Record(
-        id: DaemonStage.id(number), backend: "c", intent: "an old one",
-        origin: Origin(session: "s_one"), startedAt: now.addingTimeInterval(-seconds - 1),
+        id: DaemonStage.id(number),
+        backend: "c",
+        intent: "an old one",
+        origin: Origin(session: "s_one"),
+        startedAt: now.addingTimeInterval(-seconds - 1),
       ),
     )
     try await records.end(

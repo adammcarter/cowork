@@ -13,7 +13,9 @@ public struct LauncherFactory: LauncherMaking {
   private let coworkExecutable: String
 
   public init(
-    records: any RecordStoring, output: any OutputStoring, spawner: any ProcessSpawning,
+    records: any RecordStoring,
+    output: any OutputStoring,
+    spawner: any ProcessSpawning,
     coworkExecutable: String,
   ) {
     self.records = records
@@ -26,8 +28,12 @@ public struct LauncherFactory: LauncherMaking {
     for configuration: any ConfigurationDescribing, credentials: any Credentials,
   ) -> any Launching {
     Launcher(
-      configuration: configuration, records: records, output: output, spawner: spawner,
-      credentials: credentials, coworkExecutable: coworkExecutable,
+      configuration: configuration,
+      records: records,
+      output: output,
+      spawner: spawner,
+      credentials: credentials,
+      coworkExecutable: coworkExecutable,
     )
   }
 }

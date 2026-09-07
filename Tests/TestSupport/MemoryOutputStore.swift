@@ -43,7 +43,8 @@ public actor MemoryOutputStore: OutputStoring {
   public func read(_ stream: WorkerStream, of id: DispatchID) -> CapturedOutput {
     let entry = kept[id] ?? Kept()
     return CapturedOutput(
-      bytes: entry.bytes[stream] ?? Data(), droppedBytes: entry.dropped[stream] ?? 0,
+      bytes: entry.bytes[stream] ?? Data(),
+      droppedBytes: entry.dropped[stream] ?? 0,
       sealed: entry.sealedAt != nil,
     )
   }

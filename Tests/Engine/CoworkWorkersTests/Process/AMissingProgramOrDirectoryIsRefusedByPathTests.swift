@@ -33,7 +33,9 @@ struct AMissingProgramOrDirectoryIsRefusedByPathTests {
     let root = try TemporaryRoot()
     let harness = try FakeHarness(in: root)
     let spec = ProcessSpec(
-      executable: harness.executable, arguments: [], environment: [:],
+      executable: harness.executable,
+      arguments: [],
+      environment: [:],
       workingDirectory: "/no/such/dir",
     )
     await #expect(throws: SpawnFailure.noSuchDirectory("/no/such/dir")) {
@@ -58,8 +60,12 @@ private extension AMissingProgramOrDirectoryIsRefusedByPathTests {
     let root: TemporaryRoot?
 
     init(
-      _ adopter: Adopter, stdout: String? = nil, stderr: String? = nil, exit: Int32 = 0,
-      lingerSeconds: Int = 0, missing: Bool = false,
+      _ adopter: Adopter,
+      stdout: String? = nil,
+      stderr: String? = nil,
+      exit: Int32 = 0,
+      lingerSeconds: Int = 0,
+      missing: Bool = false,
     ) throws {
       switch adopter {
       case .real:
@@ -84,7 +90,8 @@ private extension AMissingProgramOrDirectoryIsRefusedByPathTests {
           environment: [:],
         )
         spawner = FakeSpawner(fallback: FakeSpawner.Script(
-          stdout: Data((stdout ?? "").utf8), stderr: Data((stderr ?? "").utf8),
+          stdout: Data((stdout ?? "").utf8),
+          stderr: Data((stderr ?? "").utf8),
           ending: .exited(exit),
           lingers: .seconds(lingerSeconds),
           refusal: missing ? .noSuchExecutable("/no/such/program") : nil,

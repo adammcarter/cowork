@@ -11,7 +11,9 @@
 /// go that way — leaving the test waiting on a departure that never comes.
 /// Measured here on 2026-09-06, where it stalled the whole bundle.
 public func turning(
-  _ clock: ManualClock, by step: Duration = .seconds(60), ticks: Int = 500,
+  _ clock: ManualClock,
+  by step: Duration = .seconds(60),
+  ticks: Int = 500,
   until condition: @Sendable () async -> Bool,
 ) async -> Bool {
   for _ in 0 ..< ticks {

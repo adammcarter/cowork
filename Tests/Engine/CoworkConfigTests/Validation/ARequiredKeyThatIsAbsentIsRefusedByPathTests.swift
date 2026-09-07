@@ -60,7 +60,8 @@ private extension ARequiredKeyThatIsAbsentIsRefusedByPathTests {
         Key("dotted.name", .string, meaning: "m"),
       ]),
       Table(
-        "family", kind: .keyed,
+        "family",
+        kind: .keyed,
         keys: [Key("top", .string, .required, meaning: "m")],
         subtables: [Table("inner", keys: [Key("deep", .integer, meaning: "m")])],
       ),

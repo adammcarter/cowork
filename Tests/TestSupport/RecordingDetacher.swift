@@ -21,8 +21,11 @@ public actor RecordingDetacher: Detaching {
   private let journal: DaemonJournal?
 
   public init(
-    session: Int32 = 4242, leavingFor destination: String = "/", serving: Int32 = 4242,
-    refusing refusal: DetachRefusal? = nil, journal: DaemonJournal? = nil,
+    session: Int32 = 4242,
+    leavingFor destination: String = "/",
+    serving: Int32 = 4242,
+    refusing refusal: DetachRefusal? = nil,
+    journal: DaemonJournal? = nil,
   ) {
     self.session = session
     self.destination = destination
@@ -50,7 +53,8 @@ public actor RecordingDetacher: Detaching {
     do {
       try FileManager.default.createDirectory(
         at: URL(filePath: path).deletingLastPathComponent(),
-        withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700],
+        withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700],
       )
       try "\(serving)\n".write(toFile: path, atomically: true, encoding: .utf8)
     } catch {

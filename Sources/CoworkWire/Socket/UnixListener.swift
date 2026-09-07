@@ -122,7 +122,8 @@ public actor UnixListener: Listening {
     }
     do {
       try FileManager.default.createDirectory(
-        at: URL(filePath: directory), withIntermediateDirectories: true,
+        at: URL(filePath: directory),
+        withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700],
       )
       // Said again for the same reason the socket's mode is: `umask` belongs to
@@ -149,7 +150,9 @@ public actor UnixListener: Listening {
 
   /// Connections as the kernel hands them over, until the way in is let go.
   private static func accept(
-    _ listener: Int32, waitingOn readiness: Readiness, as waiter: Waiter,
+    _ listener: Int32,
+    waitingOn readiness: Readiness,
+    as waiter: Waiter,
     into continuation: AsyncStream<any ByteChannel>.Continuation,
   ) async {
     while true {

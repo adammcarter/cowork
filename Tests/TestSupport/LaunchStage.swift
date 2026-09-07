@@ -21,9 +21,11 @@ public struct LaunchStage: Sendable {
   ///   - shell: the launcher's own environment, for credentials.
   ///   - clock: the clock timeouts run on.
   public init(
-    row: CLI = LaunchStage.minimalRow(), script: FakeSpawner.Script = .init(),
+    row: CLI = LaunchStage.minimalRow(),
+    script: FakeSpawner.Script = .init(),
     servers: [String: any ToolServerDescribing] = [:],
-    providers: [String: any ProviderDescribing] = [:], shell: [String: String] = [:],
+    providers: [String: any ProviderDescribing] = [:],
+    shell: [String: String] = [:],
     clock: any Clock<Duration> = ContinuousClock(),
   ) {
     records = MemoryRecordStore()
@@ -33,12 +35,20 @@ public struct LaunchStage: Sendable {
     var random = SeededGenerator(seed: 1)
     id = DispatchID(minting: &random, at: 1)
     let configuration = Configuration(
-      schemaVersion: 1, general: General(attachment: .attached), providers: providers,
-      clis: ["c": row], servers: servers,
+      schemaVersion: 1,
+      general: General(attachment: .attached),
+      providers: providers,
+      clis: ["c": row],
+      servers: servers,
     )
     launcher = Launcher(
-      configuration: configuration, records: records, output: output, spawner: spawner,
-      credentials: EnvironmentCredentials(shell), coworkExecutable: "/opt/cowork", files: files,
+      configuration: configuration,
+      records: records,
+      output: output,
+      spawner: spawner,
+      credentials: EnvironmentCredentials(shell),
+      coworkExecutable: "/opt/cowork",
+      files: files,
       clock: clock,
     )
   }
@@ -54,14 +64,22 @@ public struct LaunchStage: Sendable {
   }
 
   public func request(
-    task: String = "do the thing", model: String? = nil, workspace: String? = nil,
-    toolServers: [ToolServerRequest] = [], standingText: String? = nil, provisioned: Bool = false,
+    task: String = "do the thing",
+    model: String? = nil,
+    workspace: String? = nil,
+    toolServers: [ToolServerRequest] = [],
+    standingText: String? = nil,
+    provisioned: Bool = false,
     provider: String? = nil,
   ) -> LaunchRequest {
     LaunchRequest(
-      id: id, intent: "Prove the launcher", origin: Origin(session: "s_1"),
+      id: id,
+      intent: "Prove the launcher",
+      origin: Origin(session: "s_1"),
       invocation: InvocationRequest(task: task, model: model, workspace: workspace),
-      provider: provider, toolServers: toolServers, standingText: standingText,
+      provider: provider,
+      toolServers: toolServers,
+      standingText: standingText,
       workspaceProvisioned: provisioned,
     )
   }

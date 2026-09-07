@@ -35,7 +35,8 @@ public actor FileRecordStore: RecordStoring {
   public func create(_ record: Record) async throws(RecordStoreFailure) {
     do {
       try FileManager.default.createDirectory(
-        at: dispatches, withIntermediateDirectories: true,
+        at: dispatches,
+        withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700],
       )
     } catch {
@@ -46,7 +47,8 @@ public actor FileRecordStore: RecordStoring {
     // every other, which is mkdir(2)'s EEXIST with a type on it.
     do {
       try FileManager.default.createDirectory(
-        at: directory(record.id), withIntermediateDirectories: false,
+        at: directory(record.id),
+        withIntermediateDirectories: false,
         attributes: [.posixPermissions: 0o700],
       )
     } catch CocoaError.fileWriteFileExists {

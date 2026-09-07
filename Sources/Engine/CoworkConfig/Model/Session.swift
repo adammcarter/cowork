@@ -9,8 +9,12 @@ public struct Session: SessionDescribing {
   public let totalSeconds: Int?
 
   public init(
-    protocolName: SessionProtocol, args: [String], resumeArgs: [String]? = nil,
-    driver: String? = nil, turnSeconds: Int? = nil, inputWaitSeconds: Int? = nil,
+    protocolName: SessionProtocol,
+    args: [String],
+    resumeArgs: [String]? = nil,
+    driver: String? = nil,
+    turnSeconds: Int? = nil,
+    inputWaitSeconds: Int? = nil,
     totalSeconds: Int? = nil,
   ) {
     self.protocolName = protocolName

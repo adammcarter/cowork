@@ -13,6 +13,10 @@ analyzer_rules:
   - unused_import
 
 opt_in_rules:
+  - multiline_arguments
+  - multiline_arguments_brackets
+  - multiline_parameters
+  - multiline_parameters_brackets
   - closure_spacing
   - contains_over_filter_count
   - contains_over_filter_is_empty

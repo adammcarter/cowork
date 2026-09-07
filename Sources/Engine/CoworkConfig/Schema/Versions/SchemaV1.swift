@@ -1,3 +1,7 @@
+// swiftlint:disable multiline_arguments
+// A declarative table, not code: each key's facts sit together on a line so the
+// schema reads as a map. One-per-line here would triple its length and hide the
+// shape that makes it reviewable.
 /// Version 1: the keys the tree this package replaces actually accepted, and
 /// nothing it accepted but never built.
 public struct SchemaV1: SchemaDescribing {
@@ -226,3 +230,5 @@ public struct SchemaV1: SchemaDescribing {
     Key("projects", .stringList, meaning: "Projects whose own cowork.toml may declare roles."),
   ])
 }
+
+// swiftlint:enable multiline_arguments

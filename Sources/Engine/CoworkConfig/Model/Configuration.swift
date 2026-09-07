@@ -10,11 +10,14 @@ public struct Configuration: ConfigurationDescribing {
   public let roleProjects: [String]
 
   public init(
-    schemaVersion: Int, general: any GeneralDescribing,
-    providers: [String: any ProviderDescribing] = [:], clis: [String: any CLIDescribing] = [:],
+    schemaVersion: Int,
+    general: any GeneralDescribing,
+    providers: [String: any ProviderDescribing] = [:],
+    clis: [String: any CLIDescribing] = [:],
     servers: [String: any ToolServerDescribing] = [:],
     profiles: [String: any ProfileDescribing] = [:],
-    retention: any RetentionDescribing = Retention(), roleProjects: [String] = [],
+    retention: any RetentionDescribing = Retention(),
+    roleProjects: [String] = [],
   ) {
     self.schemaVersion = schemaVersion
     self.general = general

@@ -52,7 +52,8 @@ struct AFlagRowGetsFlagsPerServerAndPerEntryTests {
 private extension AFlagRowGetsFlagsPerServerAndPerEntryTests {
   static let declared: [String: any ToolServerDescribing] = [
     "oracle": ToolServer(
-      command: "/usr/bin/node", args: ["/opt/oracle", "--agent", "{model}"],
+      command: "/usr/bin/node",
+      args: ["/opt/oracle", "--agent", "{model}"],
       environment: ["ORACLE_AGENT": "{model}", "ORACLE_SCOPE": "default"],
     ),
     "xcode": ToolServer(command: "/usr/local/bin/xcode-bridge"),
@@ -84,11 +85,16 @@ private extension AFlagRowGetsFlagsPerServerAndPerEntryTests {
   }
 
   func resolve(
-    _ requests: [ToolServerRequest], row: CLI, provisioned: Bool = false,
+    _ requests: [ToolServerRequest],
+    row: CLI,
+    provisioned: Bool = false,
     values: TokenValues = TokenValues(),
   ) throws(ToolServerRefusal) -> ToolServerHandover {
     try resolver.resolve(
-      requests, for: row, declared: Self.declared, values: values,
+      requests,
+      for: row,
+      declared: Self.declared,
+      values: values,
       workspaceProvisioned: provisioned,
     )
   }

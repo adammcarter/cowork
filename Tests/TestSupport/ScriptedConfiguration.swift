@@ -22,7 +22,8 @@ public actor ScriptedConfiguration: ConfigurationReading {
 
   /// Answers the script in order, then `afterwards` for every read after.
   public init(
-    at path: String = "/config.toml", _ script: [Says] = [],
+    at path: String = "/config.toml",
+    _ script: [Says] = [],
     afterwards: Says = .loads(ScriptedConfiguration.oneRow()),
     journal: DaemonJournal? = nil,
   ) {
@@ -47,11 +48,14 @@ public actor ScriptedConfiguration: ConfigurationReading {
   /// A configuration with one CLI row under `c`, which is all a daemon test
   /// needs to launch something.
   public static func oneRow(
-    _ row: CLI = LaunchStage.minimalRow(), named name: String = "c",
+    _ row: CLI = LaunchStage.minimalRow(),
+    named name: String = "c",
     providers: [String: any ProviderDescribing] = [:],
   ) -> any ConfigurationDescribing {
     Configuration(
-      schemaVersion: 1, general: General(attachment: .attached), providers: providers,
+      schemaVersion: 1,
+      general: General(attachment: .attached),
+      providers: providers,
       clis: [name: row],
     )
   }

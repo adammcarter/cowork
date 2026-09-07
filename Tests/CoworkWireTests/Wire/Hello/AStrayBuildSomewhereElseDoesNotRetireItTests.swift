@@ -65,9 +65,12 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
     let unknown = serving.stating()
 
     try await caller.say(StatedHello.line(SessionHello(
-      processID: unknown.processID, workingDirectory: unknown.workingDirectory,
-      environment: unknown.environment, recordsPath: unknown.recordsPath,
-      configurationPath: unknown.configurationPath, build: "sha-from-nowhere",
+      processID: unknown.processID,
+      workingDirectory: unknown.workingDirectory,
+      environment: unknown.environment,
+      recordsPath: unknown.recordsPath,
+      configurationPath: unknown.configurationPath,
+      build: "sha-from-nowhere",
       executablePath: nil,
     )))
 
@@ -95,7 +98,8 @@ private extension AStrayBuildSomewhereElseDoesNotRetireItTests {
       stage = try DaemonStage(
         at: root.configuration,
         accepting: SocketAcceptor(at: address, over: UnixListener()),
-        build: ExecutableDigest().build(of: binary), executablePath: binary,
+        build: ExecutableDigest().build(of: binary),
+        executablePath: binary,
       )
     }
 

@@ -7,7 +7,9 @@ import CoworkConfig
 /// provider, that provider's credential under its variable and no other's.
 public protocol EnvironmentBuilding: Sendable {
   func build(
-    for row: any CLIDescribing, providers: [String: any ProviderDescribing],
-    fronting provider: String?, values: TokenValues,
+    for row: any CLIDescribing,
+    providers: [String: any ProviderDescribing],
+    fronting provider: String?,
+    values: TokenValues,
   ) throws(EnvironmentRefusal) -> WorkerEnvironment
 }

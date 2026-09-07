@@ -5,7 +5,9 @@ public struct Profile: ProfileDescribing {
   public let models: [String]
   public let cliModels: [String: [String]]
   public init(
-    clis: [String] = [], providers: [String] = [], models: [String] = [],
+    clis: [String] = [],
+    providers: [String] = [],
+    models: [String] = [],
     cliModels: [String: [String]] = [:],
   ) {
     self.clis = clis

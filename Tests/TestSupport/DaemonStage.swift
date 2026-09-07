@@ -43,7 +43,8 @@ public struct DaemonStage: Sendable {
     over memory: MemoryRecordStore = MemoryRecordStore(),
     detaching: RecordingDetacher? = nil,
     signals watching: (any SignalWatching)? = nil,
-    clocking: (any Clock<Duration>)? = nil, wall: (any WallClock)? = nil,
+    clocking: (any Clock<Duration>)? = nil,
+    wall: (any WallClock)? = nil,
     /// A real way in, for the tests that need one. Left alone, sessions are
     /// handed straight in and no socket exists anywhere.
     accepting: (any Accepting)? = nil,
@@ -76,13 +77,22 @@ public struct DaemonStage: Sendable {
       journal: journal,
     )
     daemon = Daemon(
-      configurationPath: configurationPath, recordsPath: Self.recordsPath, build: build,
-      executablePath: executablePath, locking: lock, detaching: detacher,
-      signals: watching ?? signals, accepting: accepting ?? acceptor,
-      configuration: self.configuration, records: records, launchers: launchers,
+      configurationPath: configurationPath,
+      recordsPath: Self.recordsPath,
+      build: build,
+      executablePath: executablePath,
+      locking: lock,
+      detaching: detacher,
+      signals: watching ?? signals,
+      accepting: accepting ?? acceptor,
+      configuration: self.configuration,
+      records: records,
+      launchers: launchers,
       credentialFile: CredentialFile(besides: configurationPath),
-      clock: clocking ?? clock, wall: wall ?? clock,
-      keeping: keeping, watchingEvery: watchingEvery,
+      clock: clocking ?? clock,
+      wall: wall ?? clock,
+      keeping: keeping,
+      watchingEvery: watchingEvery,
     )
   }
 
@@ -94,15 +104,23 @@ public struct DaemonStage: Sendable {
   /// What a session says about itself. Everything it does not care about is
   /// this daemon's own, so an attach succeeds unless the test says otherwise.
   public func hello(
-    session: String? = "s_one", pid: Int32 = 900, at workingDirectory: String = "/work/one",
-    environment: [String: String] = [:], recordsPath: String = DaemonStage.recordsPath,
-    build: String = DaemonStage.build, executablePath: String? = DaemonStage.ownPath,
+    session: String? = "s_one",
+    pid: Int32 = 900,
+    at workingDirectory: String = "/work/one",
+    environment: [String: String] = [:],
+    recordsPath: String = DaemonStage.recordsPath,
+    build: String = DaemonStage.build,
+    executablePath: String? = DaemonStage.ownPath,
   ) -> SessionHello {
     var stated = environment
     stated[SessionHello.lineageVariable] = session
     return SessionHello(
-      processID: pid, workingDirectory: workingDirectory, environment: stated,
-      recordsPath: recordsPath, configurationPath: configurationPath, build: build,
+      processID: pid,
+      workingDirectory: workingDirectory,
+      environment: stated,
+      recordsPath: recordsPath,
+      configurationPath: configurationPath,
+      build: build,
       executablePath: executablePath,
     )
   }
@@ -118,11 +136,15 @@ public struct DaemonStage: Sendable {
   /// One dispatch a session asks for. The origin it carries is deliberately
   /// wrong: the daemon replaces it with what the session said.
   public func request(
-    _ number: Int, task: String = "do the thing", workspace: String? = nil,
+    _ number: Int,
+    task: String = "do the thing",
+    workspace: String? = nil,
     origin: Origin = Origin(session: "an-impostor"),
   ) -> LaunchRequest {
     LaunchRequest(
-      id: Self.id(number), intent: "dispatch \(number)", origin: origin,
+      id: Self.id(number),
+      intent: "dispatch \(number)",
+      origin: origin,
       invocation: InvocationRequest(task: task, workspace: workspace),
     )
   }
@@ -132,8 +154,11 @@ public struct DaemonStage: Sendable {
     _ number: Int, session: String = "s_one", startedAt: Date = Date(timeIntervalSince1970: 0),
   ) -> Record {
     Record(
-      id: Self.id(number), backend: "c", intent: "left by a daemon that is gone",
-      origin: Origin(session: session), startedAt: startedAt,
+      id: Self.id(number),
+      backend: "c",
+      intent: "left by a daemon that is gone",
+      origin: Origin(session: session),
+      startedAt: startedAt,
     )
   }
 

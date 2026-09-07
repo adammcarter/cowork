@@ -153,7 +153,8 @@ private extension OneFaultEarnsOneRefusalAndManyEarnThemAllTests {
         Key("dotted.name", .string, meaning: "m"),
       ]),
       Table(
-        "family", kind: .keyed,
+        "family",
+        kind: .keyed,
         keys: [Key("top", .string, .required, meaning: "m")],
         subtables: [Table("inner", keys: [Key("deep", .integer, meaning: "m")])],
       ),
@@ -216,7 +217,9 @@ private extension OneFaultEarnsOneRefusalAndManyEarnThemAllTests {
   }
 
   private static func someKey(
-    in schema: GeneratedSchema, document: [String: ConfigValue], seed: UInt64,
+    in schema: GeneratedSchema,
+    document: [String: ConfigValue],
+    seed: UInt64,
     where accept: (any KeyDescribing, Bool) -> Bool,
   ) -> Pick? {
     var found: [Pick] = []

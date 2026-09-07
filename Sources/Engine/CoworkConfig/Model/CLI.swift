@@ -28,7 +28,10 @@ public struct CLI: CLIDescribing {
 
   /// The five things every row must say; everything else is set afterwards.
   public init(
-    executable: String, args: [String], taskDelivery: TaskDelivery, output: OutputMode,
+    executable: String,
+    args: [String],
+    taskDelivery: TaskDelivery,
+    output: OutputMode,
     verdict: VerdictRule,
   ) {
     self.executable = executable

@@ -72,7 +72,8 @@ private extension AKeyIsFoundByItsDottedPathOnAnySchemaTests {
     let tables: [any TableDescribing] = [
       Table("plain", keys: [Key("dotted.name", .boolean, meaning: "a key with a dot in it")]),
       Table(
-        "family", kind: .keyed,
+        "family",
+        kind: .keyed,
         keys: [Key("top", .string, .required, meaning: "on the row")],
         subtables: [Table("inner", keys: [Key("deep", .integer, meaning: "beneath the row")])],
       ),

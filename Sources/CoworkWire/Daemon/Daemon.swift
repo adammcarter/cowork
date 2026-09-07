@@ -359,7 +359,9 @@ public struct Daemon: Sendable {
   }
 
   private func start(
-    _ request: LaunchRequest, as row: String, from hello: SessionHello,
+    _ request: LaunchRequest,
+    as row: String,
+    from hello: SessionHello,
     through launcher: any Launching,
   ) async {
     /// A retiring daemon takes no new work. The whole point of retiring is
@@ -381,9 +383,13 @@ public struct Daemon: Sendable {
   /// own process never appears on a record.
   private func stamp(_ request: LaunchRequest, with hello: SessionHello) -> LaunchRequest {
     LaunchRequest(
-      id: request.id, intent: request.intent, origin: hello.origin,
-      invocation: placed(request.invocation, for: hello), provider: request.provider,
-      toolServers: request.toolServers, standingText: request.standingText,
+      id: request.id,
+      intent: request.intent,
+      origin: hello.origin,
+      invocation: placed(request.invocation, for: hello),
+      provider: request.provider,
+      toolServers: request.toolServers,
+      standingText: request.standingText,
       workspaceProvisioned: request.workspaceProvisioned,
     )
   }
@@ -396,8 +402,11 @@ public struct Daemon: Sendable {
   ) -> InvocationRequest {
     guard invocation.workspace == nil else { return invocation }
     return InvocationRequest(
-      task: invocation.task, model: invocation.model, effort: invocation.effort,
-      workspace: hello.workingDirectory, resume: invocation.resume,
+      task: invocation.task,
+      model: invocation.model,
+      effort: invocation.effort,
+      workspace: hello.workingDirectory,
+      resume: invocation.resume,
       hasStandingText: invocation.hasStandingText,
     )
   }

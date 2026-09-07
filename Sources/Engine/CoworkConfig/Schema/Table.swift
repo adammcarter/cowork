@@ -6,7 +6,9 @@ public struct Table: TableDescribing {
   public let subtables: [any TableDescribing]
 
   public init(
-    _ name: String, kind: TableKind = .single, keys: [any KeyDescribing],
+    _ name: String,
+    kind: TableKind = .single,
+    keys: [any KeyDescribing],
     subtables: [any TableDescribing] = [],
   ) {
     self.name = name

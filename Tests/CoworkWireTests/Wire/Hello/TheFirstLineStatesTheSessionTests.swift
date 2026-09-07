@@ -11,7 +11,8 @@ import TestSupport
 struct TheFirstLineStatesTheSessionTests {
   @Test func `every field is the session's own and none comes from this process`() {
     let stated = StatedProcess(
-      processID: 4242, workingDirectory: "/somewhere/else",
+      processID: 4242,
+      workingDirectory: "/somewhere/else",
       environment: ["COWORK_SESSION": "s_stated", "PATH": "/nowhere"],
       executablePath: "/opt/elsewhere/cowork",
     )

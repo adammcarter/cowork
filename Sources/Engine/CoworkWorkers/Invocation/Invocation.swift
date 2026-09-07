@@ -13,8 +13,11 @@ public struct Invocation: Equatable, Sendable {
   public let standingFile: String?
 
   public init(
-    executable: String, arguments: [String], workingDirectory: String? = nil,
-    stdinTask: String? = nil, standingFile: String? = nil,
+    executable: String,
+    arguments: [String],
+    workingDirectory: String? = nil,
+    stdinTask: String? = nil,
+    standingFile: String? = nil,
   ) {
     self.executable = executable
     self.arguments = arguments

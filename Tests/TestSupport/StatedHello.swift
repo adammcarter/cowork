@@ -8,16 +8,24 @@ public enum StatedHello {
   public static let recordsPath = "/records"
 
   public static func says(
-    session: String? = "s_one", pid: Int32 = 900, at workingDirectory: String = "/work/one",
-    environment: [String: String] = [:], recordsPath: String = StatedHello.recordsPath,
-    configurationPath: String = "/config/config.toml", build: String = StatedHello.build,
+    session: String? = "s_one",
+    pid: Int32 = 900,
+    at workingDirectory: String = "/work/one",
+    environment: [String: String] = [:],
+    recordsPath: String = StatedHello.recordsPath,
+    configurationPath: String = "/config/config.toml",
+    build: String = StatedHello.build,
     executablePath: String? = StatedHello.ownPath,
   ) -> SessionHello {
     var stated = environment
     stated[SessionHello.lineageVariable] = session
     return SessionHello(
-      processID: pid, workingDirectory: workingDirectory, environment: stated,
-      recordsPath: recordsPath, configurationPath: configurationPath, build: build,
+      processID: pid,
+      workingDirectory: workingDirectory,
+      environment: stated,
+      recordsPath: recordsPath,
+      configurationPath: configurationPath,
+      build: build,
       executablePath: executablePath,
     )
   }

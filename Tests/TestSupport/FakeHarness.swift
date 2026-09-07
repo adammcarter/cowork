@@ -28,8 +28,12 @@ public struct FakeHarness: Sendable {
   ///   - exit: the exit status; zero by default.
   ///   - sleepSeconds: how long to linger before exiting, for stop and timeout tests.
   public init(
-    in root: TemporaryRoot, named name: String = "harness", stdout: String? = nil,
-    stderr: String? = nil, exit status: Int32 = 0, sleepSeconds: Int = 0,
+    in root: TemporaryRoot,
+    named name: String = "harness",
+    stdout: String? = nil,
+    stderr: String? = nil,
+    exit status: Int32 = 0,
+    sleepSeconds: Int = 0,
   ) throws {
     let directory = root.url.appendingPathComponent("harness-\(name)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

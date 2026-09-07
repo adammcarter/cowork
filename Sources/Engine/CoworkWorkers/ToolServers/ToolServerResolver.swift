@@ -18,8 +18,10 @@ public struct ToolServerResolver: ToolServerResolving {
   }
 
   public func resolve(
-    _ requests: [ToolServerRequest], for row: any CLIDescribing,
-    declared: [String: any ToolServerDescribing], values: TokenValues,
+    _ requests: [ToolServerRequest],
+    for row: any CLIDescribing,
+    declared: [String: any ToolServerDescribing],
+    values: TokenValues,
     workspaceProvisioned: Bool,
   ) throws(ToolServerRefusal) -> ToolServerHandover {
     guard !requests.isEmpty else { return .none }
@@ -44,14 +46,17 @@ public struct ToolServerResolver: ToolServerResolving {
         environment[name] = filler.fill(value, with: values)
       }
       servers.append(ResolvedToolServer(
-        name: request.name, command: declaration.command,
-        args: filler.fill(declaration.args, with: values), environment: environment,
+        name: request.name,
+        command: declaration.command,
+        args: filler.fill(declaration.args, with: values),
+        environment: environment,
       ))
     }
 
     if let file = row.mcpFile, let format = row.mcpFileFormat {
       return ToolServerHandover(
-        servers: servers, arguments: [],
+        servers: servers,
+        arguments: [],
         file: .init(relativePath: file, contents: ToolServerDocument.render(servers, as: format)),
       )
     }

@@ -24,17 +24,24 @@ struct AWorkerThatExitsBeforeReadingStdinSettlesCleanlyTests {
     let output = MemoryOutputStore(records: records)
     let launcher = Launcher(
       configuration: Configuration(
-        schemaVersion: 1, general: General(attachment: .attached), clis: ["c": row],
+        schemaVersion: 1,
+        general: General(attachment: .attached),
+        clis: ["c": row],
       ),
-      records: records, output: output, spawner: ProcessSpawner(),
-      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork",
+      records: records,
+      output: output,
+      spawner: ProcessSpawner(),
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
     )
     var random = SeededGenerator(seed: 3)
     let id = DispatchID(minting: &random, at: 3)
     let big = String(repeating: "x", count: 8 << 20)
     let request = LaunchRequest(
-      id: id, intent: "Big stdin", origin: Origin(session: "s"),
+      id: id,
+      intent: "Big stdin",
+      origin: Origin(session: "s"),
       invocation: InvocationRequest(task: big),
     )
     let ending = try await (launcher.launch(request, as: "c")).settled()

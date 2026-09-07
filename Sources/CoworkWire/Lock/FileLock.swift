@@ -16,7 +16,8 @@ public struct FileLock: Locking {
     let paths = DaemonPaths(configuration: configurationPath)
     do {
       try FileManager.default.createDirectory(
-        at: URL(filePath: paths.directory), withIntermediateDirectories: true,
+        at: URL(filePath: paths.directory),
+        withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700],
       )
     } catch {

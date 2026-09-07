@@ -24,7 +24,10 @@ let root = URL(fileURLWithPath: NSTemporaryDirectory())
 let records = FileRecordStore(root: root)
 let output = FileOutputStore(root: root)
 let launcher = Launcher(
-  configuration: configuration, records: records, output: output, spawner: ProcessSpawner(),
+  configuration: configuration,
+  records: records,
+  output: output,
+  spawner: ProcessSpawner(),
   credentials: ResolvedCredentials(
     file: CredentialFile(besides: NSHomeDirectory() + "/.cowork/config.toml"),
     environment: ProcessInfo.processInfo.environment,
@@ -34,7 +37,9 @@ let launcher = Launcher(
 var random = SystemRandomNumberGenerator()
 let id = DispatchID(minting: &random, at: UInt64(Date().timeIntervalSince1970))
 let request = LaunchRequest(
-  id: id, intent: "Prove the new launcher on a real row", origin: Origin(session: "prove"),
+  id: id,
+  intent: "Prove the new launcher on a real row",
+  origin: Origin(session: "prove"),
   invocation: InvocationRequest(task: task, model: model),
 )
 let started = Date()

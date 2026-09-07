@@ -51,7 +51,9 @@ private extension AnEndingIsWrittenOnceTests {
   static func record(_ seed: UInt64) -> Record {
     var random = SeededGenerator(seed: seed)
     return Record(
-      id: DispatchID(minting: &random, at: seed), backend: "claude/opus", intent: "Prove the store",
+      id: DispatchID(minting: &random, at: seed),
+      backend: "claude/opus",
+      intent: "Prove the store",
       origin: Origin(session: "s_1", host: "claude"),
       startedAt: Date(timeIntervalSince1970: 1_725_000_000 + Double(seed)),
     )

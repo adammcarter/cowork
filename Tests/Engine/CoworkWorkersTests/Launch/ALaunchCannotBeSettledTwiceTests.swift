@@ -25,11 +25,16 @@ struct ALaunchCannotBeSettledTwiceTests {
     let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
-        schemaVersion: 1, general: General(attachment: .attached),
+        schemaVersion: 1,
+        general: General(attachment: .attached),
         clis: ["c": LaunchStage.minimalRow()],
       ),
-      records: observer, output: observer, spawner: stage.spawner,
-      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork", files: stage.files,
+      records: observer,
+      output: observer,
+      spawner: stage.spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
+      files: stage.files,
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     async let first: Void = handle.cancel()
@@ -44,11 +49,16 @@ struct ALaunchCannotBeSettledTwiceTests {
     let observer = OrderObserver(records: stage.records, output: stage.output, id: stage.id)
     let launcher = Launcher(
       configuration: Configuration(
-        schemaVersion: 1, general: General(attachment: .attached),
+        schemaVersion: 1,
+        general: General(attachment: .attached),
         clis: ["c": LaunchStage.minimalRow()],
       ),
-      records: observer, output: observer, spawner: stage.spawner,
-      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork", files: stage.files,
+      records: observer,
+      output: observer,
+      spawner: stage.spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
+      files: stage.files,
     )
     let handle = try await launcher.launch(stage.request(), as: "c")
     await handle.cancel()

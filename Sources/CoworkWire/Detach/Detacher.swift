@@ -34,7 +34,8 @@ public struct Detacher: Detaching {
     do {
       try FileManager.default.createDirectory(
         at: URL(filePath: path).deletingLastPathComponent(),
-        withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700],
+        withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700],
       )
       // Atomically, so a stale pid left by a daemon that died is REPLACED
       // rather than half-overwritten: a reader that catches the file mid-write

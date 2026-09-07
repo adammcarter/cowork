@@ -23,7 +23,8 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     #expect(
       journal.always(
         ["channel.push", "channel.wait"],
-        between: JournalledSerialiser.begins, and: JournalledSerialiser.ends,
+        between: JournalledSerialiser.begins,
+        and: JournalledSerialiser.ends,
       ),
       "nothing blocking ever runs on the calling task",
     )
@@ -45,7 +46,8 @@ struct WaitingForRoomNeverBlocksThePoolTests {
     #expect(
       journal.always(
         ["channel.wait"],
-        between: JournalledSerialiser.begins, and: JournalledSerialiser.ends,
+        between: JournalledSerialiser.begins,
+        and: JournalledSerialiser.ends,
       ),
     )
   }

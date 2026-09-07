@@ -129,8 +129,11 @@ public actor DescriptorChannel: ByteChannel {
   /// Complete arrivals, in whatever sizes the kernel gives them, until the far
   /// end hangs up or this channel is let go.
   private static func read(
-    _ descriptor: Int32, _ identity: SocketIdentity, waitingOn readiness: Readiness,
-    as waiter: Waiter, into continuation: AsyncStream<[UInt8]>.Continuation,
+    _ descriptor: Int32,
+    _ identity: SocketIdentity,
+    waitingOn readiness: Readiness,
+    as waiter: Waiter,
+    into continuation: AsyncStream<[UInt8]>.Continuation,
   ) async {
     var buffer = [UInt8](repeating: 0, count: 64 * 1024)
     let room = buffer.count

@@ -18,11 +18,15 @@ struct ManyLaunchesAtOnceKeepTheirRecordsApartTests {
     let spawner = FakeSpawner(scripts: scripts)
     let launcher = Launcher(
       configuration: Configuration(
-        schemaVersion: 1, general: General(attachment: .attached),
+        schemaVersion: 1,
+        general: General(attachment: .attached),
         clis: ["c": LaunchStage.minimalRow()],
       ),
-      records: records, output: output, spawner: spawner,
-      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork",
+      records: records,
+      output: output,
+      spawner: spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
     )
     var random = SeededGenerator(seed: 4)
@@ -31,7 +35,9 @@ struct ManyLaunchesAtOnceKeepTheirRecordsApartTests {
       for (index, id) in ids.enumerated() {
         group.addTask {
           let request = LaunchRequest(
-            id: id, intent: "n \(index)", origin: Origin(session: "s"),
+            id: id,
+            intent: "n \(index)",
+            origin: Origin(session: "s"),
             invocation: InvocationRequest(task: "t"),
           )
           _ = try await (launcher.launch(request, as: "c")).settled()

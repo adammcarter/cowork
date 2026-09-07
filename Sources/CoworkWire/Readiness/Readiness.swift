@@ -107,8 +107,13 @@ public actor Readiness {
     let token = nextToken
     signalled[number, default: [:]][token] = continuation
     var event = kevent64_s(
-      ident: UInt64(number), filter: Int16(EVFILT_SIGNAL), flags: UInt16(EV_ADD | EV_ENABLE),
-      fflags: 0, data: 0, udata: 0, ext: (0, 0),
+      ident: UInt64(number),
+      filter: Int16(EVFILT_SIGNAL),
+      flags: UInt16(EV_ADD | EV_ENABLE),
+      fflags: 0,
+      data: 0,
+      udata: 0,
+      ext: (0, 0),
     )
     _ = kevent64(queue, &event, 1, nil, 0, 0, nil)
     continuation.onTermination = { _ in
@@ -130,8 +135,13 @@ public actor Readiness {
       await withCheckedContinuation { (continuation: CheckedContinuation<Ready, Never>) in
         parked[token] = Parked(waiter: waiter, continuation: continuation)
         var event = kevent64_s(
-          ident: UInt64(descriptor), filter: filter, flags: UInt16(EV_ADD | EV_ENABLE | EV_ONESHOT),
-          fflags: 0, data: 0, udata: token, ext: (0, 0),
+          ident: UInt64(descriptor),
+          filter: filter,
+          flags: UInt16(EV_ADD | EV_ENABLE | EV_ONESHOT),
+          fflags: 0,
+          data: 0,
+          udata: token,
+          ext: (0, 0),
         )
         /// A descriptor the kernel will not watch — closed, or not a thing that
         /// becomes ready — is not a wait that ends; it is a wait nobody should
@@ -155,8 +165,13 @@ public actor Readiness {
     guard signalled[number]?.isEmpty ?? true else { return }
     signalled[number] = nil
     var event = kevent64_s(
-      ident: UInt64(number), filter: Int16(EVFILT_SIGNAL), flags: UInt16(EV_DELETE), fflags: 0,
-      data: 0, udata: 0, ext: (0, 0),
+      ident: UInt64(number),
+      filter: Int16(EVFILT_SIGNAL),
+      flags: UInt16(EV_DELETE),
+      fflags: 0,
+      data: 0,
+      udata: 0,
+      ext: (0, 0),
     )
     _ = kevent64(queue, &event, 1, nil, 0, 0, nil)
   }

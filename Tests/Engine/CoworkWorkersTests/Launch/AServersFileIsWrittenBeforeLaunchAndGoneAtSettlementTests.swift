@@ -16,7 +16,8 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
     row.mcpFile = ".cursor/mcp.json"
     row.mcpFileFormat = .mcpServersJSON
     let stage = LaunchStage(
-      row: row, script: .init(lingers: .seconds(5)),
+      row: row,
+      script: .init(lingers: .seconds(5)),
       servers: ["xcode": ToolServer(command: "/usr/local/bin/xcode-bridge")],
     )
     let request = stage.request(

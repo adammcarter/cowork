@@ -83,7 +83,8 @@ private extension ADeadDaemonsSocketIsClearedBeforeBindingTests {
   /// simply dropped, with no unlink, exactly as a crash leaves it.
   func leaveLitter(at address: SocketAddress, asASocket: Bool) throws {
     try FileManager.default.createDirectory(
-      at: URL(filePath: address.directory), withIntermediateDirectories: true,
+      at: URL(filePath: address.directory),
+      withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700],
     )
     guard asASocket else {

@@ -20,9 +20,13 @@ public struct Launcher: Launching {
   private let clock: any Clock<Duration>
 
   public init(
-    configuration: any ConfigurationDescribing, records: any RecordStoring,
-    output: any OutputStoring, spawner: any ProcessSpawning, credentials: any Credentials,
-    coworkExecutable: String, files: any LaunchFileWriting = LaunchFileWriter(),
+    configuration: any ConfigurationDescribing,
+    records: any RecordStoring,
+    output: any OutputStoring,
+    spawner: any ProcessSpawning,
+    credentials: any Credentials,
+    coworkExecutable: String,
+    files: any LaunchFileWriting = LaunchFileWriter(),
     clock: any Clock<Duration> = ContinuousClock(),
   ) {
     self.configuration = configuration
@@ -41,7 +45,10 @@ public struct Launcher: Launching {
   ) async throws(LaunchRefusal) -> any LaunchHandle {
     guard let row = configuration.clis[rowID] else { throw .noSuchRow(rowID) }
     let record = Record(
-      id: request.id, backend: rowID, intent: request.intent, origin: request.origin,
+      id: request.id,
+      backend: rowID,
+      intent: request.intent,
+      origin: request.origin,
       startedAt: Date(),
     )
     do {
@@ -92,15 +99,21 @@ public struct Launcher: Launching {
     let servers: ToolServerHandover
     do {
       servers = try ToolServerResolver(coworkExecutable: coworkExecutable).resolve(
-        request.toolServers, for: row, declared: configuration.servers, values: values,
+        request.toolServers,
+        for: row,
+        declared: configuration.servers,
+        values: values,
         workspaceProvisioned: request.workspaceProvisioned,
       )
     } catch { throw .toolServers(error) }
     let invocation: Invocation
     let asked = InvocationRequest(
-      task: request.invocation.task, model: request.invocation.model,
-      effort: request.invocation.effort, workspace: request.invocation.workspace,
-      resume: request.invocation.resume, hasStandingText: request.standingText != nil,
+      task: request.invocation.task,
+      model: request.invocation.model,
+      effort: request.invocation.effort,
+      workspace: request.invocation.workspace,
+      resume: request.invocation.resume,
+      hasStandingText: request.standingText != nil,
     )
     do { invocation = try InvocationBuilder().build(row, for: asked) } catch {
       throw .invocation(error)
@@ -117,7 +130,9 @@ public struct Launcher: Launching {
       try write(text, to: standing, for: request.id)
     }
     return Plan(spec: ProcessSpec(
-      executable: invocation.executable, arguments: arguments, environment: environment.variables,
+      executable: invocation.executable,
+      arguments: arguments,
+      environment: environment.variables,
       workingDirectory: invocation.workingDirectory,
       stdin: StdinShaper().shape(request.invocation.task, as: row.taskDelivery),
     ))

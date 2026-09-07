@@ -93,7 +93,8 @@ private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
       stage = try DaemonStage(
         at: root.configuration,
         accepting: SocketAcceptor(at: address, over: UnixListener()),
-        build: ExecutableDigest().build(of: binary), executablePath: binary,
+        build: ExecutableDigest().build(of: binary),
+        executablePath: binary,
       )
     }
 

@@ -10,8 +10,10 @@ public protocol ToolServerResolving: Sendable {
   ///   - workspaceProvisioned: whether the worker has a workspace cowork made,
   ///     the only place a servers file may be written.
   func resolve(
-    _ requests: [ToolServerRequest], for row: any CLIDescribing,
-    declared: [String: any ToolServerDescribing], values: TokenValues,
+    _ requests: [ToolServerRequest],
+    for row: any CLIDescribing,
+    declared: [String: any ToolServerDescribing],
+    values: TokenValues,
     workspaceProvisioned: Bool,
   ) throws(ToolServerRefusal) -> ToolServerHandover
 }

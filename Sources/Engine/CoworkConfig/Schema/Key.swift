@@ -7,8 +7,11 @@ public struct Key: KeyDescribing {
   public let meaning: String
 
   public init(
-    _ name: String, _ type: ValueType, _ requirement: Requirement = .optional(default: nil),
-    since: Int = 1, meaning: String,
+    _ name: String,
+    _ type: ValueType,
+    _ requirement: Requirement = .optional(default: nil),
+    since: Int = 1,
+    meaning: String,
   ) {
     self.name = name
     self.type = type

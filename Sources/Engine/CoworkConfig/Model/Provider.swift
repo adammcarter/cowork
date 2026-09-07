@@ -7,7 +7,10 @@ public struct Provider: ProviderDescribing {
   public let credential: CredentialReference?
 
   public init(
-    kind: ProviderKind, baseURL: String, chatPath: String? = nil, modelsPath: String? = nil,
+    kind: ProviderKind,
+    baseURL: String,
+    chatPath: String? = nil,
+    modelsPath: String? = nil,
     credential: CredentialReference? = nil,
   ) {
     self.kind = kind

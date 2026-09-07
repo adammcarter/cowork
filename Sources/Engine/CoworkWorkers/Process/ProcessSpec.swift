@@ -10,8 +10,11 @@ public struct ProcessSpec: Equatable, Sendable {
   public let stdin: Data?
 
   public init(
-    executable: String, arguments: [String], environment: [String: String],
-    workingDirectory: String? = nil, stdin: Data? = nil,
+    executable: String,
+    arguments: [String],
+    environment: [String: String],
+    workingDirectory: String? = nil,
+    stdin: Data? = nil,
   ) {
     self.executable = executable
     self.arguments = arguments

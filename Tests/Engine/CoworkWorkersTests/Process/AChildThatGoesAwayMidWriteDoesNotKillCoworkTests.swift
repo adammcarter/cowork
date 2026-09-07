@@ -40,7 +40,9 @@ struct AChildThatGoesAwayMidWriteDoesNotKillCoworkTests {
     let harness = try FakeHarness(in: root, sleepSeconds: 30)
     let big = Data(repeating: UInt8(ascii: "x"), count: 8 << 20)
     let handle = try await spawner.spawn(ProcessSpec(
-      executable: harness.executable, arguments: [], environment: ["PATH": "/usr/bin:/bin"],
+      executable: harness.executable,
+      arguments: [],
+      environment: ["PATH": "/usr/bin:/bin"],
       stdin: big,
     ))
     await handle.stop(gracePeriod: .milliseconds(100))

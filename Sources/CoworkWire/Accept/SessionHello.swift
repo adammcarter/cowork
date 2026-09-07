@@ -45,8 +45,12 @@ public struct SessionHello: Equatable, Sendable, Codable {
   public static let hostVariable = "COWORK_HOST"
 
   public init(
-    processID: Int32, workingDirectory: String, environment: [String: String],
-    recordsPath: String, configurationPath: String, build: String,
+    processID: Int32,
+    workingDirectory: String,
+    environment: [String: String],
+    recordsPath: String,
+    configurationPath: String,
+    build: String,
     executablePath: String? = nil,
   ) {
     self.processID = processID

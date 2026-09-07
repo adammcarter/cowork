@@ -18,9 +18,11 @@ struct TheProgramGetsExactlyWhatWasSpecifiedTests {
     let place = root.url.appendingPathComponent("place", isDirectory: true)
     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
     let spec = ProcessSpec(
-      executable: harness.executable, arguments: ["--flag", "two words", "", "λ 🙂", "line\nbreak"],
+      executable: harness.executable,
+      arguments: ["--flag", "two words", "", "λ 🙂", "line\nbreak"],
       environment: ["PATH": "/usr/bin:/bin", "A": "1", "EMPTY": ""],
-      workingDirectory: place.path, stdin: Data("the task\n".utf8),
+      workingDirectory: place.path,
+      stdin: Data("the task\n".utf8),
     )
     let handle = try await spawner.spawn(spec)
     let ending = await drain(handle).ending

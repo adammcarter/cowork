@@ -52,16 +52,23 @@ struct TheWorkerGetsWhatThePurePiecesBuiltTests {
     let records = MemoryRecordStore()
     let launcher = Launcher(
       configuration: Configuration(
-        schemaVersion: 1, general: General(attachment: .attached), clis: ["c": row],
+        schemaVersion: 1,
+        general: General(attachment: .attached),
+        clis: ["c": row],
       ),
-      records: records, output: MemoryOutputStore(records: records), spawner: ProcessSpawner(),
-      credentials: EnvironmentCredentials([:]), coworkExecutable: "/opt/cowork",
+      records: records,
+      output: MemoryOutputStore(records: records),
+      spawner: ProcessSpawner(),
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/opt/cowork",
       files: MemoryLaunchFiles(),
     )
     var random = SeededGenerator(seed: 2)
     let id = DispatchID(minting: &random, at: 2)
     let request = LaunchRequest(
-      id: id, intent: "Real", origin: Origin(session: "s"),
+      id: id,
+      intent: "Real",
+      origin: Origin(session: "s"),
       invocation: InvocationRequest(task: "λ 🙂"),
     )
     let ending = try await (launcher.launch(request, as: "c")).settled()

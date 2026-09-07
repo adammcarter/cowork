@@ -45,7 +45,8 @@ struct TheSocketSitsBesideTheConfigurationTests {
     let path = root.configuration
     let address = try SocketAddress(forConfigurationAt: path)
     try FileManager.default.createDirectory(
-      at: URL(filePath: address.directory), withIntermediateDirectories: true,
+      at: URL(filePath: address.directory),
+      withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o755],
     )
 

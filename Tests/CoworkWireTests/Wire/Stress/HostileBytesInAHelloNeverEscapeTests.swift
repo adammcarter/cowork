@@ -123,9 +123,12 @@ private extension HostileBytesInAHelloNeverEscapeTests {
   /// One hostile string in every field of a hello at once.
   static func hello(carrying hostile: String) -> SessionHello {
     SessionHello(
-      processID: 4242, workingDirectory: hostile,
+      processID: 4242,
+      workingDirectory: hostile,
       environment: [SessionHello.lineageVariable: hostile, hostile: hostile, "PATH": hostile],
-      recordsPath: hostile, configurationPath: hostile, build: hostile,
+      recordsPath: hostile,
+      configurationPath: hostile,
+      build: hostile,
       executablePath: hostile,
     )
   }
@@ -139,8 +142,12 @@ private extension HostileBytesInAHelloNeverEscapeTests {
     }
     environment[SessionHello.lineageVariable] = hostileLineage
     return SessionHello(
-      processID: 4242, workingDirectory: "/work/`whoami`", environment: environment,
-      recordsPath: "/records", configurationPath: "/config.toml", build: "sha-hostile",
+      processID: 4242,
+      workingDirectory: "/work/`whoami`",
+      environment: environment,
+      recordsPath: "/records",
+      configurationPath: "/config.toml",
+      build: "sha-hostile",
       executablePath: "/opt/'cowork'",
     )
   }

@@ -11,8 +11,13 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public var ending: Ending?
 
   public init(
-    id: DispatchID, backend: String, intent: String, origin: Origin, startedAt: Date,
-    continuation: String? = nil, ending: Ending? = nil,
+    id: DispatchID,
+    backend: String,
+    intent: String,
+    origin: Origin,
+    startedAt: Date,
+    continuation: String? = nil,
+    ending: Ending? = nil,
   ) {
     self.id = id
     self.backend = backend

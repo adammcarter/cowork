@@ -39,8 +39,11 @@ public struct InvocationBuilder: InvocationBuilding {
       stdinTask = request.task
     }
     return Invocation(
-      executable: Self.expandingHome(row.executable), arguments: arguments,
-      workingDirectory: workingDirectory, stdinTask: stdinTask, standingFile: standingFile,
+      executable: Self.expandingHome(row.executable),
+      arguments: arguments,
+      workingDirectory: workingDirectory,
+      stdinTask: stdinTask,
+      standingFile: standingFile,
     )
   }
 

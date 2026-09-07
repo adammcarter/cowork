@@ -19,8 +19,13 @@ public struct LaunchRequest: Sendable, Codable {
   public let workspaceProvisioned: Bool
 
   public init(
-    id: DispatchID, intent: String, origin: Origin, invocation: InvocationRequest,
-    provider: String? = nil, toolServers: [ToolServerRequest] = [], standingText: String? = nil,
+    id: DispatchID,
+    intent: String,
+    origin: Origin,
+    invocation: InvocationRequest,
+    provider: String? = nil,
+    toolServers: [ToolServerRequest] = [],
+    standingText: String? = nil,
     workspaceProvisioned: Bool = false,
   ) {
     self.id = id

@@ -18,7 +18,8 @@ public actor SocketAcceptor: Accepting {
   private var letGone = false
 
   public init(
-    at address: SocketAddress, over listening: any Listening,
+    at address: SocketAddress,
+    over listening: any Listening,
     writes: @escaping @Sendable () -> any Serialising = { WriteTurns() },
   ) {
     self.address = address

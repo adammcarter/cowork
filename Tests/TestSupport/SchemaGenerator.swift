@@ -39,7 +39,10 @@ public struct SchemaGenerator {
   }
 
   private mutating func table(
-    named name: String, keyed: String, kind: TableKind = .single, depth: Int = 0,
+    named name: String,
+    keyed: String,
+    kind: TableKind = .single,
+    depth: Int = 0,
     subtables: [Table] = [],
   ) -> Table {
     let count = Int.random(in: 1 ... 6, using: &random)
