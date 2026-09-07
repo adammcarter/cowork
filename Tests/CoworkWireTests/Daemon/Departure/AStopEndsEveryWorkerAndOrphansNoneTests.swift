@@ -27,6 +27,12 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
   func `every worker is ended, the way in is let go, and the daemon departs stopped`(
     adopter: Adopter,
   ) async throws {
+    // Under a debugger a real SIGTERM is the debugger's to catch, and it stops
+    // the run on it whatever this process would do. The fake proves the rule;
+    // the real adopter is proved by `swift test`, where nothing intercepts.
+    if adopter == .real, Debugger.isAttached {
+      return
+    }
     // Ignored up front in the real case: a stop that arrived before the watch
     // existed would kill the test runner outright, which is the very failure
     // this seam is here to end.
