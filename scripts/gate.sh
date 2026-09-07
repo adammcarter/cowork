@@ -52,7 +52,7 @@ fi
 # their bindings; a repo with none has nothing to check yet, and says so.
 if command -v uc >/dev/null 2>&1 && compgen -G "use-cases/*/*.yml" >/dev/null; then
   check "use-cases validate" uc matrix validate --json
-  check "use-cases scan" uc scan --json
+  check "use-cases scan" scripts/matrix-proven.sh
 else
   skip "use-cases" "no rows yet"
 fi
