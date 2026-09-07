@@ -7,9 +7,8 @@ public struct HeldDispatch: Sendable {
   /// The lineage root of the session that started it. Work belongs to the
   /// SESSION, not to whichever connection happened to start it.
   public let session: String
-  /// Nothing to signal for a worker inherited from a daemon that is gone: its
-  /// record is all this one has of it, and an ending written there is the only
-  /// thing this daemon can honestly do for it.
+  /// A launch or adoption handle. Nil only while reserving a launch or for a
+  /// legacy record written without a process identity.
   public let handle: (any LaunchHandle)?
 
   public init(id: DispatchID, session: String, handle: (any LaunchHandle)? = nil) {

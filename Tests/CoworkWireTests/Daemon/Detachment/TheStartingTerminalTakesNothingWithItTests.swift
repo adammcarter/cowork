@@ -1,4 +1,6 @@
 //: @use-case:daemon.detachment.the_starting_terminal_takes_nothing_with_it
+import Darwin
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkWire
@@ -9,6 +11,26 @@ import TestSupport
 /// in that terminal's session to take.
 @Suite("daemon.detachment.the_starting_terminal_takes_nothing_with_it")
 struct TheStartingTerminalTakesNothingWithItTests {
+  @Test func `setsid refusal is a startup failure before admission`() async throws {
+    try #require(getpgrp() == getpid(), "this runner already leads its process group")
+    try #require(getsid(0) != getpid(), "a process group leader is not a session leader")
+    let stage = try DaemonStage()
+    let rig = DaemonRig(
+      stage: stage,
+      detaching: Detacher(leavingFor: FileManager.default.currentDirectoryPath),
+    )
+    let (task, departed) = rig.start()
+    #expect(await eventually(within: .milliseconds(200)) { await departed.hasGone })
+    if case let .refused(message, status) = await departed.departure {
+      #expect(message.contains("session"))
+      #expect(status != 0)
+    } else {
+      Issue.record("setsid EPERM must refuse startup")
+    }
+    #expect(await stage.journal.noted("list") == false, "no adoption after failed detach")
+    await rig.stop(task)
+  }
+
   @Test func `nothing the daemon holds was started before it left the starting session`()
     async throws
   {

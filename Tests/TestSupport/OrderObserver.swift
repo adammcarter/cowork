@@ -35,6 +35,10 @@ public actor OrderObserver: RecordStoring, OutputStoring {
     )
   }
 
+  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.recordProcess(pid, for: id)
+  }
+
   public func list() async throws(RecordStoreFailure) -> [Record] {
     await records.list()
   }

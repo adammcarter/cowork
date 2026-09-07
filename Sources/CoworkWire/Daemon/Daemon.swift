@@ -25,6 +25,8 @@ public struct Daemon: Sendable {
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
 
+  private let lease = ServingLease()
+  private let ownership: DispatchOwnership
   private let configurationPath: String
   private let recordsPath: String
   private let build: String
@@ -66,6 +68,7 @@ public struct Daemon: Sendable {
     watchingEvery: Duration = .milliseconds(250),
   ) {
     attachments = Attachments()
+    ownership = DispatchOwnership(root: recordsPath, locking: locking)
     self.configurationPath = configurationPath
     self.recordsPath = recordsPath
     self.build = build
@@ -83,9 +86,11 @@ public struct Daemon: Sendable {
     self.keeping = keeping
     self.watchingEvery = watchingEvery
   }
+}
 
+public extension Daemon {
   /// The whole life of the daemon. Returns when it has gone, and says why.
-  public func run() async -> Departure {
+  func run() async -> Departure {
     let paths = DaemonPaths(configuration: configurationPath)
     /// THE LOCK FIRST, before anything expensive and before anything a second
     /// cowork would have to undo. Losing the race is not a failure: it means
@@ -101,43 +106,91 @@ public struct Daemon: Sendable {
       return .refused(message: refusal.description, status: 74)
     }
 
+    do {
+      let rootLock = try await locking.takeOwnership(
+        at: URL(filePath: recordsPath).appending(path: ".serving").path(),
+      )
+      await lease.hold(configuration: held, records: rootLock)
+    } catch {
+      await held.release()
+      if case .alreadyServed = error {
+        return .alreadyServed
+      }
+      return .refused(message: error.description, status: 74)
+    }
+
     /// Only now, because a cowork that lost the race must never leave a note
     /// behind claiming to be the one serving.
     do {
       _ = try await detaching.detach(recordingServingProcessAt: paths.servingProcess)
     } catch let refusal {
-      await held.release()
+      await lease.surrender(accepting)
       return .refused(message: refusal.description, status: 74)
     }
 
     do {
       try await lastGood.establish()
     } catch let fault {
-      await held.release()
+      await lease.surrender(accepting)
       return .refused(message: "cowork: \(fault.description)", status: 78)
     }
 
-    await inherit()
+    do {
+      try await inherit()
+    } catch {
+      await ownership.releaseAll()
+      await lease.surrender(accepting)
+      return .refused(message: error.description, status: 74)
+    }
     await sweepByAge()
 
     let departure = await serve()
-    await held.release()
+    await lease.surrender(accepting)
+    await ownership.releaseAll()
     return departure
   }
+}
 
+private extension Daemon {
   /// THE WORKERS THIS DAEMON INHERITED.
   ///
-  /// It holds the lock, so nothing else is serving this records root — which
-  /// makes every record that still reads running the work of a cowork that is
-  /// gone, and this one's to finish. Taken on BEFORE the first session may
+  /// It holds both serving locks. A per-record claim distinguishes an abandoned
+  /// worker from one still owned by a retiring predecessor. Only abandoned
+  /// claims are inherited; the predecessor keeps settling its own workers. Taken on BEFORE the first session may
   /// attach and before the retirement watch can run, so a daemon asked to
   /// retire before anybody connects still counts the worker it adopted. A
   /// daemon that retired out from under an inherited worker would be killing
   /// work that had just survived one death.
-  private func inherit() async {
+  private func inherit() async throws(LockRefusal) {
     guard let running = try? await records.running() else { return }
     for record in running {
-      await attachments.take(HeldDispatch(id: record.id, session: record.origin.session))
+      do { try await ownership.claim(record.id) } catch {
+        if case .alreadyServed = error {
+          continue
+        }
+        throw error
+      }
+      let handle: (any LaunchHandle)?
+      if let pid = record.pid, pid > 1 {
+        let adopted = AdoptedLaunch(
+          record: record,
+          pid: pid,
+          records: records,
+          observing: Readiness.shared,
+        )
+        await adopted.follow()
+        handle = adopted
+      } else {
+        handle = nil
+      }
+      await attachments.take(HeldDispatch(
+        id: record.id,
+        session: record.origin.session,
+        handle: handle,
+      ))
+      if let handle {
+        Task { await finish(handle) }
+      }
     }
   }
 
@@ -162,10 +215,12 @@ public struct Daemon: Sendable {
 
     let stopping = Task {
       for await _ in await signals.stops() {
+        guard !Task.isCancelled else { break }
         /// What the sessions reach goes FIRST, so a session that connects
         /// while the drain runs finds nothing rather than attaching to a
         /// daemon on its way out.
-        await accepting.release()
+        await attachments.beginStop()
+        await lease.surrender(accepting)
         await saying.yield(drain(because: "cowork was stopped"))
         break
       }
@@ -173,6 +228,11 @@ public struct Daemon: Sendable {
     let watching = Task {
       while !Task.isCancelled {
         try? await clock.sleep(for: watchingEvery)
+        guard !Task.isCancelled else { break }
+        if await attachments.stopping {
+          await stopping.value
+          break
+        }
         await reapEnded()
         guard await attachments.mayLeave else { continue }
         await saying.yield(.retired(attachments.retiring ?? "asked to"))
@@ -180,7 +240,12 @@ public struct Daemon: Sendable {
       }
     }
     let serving = Task {
-      for await connection in await accepting.arrivals() {
+      let arrivals = await accepting.arrivals()
+      if let refusal = await accepting.refusal {
+        saying.yield(.refused(message: refusal.description, status: 74))
+        return
+      }
+      for await connection in arrivals {
         /// Every session on its own task, so a connection that never says who
         /// it is holds up nobody else.
         Task { await serve(connection) }
@@ -192,25 +257,40 @@ public struct Daemon: Sendable {
       departure = first
       break
     }
-    stopping.cancel()
+    departure = await join(stopping, before: departure)
     watching.cancel()
     serving.cancel()
     return departure
   }
 
+  func join(_ stopping: Task<Void, Never>, before departure: Departure) async -> Departure {
+    if await !attachments.stopping {
+      stopping.cancel()
+    }
+    await stopping.value
+    // The stop owns departure — but a refused drain is not a stop that happened,
+    // and saying "stopped" over it would claim workers were ended that were not.
+    if case .refused = departure {
+      return departure
+    }
+    return await attachments.stopping ? .stopped : departure
+  }
+
   /// The dispatches whose records have since ended, let go on the same tick.
   ///
-  /// Nothing else would ever notice an INHERITED worker finishing: this daemon
-  /// holds its record and no handle, and the connection that would have
-  /// watched it left with a cowork that is gone. Without this the daemon waits
-  /// forever for a worker that finished an hour ago.
+  /// Legacy records have no process identity and can only be reconciled from
+  /// their durable endings. Pending launches and an active stop are excluded:
+  /// a stop writes endings before signalling, so a record is not proof of exit.
   private func reapEnded() async {
+    guard await !attachments.stopping else { return }
     guard let all = try? await records.list() else { return }
     let ended = Set(all.filter { $0.ending != nil }.map(\.id))
     for dispatch in await attachments.everything
       where dispatch.handle == nil && ended.contains(dispatch.id)
     {
-      await attachments.finished(dispatch.id)
+      guard await !attachments.stopping,
+            await !attachments.isLaunching(dispatch.id) else { continue }
+      await finished(dispatch.id)
     }
   }
 
@@ -281,7 +361,7 @@ public struct Daemon: Sendable {
       for: source, credentials: credentials(for: hello),
     )
     for await ask in await connection.asks() {
-      await answer(ask, from: hello, through: launcher)
+      await answer(ask, from: hello, through: launcher, on: connection)
     }
     /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
     /// running, still holding the pipes, and a reconnect is a hang-up followed
@@ -315,7 +395,7 @@ public struct Daemon: Sendable {
     /// starts the new build the moment the way in is free, and this daemon
     /// drains off to one side. Before this, a retiring daemon held the way in
     /// for as long as its longest worker and refused everybody meanwhile.
-    await accepting.release()
+    await lease.surrender(accepting)
     let live = await attachments.liveCount
     await connection.say(.retiring(reason: live == 0
         ? "a newer cowork is installed and this one has nothing left to finish"
@@ -325,19 +405,26 @@ public struct Daemon: Sendable {
   }
 
   private func answer(
-    _ ask: SessionAsk, from hello: SessionHello, through launcher: any Launching,
+    _ ask: SessionAsk,
+    from hello: SessionHello,
+    through launcher: any Launching,
+    on connection: any SessionConnection,
   ) async {
     switch ask {
     case let .start(request, row):
-      await start(request, as: row, from: hello, through: launcher)
+      await start(request, as: row, from: hello, through: launcher, on: connection)
     case let .cancel(id):
       /// A session may only cancel work of its own. Nothing is said back about
       /// somebody else's: it is not this session's to know about.
       guard let held = await attachments.holding(id),
             held.session == hello.origin.session else { return }
-      await held.handle?.cancel()
-      if let handle = held.handle {
+      await attachments.launchComplete(id)
+      guard let ready = await attachments.holding(id) else { return }
+      await ready.handle?.cancel()
+      if let handle = ready.handle {
         await finish(handle)
+      } else {
+        await finished(id)
       }
     }
   }
@@ -347,16 +434,28 @@ public struct Daemon: Sendable {
     as row: String,
     from hello: SessionHello,
     through launcher: any Launching,
+    on connection: any SessionConnection,
   ) async {
-    /// A retiring daemon takes no new work. The whole point of retiring is
-    /// that it ends.
-    guard await attachments.retiring == nil else { return }
     let session = hello.origin.session
-    guard let handle = try? await launcher.launch(stamp(request, with: hello), as: row) else {
+    if let refusal = await attachments.reserve(request.id, session: session) {
+      await connection.say(.refused(message: refusal, status: 75))
       return
     }
-    await attachments.take(HeldDispatch(id: request.id, session: session, handle: handle))
-    Task { await finish(handle) }
+    do {
+      try await ownership.claim(request.id)
+      let handle = try await launcher.launch(stamp(request, with: hello), as: row)
+      await attachments.launched(HeldDispatch(id: request.id, session: session, handle: handle))
+      Task { await finish(handle) }
+    } catch {
+      await ownership.release(request.id)
+      await attachments.launchRefused(request.id)
+      await connection.say(.refused(message: "cowork launch refused: \(error)", status: 75))
+    }
+  }
+
+  private func finished(_ id: DispatchID) async {
+    await ownership.release(id)
+    await attachments.finished(id)
   }
 
   /// What the session SAID, over anything the request states for itself. A
@@ -407,6 +506,7 @@ private extension Daemon {
   /// a worker that wedges on the way out must not leave the ones behind it
   /// unclaimed.
   private func drain(because reason: String) async -> Departure {
+    await attachments.launchesComplete()
     await attachments.beginDrain()
     let holding = await attachments.everything
     let now = await wall.date
@@ -430,7 +530,7 @@ private extension Daemon {
       if let handle = dispatch.handle {
         await finish(handle)
       } else {
-        await attachments.finished(dispatch.id)
+        await finished(dispatch.id)
       }
     }
     if let fault = await attachments.settlementFault {
@@ -442,7 +542,9 @@ private extension Daemon {
   private func finish(_ handle: any LaunchHandle) async {
     do {
       _ = try await handle.settled()
-      await attachments.finished(handle.id)
+      // The stop owns claims until every cancellation has finished.
+      guard await !attachments.stopping else { return }
+      await finished(handle.id)
     } catch {
       await attachments.faulted(handle.id, with: error)
     }

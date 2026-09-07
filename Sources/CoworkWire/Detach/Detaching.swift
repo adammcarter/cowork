@@ -8,7 +8,7 @@
 public protocol Detaching: Sendable {
   /// A session of its own, so the terminal that started the daemon cannot kill
   /// it. Answers the session the process is in afterwards.
-  func takeOwnSession() async -> Int32
+  func takeOwnSession() async throws(DetachRefusal) -> Int32
   /// Leaves the directory it was started in for one nothing will remove. The
   /// daemon's own working directory means nothing here: every session states
   /// its own. Answers where it is now.
@@ -27,7 +27,7 @@ public extension Detaching {
   /// daemon and everything it holds. Then the directory. The note saying who is
   /// serving comes last, because it is only true once the other two are done.
   func detach(recordingServingProcessAt path: String) async throws(DetachRefusal) -> Detachment {
-    let session = await takeOwnSession()
+    let session = try await takeOwnSession()
     let directory = await leaveStartingDirectory()
     let process = try await recordServingProcess(at: path)
     return Detachment(session: session, workingDirectory: directory, servingProcess: process)

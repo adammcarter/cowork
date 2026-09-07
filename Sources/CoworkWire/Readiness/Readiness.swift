@@ -12,7 +12,7 @@ import Darwin
 /// That thread is THE exception to the rule that there are no threads here,
 /// and it is the only one: nothing runs on it but the wait itself, and every
 /// event it sees is handed straight back to the actor.
-public actor Readiness {
+public actor Readiness: ProcessObserving {
   public static let shared = Readiness()
 
   /// One wait, parked. Found again by the TOKEN the kernel hands back, never by
@@ -31,6 +31,7 @@ public actor Readiness {
     let token: UInt64
     let filter: Int16
     let ident: UInt64
+    let data: Int64
   }
 
   /// What the loop's thread is handed: the queue to wait on, and who to tell.
@@ -68,6 +69,13 @@ public actor Readiness {
   /// Suspends until there is room to write, or this waiter is forgotten.
   public func writable(_ descriptor: Int32, as waiter: Waiter) async -> Ready {
     await wait(descriptor, Int16(EVFILT_WRITE), waiter)
+  }
+
+  /// One NOTE_EXIT registration, consumed by the same kernel loop as sockets.
+  /// ESRCH means it exited before registration; no exit status can be recovered.
+  public func exit(of pid: Int32, as waiter: Waiter) async -> Ready {
+    guard pid > 1 else { return .abandoned }
+    return await wait(pid, Int16(EVFILT_PROC), waiter)
   }
 
   /// Ends this waiter's waits as `.abandoned`, now and for any it asks for
@@ -135,7 +143,8 @@ public actor Readiness {
     // Multiple subscribers share ONE knote, because EV_ADD replaces its udata.
     // Match the descriptor's identity as well as its number and filter: a new
     // socket on a reused number must never join or wake an old registration.
-    let existing = registrations.first { $0.value.matches(descriptor, filter) }?.key
+    let existing = filter == Int16(EVFILT_PROC)
+      ? nil : registrations.first { $0.value.matches(descriptor, filter) }?.key
     let registration = existing ?? token
     return await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Ready, Never>) in
@@ -145,12 +154,17 @@ public actor Readiness {
           continuation: continuation,
         )
         guard existing == nil else { return }
-        registrations[registration] = ReadinessRegistration(descriptor: descriptor, filter: filter)
+        if filter != Int16(EVFILT_PROC) {
+          registrations[registration] = ReadinessRegistration(
+            descriptor: descriptor,
+            filter: filter,
+          )
+        }
         var event = kevent64_s(
           ident: UInt64(descriptor),
           filter: filter,
           flags: UInt16(EV_ADD | EV_ENABLE | EV_ONESHOT),
-          fflags: 0,
+          fflags: filter == Int16(EVFILT_PROC) ? NOTE_EXIT | UInt32(NOTE_EXITSTATUS) : 0,
           data: 0,
           udata: token,
           ext: (0, 0),
@@ -159,7 +173,9 @@ public actor Readiness {
         /// becomes ready — is not a wait that ends; it is a wait nobody should
         /// be in, and it is answered at once.
         if kevent64(queue, &event, 1, nil, 0, 0, nil) < 0 {
-          resume(token, with: .abandoned)
+          let outcome: Ready = filter == Int16(EVFILT_PROC) && errno == ESRCH
+            ? .exited(status: nil) : .abandoned
+          resume(token, with: outcome)
         }
       }
     } onCancel: {
@@ -205,6 +221,9 @@ public actor Readiness {
         for continuation in signalled[Int32(event.ident)]?.values ?? [:].values {
           continuation.yield(())
         }
+      } else if event.filter == Int16(EVFILT_PROC) {
+        // A process exit has exactly one waiter and shares no registration.
+        resume(event.token, with: .exited(status: Int32(truncatingIfNeeded: event.data)))
       } else {
         // The event's unique registration, never the descriptor number.
         resumeRegistration(event.token)
@@ -246,6 +265,7 @@ public actor Readiness {
         token: $0.udata,
         filter: $0.filter,
         ident: $0.ident,
+        data: $0.data,
       ) }
       guard let owner = context.owner else { break }
       Task { await owner.fired(fired) }

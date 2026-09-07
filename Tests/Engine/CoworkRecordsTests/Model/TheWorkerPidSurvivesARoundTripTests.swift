@@ -1,0 +1,67 @@
+//: @use-case:records.model.the_worker_pid_survives_a_round_trip
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("records.model.the_worker_pid_survives_a_round_trip")
+struct TheWorkerPidSurvivesARoundTripTests {
+  @Test func `a refused pid write stops the already spawned process`() async throws {
+    let stage = LaunchStage(script: .init(lingers: .seconds(600)))
+    let launcher = Launcher(
+      configuration: ScriptedConfiguration.oneRow(),
+      records: RefusingProcessRecords(records: stage.records),
+      output: stage.output,
+      spawner: stage.spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/cowork",
+      files: stage.files,
+    )
+    do {
+      let handle = try await launcher.launch(stage.request(), as: "c")
+      Issue.record("pid persistence must refuse launch")
+      await handle.cancel()
+    } catch {
+      #expect("\(error)".contains("pid persistence refused"))
+    }
+    let process = try #require(await stage.spawner.handles.first)
+    #expect(process.stopped)
+    #expect(await stage.records.read(stage.id)?.ending != nil)
+  }
+
+  @Test func `launch persists the worker pid rather than its session pid`() async throws {
+    let stage = LaunchStage(script: .init(lingers: .seconds(600)))
+    let handle = try await stage.launch()
+    let record = try #require(await stage.records.read(stage.id))
+    let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
+      as? [String: Any])
+    let process = try #require(await stage.spawner.handles.first)
+    #expect(json["pid"] as? Int32 == process.pid)
+    let root = try TemporaryRoot()
+    let store = FileRecordStore(root: root.url)
+    try await store.create(record)
+    try await store.continueWith("resume", for: record.id)
+    try await store.end(record.id, with: Ending(state: .cancelled, at: Date()))
+    let reloaded = try #require(try await store.read(record.id))
+    let persisted = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(reloaded))
+      as? [String: Any])
+    #expect(persisted["pid"] as? Int32 == process.pid)
+    await handle.cancel()
+  }
+
+  @Test func `a legacy record without pid still decodes`() throws {
+    let record = Record(
+      id: DaemonStage.id(1),
+      backend: "c",
+      intent: "legacy",
+      origin: Origin(session: "old"),
+      startedAt: Date(timeIntervalSince1970: 0),
+    )
+    let decoded = try JSONDecoder().decode(Record.self, from: JSONEncoder().encode(record))
+    #expect(decoded == record)
+  }
+}
+
+//: @use-case:end records.model.the_worker_pid_survives_a_round_trip

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// `Locking` on a file held with `flock` for the daemon's whole life.
+/// `Locking` on a file held with `flock` for the daemon's serving tenure.
 ///
 /// The kernel releases an `flock` when the holder's last descriptor closes, and
 /// a process that died has no descriptors left — so a lock abandoned by a

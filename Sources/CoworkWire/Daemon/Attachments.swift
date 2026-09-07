@@ -20,14 +20,74 @@ public actor Attachments {
   /// on it could reason about.
   public private(set) var retiring: String?
 
+  public private(set) var stopping = false
+  private var pending: Set<DispatchID> = []
+  private var dispatchWaiters: [DispatchID: [CheckedContinuation<Void, Never>]] = [:]
+  private var launches: [CheckedContinuation<Void, Never>] = []
+
   public init() {}
+
+  /// Admission and reservation are one actor turn, before any spawning await.
+  public func reserve(_ id: DispatchID, session: String) -> String? {
+    if stopping {
+      return "cowork is stopping"
+    }
+    if let retiring {
+      return "cowork is retiring: \(retiring)"
+    }
+    guard held[id] == nil else { return "cowork already holds dispatch \(id.value)" }
+    held[id] = HeldDispatch(id: id, session: session)
+    pending.insert(id)
+    return nil
+  }
+
+  public func launched(_ dispatch: HeldDispatch) {
+    held[dispatch.id] = dispatch
+    resolved(dispatch.id)
+  }
+
+  public func launchRefused(_ id: DispatchID) {
+    held[id] = nil
+    resolved(id)
+  }
+
+  public func beginStop() {
+    stopping = true
+  }
+
+  public func launchesComplete() async {
+    guard !pending.isEmpty else { return }
+    await withCheckedContinuation { launches.append($0) }
+  }
+
+  public func launchComplete(_ id: DispatchID) async {
+    guard pending.contains(id) else { return }
+    await withCheckedContinuation { dispatchWaiters[id, default: []].append($0) }
+  }
+
+  public func isLaunching(_ id: DispatchID) -> Bool {
+    pending.contains(id)
+  }
+
+  private func resolved(_ id: DispatchID) {
+    pending.remove(id)
+    for waiter in dispatchWaiters.removeValue(forKey: id) ?? [] {
+      waiter.resume()
+    }
+    guard pending.isEmpty else { return }
+    let waiting = launches
+    launches = []
+    for waiter in waiting {
+      waiter.resume()
+    }
+  }
 
   public func take(_ dispatch: HeldDispatch) {
     held[dispatch.id] = dispatch
   }
 
   public func finished(_ id: DispatchID) {
-    guard faults[id] == nil else { return }
+    guard faults[id] == nil, !pending.contains(id) else { return }
     held[id] = nil
   }
 
@@ -77,6 +137,6 @@ public actor Attachments {
 
   /// Retired, and nothing left to finish.
   public var mayLeave: Bool {
-    retiring != nil && held.isEmpty && !draining && faults.isEmpty
+    !stopping && retiring != nil && held.isEmpty && !draining && faults.isEmpty
   }
 }

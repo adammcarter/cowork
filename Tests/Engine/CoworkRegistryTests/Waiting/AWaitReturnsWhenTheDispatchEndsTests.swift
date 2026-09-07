@@ -177,6 +177,10 @@ private extension AWaitReturnsWhenTheDispatchEndsTests {
       try await inner.continueWith(continuation, for: id)
     }
 
+    func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+      try await inner.recordProcess(pid, for: id)
+    }
+
     func list() async -> [Record] {
       await inner.list()
     }

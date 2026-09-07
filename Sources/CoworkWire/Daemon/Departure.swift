@@ -7,7 +7,8 @@ public enum Departure: Equatable, Sendable {
   /// Drained and went, because something retired it. Graceful: it waited for
   /// the last worker, however late that was.
   case retired(String)
-  /// Stopped, without waiting. Everything it held was given an ending first.
+  /// Stopped: reserved launches resolved and every held worker cancelled.
+  /// Everything it held was given an ending before the drain sent signals.
   case stopped
   /// Startup or durable shutdown was refused. This is what to print and exit with.
   case refused(message: String, status: Int32)

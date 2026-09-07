@@ -58,6 +58,10 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     try await records.end(id, with: ending)
   }
 
+  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.recordProcess(pid, for: id)
+  }
+
   public func continueWith(
     _ continuation: String,
     for id: DispatchID,

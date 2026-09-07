@@ -7,35 +7,24 @@ import TestSupport
 /// What every `Detaching` adopter must do about sessions, proven on the real
 /// detacher and the fake alike.
 ///
-/// **The one thing not proved here is `setsid` itself taking effect, and it
-/// cannot be.** Measured 2026-09-06 in this suite: the test runner is already a
-/// process group leader, so `setsid` returns EPERM and changes nothing —
-/// `getsid(0) != getpid()` afterwards. Observing it anywhere but in the process
-/// that made the call proves nothing, and `fork` is unavailable to Swift on
-/// Darwin, so there is no child to make the call in. What IS proved of the real
-/// adopter is that it reports the session it is actually in rather than the one
-/// it hoped for, which is the half that a daemon reading its own state depends
-/// on; the daemon's own rule — that it asks before it serves anybody — is
-/// proved below on the fake.
+/// The real runner may already lead its process group, so it cannot take a
+/// session. In that state the real adopter must refuse by name; a successful
+/// adopter must lead its own session, and the success assertions below all apply.
 @Suite("daemon.detachment.it_gets_a_session_of_its_own", .serialized)
 struct ItGetsASessionOfItsOwnTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case real
-    case fake
-
-    var testDescription: String {
-      "\(self)"
-    }
-  }
-
   @Test(arguments: Adopter.allCases)
-  func `it answers the session it is in, and asking twice answers the same`(
+  private func `it answers the session it is in, and asking twice answers the same`(
     adopter: Adopter,
-  ) async {
+  ) async throws {
     let stage = Stage(adopter)
+    if adopter == .real, getpgrp() == getpid(), getsid(0) != getpid() {
+      await #expect(throws: DetachRefusal.self) { try await stage.detaching.takeOwnSession() }
+      #expect(getsid(0) != getpid(), "refusal leaves the original session unchanged")
+      return
+    }
 
-    let first = await stage.detaching.takeOwnSession()
-    let second = await stage.detaching.takeOwnSession()
+    let first = try await stage.detaching.takeOwnSession()
+    let second = try await stage.detaching.takeOwnSession()
 
     #expect(first > 0)
     #expect(first == second, "twice is once")
@@ -69,6 +58,15 @@ struct ItGetsASessionOfItsOwnTests {
 // MARK: - Helpers
 
 private extension ItGetsASessionOfItsOwnTests {
+  enum Adopter: CaseIterable, CustomTestStringConvertible {
+    case real
+    case fake
+
+    var testDescription: String {
+      "\(self)"
+    }
+  }
+
   struct Stage {
     let detaching: any Detaching
     /// The session the adopter is in, judged from outside the adopter.
@@ -78,7 +76,7 @@ private extension ItGetsASessionOfItsOwnTests {
       switch adopter {
       case .real:
         detaching = Detacher()
-        sessionItIsIn = getsid(0)
+        sessionItIsIn = getpid()
       case .fake:
         detaching = RecordingDetacher(session: 4242, serving: 4242)
         sessionItIsIn = 4242

@@ -97,6 +97,12 @@ public actor FileRecordStore: RecordStoring {
     try write(record)
   }
 
+  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+    guard var record = try await read(id) else { throw .notFound(id) }
+    record.pid = pid
+    try write(record)
+  }
+
   public func list() async throws(RecordStoreFailure) -> [Record] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dispatches.path)) ?? []
     var records: [Record] = []

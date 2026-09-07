@@ -152,3 +152,81 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: daemon.singleness.a_records_root_has_one_serving_daemon
+    title: "Separate configurations cannot serve the same records root"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "Separate configurations cannot serve the same records root"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.singleness.a_records_root_has_one_serving_daemon.golden
+        kind: steps
+        steps:
+          - "Start two Daemon instances with different configurations and one real records root."
+      - id: daemon.singleness.a_records_root_has_one_serving_daemon.bad
+        kind: steps
+        steps:
+          - "The second returns alreadyServed before detach, adoption or admission."
+      - id: daemon.singleness.a_records_root_has_one_serving_daemon.edge
+        kind: steps
+        steps:
+          - "After the first releases, retry succeeds; independent records roots may serve independently."
+    observable_outcomes:
+      - "The records root is locked as well as the configuration before any adoption."
+      - "Losing either lock releases the other and returns alreadyServed by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.singleness.a_listener_failure_releases_the_daemon
+    title: "An unusable socket address is a reported startup failure"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "An unusable socket address is a reported startup failure"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.singleness.a_listener_failure_releases_the_daemon.golden
+        kind: steps
+        steps:
+          - "Occupy the socket pathname with a directory and start a Daemon using UnixListener."
+      - id: daemon.singleness.a_listener_failure_releases_the_daemon.bad
+        kind: steps
+        steps:
+          - "Read a refused departure naming the address, with failure status, within seconds."
+      - id: daemon.singleness.a_listener_failure_releases_the_daemon.edge
+        kind: steps
+        steps:
+          - "Remove the obstruction and start a second Daemon at the same configuration; both locks must be available."
+    observable_outcomes:
+      - "An acceptor exposes its startup refusal through its protocol."
+      - "Listener startup failure departs and releases every lock without a stop signal."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
