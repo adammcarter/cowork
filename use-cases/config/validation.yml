@@ -255,9 +255,14 @@ use_cases:
           - "An absolute mcp_file; a bare file; three segments; dot and dot-dot segments; a trailing slash."
           - "ftp://, a host with no scheme, a scheme with no host, empty, prose."
           - "A literal key; env: with nothing; env:lower; env:1ABC; file:/x; ENV:NAME."
+      - id: config.validation.paths_urls_and_credentials_have_a_grammar.redaction
+        kind: steps
+        steps:
+          - "Reject a pasted credential, including a short or Unicode secret, without storing its literal in the refusal or rendering it in diagnostics."
     observable_outcomes:
-      - "Each is refused with its grammar in the message and the value found."
+      - "Each is refused with its grammar in the message and the value found, except credentials which expose only their length."
       - ".grok/config.toml, https://api.example.com and env:NVIDIA_API_KEY are accepted."
+      - "A rejected credential is represented only by its character count; path and reference grammar remain actionable."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -40,6 +40,9 @@ public struct ToolServerResolver: ToolServerResolving {
       guard let declaration = declared[request.name] else { throw .notDeclared(request.name) }
       var environment = filler.fill(declaration.environment, with: values)
       for (name, value) in request.environment.sorted(by: { $0.key < $1.key }) {
+        guard name.wholeMatch(of: /[A-Z_][A-Z0-9_]*/) != nil else {
+          throw .invalidOverride(server: request.name, variable: name)
+        }
         guard !ProtectedVariables.isProtected(name) else {
           throw .protectedOverride(server: request.name, variable: name)
         }
@@ -72,7 +75,7 @@ public struct ToolServerResolver: ToolServerResolving {
   private func flagArguments(
     _ servers: [ResolvedToolServer], row: any CLIDescribing, values: TokenValues,
   ) -> [String] {
-    var arguments = row.mcpArgs ?? []
+    var arguments = filler.fill(row.mcpArgs ?? [], with: values)
     for server in servers {
       var perServer = values
       perServer[.mcpName] = server.name

@@ -1,4 +1,5 @@
 //: @use-case:wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed
+import Synchronization
 import Testing
 import TestSupport
 @testable import CoworkWire
@@ -10,6 +11,40 @@ import TestSupport
 /// letting go waits for the reader to stop, and only then closes.
 @Suite("wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed")
 struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
+  @Test func `each overlapping letGo waits until the reader has left`() async {
+    for _ in 0 ..< 100 {
+      let pair = SocketPair()
+      let channel = DescriptorChannel(descriptor: pair.mine)
+      _ = await channel.bytes()
+      await withTaskGroup(of: Void.self) { group in
+        for _ in 0 ..< 2 {
+          group.addTask {
+            await channel.letGo()
+            #expect(await channel.readerHasStopped)
+          }
+        }
+      }
+    }
+  }
+
+  @Test func `each overlapping session close waits for the underlying release`() async {
+    let channel = HeldRelease()
+    let session = SocketSession(over: channel)
+    let first = Task { await session.close() }
+    #expect(await eventually { await channel.started })
+    let finished = Mutex(false)
+    let second = Task {
+      await session.close()
+      finished.withLock { $0 = true }
+    }
+    try? await Task.sleep(for: .milliseconds(40))
+    #expect(!finished.withLock { $0 })
+    await channel.finish()
+    await first.value
+    await second.value
+    #expect(await channel.releases == 1)
+  }
+
   @Test func `when letting go returns, the reader has stopped`() async {
     let pair = SocketPair()
     let channel = DescriptorChannel(descriptor: pair.mine, owning: true)
@@ -60,6 +95,36 @@ struct ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
       await new.theySay(said)
 
       #expect(new.everythingWaiting(on: new.mine) == said, "every byte reached its owner")
+    }
+  }
+}
+
+private extension ALetGoChannelHasStoppedReadingBeforeItsNumberIsFreedTests {
+  actor HeldRelease: ByteChannel {
+    var started = false
+    var releases = 0
+    private var held: CheckedContinuation<Void, Never>?
+
+    func bytes() -> AsyncStream<[UInt8]> {
+      AsyncStream { $0.finish() }
+    }
+
+    func push(_ bytes: ArraySlice<UInt8>) throws(WireFault) -> Int {
+      bytes.count
+    }
+
+    func waitForRoom() async {}
+    func letGo() async {
+      releases += 1
+      await withCheckedContinuation {
+        held = $0
+        started = true
+      }
+    }
+
+    func finish() {
+      held?.resume()
+      held = nil
     }
   }
 }

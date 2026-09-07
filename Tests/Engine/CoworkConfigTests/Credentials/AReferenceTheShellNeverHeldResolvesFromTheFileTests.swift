@@ -11,7 +11,7 @@ struct AReferenceTheShellNeverHeldResolvesFromTheFileTests {
     let stage = try CredentialFileStage()
     let file = try stage.env("NVIDIA_API_KEY=nv-123\n")
     let resolved = ResolvedCredentials(file: file, environment: [:])
-    #expect(resolved.value(for: stage.reference("NVIDIA_API_KEY")) == "nv-123")
+    #expect(try resolved.value(for: stage.reference("NVIDIA_API_KEY")) == "nv-123")
   }
 
   @Test(arguments: [
@@ -27,7 +27,7 @@ struct AReferenceTheShellNeverHeldResolvesFromTheFileTests {
     let stage = try CredentialFileStage()
     let file = try stage.env("OTHER=x\n")
     #expect(try file.value(for: stage.reference("MISSING")) == nil)
-    #expect(ResolvedCredentials(file: file, environment: [:])
+    #expect(try ResolvedCredentials(file: file, environment: [:])
       .value(for: stage.reference("MISSING")) == nil)
   }
 
@@ -35,7 +35,7 @@ struct AReferenceTheShellNeverHeldResolvesFromTheFileTests {
     let stage = try CredentialFileStage()
     let file = try stage.env("OTHER=x\n")
     let resolved = ResolvedCredentials(file: file, environment: ["FROM_SHELL": "s"])
-    #expect(resolved.value(for: stage.reference("FROM_SHELL")) == "s")
+    #expect(try resolved.value(for: stage.reference("FROM_SHELL")) == "s")
   }
 }
 

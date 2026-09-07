@@ -20,7 +20,7 @@ public actor SocketSession: SessionConnection {
   private var asking: CheckedContinuation<Framed?, Never>?
   private var reading = false
   private var hungUp = false
-  private var closed = false
+  private var closing: Task<Void, Never>?
 
   public init(over channel: any ByteChannel, through writes: any Serialising = WriteTurns()) {
     self.channel = channel
@@ -75,9 +75,13 @@ public actor SocketSession: SessionConnection {
   }
 
   public func close() async {
-    guard !closed else { return }
-    closed = true
-    await channel.letGo()
+    if let closing {
+      await closing.value
+      return
+    }
+    let close = Task { await channel.letGo() }
+    closing = close
+    await close.value
   }
 
   /// The next thing this connection said, whole — from ONE reader, so the

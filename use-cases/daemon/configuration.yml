@@ -30,10 +30,15 @@ use_cases:
         kind: steps
         steps:
           - "Twenty sessions attach at once against a file that changes under them."
+      - id: daemon.configuration.the_file_is_reread_for_every_session.version
+        kind: steps
+        steps:
+          - "Read schema = 9 through default ConfigurationFile and V1Loader, also with unrelated malformed schema-one fields."
     observable_outcomes:
       - "The file is read once per attaching session and never cached across two."
       - "The second session's workers are built from the edited file; the first session's are not disturbed by it."
       - "Twenty sessions attaching at once produce twenty reads and no lost session."
+      - "Unknown versions are refused by number alone before any schema-one rules run."
     host_applicability:
       - host_surface: claude.cli
         supported: true

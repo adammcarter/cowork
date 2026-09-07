@@ -141,10 +141,15 @@ use_cases:
         kind: steps
         steps:
           - "Exactly at the ceiling; one byte under; a line at the ceiling followed by a valid one."
+      - id: wire.framing.a_line_beyond_the_ceiling_is_refused.suffix
+        kind: steps
+        steps:
+          - "Feed 4,194,305 x bytes in read-sized chunks, then encoded SessionAsk.cancel(id) and newline without a newline between garbage and JSON; follow with a separate valid line."
     observable_outcomes:
       - "A line past the ceiling is refused by name, saying how many bytes were pending."
       - "Nothing is held after the refusal: the buffer is dropped rather than grown."
       - "A line exactly at the ceiling is a message; one byte more is a refusal."
+      - "Exactly one refusal per oversized line; discard all remaining bytes through its newline across arrivals; the suffix is never a message and the next line survives."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -10,4 +10,6 @@ public enum ToolServerRefusal: Error, Equatable, Sendable {
   case fileNeedsAProvisionedWorkspace(file: String)
   /// An override of a variable that would change how the server itself runs.
   case protectedOverride(server: String, variable: String)
+  /// Overrides are bare ASCII UPPER_SNAKE identifiers, never serialized syntax.
+  case invalidOverride(server: String, variable: String)
 }

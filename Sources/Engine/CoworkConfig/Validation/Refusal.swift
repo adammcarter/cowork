@@ -13,7 +13,7 @@ public enum Refusal: Equatable, Sendable {
   case notOneOf(at: String, found: String, allowed: [String])
   case notARelativePath(at: String, found: String)
   case notAURL(at: String, found: String)
-  case notACredentialReference(at: String, found: String)
+  case notACredentialReference(at: String, length: Int)
   case unknownIdentifier(at: String, found: String, in: String)
   // Rules the shape cannot see, found when a checked document is loaded.
   /// A list that must carry a token does not: `model_args` without `{model}`.
@@ -29,6 +29,10 @@ public enum Refusal: Equatable, Sendable {
   case notPositive(at: String, found: Int)
   /// An environment entry that would change how the program itself runs.
   case protectedVariable(at: String)
+  /// A credential reference cannot select a process-control variable either.
+  case protectedCredential(at: String, variable: String)
+  /// Configuration env tables hold ordinary literals, never inline secrets.
+  case literalSecret(at: String)
 
   /// The dotted path this refusal is about; empty for the file as a whole.
   public var path: String {
@@ -41,7 +45,8 @@ public enum Refusal: Equatable, Sendable {
          let .notACredentialReference(at: path, _), let .unknownIdentifier(at: path, _, _),
          let .tokenMissing(at: path, _), let .taskNotAWholeArgument(at: path),
          let .requires(at: path, _), let .conflicts(at: path, _), let .notPositive(at: path, _),
-         let .protectedVariable(at: path):
+         let .protectedVariable(at: path), let .protectedCredential(at: path, _),
+         let .literalSecret(at: path):
       path
     }
   }
@@ -68,9 +73,9 @@ public enum Refusal: Equatable, Sendable {
         + "`.grok/config.toml`; it is `\(found)`."
     case let .notAURL(at: path, found):
       "`\(path)` must be an http or https URL with a host; it is `\(found)`."
-    case let .notACredentialReference(at: path, found):
+    case let .notACredentialReference(at: path, length):
       "`\(path)` must name where a secret lives, like `env:MY_API_KEY`, never the secret; "
-        + "it is `\(found)`."
+        + "the rejected value has \(length) characters."
     case let .unknownIdentifier(at: path, found, table):
       "`\(path)` names `\(found)`, which is not declared under `[\(table)]`."
     case let .tokenMissing(at: path, token):
@@ -83,6 +88,10 @@ public enum Refusal: Equatable, Sendable {
       "`\(path)` cannot be set together with `\(with)`."
     case let .notPositive(at: path, found):
       "`\(path)` must be greater than zero; it is \(found)."
+    case let .protectedCredential(at: path, variable):
+      "`\(path)` names protected variable `\(variable)`, which cowork refuses to set."
+    case let .literalSecret(at: path):
+      "`\(path)` looks like a credential; use a reference instead."
     case let .protectedVariable(at: path):
       "`\(path)` would change how the program itself runs, and cowork refuses to set it."
     }

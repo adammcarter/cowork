@@ -121,8 +121,13 @@ use_cases:
         kind: steps
         steps:
           - "Resolve with a model value."
+      - id: workers.tool_servers.tokens_fill_args_and_env_but_never_the_command.launch
+        kind: steps
+        steps:
+          - "Launch with command {model}, args and env containing values with token text; inspect the final spawned argv, with and without mcp_args."
     observable_outcomes:
       - "{model} in args and env is filled; the command is unchanged."
+      - "The final server flags equal the resolver output with only {mcp_config} filled; a command and inserted token text stay verbatim."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -155,8 +160,13 @@ use_cases:
         kind: steps
         steps:
           - "Override PATH, HOME, DYLD_INSERT_LIBRARIES, LD_PRELOAD."
+      - id: workers.tool_servers.a_dispatchs_override_applies_except_to_protected_names.grammar
+        kind: steps
+        steps:
+          - "Override keys must match ASCII [A-Z_][A-Z0-9_]*; refuse quotes, dots, whitespace, hyphens, digits first, empty strings and non-ASCII letters, for flag, JSON and TOML handovers."
     observable_outcomes:
       - "The override lands, filled; each protected override is refused naming the server and the variable."
+      - "Invalid override keys are refused naming the server and variable before rendering."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -224,9 +234,14 @@ use_cases:
         kind: steps
         steps:
           - "Every hostile value survives both shapes and round-trips through the TOML reader."
+      - id: workers.tool_servers.a_file_row_gets_a_file_in_its_provisioned_workspace.keys
+        kind: steps
+        steps:
+          - "Render TOML directly with hostile server names and env keys including quoted PATH, dots, brackets and newlines; parse it back."
     observable_outcomes:
       - "The JSON holds mcpServers with worker and the named server; the TOML is one table per server with enabled and an env table."
       - "Without a provisioned workspace the refusal names the file."
+      - "Every serialized key retains its exact spelling and table position; no key is reinterpreted as TOML syntax."
     host_applicability:
       - host_surface: claude.cli
         supported: true

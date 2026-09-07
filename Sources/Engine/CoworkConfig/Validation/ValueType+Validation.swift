@@ -41,7 +41,7 @@ extension ValueType {
     case .url where !Self.isURL(text):
       [.notAURL(at: path, found: text)]
     case .credentialReference where !Self.isCredentialReference(text):
-      [.notACredentialReference(at: path, found: text)]
+      [.notACredentialReference(at: path, length: text.count)]
     default:
       []
     }

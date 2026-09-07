@@ -34,20 +34,26 @@ public enum ToolServerDocument {
   private static func toml(_ servers: [ResolvedToolServer]) -> String {
     var lines: [String] = []
     for server in servers {
-      lines.append("[mcp_servers.\(server.name)]")
+      lines.append("[mcp_servers.\(tomlKey(server.name))]")
       lines.append("command = \(tomlString(server.command))")
       lines.append("args = \(tomlArray(server.args))")
       lines.append("enabled = true")
       if !server.environment.isEmpty {
         lines.append("")
-        lines.append("[mcp_servers.\(server.name).env]")
+        lines.append("[mcp_servers.\(tomlKey(server.name)).env]")
         for (name, value) in server.environment.sorted(by: { $0.key < $1.key }) {
-          lines.append("\(name) = \(tomlString(value))")
+          lines.append("\(tomlKey(name)) = \(tomlString(value))")
         }
       }
       lines.append("")
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// Safe bare keys stay readable; every other key is a quoted string so
+  /// dots, quotes, brackets and line breaks retain their identity as data.
+  private static func tomlKey(_ name: String) -> String {
+    name.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil ? name : tomlString(name)
   }
 
   /// A TOML basic string: quoted, with every character that needs it escaped.

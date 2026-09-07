@@ -11,20 +11,20 @@ struct TheFileBesideTheConfigWinsOverTheShellTests {
     let stage = try CredentialFileStage()
     let file = try stage.env("KEY=from-file\n")
     let resolved = ResolvedCredentials(file: file, environment: ["KEY": "from-shell"])
-    #expect(resolved.value(for: stage.reference("KEY")) == "from-file")
+    #expect(try resolved.value(for: stage.reference("KEY")) == "from-file")
   }
 
   @Test func `an empty shell value does not answer; the file does`() throws {
     let stage = try CredentialFileStage()
     let file = try stage.env("KEY=from-file\n")
     let resolved = ResolvedCredentials(file: file, environment: ["KEY": ""])
-    #expect(resolved.value(for: stage.reference("KEY")) == "from-file")
+    #expect(try resolved.value(for: stage.reference("KEY")) == "from-file")
   }
 
   @Test func `an empty shell value with no file is an absence`() throws {
     let stage = try CredentialFileStage()
     let resolved = ResolvedCredentials(file: stage.file, environment: ["KEY": ""])
-    #expect(resolved.value(for: stage.reference("KEY")) == nil)
+    #expect(try resolved.value(for: stage.reference("KEY")) == nil)
   }
 }
 

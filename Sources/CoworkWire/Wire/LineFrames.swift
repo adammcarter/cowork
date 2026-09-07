@@ -20,6 +20,8 @@ public struct LineFrames: Sendable {
   }
 
   private var pending: [UInt8] = []
+  /// A refusal consumes a whole line, even when its newline arrives later.
+  private var discarding = false
   private let ceiling: Int
 
   public init(ceiling: Int = LineFrames.ceiling) {
@@ -28,7 +30,19 @@ public struct LineFrames: Sendable {
 
   /// What this arrival completed, in the order it completed it.
   public mutating func take(_ arrival: some Sequence<UInt8>) -> [Framed] {
-    pending.append(contentsOf: arrival)
+    var incoming = arrival.makeIterator()
+    if discarding {
+      while let byte = incoming.next() {
+        if byte == UInt8(ascii: "\n") {
+          discarding = false
+          break
+        }
+      }
+      guard !discarding else { return [] }
+    }
+    while let byte = incoming.next() {
+      pending.append(byte)
+    }
     var framed: [Framed] = []
     while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
       let line = Array(pending[..<newline])
@@ -44,6 +58,7 @@ public struct LineFrames: Sendable {
     if pending.count > ceiling {
       framed.append(.refused(.aLineTooLongToBeAMessage(bytes: pending.count)))
       pending = []
+      discarding = true
     }
     return framed
   }

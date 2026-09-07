@@ -11,6 +11,52 @@ import TestSupport
 struct TokensFillArgsAndEnvButNeverTheCommandTests {
   let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
 
+  @Test(arguments: [false, true])
+  func `final launch flags preserve the resolver output and only fill the config path`(
+    configFlag: Bool,
+  ) async throws {
+    var row = Self.bareRow()
+    row.modelArgs = ["--model", "{model}"]
+    row.mcpServerArgs = [
+      "-c",
+      "mcp_servers.{mcp_name}.command={mcp_command}",
+      "-c",
+      "mcp_servers.{mcp_name}.args={mcp_arguments}",
+    ]
+    row.mcpEnvArgs = ["-c", "mcp_servers.{mcp_name}.env.{mcp_env_key}={mcp_env_value}"]
+    if configFlag {
+      row.mcpArgs = ["--config", "{mcp_config}"]
+    }
+    let declaration = ToolServer(
+      command: "{model}",
+      args: ["{workspace}", "{model}"],
+      environment: ["VALUE": "{workspace}"],
+    )
+    let stage = LaunchStage(row: row, servers: ["oracle": declaration])
+    let values = TokenValues([.model: "/tmp/payload", .workspace: "{model}"])
+    let requests = [ToolServerRequest(name: "oracle")]
+    let handover = try resolver.resolve(
+      requests,
+      for: row,
+      declared: ["oracle": declaration],
+      values: values,
+      workspaceProvisioned: false,
+    )
+    let run = try await stage.launch(stage.request(
+      model: "/tmp/payload",
+      workspace: "{model}",
+      toolServers: requests,
+    ))
+    _ = await run.settled()
+    let spec = try #require(await stage.spawner.specs.first)
+    let expected = Substitution().fill(handover.arguments, with: TokenValues([
+      .mcpConfig: stage.files.toolServerConfigPath(for: stage.id),
+    ]))
+    #expect(Array(spec.arguments.suffix(expected.count)) == expected)
+    #expect(spec.arguments.contains("mcp_servers.oracle.command=\"{model}\""))
+    #expect(spec.arguments.contains("mcp_servers.oracle.env.VALUE=\"{model}\""))
+  }
+
   @Test func `tokens are filled in a server's args and env values, never its command`() throws {
     let handover = try resolve(
       [.init(name: "oracle")],

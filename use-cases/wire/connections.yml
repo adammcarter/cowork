@@ -255,10 +255,15 @@ use_cases:
         kind: steps
         steps:
           - "A channel let go before any reader was started; a handed-in descriptor, which is not closed but whose reader still has to stop; a new connection opened immediately after, on the same number."
+      - id: wire.connections.a_let_go_channel_has_stopped_reading_before_its_number_is_freed.concurrent
+        kind: steps
+        steps:
+          - "Overlap two letGo calls on DescriptorChannel and two close calls on SocketSession while the first release is suspended."
     observable_outcomes:
       - "When letting go returns, no thread of that channel is still reading its descriptor."
       - "The descriptor is closed only after the reader has stopped, so a number handed out again is read by its new owner alone."
       - "A reader blocked waiting for bytes is woken at once rather than after its next tick."
+      - "Every release caller waits for the first release to finish, including the reader stop and owned close; the underlying close runs once."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -7,6 +7,32 @@ import TestSupport
 /// the machine's memory to, one byte at a time, by never sending a newline.
 @Suite("wire.framing.a_line_beyond_the_ceiling_is_refused")
 struct ALineBeyondTheCeilingIsRefusedTests {
+  @Test func `an oversized line cannot turn its chunked cancel suffix into a message`() throws {
+    var frames = LineFrames()
+    let chunk = [UInt8](repeating: UInt8(ascii: "x"), count: 64 * 1024)
+    for _ in 0 ..< 64 {
+      #expect(frames.take(chunk).isEmpty)
+    }
+    #expect(frames.take([UInt8(ascii: "x")]) == [
+      .refused(.aLineTooLongToBeAMessage(bytes: 4_194_305)),
+    ])
+    let id = LaunchStage().id
+    let cancel = try WireCoder().encode(SessionAsk.cancel(id))
+    #expect(frames.take(cancel).isEmpty)
+    #expect(frames.held == 0)
+    #expect(frames.take("\nafter\n".utf8) == [.message("after")])
+  }
+
+  @Test func `a refused line remains discarded through arbitrarily many arrivals`() {
+    var frames = LineFrames(ceiling: 2)
+    #expect(frames.take("xxx".utf8).count == 1)
+    for _ in 0 ..< 10 {
+      #expect(frames.take("payload".utf8).isEmpty)
+      #expect(frames.held == 0)
+    }
+    #expect(frames.take("\nok\n".utf8) == [.message("ok")])
+  }
+
   @Test func `a line past the ceiling is refused by name and says how much was pending`() {
     var frames = LineFrames(ceiling: 64)
 

@@ -25,7 +25,7 @@ struct TheRowsCredentialIsPlacedByReferenceTests {
 
   @Test func `order of precedence: base, then row env, then credentials`() throws {
     var row = Self.row()
-    row.environment = ["PATH": "/row", "C_TOKEN": "from-row"]
+    row.environment = ["QUIET": "1", "C_TOKEN": "from-row"]
     row.credential = CredentialReference(variable: "C_TOKEN")
     let builder = builder(shell: ["C_TOKEN": "from-shell"])
     let environment = try builder.build(
@@ -35,10 +35,16 @@ struct TheRowsCredentialIsPlacedByReferenceTests {
       values: TokenValues(),
     )
     #expect(
-      environment["PATH"] == "/row",
-      "a row may restate PATH; the loader already refused protected names",
+      environment["PATH"] == WorkerEnvironment.base["PATH"],
+      "the safe base PATH remains intact",
     )
+    #expect(environment["QUIET"] == "1")
     #expect(environment["C_TOKEN"] == "from-shell", "the credential wins over a row's own value")
+
+    row.environment["PATH"] = "/row"
+    #expect(throws: EnvironmentRefusal.protectedVariable(variable: "PATH")) {
+      try builder.build(for: row, providers: [:], fronting: nil, values: TokenValues())
+    }
   }
 }
 
