@@ -1,0 +1,46 @@
+schema_version: 1
+feature:
+  id: wire.readiness
+  name: "Waiting on the kernel, once, for everybody"
+  summary: >-
+    Swift concurrency has no way to wait for a descriptor, and the naive answer — a thread per connection blocked in read — spends the machine at a handful of sessions. So there is one place the kernel is waited on: one queue, one thread inside it, resuming a suspended task when its descriptor is ready. Everything above it is an actor and a suspension.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: wire.readiness.one_loop_serves_every_descriptor
+    title: "One readiness loop serves every descriptor"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, wire, readiness]
+    actor: "The cowork daemon"
+    intent: "Hold any number of idle connections without spending a thread on each."
+    preconditions:
+      - "Connections open and idle."
+    trigger: "A connection waits for bytes, or for room to write."
+    scenarios:
+      - id: wire.readiness.one_loop_serves_every_descriptor.golden
+        kind: steps
+        steps:
+          - "A hundred connections are opened and each begins reading; the process gains at most a few threads, not a hundred."
+      - id: wire.readiness.one_loop_serves_every_descriptor.edge
+        kind: steps
+        steps:
+          - "A wait on a descriptor that is then forgotten ends as abandoned; a wait on one that receives bytes ends as ready; a wait on a descriptor the kernel will not watch ends at once rather than never."
+    observable_outcomes:
+      - "The thread count does not grow with the number of idle connections."
+      - "A forgotten descriptor's waiter is resumed, never left parked on a number that will be reused."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

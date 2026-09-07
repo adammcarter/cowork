@@ -11,7 +11,7 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 /// is replaced, not extended, when the first feature lands.
 let package = Package(
   name: "cowork",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS(.v15)],
   dependencies: [
     // The one TOML reader, behind DocumentReading; nothing else imports it.
     .package(url: "https://github.com/mattt/swift-toml.git", from: "2.0.0"),

@@ -1,0 +1,121 @@
+//: @use-case:wire.readiness.one_loop_serves_every_descriptor
+import Darwin
+import Synchronization
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+/// A daemon serving seven sessions must not spend seven threads on connections
+/// that are merely open. Waiting on the kernel happens in one place for
+/// everybody, and a connection that is idle costs nothing but a descriptor.
+@Suite("wire.readiness.one_loop_serves_every_descriptor")
+struct OneLoopServesEveryDescriptorTests {
+  @Test func `a hundred idle connections cost one thread, not a hundred`() async {
+    let before = ThreadCount.current
+    let readiness = Readiness()
+    let pairs = (1 ... 100).map { _ in SocketPair() }
+    let waiters = pairs.map { _ in Waiter() }
+    let parked = Task {
+      await withTaskGroup(of: Ready.self) { group in
+        for (pair, waiter) in zip(pairs, waiters) {
+          group.addTask { await readiness.readable(pair.mine, as: waiter) }
+        }
+        for await _ in group {}
+      }
+    }
+    try? await Task.sleep(for: .milliseconds(300))
+    let during = ThreadCount.current
+
+    for waiter in waiters {
+      await readiness.forget(waiter)
+    }
+    await parked.value
+
+    /// The design this replaces spent one thread PER connection — a hundred here.
+    /// Fewer than half of that is a different design; a few, from suites running
+    /// alongside, is noise.
+    #expect(during - before < 50, "\(during - before) threads appeared for 100 idle connections")
+  }
+
+  @Test func `a wait left on a number that was closed and reused is not woken by the new owner`(
+  ) async {
+    /// A reader nobody let go of, parked on a number its owner then closed. The
+    /// number goes to the next connection; that connection's bytes must wake
+    /// its own waiter and NOBODY ELSE — measured 2026-09-07, when a stale
+    /// waiter woke on a reused number and ate a greeting meant for somebody else.
+    let readiness = Readiness()
+    let stale = Waiter()
+    let old = SocketPair()
+    let number = old.mine
+    let staleWoke = Mutex(false)
+    let leftParked = Task {
+      _ = await readiness.readable(number, as: stale)
+      staleWoke.withLock { $0 = true }
+    }
+    try? await Task.sleep(for: .milliseconds(20))
+    old.disown(number)
+    close(number)
+
+    var new = SocketPair()
+    var tries = 0
+    while new.mine != number, tries < 50 {
+      tries += 1
+      new = SocketPair()
+    }
+    guard new.mine == number else { return } // the kernel did not hand the number back this time
+
+    async let fresh = readiness.readable(new.mine, as: Waiter())
+    await new.theySay([1, 2, 3])
+    #expect(await fresh == .ready, "the new owner is woken")
+
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(!staleWoke.withLock { $0 }, "the stale wait stays parked; it is nobody's business now")
+    await readiness.forget(stale)
+    _ = await leftParked.value
+  }
+
+  @Test func `a wait is answered when its waiter is forgotten`() async {
+    let pair = SocketPair()
+    let readiness = Readiness()
+    let waiter = Waiter()
+    async let outcome = readiness.readable(pair.mine, as: waiter)
+    try? await Task.sleep(for: .milliseconds(20))
+    await readiness.forget(waiter)
+    #expect(await outcome == .abandoned)
+  }
+
+  @Test func `a wait asked for after its waiter was forgotten is answered at once`() async {
+    /// The forgetting and the asking race, and the loser must not be a wait
+    /// that never ends.
+    let pair = SocketPair()
+    let readiness = Readiness()
+    let waiter = Waiter()
+    await readiness.forget(waiter)
+    #expect(await readiness.readable(pair.mine, as: waiter) == .abandoned)
+  }
+
+  @Test func `forgetting one waiter leaves another's wait on the same descriptor alone`() async {
+    let pair = SocketPair()
+    let readiness = Readiness()
+    let theirs = Waiter()
+    async let still = readiness.readable(pair.mine, as: Waiter())
+    await readiness.forget(theirs)
+    await pair.theySay([1])
+    #expect(await still == .ready)
+  }
+
+  @Test func `a wait is answered when bytes arrive`() async {
+    let pair = SocketPair()
+    let readiness = Readiness()
+    async let outcome = readiness.readable(pair.mine, as: Waiter())
+    await pair.theySay([1, 2, 3])
+    #expect(await outcome == .ready)
+  }
+
+  @Test func `a wait on a descriptor the kernel will not watch ends at once`() async {
+    let readiness = Readiness()
+    #expect(await readiness.readable(-1, as: Waiter()) == .abandoned)
+  }
+}
+
+//: @use-case:end wire.readiness.one_loop_serves_every_descriptor

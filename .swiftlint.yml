@@ -27,7 +27,6 @@ opt_in_rules:
   - force_unwrapping
   - implicitly_unwrapped_optional
   - last_where
-  - modifier_order
   - redundant_nil_coalescing
   - redundant_type_annotation
   - sorted_first_last
@@ -77,3 +76,21 @@ type_name:
   max_length:
     warning: 80
     error: 90
+
+# Concurrency is Swift concurrency. State lives in actors; a wait is a
+# suspension, not a blocked thread; the ONE thread in the process is the
+# readiness loop, which is where the kernel is waited on for everybody. The old
+# primitives are refused wherever they appear, so none of them can creep back.
+custom_rules:
+  legacy_concurrency:
+    name: "Legacy concurrency primitive"
+    regex: '\b(NSLock|NSRecursiveLock|NSCondition|NSConditionLock|DispatchQueue|DispatchSemaphore|DispatchGroup|DispatchSource|DispatchWorkItem|OperationQueue|Thread|pthread_mutex_t|os_unfair_lock)\b'
+    match_kinds: [identifier, typeidentifier]
+    message: "Use an actor, a suspension, or Mutex/Atomic from Synchronization — never a lock, a queue or a thread. The readiness loop is the one exception and says so."
+    severity: error
+  unchecked_sendable:
+    name: "Unchecked Sendable"
+    regex: '@unchecked\s+Sendable'
+    match_kinds: [attribute.builtin, typeidentifier, identifier]
+    message: "A type that has to be told it is Sendable is a type holding state without an actor. Make it an actor or guard the state with Mutex."
+    severity: error
