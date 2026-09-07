@@ -12,11 +12,3 @@ public protocol Locking: Sendable {
   /// respected: litter must not lock a user out of their own machine forever.
   func take(for configurationPath: String) async throws(LockRefusal) -> any LockHolding
 }
-
-/// A lock held. Released when the holder lets it go, and by the holder's death.
-public protocol LockHolding: Sendable {
-  /// Where the lock is, so a person can find it.
-  var path: String { get }
-  /// Hands it to the next taker. Releasing twice is releasing once.
-  func release() async
-}

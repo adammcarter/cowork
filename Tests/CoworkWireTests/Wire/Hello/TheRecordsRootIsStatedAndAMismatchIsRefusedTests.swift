@@ -69,31 +69,33 @@ struct TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
 
 // MARK: - Helpers
 
-/// A daemon serving one records root, on a real socket.
-private struct Serving {
-  let root: TemporaryRoot
-  let address: SocketAddress
-  let stage: DaemonStage
-  let binary: String
+private extension TheRecordsRootIsStatedAndAMismatchIsRefusedTests {
+  /// A daemon serving one records root, on a real socket.
+  struct Serving {
+    let root: TemporaryRoot
+    let address: SocketAddress
+    let stage: DaemonStage
+    let binary: String
 
-  init() throws {
-    root = try TemporaryRoot()
-    address = try SocketAddress(forConfigurationAt: root.configuration)
-    binary = root.url.appending(path: "cowork").path(percentEncoded: false)
-    try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
-    stage = try DaemonStage(
-      at: root.configuration,
-      accepting: SocketAcceptor(at: address, over: UnixListener()),
-      build: ExecutableDigest().build(of: binary), executablePath: binary,
-    )
-  }
+    init() throws {
+      root = try TemporaryRoot()
+      address = try SocketAddress(forConfigurationAt: root.configuration)
+      binary = root.url.appending(path: "cowork").path(percentEncoded: false)
+      try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
+      stage = try DaemonStage(
+        at: root.configuration,
+        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        build: ExecutableDigest().build(of: binary), executablePath: binary,
+      )
+    }
 
-  func stating(expecting recordsPath: String) -> SessionHello {
-    Introduction(
-      of: StatedProcess(
-        environment: ["COWORK_SESSION": "s_elsewhere"], executablePath: binary,
-      ),
-    ).hello(recordsPath: recordsPath, configurationPath: root.configuration)
+    func stating(expecting recordsPath: String) -> SessionHello {
+      Introduction(
+        of: StatedProcess(
+          environment: ["COWORK_SESSION": "s_elsewhere"], executablePath: binary,
+        ),
+      ).hello(recordsPath: recordsPath, configurationPath: root.configuration)
+    }
   }
 }
 

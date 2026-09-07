@@ -80,46 +80,48 @@ private extension ManyConnectionsAtOnceNeverInterleaveAMessageTests {
   }
 }
 
-/// One real connection with several senders on it, and whoever is listening at
-/// the far end.
-private struct Connection: Sendable {
-  let number: Int
-  /// Large and small, deliberately mixed: a splice shows up where a long
-  /// message is interrupted by a short one.
-  let sending: [String]
+private extension ManyConnectionsAtOnceNeverInterleaveAMessageTests {
+  /// One real connection with several senders on it, and whoever is listening at
+  /// the far end.
+  struct Connection: Sendable {
+    let number: Int
+    /// Large and small, deliberately mixed: a splice shows up where a long
+    /// message is interrupted by a short one.
+    let sending: [String]
 
-  private let pair = SocketPair()
-  private let channel: DescriptorChannel
-  private let wire: ConnectionWire
-  private let listening: Overheard
+    private let pair = SocketPair()
+    private let channel: DescriptorChannel
+    private let wire: ConnectionWire
+    private let listening: Overheard
 
-  init(number: Int) {
-    self.number = number
-    sending = [1, 20, 4000, 90000, 3, 250_000, 60, 40000].enumerated().map { index, size in
-      "c\(number)m\(index)" + String(repeating: "\(index)", count: size)
-    }
-    channel = DescriptorChannel(descriptor: pair.mine)
-    wire = ConnectionWire(over: channel)
-    listening = Overheard(on: pair.theirs)
-  }
-
-  /// Every message at once, from a task each, and the whole lines the far end
-  /// saw. Read WHILE they are sent, because none of them fits in a socket
-  /// buffer and a sender with nobody reading never finishes.
-  ///
-  /// The channel is let go at the end: a channel reads on a thread of its own,
-  /// and a soak that opens dozens and closes none runs out of threads.
-  func exchanged() async -> [String] {
-    let wire = wire
-    async let heard = listening.lines(sending.count)
-    await withTaskGroup(of: Void.self) { senders in
-      for message in sending {
-        senders.addTask { try? await wire.send(Array(message.utf8)) }
+    init(number: Int) {
+      self.number = number
+      sending = [1, 20, 4000, 90000, 3, 250_000, 60, 40000].enumerated().map { index, size in
+        "c\(number)m\(index)" + String(repeating: "\(index)", count: size)
       }
+      channel = DescriptorChannel(descriptor: pair.mine)
+      wire = ConnectionWire(over: channel)
+      listening = Overheard(on: pair.theirs)
     }
-    let said = await heard
-    await channel.letGo()
-    return said
+
+    /// Every message at once, from a task each, and the whole lines the far end
+    /// saw. Read WHILE they are sent, because none of them fits in a socket
+    /// buffer and a sender with nobody reading never finishes.
+    ///
+    /// The channel is let go at the end: a channel reads on a thread of its own,
+    /// and a soak that opens dozens and closes none runs out of threads.
+    func exchanged() async -> [String] {
+      let wire = wire
+      async let heard = listening.lines(sending.count)
+      await withTaskGroup(of: Void.self) { senders in
+        for message in sending {
+          senders.addTask { try? await wire.send(Array(message.utf8)) }
+        }
+      }
+      let said = await heard
+      await channel.letGo()
+      return said
+    }
   }
 }
 

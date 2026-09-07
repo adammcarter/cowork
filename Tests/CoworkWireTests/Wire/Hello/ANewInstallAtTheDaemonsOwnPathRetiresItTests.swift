@@ -76,39 +76,41 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
 
 // MARK: - Helpers
 
-/// A daemon serving on a real socket, with a real binary at a real path whose
-/// build is the digest of its real bytes.
-private struct Serving {
-  let root: TemporaryRoot
-  let address: SocketAddress
-  let stage: DaemonStage
-  let binary: String
+private extension ANewInstallAtTheDaemonsOwnPathRetiresItTests {
+  /// A daemon serving on a real socket, with a real binary at a real path whose
+  /// build is the digest of its real bytes.
+  struct Serving {
+    let root: TemporaryRoot
+    let address: SocketAddress
+    let stage: DaemonStage
+    let binary: String
 
-  init() throws {
-    root = try TemporaryRoot()
-    address = try SocketAddress(forConfigurationAt: root.configuration)
-    binary = root.url.appending(path: "cowork").path(percentEncoded: false)
-    try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
-    stage = try DaemonStage(
-      at: root.configuration,
-      accepting: SocketAcceptor(at: address, over: UnixListener()),
-      build: ExecutableDigest().build(of: binary), executablePath: binary,
-    )
-  }
+    init() throws {
+      root = try TemporaryRoot()
+      address = try SocketAddress(forConfigurationAt: root.configuration)
+      binary = root.url.appending(path: "cowork").path(percentEncoded: false)
+      try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
+      stage = try DaemonStage(
+        at: root.configuration,
+        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        build: ExecutableDigest().build(of: binary), executablePath: binary,
+      )
+    }
 
-  /// Somebody installs a different cowork at the same path.
-  func install(_ bytes: String) throws {
-    try Data(bytes.utf8).write(to: URL(filePath: binary))
-  }
+    /// Somebody installs a different cowork at the same path.
+    func install(_ bytes: String) throws {
+      try Data(bytes.utf8).write(to: URL(filePath: binary))
+    }
 
-  /// What the connecting build says about itself, with its build named from the
-  /// bytes actually at its path right now.
-  func stating(at path: String? = nil) -> SessionHello {
-    Introduction(
-      of: StatedProcess(
-        environment: ["COWORK_SESSION": "s_installer"], executablePath: path ?? binary,
-      ),
-    ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)
+    /// What the connecting build says about itself, with its build named from the
+    /// bytes actually at its path right now.
+    func stating(at path: String? = nil) -> SessionHello {
+      Introduction(
+        of: StatedProcess(
+          environment: ["COWORK_SESSION": "s_installer"], executablePath: path ?? binary,
+        ),
+      ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)
+    }
   }
 }
 

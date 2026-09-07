@@ -79,38 +79,40 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
 
 // MARK: - Helpers
 
-/// A daemon serving on a real socket, with a real binary at a real path.
-private struct Serving {
-  let root: TemporaryRoot
-  let address: SocketAddress
-  let stage: DaemonStage
-  let binary: String
+private extension AStrayBuildSomewhereElseDoesNotRetireItTests {
+  /// A daemon serving on a real socket, with a real binary at a real path.
+  struct Serving {
+    let root: TemporaryRoot
+    let address: SocketAddress
+    let stage: DaemonStage
+    let binary: String
 
-  init() throws {
-    root = try TemporaryRoot()
-    address = try SocketAddress(forConfigurationAt: root.configuration)
-    binary = root.url.appending(path: "cowork").path(percentEncoded: false)
-    try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
-    stage = try DaemonStage(
-      at: root.configuration,
-      accepting: SocketAcceptor(at: address, over: UnixListener()),
-      build: ExecutableDigest().build(of: binary), executablePath: binary,
-    )
-  }
+    init() throws {
+      root = try TemporaryRoot()
+      address = try SocketAddress(forConfigurationAt: root.configuration)
+      binary = root.url.appending(path: "cowork").path(percentEncoded: false)
+      try Data("the cowork that is serving".utf8).write(to: URL(filePath: binary))
+      stage = try DaemonStage(
+        at: root.configuration,
+        accepting: SocketAcceptor(at: address, over: UnixListener()),
+        build: ExecutableDigest().build(of: binary), executablePath: binary,
+      )
+    }
 
-  /// A different cowork, built somewhere that is not the install.
-  func buildSomewhereElse(named name: String) throws -> String {
-    let path = root.url.appending(path: name).path(percentEncoded: false)
-    try Data("a debug build from \(name)".utf8).write(to: URL(filePath: path))
-    return path
-  }
+    /// A different cowork, built somewhere that is not the install.
+    func buildSomewhereElse(named name: String) throws -> String {
+      let path = root.url.appending(path: name).path(percentEncoded: false)
+      try Data("a debug build from \(name)".utf8).write(to: URL(filePath: path))
+      return path
+    }
 
-  func stating(at path: String? = nil) -> SessionHello {
-    Introduction(
-      of: StatedProcess(
-        environment: ["COWORK_SESSION": "s_stray"], executablePath: path ?? binary,
-      ),
-    ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)
+    func stating(at path: String? = nil) -> SessionHello {
+      Introduction(
+        of: StatedProcess(
+          environment: ["COWORK_SESSION": "s_stray"], executablePath: path ?? binary,
+        ),
+      ).hello(recordsPath: DaemonStage.recordsPath, configurationPath: root.configuration)
+    }
   }
 }
 

@@ -147,36 +147,38 @@ struct WaitingForRoomNeverBlocksThePoolTests {
 
 // MARK: - Helpers
 
-/// Counts any moment two pieces of work were inside the serialiser at once.
-private final class Overlaps: Sendable {
-  private struct Count {
-    var inside = 0
-    var overlaps = 0
-    var entries = 0
-  }
+private extension WaitingForRoomNeverBlocksThePoolTests {
+  /// Counts any moment two pieces of work were inside the serialiser at once.
+  final class Overlaps: Sendable {
+    private struct Count {
+      var inside = 0
+      var overlaps = 0
+      var entries = 0
+    }
 
-  private let count = Mutex(Count())
+    private let count = Mutex(Count())
 
-  var overlaps: Int {
-    count.withLock { $0.overlaps }
-  }
+    var overlaps: Int {
+      count.withLock { $0.overlaps }
+    }
 
-  var entries: Int {
-    count.withLock { $0.entries }
-  }
+    var entries: Int {
+      count.withLock { $0.entries }
+    }
 
-  func enter() {
-    count.withLock {
-      $0.inside += 1
-      $0.entries += 1
-      if $0.inside > 1 {
-        $0.overlaps += 1
+    func enter() {
+      count.withLock {
+        $0.inside += 1
+        $0.entries += 1
+        if $0.inside > 1 {
+          $0.overlaps += 1
+        }
       }
     }
-  }
 
-  func leave() {
-    count.withLock { $0.inside -= 1 }
+    func leave() {
+      count.withLock { $0.inside -= 1 }
+    }
   }
 }
 
