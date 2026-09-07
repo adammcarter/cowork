@@ -117,3 +117,43 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: daemon.inheritance.adopted_workers_are_observed_and_stopped
+    title: "A successor owns a process handle for each inherited worker pid"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "A successor owns a process handle for each inherited worker pid"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.inheritance.adopted_workers_are_observed_and_stopped.golden
+        kind: steps
+        steps:
+          - "A first Daemon launches a real sleep; after its ownership is lost a second Daemon adopts it and writes its natural ending via EVFILT_PROC NOTE_EXIT."
+      - id: daemon.inheritance.adopted_workers_are_observed_and_stopped.bad
+        kind: steps
+        steps:
+          - "Stop or cancel through the successor and prove the real sleep exits, including process group cleanup."
+      - id: daemon.inheritance.adopted_workers_are_observed_and_stopped.edge
+        kind: steps
+        steps:
+          - "An already exited pid settles without hanging; legacy records without a pid remain countable without signalling an arbitrary pid."
+    observable_outcomes:
+      - "Adoption installs a handle before admitting sessions, and Readiness is the only kernel exit waiter."
+      - "Stopping an adopted worker signals its pid then its own group and waits for exit."
+      - "A natural exit is ended by the successor without requiring the predecessor settlement path; unavailable exit status is reported honestly."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

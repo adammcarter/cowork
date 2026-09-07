@@ -22,7 +22,7 @@ public struct DaemonPaths: Equatable, Sendable {
       .path(percentEncoded: false)
   }
 
-  /// The file held for the daemon's whole life, so that "one" is true.
+  /// The file held for the daemon's serving tenure, so that "one" is true.
   public var lock: String {
     inRun("\(name).lock")
   }

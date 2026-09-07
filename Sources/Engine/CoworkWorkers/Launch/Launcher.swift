@@ -77,6 +77,12 @@ public struct Launcher: Launching {
       } catch {
         throw LaunchRefusal.spawn(error)
       }
+      do {
+        try await records.recordProcess(handle.pid, for: request.id)
+      } catch {
+        await handle.stop(gracePeriod: .zero)
+        throw error
+      }
       let run = Run(id: request.id, handle: handle, settler: settler, output: output)
       await run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
       return run

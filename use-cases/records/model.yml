@@ -115,3 +115,42 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: records.model.the_worker_pid_survives_a_round_trip
+    title: "The launched worker pid is durable and distinct from the session pid"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "The launched worker pid is durable and distinct from the session pid"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: records.model.the_worker_pid_survives_a_round_trip.golden
+        kind: steps
+        steps:
+          - "Launch through the real launcher, read its worker pid from the record and round-trip through JSON and the file store."
+      - id: records.model.the_worker_pid_survives_a_round_trip.bad
+        kind: steps
+        steps:
+          - "A pid write failure cancels the spawned process and refuses the launch."
+      - id: records.model.the_worker_pid_survives_a_round_trip.edge
+        kind: steps
+        steps:
+          - "A record written before the pid field existed decodes with no pid; ending and continuation writes preserve the pid."
+    observable_outcomes:
+      - "RecordDescribing exposes the optional worker pid; old records remain readable."
+      - "The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

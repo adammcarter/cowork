@@ -11,6 +11,8 @@ public protocol RecordStoring: Sendable {
   func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure)
   /// Sets the continuation handle once the worker has said what it is.
   func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
+  /// Persists the spawned worker identity before the launch is handed to its caller.
+  func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure)
   /// Every record, oldest start first.
   func list() async throws(RecordStoreFailure) -> [Record]
   /// Removes a record and everything kept beside it. Refuses a running one.

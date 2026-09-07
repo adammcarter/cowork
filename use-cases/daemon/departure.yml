@@ -226,7 +226,6 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
-
   - id: daemon.departure.storage_faults_refuse_clean_departure
     title: "Storage faults refuse clean departure"
     lifecycle: active
@@ -254,6 +253,88 @@ use_cases:
           - "A worker settlement fault retains failed bookkeeping and a later stop reports the fault; output-seal faults cannot be reaped as clean settlement."
     observable_outcomes:
       - "An unwritable ledger or unsealed output is a settlement fault. The daemon cannot announce clean completion while its durable state disagrees."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.launches_are_reserved_before_spawning
+    title: "A launch belongs to the daemon before a process can exist"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "A launch belongs to the daemon before a process can exist"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.departure.launches_are_reserved_before_spawning.golden
+        kind: steps
+        steps:
+          - "Hold the launcher before and after spawning; the reservation counts live throughout stop and retirement."
+      - id: daemon.departure.launches_are_reserved_before_spawning.bad
+        kind: steps
+        steps:
+          - "Refuse the launch; release its reservation without leaving a running record or a stuck drain."
+      - id: daemon.departure.launches_are_reserved_before_spawning.edge
+        kind: steps
+        steps:
+          - "Stop between reservation and spawn, then release launch; stop must join and cancel that worker. Retirement must wait for its natural ending."
+      - id: daemon.departure.launches_are_reserved_before_spawning.stress
+        kind: steps
+        steps:
+          - "Repeat competing launch and departure interleavings under the soak trait."
+    observable_outcomes:
+      - "Reserve atomically before awaiting launch, and refuse duplicate dispatch ids without replacing an owner."
+      - "A stop waits for all reserved launches before taking its drain snapshot; departure never loses a launch."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.departure.a_stop_owns_departure_until_every_signal_finishes
+    title: "Retirement joins an in-progress stop before declaring departure"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "Retirement joins an in-progress stop before declaring departure"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.departure.a_stop_owns_departure_until_every_signal_finishes.golden
+        kind: steps
+        steps:
+          - "Retire with two workers, stop, suspend the first cancellation and advance the retirement watch."
+      - id: daemon.departure.a_stop_owns_departure_until_every_signal_finishes.bad
+        kind: steps
+        steps:
+          - "Cancelled records alone must never allow retirement while a cancellation is outstanding."
+      - id: daemon.departure.a_stop_owns_departure_until_every_signal_finishes.edge
+        kind: steps
+        steps:
+          - "Release the first cancellation; both workers must have received cancellation before stopped is returned."
+    observable_outcomes:
+      - "The stop owns departure once begun; the retirement watch joins the stopping task."
+      - "Neither retired nor stopped is returned with a signal outstanding."
     host_applicability:
       - host_surface: claude.cli
         supported: true

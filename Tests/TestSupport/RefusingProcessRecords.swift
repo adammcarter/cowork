@@ -1,0 +1,36 @@
+import CoworkRecords
+
+public struct RefusingProcessRecords: RecordStoring {
+  public let records: MemoryRecordStore
+  public init(records: MemoryRecordStore) {
+    self.records = records
+  }
+
+  public func create(_ record: Record) async throws(RecordStoreFailure) {
+    try await records.create(record)
+  }
+
+  public func read(_ id: DispatchID) async throws(RecordStoreFailure) -> Record? {
+    await records.read(id)
+  }
+
+  public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
+    try await records.end(id, with: ending)
+  }
+
+  public func continueWith(_ value: String, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.continueWith(value, for: id)
+  }
+
+  public func recordProcess(_ pid: Int32, for id: DispatchID) throws(RecordStoreFailure) {
+    throw .unwritable(id, "pid persistence refused")
+  }
+
+  public func list() async throws(RecordStoreFailure) -> [Record] {
+    await records.list()
+  }
+
+  public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.remove(id)
+  }
+}

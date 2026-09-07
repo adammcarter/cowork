@@ -225,3 +225,86 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: daemon.admission.departure_refuses_new_starts_by_name
+    title: "Existing sessions cannot extend a stopped or retiring daemon"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "Existing sessions cannot extend a stopped or retiring daemon"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.admission.departure_refuses_new_starts_by_name.golden
+        kind: steps
+        steps:
+          - "Start work through an already attached session before departure."
+      - id: daemon.admission.departure_refuses_new_starts_by_name.bad
+        kind: steps
+        steps:
+          - "After stop or retirement begins, ask that same session to start and read the named refusal."
+      - id: daemon.admission.departure_refuses_new_starts_by_name.edge
+        kind: steps
+        steps:
+          - "Keep a cancellation suspended while another session asks to start; no new record or spawn is allowed."
+    observable_outcomes:
+      - "Every start after stopping or retirement is refused by name on its connection."
+      - "No new work enters after the drain snapshot."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: daemon.admission.a_successor_serves_while_the_old_workers_drain
+    title: "A new build serves immediately while the retiring build finishes workers"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork daemon and its successor"
+    intent: "A new build serves immediately while the retiring build finishes workers"
+    preconditions:
+      - "Isolated daemon seams and record store."
+    trigger: "Launch, depart, or take over the daemon."
+    scenarios:
+      - id: daemon.admission.a_successor_serves_while_the_old_workers_drain.golden
+        kind: steps
+        steps:
+          - "Start two Daemon instances over real locks and sockets: retire the old build with a live worker, then admit a session through the successor within seconds."
+      - id: daemon.admission.a_successor_serves_while_the_old_workers_drain.bad
+        kind: steps
+        steps:
+          - "A third daemon is refused alreadyServed; the old daemon cannot accept or start work, and the successor must not adopt or cancel old owned records."
+      - id: daemon.admission.a_successor_serves_while_the_old_workers_drain.edge
+        kind: steps
+        steps:
+          - "Stop the successor while the predecessor is draining; only successor workers end. The predecessor natural ending permits retirement."
+      - id: daemon.admission.a_successor_serves_while_the_old_workers_drain.stress
+        kind: steps
+        steps:
+          - "Repeat takeovers while record claims remain live under the soak trait."
+    observable_outcomes:
+      - "Option (a): retirement releases the socket before both serving locks (configuration and records root), retaining only per-record draining ownership markers under the records root."
+      - "Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones."
+      - "Serving locks prevent concurrent admission; draining markers prevent concurrent ownership, and process death releases both without trusting stale files."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

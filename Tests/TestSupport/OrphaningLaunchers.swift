@@ -1,0 +1,63 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkWire
+import CoworkWorkers
+
+/// Production Launcher and ProcessSpawner, with only the old daemon's event
+/// delivery disconnected. The successor must settle what the predecessor cannot.
+public actor OrphaningLaunchers: LauncherMaking, Launching, ProcessSpawning {
+  private let script: String?
+  private let records: any RecordStoring
+  private let output: any OutputStoring
+  public private(set) var processes: [any ProcessHandle] = []
+  public private(set) var handles: [any LaunchHandle] = []
+
+  public init(records: any RecordStoring, output: any OutputStoring, script: String? = nil) {
+    self.records = records
+    self.output = output
+    self.script = script
+  }
+
+  public func launcher(
+    for configuration: any ConfigurationDescribing,
+    credentials: any Credentials,
+  ) -> any Launching {
+    self
+  }
+
+  public func launch(
+    _ request: LaunchRequest,
+    as row: String,
+  ) async throws(LaunchRefusal) -> any LaunchHandle {
+    let cli = CLI(
+      executable: script == nil ? "/bin/sleep" : "/bin/sh",
+      args: script.map { ["-c", $0] } ?? ["{task}"],
+      taskDelivery: .argv,
+      output: .raw,
+      verdict: .exitCode,
+    )
+    let configuration = Configuration(
+      schemaVersion: 1,
+      general: General(attachment: .attached),
+      clis: [row: cli],
+    )
+    let launcher = Launcher(
+      configuration: configuration,
+      records: records,
+      output: output,
+      spawner: self,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/cowork",
+      files: MemoryLaunchFiles(),
+    )
+    let handle = try await launcher.launch(request, as: row)
+    handles.append(handle)
+    return handle
+  }
+
+  public func spawn(_ spec: ProcessSpec) async throws(SpawnFailure) -> any ProcessHandle {
+    let process = try await ProcessSpawner().spawn(spec)
+    processes.append(process)
+    return UnobservedProcess(process)
+  }
+}

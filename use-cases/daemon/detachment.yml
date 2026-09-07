@@ -29,7 +29,7 @@ use_cases:
       - id: daemon.detachment.it_gets_a_session_of_its_own.edge
         kind: steps
         steps:
-          - "Detaching twice is the same answer as detaching once."
+          - "A real test runner that already leads its process group must report a named detachment refusal unless it also leads its session. Successful detachment is idempotent."
     observable_outcomes:
       - "After detaching, the process leads a session of its own and reports which one."
       - "The detacher is asked before any session may attach and before any worker is adopted."
@@ -65,7 +65,7 @@ use_cases:
       - id: daemon.detachment.the_starting_terminal_takes_nothing_with_it.bad
         kind: steps
         steps:
-          - "A detacher that refuses: the daemon says so and never serves a session it cannot outlive."
+          - "A detacher that refuses, including setsid EPERM in a process group leader that is not a session leader: the daemon says so and never serves a session it cannot outlive."
     observable_outcomes:
       - "Every worker the daemon ever holds is started after it has left the starting session, so nothing it holds is in that terminal's session."
       - "A hang-up on the starting side is not a departure: the daemon is still serving and its work is still live."

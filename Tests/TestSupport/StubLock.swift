@@ -37,6 +37,14 @@ public actor StubLock: Locking {
   public func take(for configurationPath: String) async throws(LockRefusal) -> any LockHolding {
     asked.append(configurationPath)
     await journal?.note("lock")
+    return try acquire(configurationPath)
+  }
+
+  public func takeOwnership(at path: String) throws(LockRefusal) -> any LockHolding {
+    try acquire(path)
+  }
+
+  private func acquire(_ configurationPath: String) throws(LockRefusal) -> any LockHolding {
     let path = DaemonPaths(configuration: configurationPath).lock
     guard !unopenable.contains(path) else {
       throw .unreachable(path: path, reason: "presented as unopenable")
@@ -45,6 +53,11 @@ public actor StubLock: Locking {
     litter.remove(path)
     holders.insert(path)
     return StubLockHold(path: path, lock: self, journal: journal)
+  }
+
+  /// Models process death: all kernel-owned locks disappear together.
+  public func abandonAll() {
+    holders = []
   }
 
   func letGo(_ path: String) {

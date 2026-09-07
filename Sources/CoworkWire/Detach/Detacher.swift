@@ -13,12 +13,17 @@ public struct Detacher: Detaching {
     self.destination = destination
   }
 
-  public func takeOwnSession() -> Int32 {
-    // A process that already leads a session is refused by `setsid`, and that
-    // is the right answer rather than an error: it is already nobody's to hang
-    // up on. Either way the session it is in afterwards is what it reports.
-    _ = setsid()
-    return getsid(0)
+  public func takeOwnSession() throws(DetachRefusal) -> Int32 {
+    // Only an existing SESSION leader is already detached. A process group
+    // leader in somebody else's session receives EPERM and must refuse startup.
+    if getsid(0) == getpid() {
+      return getpid()
+    }
+    let session = setsid()
+    guard session >= 0 else {
+      throw .couldNotTakeSession(reason: String(cString: strerror(errno)))
+    }
+    return session
   }
 
   public func leaveStartingDirectory() -> String {
