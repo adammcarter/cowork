@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The files a launch writes before the process starts, and removes at
 /// settlement. Owner-only, and never anywhere but where the launch says.
@@ -13,9 +14,8 @@ public protocol LaunchFileWriting: Sendable {
 import CoworkRecords
 
 /// Writes to disk and remembers what it wrote per launch.
-public final class LaunchFileWriter: LaunchFileWriting, @unchecked Sendable {
-  private let lock = NSLock()
-  private var written: [DispatchID: [String]] = [:]
+public final class LaunchFileWriter: LaunchFileWriting, Sendable {
+  private let written = Mutex<[DispatchID: [String]]>([:])
   private let scratch: String
 
   public init(scratch: String = NSTemporaryDirectory()) {
@@ -30,7 +30,7 @@ public final class LaunchFileWriter: LaunchFileWriting, @unchecked Sendable {
     )
     try Data(contents.utf8).write(to: url, options: [.atomic])
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
-    lock.withLock { written[id, default: []].append(path) }
+    written.withLock { $0[id, default: []].append(path) }
   }
 
   public func toolServerConfigPath(for id: DispatchID) -> String {
@@ -38,7 +38,7 @@ public final class LaunchFileWriter: LaunchFileWriting, @unchecked Sendable {
   }
 
   public func removeAll(for id: DispatchID) {
-    let paths = lock.withLock { written.removeValue(forKey: id) ?? [] }
+    let paths = written.withLock { $0.removeValue(forKey: id) ?? [] }
     for path in paths {
       try? FileManager.default.removeItem(atPath: path)
     }

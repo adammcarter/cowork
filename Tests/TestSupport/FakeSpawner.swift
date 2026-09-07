@@ -1,6 +1,7 @@
 import CoworkRecords
 import CoworkWorkers
 import Foundation
+import Synchronization
 
 /// `ProcessSpawning` with no process: every spawn is recorded and answers a
 /// scripted run. The launcher's tests use this and never start a program.
@@ -16,8 +17,11 @@ public actor FakeSpawner: ProcessSpawning {
     public var refusal: SpawnFailure?
 
     public init(
-      stdout: Data = Data(), stderr: Data = Data(), ending: ProcessEvent = .exited(0),
-      lingers: Duration = .zero, refusal: SpawnFailure? = nil,
+      stdout: Data = Data(),
+      stderr: Data = Data(),
+      ending: ProcessEvent = .exited(0),
+      lingers: Duration = .zero,
+      refusal: SpawnFailure? = nil,
     ) {
       self.stdout = stdout
       self.stderr = stderr
@@ -52,14 +56,17 @@ public actor FakeSpawner: ProcessSpawning {
 
 /// One scripted process. Says its stdout, then its stderr, lingers, then ends;
 /// stopped early, it ends by signal at once.
-public final class FakeHandle: ProcessHandle, @unchecked Sendable {
+public final class FakeHandle: ProcessHandle, Sendable {
+  private struct State {
+    var stopped = false
+    var ended = false
+    var lingering: Task<Void, Never>?
+  }
+
   public let pid: Int32
   public let events: AsyncStream<ProcessEvent>
-  public private(set) var stopped = false
   private let continuation: AsyncStream<ProcessEvent>.Continuation
-  private let lock = NSLock()
-  private var ended = false
-  private var task: Task<Void, Never>?
+  private let state = Mutex(State())
 
   init(pid: Int32, script: FakeSpawner.Script) {
     self.pid = pid
@@ -72,29 +79,32 @@ public final class FakeHandle: ProcessHandle, @unchecked Sendable {
     if !script.stderr.isEmpty {
       continuation.yield(.output(.stderr, script.stderr))
     }
-    task = nil
-    task = Task { [weak self] in
+    let lingering = Task { [weak self] in
       if script.lingers > .zero {
         try? await Task.sleep(for: script.lingers)
       }
       self?.end(with: script.ending)
     }
+    state.withLock { $0.lingering = lingering }
+  }
+
+  public var stopped: Bool {
+    state.withLock { $0.stopped }
   }
 
   public func stop(gracePeriod _: Duration) async {
-    markStopped()
-    task?.cancel()
+    let lingering = state.withLock { state -> Task<Void, Never>? in
+      state.stopped = true
+      return state.lingering
+    }
+    lingering?.cancel()
     end(with: .signalled(SIGTERM))
   }
 
-  private func markStopped() {
-    lock.withLock { stopped = true }
-  }
-
   private func end(with ending: ProcessEvent) {
-    let first: Bool = lock.withLock {
-      guard !ended else { return false }
-      ended = true
+    let first: Bool = state.withLock { state in
+      guard !state.ended else { return false }
+      state.ended = true
       return true
     }
     guard first else { return }

@@ -1,5 +1,6 @@
 import CoworkRecords
 import Foundation
+import Synchronization
 
 /// The one real spawner, over Foundation's Process.
 ///
@@ -29,9 +30,9 @@ public struct ProcessSpawner: ProcessSpawning {
 }
 
 /// A process that has been started.
-final class RunningProcess: ProcessHandle, @unchecked Sendable {
-  let pid: Int32
-  let events: AsyncStream<ProcessEvent>
+actor RunningProcess: ProcessHandle {
+  nonisolated let pid: Int32
+  nonisolated let events: AsyncStream<ProcessEvent>
   private let process: Process
   private let drains: Drains
 
@@ -103,13 +104,20 @@ final class RunningProcess: ProcessHandle, @unchecked Sendable {
 }
 
 /// The two streams drain into one continuation, and the ending waits for both.
-private final class Drains: @unchecked Sendable {
+///
+/// A `Mutex` rather than an actor because the calls into it are the pipes'
+/// own readability handlers and the process's termination handler, which are
+/// synchronous callbacks from Foundation and cannot suspend.
+private final class Drains: Sendable {
+  private struct State {
+    var open: Set<WorkerStream> = [.stdout, .stderr]
+    var ending: ProcessEvent?
+    var finished = false
+    var waiters: [CheckedContinuation<Void, Never>] = []
+  }
+
   private let continuation: AsyncStream<ProcessEvent>.Continuation
-  private let lock = NSLock()
-  private var open: Set<WorkerStream> = [.stdout, .stderr]
-  private var ending: ProcessEvent?
-  private var finished = false
-  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private let state = Mutex(State())
 
   init(continuation: AsyncStream<ProcessEvent>.Continuation) {
     self.continuation = continuation
@@ -126,49 +134,54 @@ private final class Drains: @unchecked Sendable {
   }
 
   func finish(with ending: ProcessEvent) {
-    lock.lock()
-    self.ending = ending
-    let done = open.isEmpty
-    lock.unlock()
-    if done {
-      complete(ending)
-    }
+    complete(state.withLock { state -> (ProcessEvent, [CheckedContinuation<Void, Never>])? in
+      state.ending = ending
+      return Self.settle(&state)
+    })
   }
 
   /// Returns once the ending has been sent; at once if it already was.
   func settled() async {
     await withCheckedContinuation { waiter in
-      lock.lock()
-      if finished {
-        lock.unlock()
+      let already = state.withLock { state -> Bool in
+        if state.finished {
+          return true
+        }
+        state.waiters.append(waiter)
+        return false
+      }
+      if already {
         waiter.resume()
-      } else {
-        waiters.append(waiter)
-        lock.unlock()
       }
     }
   }
 
-  private func complete(_ ending: ProcessEvent) {
-    continuation.yield(ending)
-    continuation.finish()
-    lock.lock()
-    finished = true
-    let waiting = waiters
-    waiters = []
-    lock.unlock()
-    for waiter in waiting {
-      waiter.resume()
-    }
+  private func close(_ stream: WorkerStream) {
+    complete(state.withLock { state -> (ProcessEvent, [CheckedContinuation<Void, Never>])? in
+      state.open.remove(stream)
+      return Self.settle(&state)
+    })
   }
 
-  private func close(_ stream: WorkerStream) {
-    lock.lock()
-    open.remove(stream)
-    let ready = open.isEmpty ? ending : nil
-    lock.unlock()
-    if let ready {
-      complete(ready)
+  /// Both streams closed and the ending known, exactly once: what to send, and
+  /// who was waiting for it. Decided under the lock, delivered outside it.
+  private static func settle(_ state: inout State) -> (ProcessEvent, [CheckedContinuation<
+    Void,
+    Never,
+  >])? {
+    guard state.open.isEmpty, let ending = state.ending, !state.finished else { return nil }
+    state.finished = true
+    let waiters = state.waiters
+    state.waiters = []
+    return (ending, waiters)
+  }
+
+  private func complete(_ decided: (ProcessEvent, [CheckedContinuation<Void, Never>])?) {
+    guard let (ending, waiters) = decided else { return }
+    continuation.yield(ending)
+    continuation.finish()
+    for waiter in waiters {
+      waiter.resume()
     }
   }
 }

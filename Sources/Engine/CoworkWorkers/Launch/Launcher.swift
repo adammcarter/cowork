@@ -60,7 +60,7 @@ public struct Launcher: Launching {
         throw LaunchRefusal.spawn(error)
       }
       let run = Run(id: request.id, handle: handle, settler: settler, output: output)
-      run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
+      await run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
       return run
     } catch let known as LaunchRefusal {
       refusal = known
