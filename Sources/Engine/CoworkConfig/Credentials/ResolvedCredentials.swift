@@ -11,8 +11,8 @@ public struct ResolvedCredentials: Credentials {
     self.environment = environment
   }
 
-  public func value(for reference: CredentialReference) -> String? {
-    if let fromFile = try? file.value(for: reference) {
+  public func value(for reference: CredentialReference) throws(CredentialSourceFault) -> String? {
+    if let fromFile = try file.value(for: reference) {
       return fromFile
     }
     if let fromShell = environment[reference.variable], !fromShell.isEmpty {
@@ -21,15 +21,8 @@ public struct ResolvedCredentials: Credentials {
     return nil
   }
 
-  /// The same, but a source fault is thrown rather than hidden. The launcher
-  /// asks this way, so a broken file is a refusal with its own name.
+  /// Compatibility spelling; every caller uses the same throwing lookup.
   public func resolve(_ reference: CredentialReference) throws(CredentialSourceFault) -> String? {
-    if let fromFile = try file.value(for: reference) {
-      return fromFile
-    }
-    if let fromShell = environment[reference.variable], !fromShell.isEmpty {
-      return fromShell
-    }
-    return nil
+    try value(for: reference)
   }
 }

@@ -375,3 +375,41 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.launch.credential_file_faults_refuse_the_launch
+    title: "A credential file fault refuses launch with its own name and never falls through to the shell"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork"
+    intent: "A credential file fault refuses launch with its own name and never falls through to the shell"
+    preconditions:
+      - "A declared CLI row and its dispatch."
+    trigger: "The configuration is loaded or a worker launch is prepared."
+    scenarios:
+      - id: workers.launch.credential_file_faults_refuse_the_launch.golden
+        kind: steps
+        steps:
+          - "A missing file or absent key may use the shell; a trusted file wins."
+      - id: workers.launch.credential_file_faults_refuse_the_launch.bad
+        kind: steps
+        steps:
+          - "Launch with an untrusted or malformed .env and a shell fallback present or absent."
+      - id: workers.launch.credential_file_faults_refuse_the_launch.edge
+        kind: steps
+        steps:
+          - "Both row credentials and fronted-provider credentials use the throwing source."
+    observable_outcomes:
+      - "The launcher returns the named credential-source fault, spawns no process and settles its record failed."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

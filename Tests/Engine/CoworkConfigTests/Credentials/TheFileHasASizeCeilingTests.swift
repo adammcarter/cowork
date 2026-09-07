@@ -1,4 +1,5 @@
 //: @use-case:config.credentials.the_file_has_a_size_ceiling
+import Darwin
 import Foundation
 import Testing
 import TestSupport
@@ -8,6 +9,42 @@ import TestSupport
 /// refused by name before any line is judged.
 @Suite("config.credentials.the_file_has_a_size_ceiling")
 struct TheFileHasASizeCeilingTests {
+  @Test(.soak) func `growth during the read cannot return more than the byte ceiling`(
+  ) async throws {
+    let stage = try CredentialFileStage()
+    let filler = String(repeating: "x", count: CredentialFile.ceilingBytes - 4)
+    let file = try stage.env("KEY=\(filler)")
+    let writer = open(stage.envPath, O_WRONLY | O_CLOEXEC)
+    try #require(writer >= 0)
+    defer { close(writer) }
+    let growing = Task.detached {
+      while !Task.isCancelled {
+        _ = ftruncate(writer, off_t(CredentialFile.ceilingBytes + 1))
+        _ = ftruncate(writer, off_t(CredentialFile.ceilingBytes))
+      }
+    }
+    var largest = 0
+    var unexpected: CredentialSourceFault?
+    for _ in 0 ..< 5000 {
+      do {
+        let count = try file.value(for: stage.reference("KEY"))?.utf8.count ?? 0
+        largest = max(largest, count)
+        if largest > filler.utf8.count {
+          break
+        }
+      } catch {
+        if case .tooLarge = error {} else {
+          unexpected = error
+          break
+        }
+      }
+    }
+    growing.cancel()
+    await growing.value
+    #expect(unexpected == nil)
+    #expect(largest <= filler.utf8.count)
+  }
+
   @Test func `a file of exactly the ceiling is read`() throws {
     let stage = try CredentialFileStage()
     let filler = String(repeating: "x", count: CredentialFile.ceilingBytes - "KEY=\n".utf8.count)

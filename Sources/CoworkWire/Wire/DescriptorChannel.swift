@@ -23,6 +23,7 @@ public actor DescriptorChannel: ByteChannel {
   private var reading: Task<Void, Never>?
   private var arriving: AsyncStream<[UInt8]>.Continuation?
   private var letGone = false
+  private var releasing: Task<Void, Never>?
   /// True until a reader starts, and again once it has left the descriptor.
   private var readerStopped = true
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
@@ -91,8 +92,19 @@ public actor DescriptorChannel: ByteChannel {
   /// short. Forgetting the waiter ends the reader's wait whether it has begun
   /// or not, and `shutdown` ends a read in flight; the close comes after both.
   public func letGo() async {
-    guard !letGone else { return }
+    if let releasing {
+      await releasing.value
+      return
+    }
     letGone = true
+    let release = Task { await finishRelease() }
+    releasing = release
+    await release.value
+  }
+
+  /// Every caller joins this one completion, including calls arriving while
+  /// readiness or the reader is suspended. The owned descriptor closes once.
+  private func finishRelease() async {
     if owned {
       _ = shutdown(descriptor, SHUT_RDWR)
     }

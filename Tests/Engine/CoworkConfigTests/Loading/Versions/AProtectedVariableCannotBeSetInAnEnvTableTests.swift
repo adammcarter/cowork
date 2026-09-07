@@ -8,6 +8,26 @@ import Testing
 struct AProtectedVariableCannotBeSetInAnEnvTableTests {
   let loader: any ConfigurationLoading = V1Loader()
 
+  @Test(arguments: Array(ProtectedVariables.exact).sorted() + ["DYLD_ANYTHING", "LD_ANYTHING"])
+  func `protected credential destinations refuse the load for rows and fronted providers`(
+    name: String,
+  ) {
+    let own = Self.document(cli: Self.row(["credential": .string("env:\(name)")]))
+    let fronted = Self.document(
+      cli: Self.row(["providers": .array([.string("p")])]),
+      more: ["provider": .table(["p": .table([
+        "kind": .string("anthropic"), "base_url": .string("https://example.com"),
+        "credential": .string("env:\(name)"),
+      ])])],
+    )
+    for (document, path) in [(own, "cli.c.credential"), (fronted, "provider.p.credential")] {
+      let refusals = loader.load(document).refusals
+      #expect(refusals.count == 1)
+      #expect(refusals.first?.path == path)
+      #expect(refusals.first?.message.contains(name) == true)
+    }
+  }
+
   @Test(arguments: ["PATH", "HOME", "DYLD_INSERT_LIBRARIES", "LD_PRELOAD", "SHELL", "TMPDIR"])
   func `a protected variable in a row's or a server's env is refused by name`(name: String) {
     let row = Self.document(cli: Self.row(["env": .table([name: .string("x")])]))

@@ -26,7 +26,7 @@ struct EveryRefusalIsOneSentenceAPersonCanActOnTests {
       .notOneOf(at: "a.b", found: "c", allowed: ["d", "e"]),
       .notARelativePath(at: "a.b", found: "/x"),
       .notAURL(at: "a.b", found: "x"),
-      .notACredentialReference(at: "a.b", found: "x"),
+      .notACredentialReference(at: "a.b", length: 1),
       .unknownIdentifier(at: "a.b", found: "x", in: "t"),
       .tokenMissing(at: "a.b", token: "{model}"),
       .taskNotAWholeArgument(at: "a.b"),

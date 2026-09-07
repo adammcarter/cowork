@@ -244,9 +244,14 @@ use_cases:
         kind: steps
         steps:
           - "Each protected name in cli.<id>.env and in mcp.<name>.env."
+      - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.credentials
+        kind: steps
+        steps:
+          - "Load CLI credentials and provider credentials (including a provider fronted by a CLI) naming every ProtectedVariables exact name and prefix."
     observable_outcomes:
       - "Each is refused at its full path."
       - "ORACLE_AGENT, PATHS, HOMEBREW_PREFIX and MY_LD are not protected."
+      - "Credential references to protected variables refuse the load naming the credential path and destination variable; ordinary references still load."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -277,6 +282,44 @@ use_cases:
           - "A row breaking five rules at once."
     observable_outcomes:
       - "Five refusals, in one list."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.literal_secrets_in_environment_tables_are_refused
+    title: "Literal secrets in any CLI or MCP env table are refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork"
+    intent: "Literal secrets in any CLI or MCP env table are refused by name"
+    preconditions:
+      - "A declared CLI row and its dispatch."
+    trigger: "The configuration is loaded or a worker launch is prepared."
+    scenarios:
+      - id: config.loading.literal_secrets_in_environment_tables_are_refused.golden
+        kind: steps
+        steps:
+          - "C_QUIET=1, ordinary words, paths and token placeholders in ordinary variables remain valid."
+      - id: config.loading.literal_secrets_in_environment_tables_are_refused.bad
+        kind: steps
+        steps:
+          - "A nonempty literal under keys ending _KEY, _TOKEN, _SECRET or PASSWORD (ASCII case-insensitive), or a value starting sk-, ghp_, github_pat_, xoxb- or xoxp-, is refused."
+      - id: config.loading.literal_secrets_in_environment_tables_are_refused.edge
+        kind: steps
+        steps:
+          - "Empty values are harmless; a value consisting entirely of syntactic {lower_snake} token placeholders is not a literal secret, even under a secret-shaped key. Ordinary value 1 remains valid under ordinary keys."
+    observable_outcomes:
+      - "Refusals name each env path, never its literal value. The same rule applies to row and MCP tables."
     host_applicability:
       - host_surface: claude.cli
         supported: true

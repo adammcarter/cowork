@@ -11,6 +11,17 @@ import TestSupport
 struct AFileRowGetsAFileInItsProvisionedWorkspaceTests {
   let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
 
+  @Test(arguments: ["\"PATH\"", "A.B", "x]", "line\nbreak", "λ🙂"])
+  func `TOML keys retain their exact spelling and position`(name: String) throws {
+    let rendered = ToolServerDocument.render([
+      ResolvedToolServer(name: name, command: "tool", environment: [name: "value"]),
+    ], as: .mcpServersTOML)
+    let document = try TOMLDocumentReader().read(rendered)
+    let servers = try #require(document["mcp_servers"]?.table)
+    #expect(Set(servers.keys) == [name])
+    #expect(servers[name]?.table?["env"]?.table == [name: .string("value")])
+  }
+
   @Test func `a file row gets no arguments and a file to write into the workspace`() throws {
     let handover = try resolve(
       [.init(name: "xcode")],

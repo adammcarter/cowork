@@ -10,6 +10,50 @@ import TestSupport
 /// everybody, and a connection that is idle costs nothing but a descriptor.
 @Suite("wire.readiness.one_loop_serves_every_descriptor")
 struct OneLoopServesEveryDescriptorTests {
+  @Test func `one event resumes both waits on the same descriptor and filter`() async {
+    let pair = SocketPair()
+    let readiness = Readiness.shared
+    let outcomes = Mutex<[Ready]>([])
+    let waiters = [Waiter(), Waiter()]
+    let tasks = waiters.map { waiter in
+      Task {
+        let outcome = await readiness.readable(pair.mine, as: waiter)
+        outcomes.withLock { $0.append(outcome) }
+      }
+    }
+    try? await Task.sleep(for: .milliseconds(40))
+    await pair.theySay([1])
+    #expect(await eventually(within: .milliseconds(200)) { outcomes.withLock { $0.count == 2 } })
+    for waiter in waiters {
+      await readiness.forget(waiter)
+    }
+    for task in tasks {
+      await task.value
+    }
+    #expect(outcomes.withLock { $0 } == [.ready, .ready])
+  }
+
+  @Test func `forgetting the newer subscriber preserves the older registration`() async {
+    let pair = SocketPair()
+    let readiness = Readiness.shared
+    let older = Waiter()
+    let newer = Waiter()
+    let outcome = Mutex<Ready?>(nil)
+    let first = Task {
+      let ready = await readiness.readable(pair.mine, as: older)
+      outcome.withLock { $0 = ready }
+    }
+    try? await Task.sleep(for: .milliseconds(20))
+    let second = Task { await readiness.readable(pair.mine, as: newer) }
+    try? await Task.sleep(for: .milliseconds(20))
+    await readiness.forget(newer)
+    #expect(await second.value == .abandoned)
+    await pair.theySay([1])
+    #expect(await eventually(within: .milliseconds(200)) { outcome.withLock { $0 == .ready } })
+    await readiness.forget(older)
+    await first.value
+  }
+
   @Test func `a hundred idle connections cost one thread, not a hundred`() async {
     let before = ThreadCount.current
     let readiness = Readiness()

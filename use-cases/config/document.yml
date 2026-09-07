@@ -143,10 +143,15 @@ use_cases:
         kind: steps
         steps:
           - "Ten thousand dotted levels."
+      - id: config.document.nesting_past_the_ceiling_is_refused_before_the_parser_runs.literal
+        kind: steps
+        steps:
+          - "Pin exactly a single-quoted literal containing one backslash, newline, then k0 through k999 joined by dots and = 1; also test basic strings ending in an escaped backslash."
     observable_outcomes:
       - "A real file is nowhere near the ceiling."
       - "Past the ceiling, the refusal names the depth and the ceiling; the parser is never reached."
       - "Dots and brackets inside strings and comments are ignored."
+      - "Backslashes do not escape quotes in literal TOML strings; the 999-level key is refused by the guard before parsing."
     host_applicability:
       - host_surface: claude.cli
         supported: true

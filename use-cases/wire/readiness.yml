@@ -30,9 +30,14 @@ use_cases:
         kind: steps
         steps:
           - "A wait on a descriptor that is then forgotten ends as abandoned; a wait on one that receives bytes ends as ready; a wait on a descriptor the kernel will not watch ends at once rather than never."
+      - id: wire.readiness.one_loop_serves_every_descriptor.overlap
+        kind: steps
+        steps:
+          - "Park multiple waits on the same descriptor and filter, then deliver one event; cancel or forget one subscriber while another remains. Close and reuse the descriptor number while a stale wait is parked."
     observable_outcomes:
       - "The thread count does not grow with the number of idle connections."
       - "A forgotten descriptor's waiter is resumed, never left parked on a number that will be reused."
+      - "One event resumes all current subscribers of the same registration, independent cancellation leaves the others parked, and reused descriptor numbers never wake a stale registration."
     host_applicability:
       - host_surface: claude.cli
         supported: true

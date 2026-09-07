@@ -28,18 +28,24 @@ enum NestingGuard {
     private var dots = 0
     private var inString: Character?
     private var inComment = false
-    private var previous: Character = "\n"
+    private var escaped = false
 
     mutating func step(_ character: Character) {
-      defer { previous = character }
       if inComment {
         if character == "\n" {
           inComment = false
           dots = 0
         }
       } else if let quote = inString {
-        if character == quote, previous != "\\" {
-          inString = nil
+        // Literal TOML strings have no escapes. Basic strings escape one
+        // character at a time, so an even backslash run cannot hide a quote.
+        if quote == "\"", !escaped, character == "\\" {
+          escaped = true
+        } else {
+          if character == quote, !escaped {
+            inString = nil
+          }
+          escaped = false
         }
       } else {
         stepOutsideStrings(character)

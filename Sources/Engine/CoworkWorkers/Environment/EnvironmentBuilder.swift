@@ -18,6 +18,7 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
   ) throws(EnvironmentRefusal) -> WorkerEnvironment {
     var variables = WorkerEnvironment.base
     for (name, value) in filler.fill(row.environment, with: values) {
+      guard !ProtectedVariables.isProtected(name) else { throw .protectedVariable(variable: name) }
       variables[name] = value
     }
     if let reference = row.credential {
@@ -34,9 +35,12 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
   }
 
   private func resolve(_ reference: CredentialReference) throws(EnvironmentRefusal) -> String {
-    guard let value = credentials.value(for: reference) else {
-      throw .credentialUnavailable(variable: reference.variable)
+    guard !ProtectedVariables.isProtected(reference.variable) else {
+      throw .protectedVariable(variable: reference.variable)
     }
-    return value
+    let resolved: String?
+    do { resolved = try credentials.value(for: reference) } catch { throw .credentialSource(error) }
+    guard let resolved else { throw .credentialUnavailable(variable: reference.variable) }
+    return resolved
   }
 }

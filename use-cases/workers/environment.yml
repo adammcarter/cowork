@@ -88,8 +88,13 @@ use_cases:
         kind: steps
         steps:
           - "Build with a credential the shell has."
+      - id: workers.environment.the_rows_credential_is_placed_by_reference.protected_base
+        kind: steps
+        steps:
+          - "An ordinary row env entry survives, a same-name credential wins, and the fixed base PATH is preserved; trying to override PATH is refused by name."
     observable_outcomes:
       - "The variable holds the shell's value; other shell variables are absent; the credential beats an env entry of the same name."
+      - "A protected PATH entry cannot participate in precedence; EnvironmentBuilder refuses it even for a row constructed directly."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -181,6 +186,44 @@ use_cases:
           - "Front omlx on a row that fronts nvidia; front nobody."
     observable_outcomes:
       - "Each is refused by name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.environment.protected_variables_are_refused_from_every_source
+    title: "Protected variables cannot enter a worker through row env, row credentials or fronted-provider credentials"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork"
+    intent: "Protected variables cannot enter a worker through row env, row credentials or fronted-provider credentials"
+    preconditions:
+      - "A declared CLI row and its dispatch."
+    trigger: "The configuration is loaded or a worker launch is prepared."
+    scenarios:
+      - id: workers.environment.protected_variables_are_refused_from_every_source.golden
+        kind: steps
+        steps:
+          - "An ordinary environment entry and credential preserve the fixed base PATH."
+      - id: workers.environment.protected_variables_are_refused_from_every_source.bad
+        kind: steps
+        steps:
+          - "Every protected exact name and a name under each protected prefix is offered through each of the three sources, bypassing the loader."
+      - id: workers.environment.protected_variables_are_refused_from_every_source.edge
+        kind: steps
+        steps:
+          - "A protected credential with no available value is refused as protected before credential lookup."
+    observable_outcomes:
+      - "EnvironmentBuilder refuses by variable name before assigning or resolving any protected entry."
     host_applicability:
       - host_surface: claude.cli
         supported: true

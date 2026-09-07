@@ -22,6 +22,7 @@ public actor Readiness {
   /// go of woke on a reused number and ate a greeting meant for somebody else.
   private struct Parked {
     let waiter: Waiter
+    let registration: UInt64
     let continuation: CheckedContinuation<Ready, Never>
   }
 
@@ -45,6 +46,7 @@ public actor Readiness {
   private let queue: Int32
   private var parked: [UInt64: Parked] = [:]
   private var nextWait: UInt64 = 0
+  private var registrations: [UInt64: ReadinessRegistration] = [:]
   /// Waiters told to stop. A wait asked for AFTER the telling is answered at
   /// once rather than parked: the telling and the asking race, and the loser
   /// must not be a wait that never ends.
@@ -82,9 +84,8 @@ public actor Readiness {
   /// that is reused — a test's far end, say — is not forgotten by a timeout.
   public func stopWaiting(_ waiter: Waiter) {
     let ours = parked.filter { $0.value.waiter == waiter }
-    for (token, wait) in ours {
-      parked[token] = nil
-      wait.continuation.resume(returning: .abandoned)
+    for token in ours.keys {
+      resume(token, with: .abandoned)
     }
     /// The knote is left alone. It is one-shot, so it dies when it fires or when
     /// its descriptor is closed — and deleting it by number could delete a
@@ -131,9 +132,20 @@ public actor Readiness {
     startLoopIfNeeded()
     nextWait += 1
     let token = nextWait
+    // Multiple subscribers share ONE knote, because EV_ADD replaces its udata.
+    // Match the descriptor's identity as well as its number and filter: a new
+    // socket on a reused number must never join or wake an old registration.
+    let existing = registrations.first { $0.value.matches(descriptor, filter) }?.key
+    let registration = existing ?? token
     return await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Ready, Never>) in
-        parked[token] = Parked(waiter: waiter, continuation: continuation)
+        parked[token] = Parked(
+          waiter: waiter,
+          registration: registration,
+          continuation: continuation,
+        )
+        guard existing == nil else { return }
+        registrations[registration] = ReadinessRegistration(descriptor: descriptor, filter: filter)
         var event = kevent64_s(
           ident: UInt64(descriptor),
           filter: filter,
@@ -157,7 +169,18 @@ public actor Readiness {
 
   private func resume(_ token: UInt64, with outcome: Ready) {
     guard let wait = parked.removeValue(forKey: token) else { return }
+    if !parked.values.contains(where: { $0.registration == wait.registration }) {
+      registrations[wait.registration] = nil
+    }
     wait.continuation.resume(returning: outcome)
+  }
+
+  private func resumeRegistration(_ token: UInt64) {
+    guard let registration = registrations[token], registration.isCurrent else { return }
+    let subscribers = parked.filter { $0.value.registration == token }
+    for subscriber in subscribers.keys {
+      resume(subscriber, with: .ready)
+    }
   }
 
   private func stopWatching(_ number: Int32, _ token: Int) {
@@ -183,10 +206,8 @@ public actor Readiness {
           continuation.yield(())
         }
       } else {
-        /// Only the wait that registered this knote. A registration left by a
-        /// descriptor since closed never fires; one left by a wait since
-        /// abandoned finds nobody parked, and that is the end of it.
-        resume(event.token, with: .ready)
+        // The event's unique registration, never the descriptor number.
+        resumeRegistration(event.token)
       }
     }
   }

@@ -46,13 +46,25 @@ public struct CredentialFile: CredentialSource {
     defer { close(descriptor) }
     try trust(descriptor)
     var status = stat()
-    fstat(descriptor, &status)
+    guard fstat(descriptor, &status) == 0 else {
+      throw .unreadable(path: path, reason: String(cString: strerror(errno)))
+    }
     let size = Int(status.st_size)
     if size > Self.ceilingBytes {
       throw .tooLarge(path: path, bytes: size, ceiling: Self.ceilingBytes)
     }
     let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-    let data = (try? handle.readToEnd()) ?? Data()
+    let data: Data
+    do {
+      // Stat is only a snapshot: the file may grow before or during the read.
+      // One sentinel byte detects overflow without allocating the whole file.
+      data = try handle.read(upToCount: Self.ceilingBytes + 1) ?? Data()
+    } catch {
+      throw .unreadable(path: path, reason: "\(error)")
+    }
+    guard data.count <= Self.ceilingBytes else {
+      throw .tooLarge(path: path, bytes: data.count, ceiling: Self.ceilingBytes)
+    }
     return try Self.parse(data, at: path)
   }
 

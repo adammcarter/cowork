@@ -9,6 +9,18 @@ import TestSupport
 /// differently to a person.
 @Suite("config.credentials.a_fault_in_the_file_is_never_an_absent_key")
 struct AFaultInTheFileIsNeverAnAbsentKeyTests {
+  @Test func `the public credential protocol propagates a source fault`() throws {
+    let stage = try CredentialFileStage()
+    let file = try stage.env("KEY=value\n", mode: 0o644)
+    let credentials: any Credentials = ResolvedCredentials(
+      file: file,
+      environment: ["KEY": "shell"],
+    )
+    #expect(throws: CredentialSourceFault.self) {
+      try Self.lookup(credentials, stage.reference("KEY"))
+    }
+  }
+
   @Test func `no file at all is an absence`() throws {
     let stage = try CredentialFileStage()
     #expect(try stage.file.value(for: stage.reference("KEY")) == nil)
@@ -59,6 +71,13 @@ struct AFaultInTheFileIsNeverAnAbsentKeyTests {
 // MARK: - Helpers
 
 private extension AFaultInTheFileIsNeverAnAbsentKeyTests {
+  static func lookup(
+    _ credentials: any Credentials,
+    _ reference: CredentialReference,
+  ) throws -> String? {
+    try credentials.value(for: reference)
+  }
+
   static func fault(
     _ file: CredentialFile,
     _ stage: CredentialFileStage,

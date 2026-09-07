@@ -11,6 +11,17 @@ import TestSupport
 struct NestingPastTheCeilingIsRefusedBeforeTheParserRunsTests {
   let reader: any DocumentReading = TOMLDocumentReader()
 
+  @Test(arguments: ["s = '\\'\n", "s = \"\\\\\"\n"])
+  func `a trailing backslash does not hide the next thousand segment key`(prefix: String) throws {
+    let key = (0 ..< 1000).map { "k\($0)" }.joined(separator: ".")
+    let input = prefix + key + " = 1\n"
+    // Require the guard first: a broken guard must not crash the parser during RED.
+    try #require(NestingGuard.depth(of: input) == 999)
+    #expect(throws: Malformed.notTOML("nested 999 levels deep; cowork reads no more than 64")) {
+      try reader.read(input)
+    }
+  }
+
   @Test func `a real file is nowhere near the ceiling`() {
     let text = """
     schema = 1

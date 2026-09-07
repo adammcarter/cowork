@@ -15,6 +15,15 @@ struct PathsUrlsAndCredentialsHaveAGrammarTests {
     "single": .table(["needed": .string("x")]),
   ]
 
+  @Test(arguments: ["sk-live-secret", "abcd", "🔑秘密"])
+  func `a rejected credential is retained and displayed only by length`(secret: String) throws {
+    let refusal = try #require(refusals(single(["secret": .string(secret)])).first)
+    #expect(!refusal.message.contains(secret))
+    #expect(!String(reflecting: refusal).contains(secret))
+    #expect(refusal.message.contains("\(secret.count) characters"))
+    #expect(refusal.path == "single.secret")
+  }
+
   @Test(arguments: ["/abs/file", "file", "a/b/c", "./x/y", "../x/y", "x/..", "x/", "/", ""])
   func `a relative path is exactly one directory and one file`(text: String) {
     #expect(refusals(single(["inside": .string(text)])) == [.notARelativePath(
@@ -44,7 +53,7 @@ struct PathsUrlsAndCredentialsHaveAGrammarTests {
   func `a credential must be a reference to an upper snake case variable`(text: String) {
     #expect(
       refusals(single(["secret": .string(text)]))
-        == [.notACredentialReference(at: "single.secret", found: text)],
+        == [.notACredentialReference(at: "single.secret", length: text.count)],
     )
   }
 

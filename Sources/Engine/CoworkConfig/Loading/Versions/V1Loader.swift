@@ -6,6 +6,10 @@ public struct V1Loader: ConfigurationLoading {
   public init() {}
 
   public func load(_ document: [String: ConfigValue]) -> LoadOutcome {
+    guard let version = document["schema"]?.integer else {
+      return .refused([.missingSchemaVersion])
+    }
+    guard version == schema.version else { return .refused([.unsupportedSchemaVersion(version)]) }
     let shape = schema.refusals(in: document)
     guard shape.isEmpty else { return .refused(shape) }
 
@@ -13,6 +17,9 @@ public struct V1Loader: ConfigurationLoading {
     let clis = rows(in: document, "cli").mapValues { Self.cli(from: $0) }
     for (id, entries) in rows(in: document, "cli").sorted(by: { $0.key < $1.key }) {
       refusals += Self.cliRefusals(entries, at: "cli.\(id)")
+    }
+    for (id, entries) in rows(in: document, "provider").sorted(by: { $0.key < $1.key }) {
+      refusals += Self.credentialRefusals(entries, at: "provider.\(id)")
     }
     let servers = rows(in: document, "mcp").mapValues { Self.server(from: $0) }
     for (id, entries) in rows(in: document, "mcp").sorted(by: { $0.key < $1.key }) {
@@ -48,6 +55,7 @@ public struct V1Loader: ConfigurationLoading {
     if row["task_delivery"]?.string == "argv", !(row["args"]?.strings ?? []).contains("{task}") {
       found.append(.taskNotAWholeArgument(at: "\(path).args"))
     }
+    found += credentialRefusals(row, at: path)
     found += tokenRefusals(row, at: path)
     found += companionRefusals(row, at: path)
     found += boundRefusals(row, at: path)
@@ -105,12 +113,30 @@ public struct V1Loader: ConfigurationLoading {
     return found
   }
 
+  private static func credentialRefusals(
+    _ row: [String: ConfigValue],
+    at path: String,
+  ) -> [Refusal] {
+    guard let text = row["credential"]?.string,
+          let reference = CredentialReference(reference: text),
+          ProtectedVariables.isProtected(reference.variable)
+    else { return [] }
+    return [.protectedCredential(at: "\(path).credential", variable: reference.variable)]
+  }
+
   static func environmentRefusals(
     _ environment: [String: ConfigValue],
     at path: String,
   ) -> [Refusal] {
-    environment.keys.sorted().filter(ProtectedVariables.isProtected)
-      .map { .protectedVariable(at: "\(path).\($0)") }
+    environment.keys.sorted().compactMap { name in
+      if ProtectedVariables.isProtected(name) {
+        return .protectedVariable(at: "\(path).\(name)")
+      }
+      if let value = environment[name]?.string, SecretLiteral.matches(name: name, value: value) {
+        return .literalSecret(at: "\(path).\(name)")
+      }
+      return nil
+    }
   }
 
   // MARK: Values, from a document the rules above have passed

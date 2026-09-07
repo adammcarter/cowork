@@ -10,6 +10,16 @@ import TestSupport
 /// afresh for every session that attaches.
 @Suite("daemon.configuration.the_file_is_reread_for_every_session")
 struct TheFileIsRereadForEverySessionTests {
+  @Test(arguments: ["schema = 9\n", "schema = 9\n[cli.c]\nunknown = true\n"])
+  func `the default file reader refuses unknown versions by number alone`(text: String) throws {
+    let root = try TemporaryRoot()
+    try text.write(toFile: root.configuration, atomically: true, encoding: .utf8)
+    let fault = #expect(throws: ConfigurationFault.self) {
+      try ConfigurationFile(at: root.configuration).read()
+    }
+    #expect(fault?.reason == "This file says `schema = 9`, a version this cowork does not know.")
+  }
+
   @Test func `the real reader answers today's file, not the one it read last time`() throws {
     let root = try TemporaryRoot()
     let path = root.url.appending(path: "config.toml").path(percentEncoded: false)

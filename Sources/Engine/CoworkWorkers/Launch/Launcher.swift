@@ -136,7 +136,7 @@ public struct Launcher: Launching {
       )
     } catch { throw .environment(error) }
 
-    let arguments = try invocation.arguments + serverArguments(servers, request, values)
+    let arguments = try invocation.arguments + serverArguments(servers, request)
     if let standing = invocation.standingFile, let text = request.standingText {
       try write(text, to: standing, for: request.id)
     }
@@ -152,7 +152,7 @@ public struct Launcher: Launching {
   /// The servers file a file row needs in its workspace, or the flags a flag
   /// row needs with {mcp_config} filled by a file written beside the record.
   private func serverArguments(
-    _ servers: ToolServerHandover, _ request: LaunchRequest, _ values: TokenValues,
+    _ servers: ToolServerHandover, _ request: LaunchRequest,
   ) throws(LaunchRefusal) -> [String] {
     if let file = servers.file, let workspace = request.invocation.workspace {
       try write(
@@ -163,7 +163,9 @@ public struct Launcher: Launching {
       return []
     }
     guard !servers.arguments.isEmpty else { return [] }
-    var perLaunch = values
+    // Resolver output is data. Only the file path is still a template token;
+    // rescanning with dispatch values could change an immutable server command.
+    var perLaunch = TokenValues()
     let configPath = files.toolServerConfigPath(for: request.id)
     if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
       try write(

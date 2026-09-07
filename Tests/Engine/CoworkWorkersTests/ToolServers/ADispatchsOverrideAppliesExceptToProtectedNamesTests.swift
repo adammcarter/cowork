@@ -11,6 +11,38 @@ import TestSupport
 struct ADispatchsOverrideAppliesExceptToProtectedNamesTests {
   let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/opt/cowork")
 
+  @Test(arguments: [
+    "\"DYLD_INSERT_LIBRARIES\"",
+    "\"PATH\"",
+    "A.B",
+    "A B",
+    "A-B",
+    "1A",
+    "",
+    "lower",
+    "ÅBC",
+    "A\nB",
+    "A=B",
+  ])
+  func `override keys must be bare ASCII upper snake identifiers`(name: String) {
+    for row in [Self.flagRow(), Self.fileRow(.mcpServersJSON), Self.fileRow(.mcpServersTOML)] {
+      let fault = #expect(throws: ToolServerRefusal.self) {
+        try resolve([.init(name: "oracle", environment: [name: "x"])], row: row, provisioned: true)
+      }
+      #expect(String(describing: fault).contains("oracle"))
+      #expect(String(describing: fault).contains(String(reflecting: name)))
+    }
+  }
+
+  @Test(arguments: ["A", "_", "_A1", "UPPER_SNAKE_2"])
+  func `bare identifier boundaries are accepted`(name: String) throws {
+    let handover = try resolve(
+      [.init(name: "oracle", environment: [name: "1"])],
+      row: Self.flagRow(),
+    )
+    #expect(handover.servers[1].environment[name] == "1")
+  }
+
   @Test func `a dispatch's override replaces or adds an env entry, filled`() throws {
     let request = ToolServerRequest(
       name: "oracle",

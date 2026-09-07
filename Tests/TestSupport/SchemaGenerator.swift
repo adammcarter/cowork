@@ -157,7 +157,7 @@ public struct SchemaGenerator {
     case .url:
       (.string("ftp://x"), .notAURL(at: path, found: "ftp://x"))
     case .credentialReference:
-      (.string("sk-live"), .notACredentialReference(at: path, found: "sk-live"))
+      (.string("sk-live"), .notACredentialReference(at: path, length: 7))
     case let .identifiers(in: table):
       (.array([.string("nobody")]), .unknownIdentifier(at: path, found: "nobody", in: table))
     }
