@@ -9,7 +9,7 @@ import CoworkWorkers
 /// entirely different things learned. Only the call knows which, so the call
 /// says which, and a caller reading a record beside this can never mistake a
 /// ceiling for a result.
-public enum Waited: Equatable, Sendable {
+public enum Waited: Codable, Equatable, Sendable {
   /// It ended, and this is the ending the ledger holds.
   case ended(Ending)
   /// The bound elapsed whole without the dispatch settling, and how many waits

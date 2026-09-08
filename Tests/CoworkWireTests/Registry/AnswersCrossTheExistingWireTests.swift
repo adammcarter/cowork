@@ -1,0 +1,157 @@
+//: @use-case:registry.cross_process.answers_cross_the_existing_wire
+import CoworkRecords
+import CoworkRegistry
+import CoworkWire
+import Foundation
+import Testing
+import TestSupport
+
+@Suite("registry.cross_process.answers_cross_the_existing_wire")
+struct AnswersCrossTheExistingWireTests {
+  @Test func `requests and replies`() async throws {
+    let coder = WireCoder()
+    let channel = MemoryChannel(room: .atMost(3))
+    let session = SocketSession(over: channel)
+    let requests: [SessionAsk] = [
+      .status(request: "s", id: "missing"),
+      .wait(request: "w", id: "missing", milliseconds: 0),
+      .list(request: "l", filter: LedgerFilter(), token: nil, offset: nil, limit: 1),
+      .tags(request: "t", filter: LedgerFilter(tag: "\n\0🦉")),
+    ]
+    let stream = await session.asks()
+    for request in requests {
+      try channel.arrive(coder.encode(request) + [10])
+    }
+    channel.hangUp()
+    var received = 0
+    for await request in stream {
+      #expect(try coder.encode(request) == coder.encode(requests[received]))
+      received += 1
+    }
+    #expect(received == requests.count)
+    let output = MemoryChannel(room: .atMost(3))
+    let replies = SocketSession(over: output)
+    for request in [
+      "s",
+      "w",
+      "l",
+      "t",
+    ] {
+      try await replies.reply(SessionAnswer(request: request, result: .refused(.invalidID)))
+    }
+    #expect(output.lines.count == 4)
+    for (index, line) in output.lines.enumerated() {
+      let answer = try coder.decode(SessionAnswer.self, from: line)
+      #expect(answer.request == [
+        "s",
+        "w",
+        "l",
+        "t",
+      ][index])
+    }
+    await session.close()
+    await replies.close()
+  }
+
+  @Test func `typed success and refusal answers`() async throws {
+    let channel = MemoryChannel(room: .atMost(3))
+    let session = SocketSession(over: channel)
+    #expect(channel.lines.isEmpty)
+    let record = WaitStage.record(DaemonStage.id(1))
+    let ending = Ending(state: .succeeded, at: Date(timeIntervalSince1970: 1))
+    let results: [RegistryResult] = [
+      .status(record),
+      .listed(
+        token: "snapshot",
+        records: [record],
+        nextOffset: 1,
+        refusals: [
+          .unreadable(
+            nil,
+            "damage",
+          ),
+        ],
+      ),
+      .tags([LedgerTag(value: "\n\0🦉", workers: 2)], refusals: []),
+      .waited(.ended(ending)),
+      .waited(.boundElapsed(after: .milliseconds(5), waitsRunOut: 2)),
+      .waited(.askedItsCaller(Question(number: 1, text: "\n\0🦉"))),
+      .waited(.noSuchDispatch(record.id)),
+      .waited(.recordUnreadable(.unreadable(record.id, "damage"))),
+      .waited(.settlementFault(.completion(.unwritable(record.id, "full")))),
+      .waited(.badBound(.seconds(-1))),
+      .waited(.gaveUp),
+      .refused(.storage(.unreadable(nil, "root"))),
+      .invalidSnapshot,
+      .malformed("shape"),
+      .answerTooLarge,
+    ]
+    for (index, result) in results.enumerated() {
+      try await session.reply(SessionAnswer(request: "\(index)", result: result))
+    }
+    #expect(channel.lines.count == results.count)
+    for (index, line) in channel.lines.enumerated() {
+      let received = try WireCoder().decode(SessionAnswer.self, from: line)
+      #expect(received.request == "\(index)")
+      #expect(try WireCoder().encode(received.result) == WireCoder().encode(results[index]))
+    }
+    await session.close()
+  }
+
+  @Test func `deadline ends stalled reply`() async {
+    let channel = MemoryChannel(room: .none)
+    let clock = ManualClock()
+    let session = SocketSession(over: channel, clock: clock, writeDeadline: .seconds(1))
+    let sending = Task {
+      do { try await session.reply(SessionAnswer(request: "r", result: .refused(.invalidID)))
+        return false
+      } catch { return true }
+    }
+    #expect(await eventually { channel.waitedForRoom > 0 && clock.sleeping > 0 })
+    clock.advance(by: .seconds(1))
+    #expect(await sending.value)
+    #expect(channel.lines.isEmpty)
+    await session.close()
+  }
+
+  @Test(.soak) func `concurrent replies stay whole`() async {
+    await withTaskGroup(of: Void.self) { group in
+      for _ in 0 ..< 20 {
+        group.addTask {
+          let channel = MemoryChannel(room: .atMost(3))
+          let session = SocketSession(over: channel)
+          await withTaskGroup(of: Void.self) { replies in
+            for index in 0 ..< 50 {
+              replies.addTask {
+                do { try await session.reply(SessionAnswer(
+                  request: "\(index)",
+                  result: .refused(.invalidID),
+                )) } catch { Issue.record("Concurrent reply failed: \(error)") }
+              }
+            }
+          }
+          #expect(channel.lines.count == 50)
+          let requests = channel.lines.compactMap { try? WireCoder().decode(
+            SessionAnswer.self,
+            from: $0,
+          ).request }
+          #expect(Set(requests).count == 50)
+          await session.close()
+        }
+      }
+    }
+  }
+
+  @Test func `failed delivery is thrown`() async {
+    let channel = MemoryChannel()
+    channel.fail(with: .theWireHasBeenLetGo)
+    let session = SocketSession(over: channel)
+    await #expect(throws: WireFault.self) {
+      try await session.reply(SessionAnswer(request: "a", result: .refused(.invalidID)))
+    }
+    #expect(channel.lines.isEmpty)
+    await session.close()
+  }
+}
+
+//: @use-case:end registry.cross_process.answers_cross_the_existing_wire

@@ -2,7 +2,7 @@ import CoworkRecords
 
 /// Completion could not be established. A fault never invents an ending for
 /// the ledger: callers can inspect the unchanged record and retry storage later.
-public enum SettlementFault: Error, Equatable, Sendable, CustomStringConvertible {
+public enum SettlementFault: Codable, Error, Equatable, Sendable, CustomStringConvertible {
   case ending(RecordStoreFailure)
   case output(OutputStoreFailure)
   case completion(RecordStoreFailure)

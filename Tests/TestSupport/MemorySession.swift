@@ -18,6 +18,16 @@ public actor MemorySession: SessionConnection {
 
   public private(set) var greetings: [Greeting] = []
   public private(set) var closes = 0
+  public private(set) var answers: [SessionAnswer] = []
+
+  public func answer(for request: String) async -> SessionAnswer? {
+    _ = await eventually { await self.answers.contains { $0.request == request } }
+    return answers.first { $0.request == request }
+  }
+
+  public func reply(_ answer: SessionAnswer) {
+    answers.append(answer)
+  }
 
   private let opening: Opening
   private var pending: [SessionAsk] = []

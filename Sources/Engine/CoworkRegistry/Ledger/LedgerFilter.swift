@@ -1,7 +1,7 @@
 import CoworkRecords
 
 /// Nil means unrestricted. An empty string is an exact empty value.
-public struct LedgerFilter: Sendable {
+public struct LedgerFilter: Codable, Sendable {
   public let id: DispatchID?
   public let state: DispatchState?
   public let backend: String?

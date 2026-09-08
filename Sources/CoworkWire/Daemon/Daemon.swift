@@ -1,5 +1,6 @@
 import CoworkConfig
 import CoworkRecords
+import CoworkRegistry
 import CoworkWorkers
 import Foundation
 
@@ -24,6 +25,7 @@ public struct Daemon: Sendable {
   /// Everything this daemon owes an ending to. Public because it is what a
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
+  let waits: Waits
 
   private let lease = ServingLease()
   private let ownership: DispatchOwnership
@@ -77,6 +79,7 @@ public struct Daemon: Sendable {
     watchingEvery: Duration = .milliseconds(250),
   ) {
     attachments = Attachments()
+    waits = Waits(records: records, clock: clock)
     ownership = DispatchOwnership(root: recordsPath, locking: locking)
     self.configurationPath = configurationPath
     self.recordsPath = recordsPath
@@ -417,9 +420,21 @@ private extension Daemon {
     let launcher = await making.launcher(
       for: source, credentials: credentials(for: hello),
     )
+    let registry: any RegistryAnswering = RegistryReader(
+      ledger: ledger(records: records),
+      waits: waits,
+    )
+    let pending = PendingRequests()
     for await ask in await connection.asks() {
-      await answer(ask, from: hello, through: launcher, on: connection)
+      switch ask {
+      case .status, .list, .tags, .wait:
+        await pending.start(ask, through: registry, on: connection)
+      case .start, .cancel:
+        await answer(ask, from: hello, through: launcher, on: connection)
+      }
     }
+    await pending.close()
+    await registry.close()
     /// **THE SESSION HUNG UP, AND ITS WORKERS STAY.** The process is still
     /// running, still holding the pipes, and a reconnect is a hang-up followed
     /// by a new connection from the same place. Ending the work on hang-up is
@@ -477,6 +492,8 @@ private extension Daemon {
     on connection: any SessionConnection,
   ) async {
     switch ask {
+    case .status, .list, .tags, .wait:
+      break
     case let .start(request, row):
       await start(request, as: row, from: hello, through: launcher, on: connection)
     case let .cancel(id):
@@ -509,7 +526,7 @@ private extension Daemon {
     }
     do {
       try await ownership.claim(request.id)
-      let handle = try await launcher.launch(stamp(request, with: hello), as: row)
+      let handle = try await launcher.launch(SessionStamp(hello: hello).request(request), as: row)
       await attachments.launched(HeldDispatch(id: request.id, session: session, handle: handle))
       Task { await finish(handle) }
     } catch {
@@ -522,39 +539,6 @@ private extension Daemon {
   private func finished(_ id: DispatchID) async {
     await ownership.release(id)
     await attachments.finished(id)
-  }
-
-  /// What the session SAID, over anything the request states for itself. A
-  /// session cannot file work under another session's name, and the daemon's
-  /// own process never appears on a record.
-  private func stamp(_ request: LaunchRequest, with hello: SessionHello) -> LaunchRequest {
-    LaunchRequest(
-      id: request.id,
-      intent: request.intent,
-      origin: hello.origin,
-      invocation: placed(request.invocation, for: hello),
-      provider: request.provider,
-      toolServers: request.toolServers,
-      standingText: request.standingText,
-      workspaceProvisioned: request.workspaceProvisioned,
-    )
-  }
-
-  /// A worker whose ask names no workspace runs where the SESSION is, never
-  /// where the daemon is: the daemon left the directory it was started in, and
-  /// a worker inheriting that would run at the root of the disk.
-  private func placed(
-    _ invocation: InvocationRequest, for hello: SessionHello,
-  ) -> InvocationRequest {
-    guard invocation.workspace == nil else { return invocation }
-    return InvocationRequest(
-      task: invocation.task,
-      model: invocation.model,
-      effort: invocation.effort,
-      workspace: hello.workingDirectory,
-      resume: invocation.resume,
-      hasStandingText: invocation.hasStandingText,
-    )
   }
 
   /// The credentials THIS session's workers resolve against: the file beside
@@ -619,11 +603,13 @@ private extension Daemon {
 
   private func finish(_ handle: any LaunchHandle) async {
     do {
-      _ = try await handle.settled()
+      let ending = try await handle.settled()
+      await waits.settled(handle.id, with: ending)
       // The stop owns claims until every cancellation has finished.
       guard await !attachments.stopping else { return }
       await finished(handle.id)
     } catch {
+      await waits.faulted(handle.id, with: error)
       await attachments.faulted(handle.id, with: error)
     }
   }

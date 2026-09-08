@@ -17,6 +17,12 @@ public struct WireCoder: Sendable {
     guard let written = try? encoder.encode(value) else {
       throw .notSomethingCoworkSays("cowork could not write this message")
     }
+    if written.count > LineFrames.ceiling, let answer = value as? SessionAnswer {
+      return try encode(SessionAnswer(
+        request: ClientExcerpt.of(answer.request),
+        result: .answerTooLarge,
+      ))
+    }
     return Array(written)
   }
 
@@ -24,8 +30,20 @@ public struct WireCoder: Sendable {
   public func decode<T: Decodable>(
     _ type: T.Type, from line: String,
   ) throws(FramingRefusal) -> T {
-    guard let said = try? JSONDecoder().decode(type, from: Data(line.utf8)) else {
-      throw .notSomethingCoworkSays(line)
+    let data: Data
+    if type == SessionAsk.self {
+      guard let prepared = try? RegistryShape.prepare(Data(line.utf8)) else {
+        throw .notSomethingCoworkSays(ClientExcerpt.of(line))
+      }
+      data = prepared
+    } else {
+      data = Data(line.utf8)
+    }
+    guard let said = try? JSONDecoder().decode(type, from: data) else {
+      throw .notSomethingCoworkSays(ClientExcerpt.of(line))
+    }
+    if let ask = said as? SessionAsk, !RegistryInput.valid(ask) {
+      throw .notSomethingCoworkSays(ClientExcerpt.of(line))
     }
     return said
   }
