@@ -137,7 +137,7 @@ use_cases:
       - id: workers.launch.a_standing_file_is_written_before_launch.edge
         kind: steps
         steps:
-          - "Empty standing text."
+          - "Empty standing text; an unprovisioned caller workspace remains supported; an existing name refuses without replacement."
     observable_outcomes:
       - "The file exists at the named path with the text and mode 0600 when spawn is called."
     host_applicability:
@@ -517,6 +517,49 @@ use_cases:
     observable_outcomes:
       - "Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged."
       - "Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: workers.launch.a_standing_file_never_replaces_the_users_file
+    title: "A standing file never replaces a name already in the workspace"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork"
+    intent: "A standing file never replaces a name already in the workspace"
+    preconditions:
+      - "A configuration and a dispatch."
+    trigger: "Load the configuration or launch the dispatch."
+    scenarios:
+      - id: workers.launch.a_standing_file_never_replaces_the_users_file.golden
+        kind: steps
+        steps:
+          - "An absent final name is created once with mode 0600."
+      - id: workers.launch.a_standing_file_never_replaces_the_users_file.bad
+        kind: steps
+        steps:
+          - "An existing file, symlink, dangling symlink or directory refuses launch by path before spawn and survives cleanup."
+      - id: workers.launch.a_standing_file_never_replaces_the_users_file.edge
+        kind: steps
+        steps:
+          - "Empty text and Unicode names still use exclusive creation."
+      - id: workers.launch.a_standing_file_never_replaces_the_users_file.stress
+        kind: steps
+        steps:
+          - "Eight concurrent creators contend for one name; exactly one succeeds and only its cleanup removes the file."
+    observable_outcomes:
+      - "The owner file and its inode survive launch refusal; no worker is spawned."
+      - "No temporary file remains after refusal; competing launches cannot overwrite or remove the winner."
     host_applicability:
       - host_surface: claude.cli
         supported: true

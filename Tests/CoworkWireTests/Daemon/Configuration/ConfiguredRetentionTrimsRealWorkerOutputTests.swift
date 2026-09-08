@@ -1,0 +1,137 @@
+//: @use-case:daemon.configuration.configured_retention_trims_real_worker_output
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWire
+
+@Suite("daemon.configuration.configured_retention_trims_real_worker_output")
+struct ConfiguredRetentionTrimsRealWorkerOutputTests {
+  @Test(arguments: [
+    ("live_bytes_per_source = 0", 0),
+    ("live_bytes_per_source = 4", 4),
+    ("live_bytes_per_source = 64", 10),
+    ("live_bytes_total = 4", 4),
+    ("", 10),
+  ])
+  func `startup retention trims a real workers output on disk`(
+    setting: String, kept: Int,
+  ) async throws {
+    let root = try TemporaryRoot()
+    let stage = try DaemonStage(at: root.configuration)
+    try writeConfiguration(setting, at: root.configuration)
+    let recordsRoot = root.url.appending(path: "records")
+    let records: any RecordStoring = FileRecordStore(root: recordsRoot)
+    let output: any OutputStoring = FileOutputStore(root: recordsRoot)
+    let daemon = daemon(stage, recordsRoot: recordsRoot, records: records)
+    let running = Task { await daemon.run() }
+    let session = MemorySession(saying: stage.hello(recordsPath: recordsRoot.path))
+    await stage.acceptor.hand(session)
+    await session.ask(.start(
+      stage.request(1, task: "0123456789", workspace: root.url.path),
+      row: "c",
+    ))
+    #expect(await eventually {
+      await (try? output.read(.stdout, of: DaemonStage.id(1)))?.sealed == true
+    })
+    await stage.signals.deliverStop()
+    #expect(await running.value == .stopped)
+    let captured = try await output.read(.stdout, of: DaemonStage.id(1))
+    #expect(captured.bytes == Data("0123456789".utf8.suffix(kept)))
+    #expect(captured.droppedBytes == 10 - kept)
+    #expect(try await records.read(DaemonStage.id(1))?.state == .succeeded)
+    let file = recordsRoot.appending(path: "dispatches/\(DaemonStage.id(1).value)/stdout.log")
+    #expect(try Data(contentsOf: file).count == kept)
+  }
+
+  @Test func `a configuration reload preserves the daemons shared startup budget`() async throws {
+    let root = try TemporaryRoot()
+    let stage = try DaemonStage(at: root.configuration)
+    try writeConfiguration("live_bytes_per_source = 4", at: root.configuration)
+    let recordsRoot = root.url.appending(path: "records")
+    let records: any RecordStoring = FileRecordStore(root: recordsRoot)
+    let output: any OutputStoring = FileOutputStore(root: recordsRoot)
+    let service = daemon(stage, recordsRoot: recordsRoot, records: records)
+    let running = Task { await service.run() }
+    for number in 1 ... 2 {
+      let session = MemorySession(saying: stage.hello(
+        session: "s_\(number)", recordsPath: recordsRoot.path,
+      ))
+      await stage.acceptor.hand(session)
+      await session.ask(.start(
+        stage.request(number, task: "0123456789", workspace: root.url.path), row: "c",
+      ))
+      #expect(await eventually {
+        await (try? output.read(.stdout, of: DaemonStage.id(number)))?.sealed == true
+      })
+      #expect(try await output.read(.stdout, of: DaemonStage.id(number)).bytes == Data("6789".utf8))
+      try writeConfiguration("live_bytes_per_source = 0", at: root.configuration)
+    }
+    await stage.signals.deliverStop()
+    #expect(await running.value == .stopped)
+  }
+
+  @Test func `a negative ceiling refuses daemon startup`() async throws {
+    let root = try TemporaryRoot()
+    let stage = try DaemonStage(at: root.configuration)
+    try writeConfiguration("live_bytes_per_source = -1", at: root.configuration)
+    let records: any RecordStoring = FileRecordStore(root: root.url)
+    let service = daemon(stage, recordsRoot: root.url, records: records)
+    let running = Task { await service.run() }
+    #expect(await eventually { await stage.configuration.reads == 0 })
+    // A valid daemon would serve indefinitely; a timed stop bounds the red run.
+    let stop = Task {
+      try? await Task.sleep(for: .milliseconds(100))
+      await stage.signals.deliverStop()
+    }
+    let departure = await running.value
+    stop.cancel()
+    await stop.value
+    guard case let .refused(message, status) = departure else {
+      Issue.record("negative retention unexpectedly started the daemon: \(departure)")
+      return
+    }
+    #expect(status == 78)
+    #expect(message.contains("retention.live_bytes_per_source"))
+  }
+}
+
+private extension ConfiguredRetentionTrimsRealWorkerOutputTests {
+  func writeConfiguration(_ setting: String, at path: String) throws {
+    try """
+    schema = 1
+    [cli.c]
+    executable = "/usr/bin/printf"
+    args = ["{task}"]
+    task_delivery = "argv"
+    output = "raw"
+    verdict = "exit_code"
+    [retention]
+    \(setting)
+    """.write(toFile: path, atomically: true, encoding: .utf8)
+  }
+
+  func daemon(
+    _ stage: DaemonStage, recordsRoot: URL, records: any RecordStoring,
+  ) -> Daemon {
+    Daemon(
+      configurationPath: stage.configurationPath,
+      recordsPath: recordsRoot.path,
+      build: DaemonStage.build,
+      executablePath: DaemonStage.ownPath,
+      locking: stage.lock,
+      detaching: stage.detacher,
+      signals: stage.signals,
+      accepting: stage.acceptor,
+      configuration: ConfigurationFile(at: stage.configurationPath),
+      records: records,
+      launchers: nil,
+      credentialFile: CredentialFile(besides: stage.configurationPath),
+      clock: stage.clock,
+    )
+  }
+}
+
+//: @use-case:end daemon.configuration.configured_retention_trims_real_worker_output

@@ -123,3 +123,43 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: daemon.configuration.configured_retention_trims_real_worker_output
+    title: "Configured retention trims a real workers captured output"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, retention]
+    actor: "Cowork"
+    intent: "Configured retention trims a real workers captured output"
+    preconditions:
+      - "A version-one configuration."
+    trigger: "Load the configuration and start a worker."
+    scenarios:
+      - id: daemon.configuration.configured_retention_trims_real_worker_output.golden
+        kind: steps
+        steps:
+          - "Start the default daemon with a real TOML file and launch a real /usr/bin/printf worker; inspect stdout on disk and its dropped count."
+      - id: daemon.configuration.configured_retention_trims_real_worker_output.bad
+        kind: steps
+        steps:
+          - "Negative retention is refused before startup can serve."
+      - id: daemon.configuration.configured_retention_trims_real_worker_output.edge
+        kind: steps
+        steps:
+          - "Per-source zero, four-byte, above-output and absent ceilings; live-total ceiling; startup ceilings remain fixed across a session reload."
+    observable_outcomes:
+      - "The default daemon and its real launcher share the store configured at startup."
+      - "A 10-byte worker leaves exactly the permitted tail and a matching dropped-byte count."
+      - "Injected stores and launchers remain explicit caller-owned seams."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -21,7 +21,10 @@ struct WrittenLaunchFile: Sendable {
     file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     defer { Self.remove(temporary, from: parentFD, matching: descriptor) }
     try file.write(contentsOf: Data(contents.utf8))
-    guard renameat(parentFD, temporary, parentFD, name) == 0 else { throw Self.failure() }
+    // Atomically publish only into an absent name, including dangling symlinks.
+    guard renameatx_np(parentFD, temporary, parentFD, name, UInt32(RENAME_EXCL)) == 0 else {
+      throw Self.failure()
+    }
   }
 
   func remove() {

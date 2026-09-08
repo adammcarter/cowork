@@ -25,6 +25,11 @@ public struct V1Loader: ConfigurationLoading {
     for (id, entries) in rows(in: document, "mcp").sorted(by: { $0.key < $1.key }) {
       refusals += Self.environmentRefusals(entries["env"]?.table ?? [:], at: "mcp.\(id).env")
     }
+    let retention = document["retention"]?.table ?? [:]
+    refusals += Self.boundRefusals(
+      retention.keys.sorted().map { ("retention.\($0)", retention[$0]?.integer) },
+      minimum: 0,
+    )
     guard refusals.isEmpty else { return .refused(refusals) }
 
     let general = document["general"]?.table ?? [:]
@@ -58,6 +63,9 @@ public struct V1Loader: ConfigurationLoading {
     found += credentialRefusals(row, at: path)
     found += tokenRefusals(row, at: path)
     found += companionRefusals(row, at: path)
+    if let template = row["standing_file"]?.string, StandingFileTemplate(template) == nil {
+      found.append(.notAStandingFileTemplate(at: "\(path).standing_file"))
+    }
     found += boundRefusals(row, at: path)
     found += environmentRefusals(row["env"]?.table ?? [:], at: "\(path).env")
     return found
@@ -99,18 +107,28 @@ public struct V1Loader: ConfigurationLoading {
     return found
   }
 
-  /// Durations that must be positive.
+  /// Durations must be positive; retention byte ceilings may also be zero.
   private static func boundRefusals(_ row: [String: ConfigValue], at path: String) -> [Refusal] {
-    var found: [Refusal] = []
-    if let value = row["timeout_seconds"]?.integer, value <= 0 {
-      found.append(.notPositive(at: "\(path).timeout_seconds", found: value))
+    let session = [
+      "turn_seconds",
+      "input_wait_seconds",
+      "total_seconds",
+    ].map { ("\(path).session.\($0)", row["session"]?.table?[$0]?.integer) }
+    return boundRefusals(
+      [("\(path).timeout_seconds", row["timeout_seconds"]?.integer)] + session,
+      minimum: 1,
+    )
+  }
+
+  private static func boundRefusals(
+    _ bounds: [(String, Int?)], minimum: Int,
+  ) -> [Refusal] {
+    bounds.compactMap { path, value in
+      guard let value, value < minimum else { return nil }
+      return minimum == 0
+        ? .negativeBound(at: path, found: value)
+        : .notPositive(at: path, found: value)
     }
-    for key in ["turn_seconds", "input_wait_seconds", "total_seconds"] {
-      if let value = row["session"]?.table?[key]?.integer, value <= 0 {
-        found.append(.notPositive(at: "\(path).session.\(key)", found: value))
-      }
-    }
-    return found
   }
 
   private static func credentialRefusals(
@@ -129,6 +147,9 @@ public struct V1Loader: ConfigurationLoading {
     at path: String,
   ) -> [Refusal] {
     environment.keys.sorted().compactMap { name in
+      guard EnvironmentVariableName.isValid(name) else {
+        return .invalidEnvironmentVariable(at: "\(path).\(name)")
+      }
       if ProtectedVariables.isProtected(name) {
         return .protectedVariable(at: "\(path).\(name)")
       }

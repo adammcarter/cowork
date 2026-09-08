@@ -10,7 +10,7 @@ import TestSupport
 struct TheRowsEnvIsPlacedWithTokensFilledInValuesOnlyTests {
   @Test func `the row's env entries are placed, with tokens filled in values only`() throws {
     var row = Self.row()
-    row.environment = ["ORACLE_AGENT": "{model}", "{model}": "{effort}", "QUIET": "1"]
+    row.environment = ["ORACLE_AGENT": "{model}", "QUIET": "1"]
     let environment = try builder().build(
       for: row, providers: [:], fronting: nil, values: TokenValues([
         .model: "opus",
@@ -18,8 +18,22 @@ struct TheRowsEnvIsPlacedWithTokensFilledInValuesOnlyTests {
       ]),
     )
     #expect(environment["ORACLE_AGENT"] == "opus")
-    #expect(environment["{model}"] == "high")
     #expect(environment["QUIET"] == "1")
+  }
+
+  /// A token in a KEY is not filled, and it is not left as written either: a
+  /// key is a bare identifier, so `{model}` is refused as a malformed name.
+  @Test func `a token in a key is refused, never filled`() throws {
+    var row = Self.row()
+    row.environment = ["{model}": "{effort}"]
+    #expect(throws: EnvironmentRefusal.invalidVariable(variable: "{model}")) {
+      try builder().build(
+        for: row, providers: [:], fronting: nil, values: TokenValues([
+          .model: "opus",
+          .effort: "high",
+        ]),
+      )
+    }
   }
 
   @Test(arguments: Hostile.strings)

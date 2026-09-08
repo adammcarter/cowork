@@ -38,16 +38,11 @@ public struct ToolServerResolver: ToolServerResolving {
     for request in requests {
       guard seen.insert(request.name).inserted else { throw .namedTwice(request.name) }
       guard let declaration = declared[request.name] else { throw .notDeclared(request.name) }
-      var environment = filler.fill(declaration.environment, with: values)
-      for (name, value) in request.environment.sorted(by: { $0.key < $1.key }) {
-        guard name.wholeMatch(of: /[A-Z_][A-Z0-9_]*/) != nil else {
-          throw .invalidOverride(server: request.name, variable: name)
-        }
-        guard !ProtectedVariables.isProtected(name) else {
-          throw .protectedOverride(server: request.name, variable: name)
-        }
-        environment[name] = filler.fill(value, with: values)
-      }
+      let environment = try environment(
+        declaration.environment,
+        overriding: request,
+        values: values,
+      )
       servers.append(ResolvedToolServer(
         name: request.name,
         command: declaration.command,
@@ -67,6 +62,25 @@ public struct ToolServerResolver: ToolServerResolving {
       servers: servers,
       arguments: flagArguments(servers, row: row, values: values),
     )
+  }
+
+  /// Configured entries and overrides share the same final boundary check.
+  private func environment(
+    _ declared: [String: String], overriding request: ToolServerRequest, values: TokenValues,
+  ) throws(ToolServerRefusal) -> [String: String] {
+    var environment = filler.fill(declared, with: values)
+    for (name, value) in request.environment {
+      environment[name] = filler.fill(value, with: values)
+    }
+    for name in environment.keys.sorted() {
+      guard EnvironmentVariableName.isValid(name) else {
+        throw .invalidOverride(server: request.name, variable: name)
+      }
+      guard !ProtectedVariables.isProtected(name) else {
+        throw .protectedOverride(server: request.name, variable: name)
+      }
+    }
+    return environment
   }
 
   /// `mcp_args` once (with `{mcp_config}` left for the launcher to fill with the
