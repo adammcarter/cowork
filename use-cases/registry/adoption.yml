@@ -1,0 +1,225 @@
+schema_version: 1
+feature:
+  id: registry.adoption
+  name: "Session adoption view"
+  summary: >-
+    Session recovery reads durable records beside the daemon’s resuming report. The daemon alone adopts, observes and cancels survivors; registry waiting consumes ordinary durable completion.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: registry.adoption.session_recovery_preserves_daemon_observations
+    title: "Session recovery joins exact session records with the daemon report"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, adoption]
+    actor: "A returning session"
+    intent: "Recover the same dispatches without launching or taking custody."
+    preconditions:
+      - "A records store and an optional daemon greeting."
+    trigger: "The session recovers its view and acts on a dispatch."
+    scenarios:
+      - id: registry.adoption.session_recovery_preserves_daemon_observations.golden
+        kind: steps
+        steps:
+          - "Read the records for the exact session and preserve the daemon resuming ids and notes."
+      - id: registry.adoption.session_recovery_preserves_daemon_observations.bad
+        kind: steps
+        steps:
+          - "Do not infer adoption from a pid, a running record, or absence from the daemon report."
+      - id: registry.adoption.session_recovery_preserves_daemon_observations.edge
+        kind: steps
+        steps:
+          - "Zero, one and many records; empty session is exact; composed and decomposed Unicode differ; nil daemon report differs from an empty report."
+      - id: registry.adoption.session_recovery_preserves_daemon_observations.stress
+        kind: steps
+        steps:
+          - "Capture 1000 records and recover concurrently without mutating them."
+    observable_outcomes:
+      - "Recover the same dispatches without launching or taking custody."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.adoption.recovery_preserves_lost_and_unproven_evidence
+    title: "Recovery preserves lost outcomes and incomplete process evidence"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, adoption]
+    actor: "A returning session"
+    intent: "Learn what was lost and what could not be verified without inventing success."
+    preconditions:
+      - "A records store and an optional daemon greeting."
+    trigger: "The session recovers its view and acts on a dispatch."
+    scenarios:
+      - id: registry.adoption.recovery_preserves_lost_and_unproven_evidence.golden
+        kind: steps
+        steps:
+          - "Carry the exact ending, Completion and its notes into a fresh session view."
+      - id: registry.adoption.recovery_preserves_lost_and_unproven_evidence.bad
+        kind: steps
+        steps:
+          - "A cancelled ending with processObserved false is not proof that a worker stopped; an ending without Completion is not settled."
+      - id: registry.adoption.recovery_preserves_lost_and_unproven_evidence.edge
+        kind: steps
+        steps:
+          - "No completion versus completion with empty notes; every ending state; no pid or start time; multiple notes survive unchanged."
+      - id: registry.adoption.recovery_preserves_lost_and_unproven_evidence.stress
+        kind: steps
+        steps:
+          - "Read repeated fresh views of mixed completed and uncompleted records."
+    observable_outcomes:
+      - "Learn what was lost and what could not be verified without inventing success."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.adoption.recovery_keeps_named_record_refusals
+    title: "Recovery keeps named record refusals"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, adoption]
+    actor: "A returning session"
+    intent: "See readable neighbors while learning which records could not be read."
+    preconditions:
+      - "A records store and an optional daemon greeting."
+    trigger: "The session recovers its view and acts on a dispatch."
+    scenarios:
+      - id: registry.adoption.recovery_keeps_named_record_refusals.golden
+        kind: steps
+        steps:
+          - "Preserve inventory refusals alongside readable session records."
+      - id: registry.adoption.recovery_keeps_named_record_refusals.bad
+        kind: steps
+        steps:
+          - "Propagate a root inventory failure; malformed direct ids are refused and never read."
+      - id: registry.adoption.recovery_keeps_named_record_refusals.edge
+        kind: steps
+        steps:
+          - "Empty inventory versus failed inventory; unknown valid id; hostile ids with slash, NUL, unicode and huge strings."
+      - id: registry.adoption.recovery_keeps_named_record_refusals.stress
+        kind: steps
+        steps:
+          - "Repeat recovery over multiple damaged candidates without losing neighbors."
+    observable_outcomes:
+      - "See readable neighbors while learning which records could not be read."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.adoption.adopted_wait_uses_durable_completion
+    title: "Waiting after adoption uses the ordinary durable completion gate"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, adoption]
+    actor: "A returning session"
+    intent: "Wait after reconnecting without depending on a local launch or callback."
+    preconditions:
+      - "A records store and an optional daemon greeting."
+    trigger: "The session recovers its view and acts on a dispatch."
+    scenarios:
+      - id: registry.adoption.adopted_wait_uses_durable_completion.golden
+        kind: steps
+        steps:
+          - "Read a reported resuming dispatch and wait through the existing Waiting protocol until durable completion."
+      - id: registry.adoption.adopted_wait_uses_durable_completion.bad
+        kind: steps
+        steps:
+          - "An uncompleted lost ending remains pending; caller cancellation does not stop the dispatch."
+      - id: registry.adoption.adopted_wait_uses_durable_completion.edge
+        kind: steps
+        steps:
+          - "Zero bound, one or many waits; completion with unproven process evidence still returns the exact ending."
+      - id: registry.adoption.adopted_wait_uses_durable_completion.stress
+        kind: steps
+        steps:
+          - "1000 waiters are released by durable completion without local settlement callbacks."
+    observable_outcomes:
+      - "Wait after reconnecting without depending on a local launch or callback."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.adoption.adopted_cancel_stays_with_the_daemon
+    title: "A session cancels adopted work through the existing daemon"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, adoption]
+    actor: "A returning session"
+    intent: "Stop inherited work through the owner that can verify its identity."
+    preconditions:
+      - "A records store and an optional daemon greeting."
+    trigger: "The session recovers its view and acts on a dispatch."
+    scenarios:
+      - id: registry.adoption.adopted_cancel_stays_with_the_daemon.golden
+        kind: steps
+        steps:
+          - "Reconnect to a daemon holding an inherited worker; cancel via SessionAsk and read its durable result through the registry view."
+      - id: registry.adoption.adopted_cancel_stays_with_the_daemon.bad
+        kind: steps
+        steps:
+          - "Missing process identity produces lost with processObserved false and named notes, never success or invented signal authority."
+      - id: registry.adoption.adopted_cancel_stays_with_the_daemon.edge
+        kind: steps
+        steps:
+          - "No inherited workers, one and many workers; another session cannot cancel these workers; duplicate cancellation is harmless."
+      - id: registry.adoption.adopted_cancel_stays_with_the_daemon.stress
+        kind: steps
+        steps:
+          - "Cancel multiple inherited workers and await completion before teardown."
+    observable_outcomes:
+      - "Stop inherited work through the owner that can verify its identity."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
