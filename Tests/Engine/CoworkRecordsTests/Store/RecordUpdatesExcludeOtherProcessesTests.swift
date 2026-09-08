@@ -19,6 +19,7 @@ struct RecordUpdatesExcludeOtherProcessesTests {
     let lockDirectory = root.url.appending(path: "dispatches/.locks")
     try FileManager.default.createDirectory(at: lockDirectory, withIntermediateDirectories: true)
     let helper = Process()
+    helper.currentDirectoryURL = root.url
     helper.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
     helper.arguments = ["-c", Self.holder, root.url.path, id.value]
     try helper.run()

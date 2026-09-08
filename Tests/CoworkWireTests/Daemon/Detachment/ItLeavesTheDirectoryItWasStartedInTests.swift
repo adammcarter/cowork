@@ -1,59 +1,71 @@
 //: @use-case:daemon.detachment.it_leaves_the_directory_it_was_started_in
+import CoworkWorkers
 import Darwin
 import Foundation
 import Testing
 import TestSupport
 @testable import CoworkWire
 
-/// The daemon's own working directory means nothing here — every session states
-/// its own — and holding a directory open keeps a worktree from being removed
-/// under it.
-///
-/// Serialised, because the real adopter really does move this process: a
-/// directory is per-process, not per-test, and a suite running beside one that
-/// has moved is a suite that fails on a Tuesday.
-@Suite("daemon.detachment.it_leaves_the_directory_it_was_started_in", .serialized)
+/// Cwd belongs to the process, so real detachment runs in an exit-test child.
+/// Suite serialization cannot protect other suites, and restoring cwd cannot
+/// repair a Foundation Process that captured a temporary directory meanwhile.
+@Suite("daemon.detachment.it_leaves_the_directory_it_was_started_in")
 struct ItLeavesTheDirectoryItWasStartedInTests {
-  enum Adopter: CaseIterable, CustomTestStringConvertible {
-    case real
-    case fake
-
-    var testDescription: String {
-      "\(self)"
-    }
-  }
-
-  @Test(arguments: Adopter.allCases)
+  @Test(arguments: [
+    "real",
+    "fake",
+  ])
   func `it answers where it is now, and that is not where it was started`(
-    adopter: Adopter,
-  ) async throws {
-    let starting = try TemporaryRoot()
-    let destination = try TemporaryRoot()
-    let stage = Stage(adopter, leavingFor: Self.plain(destination))
+    adopter: String,
+  ) async {
+    let original = FileManager.default.currentDirectoryPath
+    await #expect(processExitsWith: .success) { [adopter] in
+      let starting = try TemporaryRoot()
+      let destination = try TemporaryRoot()
+      try #require(chdir(starting.url.path) == 0)
+      let detacher: any Detaching = adopter == "real"
+        ? Detacher(leavingFor: destination.url.path)
+        : RecordingDetacher(leavingFor: destination.url.path)
 
-    let arrived = await stage.leaveStartingDirectory()
+      let arrived = await detacher.leaveStartingDirectory()
 
-    #expect(arrived == Self.plain(destination))
-    #expect(arrived != Self.plain(starting))
+      try #require(arrived == destination.url.path)
+      try #require(arrived != starting.url.path)
+    }
+    #expect(FileManager.default.currentDirectoryPath == original)
   }
 
-  @Test func `the real detacher really moves, and the directory it left can be removed`()
-    throws
-  {
-    let starting = try TemporaryRoot()
-    let destination = try TemporaryRoot()
-    let cameFrom = FileManager.default.currentDirectoryPath
-    defer { _ = chdir(cameFrom) }
-    _ = chdir(Self.plain(starting))
+  @Test func `the real detacher really moves, and the directory it left can be removed`() async {
+    let original = FileManager.default.currentDirectoryPath
+    await #expect(processExitsWith: .success) {
+      let starting = try TemporaryRoot()
+      let destination = try TemporaryRoot()
+      try #require(chdir(starting.url.path) == 0)
 
-    let arrived = Detacher(leavingFor: Self.plain(destination)).leaveStartingDirectory()
+      let arrived = Detacher(leavingFor: destination.url.path).leaveStartingDirectory()
 
-    #expect(arrived == FileManager.default.currentDirectoryPath, "it is really there")
-    #expect(arrived != Self.plain(starting))
-    // The whole point: whatever the daemon was started in can now go.
-    #expect(throws: Never.self) {
+      try #require(arrived == FileManager.default.currentDirectoryPath, "it is really there")
+      try #require(arrived == destination.url.path)
+      try #require(arrived != starting.url.path)
       try FileManager.default.removeItem(at: starting.url)
+      // The child can still spawn after the directory it left has gone.
+      let worker = try await ProcessSpawner().spawn(ProcessSpec(
+        executable: "/bin/pwd",
+        arguments: [],
+        environment: [:],
+      ))
+      var output = Data()
+      var ending: ProcessEvent?
+      for await event in worker.events {
+        if case let .output(.stdout, bytes) = event {
+          output.append(bytes)
+        }
+        ending = event
+      }
+      try #require(ending == .exited(0))
+      try #require(String(decoding: output, as: UTF8.self) == "\(arrived)\n")
     }
+    #expect(FileManager.default.currentDirectoryPath == original)
   }
 
   @Test func `the daemon leaves the directory it was started in, exactly once`() async throws {
@@ -63,37 +75,6 @@ struct ItLeavesTheDirectoryItWasStartedInTests {
 
     #expect(await stage.detacher.directoriesLeft == 1)
     await stage.stop(running)
-  }
-}
-
-// MARK: - Helpers
-
-private extension ItLeavesTheDirectoryItWasStartedInTests {
-  /// A directory spelled the way `getcwd` spells it: no trailing separator.
-  static func plain(_ root: TemporaryRoot) -> String {
-    let path = root.url.path(percentEncoded: false)
-    return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-  }
-
-  struct Stage {
-    private let adopter: Adopter
-    private let destination: String
-
-    init(_ adopter: Adopter, leavingFor destination: String) {
-      self.adopter = adopter
-      self.destination = destination
-    }
-
-    func leaveStartingDirectory() async -> String {
-      switch adopter {
-      case .real:
-        let cameFrom = FileManager.default.currentDirectoryPath
-        defer { _ = chdir(cameFrom) }
-        return Detacher(leavingFor: destination).leaveStartingDirectory()
-      case .fake:
-        return await RecordingDetacher(leavingFor: destination).leaveStartingDirectory()
-      }
-    }
   }
 }
 

@@ -5,6 +5,7 @@ import Foundation
 public enum FileACL {
   public static func grantEveryone(_ path: String, inheriting: Bool = false) throws {
     let command = Process()
+    command.currentDirectoryURL = URL(filePath: "/")
     command.executableURL = URL(filePath: "/bin/chmod")
     let flags = inheriting ? ",file_inherit,directory_inherit" : ""
     let permissions = [

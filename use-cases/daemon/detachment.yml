@@ -97,11 +97,11 @@ use_cases:
       - id: daemon.detachment.it_leaves_the_directory_it_was_started_in.golden
         kind: steps
         steps:
-          - "Detach on the real detacher and on the fake and read the directory each moved to."
+          - "Detach on the real detacher and on the fake in isolated child processes and read the directory each moved to; the test runner keeps its original cwd."
       - id: daemon.detachment.it_leaves_the_directory_it_was_started_in.edge
         kind: steps
         steps:
-          - "The directory it was started in is removed under it and the daemon goes on serving."
+          - "Remove the starting directory after real detachment; a subsequent child spawn reports the destination as cwd."
     observable_outcomes:
       - "After detaching the process is in the directory the detacher names, and that is never the one it was started in."
       - "Removing the starting directory afterwards succeeds and the daemon goes on serving."

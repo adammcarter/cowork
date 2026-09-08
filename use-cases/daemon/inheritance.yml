@@ -387,7 +387,7 @@ use_cases:
       - id: daemon.inheritance.ended_claims_are_retried_after_owner_loss.edge
         kind: steps
         steps:
-          - "The first attempt skips; a later attempt stops and completes without any session relaunch."
+          - "The first attempt skips; a later tick begins adoption, and real process exit and durable completion may finish after the manual-clock ticks. No session relaunch is needed."
     observable_outcomes:
       - "Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup."
     host_applicability:

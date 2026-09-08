@@ -22,21 +22,25 @@ struct EndedClaimsAreRetriedAfterOwnerLossTests {
     let id = record.id
     try await stage.records.create(record)
     let claim = try await stage.lock.takeOwnership(at: "/records/.draining/\(record.id.value)")
-    let running = stage.start()
-    let session = await stage.attach(stage.hello())
+    let observer = RecordingObservation()
+    let rig = DaemonRig(stage: stage, observing: observer)
+    let (running, _) = rig.start()
+    let session = await rig.attach()
     #expect(await eventually { await session.greeting != nil })
     #expect(SystemProcessIdentity().startTime(of: process.pid) == birth)
     #expect(try await stage.records.read(record.id)?.completion == nil)
     #expect(await stage.output.read(.stdout, of: record.id).sealed == false)
     await claim.release()
-    #expect(await turning(stage.clock, until: {
+    // The manual clock drives retry admission, not the kernel exit or settlement.
+    #expect(await turning(stage.clock, until: { await observer.pids == [process.pid] }))
+    #expect(await eventually {
       await (try? stage.records.read(id))?.completion != nil
-    }))
+    })
     #expect(SystemProcessIdentity().startTime(of: process.pid) == nil)
     #expect(await stage.output.read(.stdout, of: record.id).sealed)
     #expect(try await stage.records.read(record.id)?.ending == record.ending)
     await process.stop(gracePeriod: .zero)
-    await stage.stop(running)
+    await rig.stop(running)
   }
 }
 

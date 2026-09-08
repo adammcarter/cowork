@@ -21,6 +21,12 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     await one.ask(.start(stage.request(1), row: "c"))
     await other.ask(.start(stage.request(2), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    // Admission reserves before the launcher writes; a live count is not a record barrier.
+    #expect(await eventually {
+      let first = try? await stage.origin(of: 1)
+      let second = try? await stage.origin(of: 2)
+      return first != nil && second != nil
+    })
 
     #expect(try await stage.origin(of: 1)?.session == "s_one")
     #expect(try await stage.origin(of: 2)?.session == "s_other")
@@ -37,6 +43,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
       stage.request(1, origin: Origin(session: "s_other", host: "a lie")), row: "c",
     ))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    #expect(await eventually { await (try? stage.origin(of: 1)) != nil })
 
     #expect(try await stage.origin(of: 1)?.session == "s_one")
     #expect(try await stage.origin(of: 1)?.host == nil)
@@ -56,6 +63,7 @@ struct ARecordIsStampedWithWhatTheSessionSaidTests {
     #expect(await eventually { await session.greeting != nil })
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    #expect(await eventually { await (try? stage.origin(of: 1)) != nil })
 
     #expect(try await stage.origin(of: 1)?.session == "pid-4242")
     #expect(try await stage.origin(of: 1)?.session
