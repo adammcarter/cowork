@@ -1,0 +1,15 @@
+import CoworkWire
+
+enum RequestKey {
+  static func of(_ ask: SessionAsk) -> String? {
+    switch ask {
+    case let .status(request, _), let .wait(request, _, _), let .list(request, _, _, _, _),
+         let .tags(request, _), let .conversation(request, _, _), let .conversationStatus(
+           request,
+           _,
+         ),
+         let .showed(request, _, _), let .followUp(request, _, _): request
+    case .start, .cancel: nil
+    }
+  }
+}

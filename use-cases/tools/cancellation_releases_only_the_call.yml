@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.rpc
+  name: "rpc"
+  summary: "Cancellation removes a call and suppresses its late response"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.rpc.cancellation_releases_only_the_call
+    title: "Cancellation removes a call and suppresses its late response"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, rpc]
+    actor: "An attached MCP client"
+    intent: "Cancellation removes a call and suppresses its late response"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.rpc.cancellation_releases_only_the_call.golden
+        kind: steps
+        steps:
+          - "MCP notifications/cancelled abandons a wait"
+      - id: tools.rpc.cancellation_releases_only_the_call.bad
+        kind: steps
+        steps:
+          - "Unknown cancellation cannot cancel another call"
+      - id: tools.rpc.cancellation_releases_only_the_call.edge
+        kind: steps
+        steps:
+          - "$/cancelRequest alias works; initialize cannot be cancelled"
+      - id: tools.rpc.cancellation_releases_only_the_call.stress
+        kind: steps
+        steps:
+          - "Repeated cancellations and immediate id reuse do not lose new requests"
+    observable_outcomes:
+      - "Cancellation removes a call and suppresses its late response"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.tags
+  name: "tags"
+  summary: "Tags paginate one daemon observation with exact labels and running counts"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.tags.tags_page_one_stable_observation
+    title: "Tags paginate one daemon observation with exact labels and running counts"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, tags]
+    actor: "An attached MCP client"
+    intent: "Tags paginate one daemon observation with exact labels and running counts"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.tags.tags_page_one_stable_observation.golden
+        kind: steps
+        steps:
+          - "Render tag and workers with legacy cursor/max_rows vocabulary"
+      - id: tools.tags.tags_page_one_stable_observation.bad
+        kind: steps
+        steps:
+          - "Invalid page size and scope mismatch refused"
+      - id: tools.tags.tags_page_one_stable_observation.edge
+        kind: steps
+        steps:
+          - "Empty set ends traversal; final page has no cursor"
+      - id: tools.tags.tags_page_one_stable_observation.stress
+        kind: steps
+        steps:
+          - "Tag continuation never rereads or mixes concurrent observations"
+    observable_outcomes:
+      - "Tags paginate one daemon observation with exact labels and running counts"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

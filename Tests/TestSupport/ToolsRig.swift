@@ -1,0 +1,96 @@
+import CoworkRecords
+import CoworkTools
+import CoworkWire
+import Foundation
+
+public struct ToolsRig: Sendable {
+  public let channel = MemoryChannel()
+  public let daemon = MemoryToolDaemon()
+  private let cache = ToolMessageCache()
+  private let running: Task<Void, Never>
+
+  public init(custom: [any ToolHandling]? = nil) {
+    let server = toolServer(
+      input: channel,
+      output: channel,
+      daemon: daemon,
+      hello: Self.hello,
+      handlers: custom,
+    )
+    running = Task { await server.run() }
+  }
+
+  public static let id = "d_00000000000000000000000001"
+  public static var record: Record {
+    var generator = SeededGenerator(seed: 1)
+    return Record(
+      id: DispatchID(id) ?? DispatchID(minting: &generator, at: 1),
+      backend: "backend",
+      intent: "Read testing",
+      origin: hello.origin,
+      startedAt: Date(timeIntervalSince1970: 0),
+    )
+  }
+
+  public static var hello: SessionHello {
+    SessionHello(
+      processID: 123,
+      workingDirectory: "/work",
+      environment: ["COWORK_SESSION": "session-one"],
+      recordsPath: "/records",
+      configurationPath: "/config",
+      build: "test",
+      executablePath: "/test",
+    )
+  }
+
+  public var messages: [JSON] {
+    cache.read(channel.pushed)
+  }
+
+  public func send(_ value: JSON) async {
+    if let bytes = try? value.bytes() {
+      channel.arrive(bytes + [10])
+    }
+  }
+
+  public func response(id: JSON) async -> JSON {
+    _ = await eventually { messages.contains { $0["id"] == id && $0["method"] == nil } }
+    return messages.first { $0["id"] == id && $0["method"] == nil } ?? .null
+  }
+
+  public func request(_ method: String, params: JSON = [:]) async -> JSON {
+    let id = JSON.string(UUID().uuidString)
+    await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
+    return await response(id: id)
+  }
+
+  public func initialize(version: String = "2025-06-18") async -> JSON {
+    await request("initialize", params: [
+      "protocolVersion": .string(version),
+      "capabilities": [:],
+      "clientInfo": ["name": "test", "version": "1"],
+    ])
+  }
+
+  public func call(_ tool: String, arguments: JSON = [:], meta: JSON = [:]) async -> JSON {
+    await request(
+      "tools/call",
+      params: ["name": .string(tool), "arguments": arguments, "_meta": meta],
+    )
+  }
+
+  public func sendCall(_ tool: String, id: JSON, arguments: JSON) async {
+    await send([
+      "jsonrpc": "2.0",
+      "id": id,
+      "method": "tools/call",
+      "params": ["name": .string(tool), "arguments": arguments],
+    ])
+  }
+
+  public func close() async {
+    channel.hangUp()
+    await running.value
+  }
+}

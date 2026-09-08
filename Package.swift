@@ -120,6 +120,24 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    .target(
+      name: "CoworkTools",
+      dependencies: ["CoworkWire", "CoworkRecords", "CoworkRegistry"],
+      swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkToolsTests",
+      dependencies: ["CoworkTools", "CoworkWorkers", "TestSupport"],
+      swiftSettings: strict,
+    ),
+
+    .executableTarget(
+      name: "MCPProbe",
+      dependencies: ["CoworkTools", "CoworkWire", "CoworkRecords"],
+      path: "Tests/TestSupport/MCPProbe",
+      swiftSettings: strict,
+    ),
+
     // SCRATCH: a hand-run proof against the owner's real config. Not product.
     .executableTarget(
       name: "Prove",
@@ -145,8 +163,10 @@ let package = Package(
         "CoworkWorkers",
         "CoworkRegistry",
         "CoworkWire",
+        "CoworkTools",
       ],
       path: "Tests/TestSupport",
+      exclude: ["MCPProbe"],
       swiftSettings: strict,
     ),
   ],
