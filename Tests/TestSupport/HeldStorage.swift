@@ -11,6 +11,12 @@ public actor HeldStorage: RecordStoring, OutputStoring {
   private var held: CheckedContinuation<Void, Never>?
   private var holdNext: String?
   private var failedEnding = false
+  private var failedEndings: Set<DispatchID> = []
+
+  public func failEnding(_ id: DispatchID) {
+    failedEndings.insert(id)
+  }
+
   private var failedSeal = false
 
   public init() {
@@ -52,14 +58,18 @@ public actor HeldStorage: RecordStoring, OutputStoring {
   public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
     endingCalls += 1
     await pause("end")
-    if failedEnding {
+    if failedEnding || failedEndings.contains(id) {
       throw .unwritable(id, "disk full")
     }
     try await records.end(id, with: ending)
   }
 
-  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
-    try await records.recordProcess(pid, for: id)
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    try await records.recordProcess(pid, startedAt: startedAt, for: id)
   }
 
   public func continueWith(

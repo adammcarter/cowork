@@ -1,4 +1,5 @@
 //: @use-case:wire.readiness.one_loop_serves_every_descriptor
+import CoworkWorkers
 import Darwin
 import Synchronization
 import Testing
@@ -10,6 +11,69 @@ import TestSupport
 /// everybody, and a connection that is idle costs nothing but a descriptor.
 @Suite("wire.readiness.one_loop_serves_every_descriptor")
 struct OneLoopServesEveryDescriptorTests {
+  @Test func `one process exit resumes every subscriber with the same status`() async throws {
+    let process = try await ProcessSpawner().spawn(ProcessSpec(
+      executable: "/bin/sleep", arguments: ["600"], environment: [:],
+    ))
+    let readiness = Readiness()
+    let waiters = [Waiter(), Waiter()]
+    let observed = Mutex<[Ready]>([])
+    let tasks = waiters.map { waiter in Task {
+      let ready = await readiness.exit(of: process.pid, as: waiter)
+      observed.withLock { $0.append(ready) }
+    } }
+    #expect(await eventually { await readiness.waitingCount == 2 })
+    await process.stop(gracePeriod: .zero)
+    #expect(await eventually(within: .milliseconds(200)) { observed.withLock { $0.count == 2 } })
+    for waiter in waiters {
+      await readiness.forget(waiter)
+    }
+    for task in tasks {
+      await task.value
+    }
+    let outcomes = observed.withLock { $0 }
+    #expect(outcomes.count == 2)
+    #expect(outcomes.first == outcomes.last)
+    for outcome in outcomes {
+      #expect(isExit(outcome))
+    }
+    #expect(await readiness.waitingCount == 0)
+  }
+
+  @Test(arguments: [0, 1])
+  func `cancelling either process subscriber leaves the other registered`(
+    _ cancelled: Int,
+  ) async throws {
+    let process = try await ProcessSpawner().spawn(ProcessSpec(
+      executable: "/bin/sleep", arguments: ["600"], environment: [:],
+    ))
+    let readiness = Readiness()
+    let waiters = [Waiter(), Waiter()]
+    let outcomes = Mutex<[Int: Ready]>([:])
+    var tasks: [Task<Void, Never>] = []
+    for index in 0 ..< 2 {
+      tasks.append(Task {
+        let result = await readiness.exit(of: process.pid, as: waiters[index])
+        outcomes.withLock { $0[index] = result }
+      })
+      #expect(await eventually { await readiness.waitingCount == index + 1 })
+    }
+    tasks[cancelled].cancel()
+    await tasks[cancelled].value
+    #expect(outcomes.withLock { $0[cancelled] == .abandoned })
+    await process.stop(gracePeriod: .zero)
+    #expect(await eventually(within: .milliseconds(200)) {
+      outcomes.withLock { $0[1 - cancelled] != nil }
+    })
+    for waiter in waiters {
+      await readiness.forget(waiter)
+    }
+    for task in tasks {
+      await task.value
+    }
+    #expect(isExit(outcomes.withLock { $0[1 - cancelled] }))
+  }
+
   @Test func `one event resumes both waits on the same descriptor and filter`() async {
     let pair = SocketPair()
     let readiness = Readiness.shared
@@ -159,6 +223,15 @@ struct OneLoopServesEveryDescriptorTests {
   @Test func `a wait on a descriptor the kernel will not watch ends at once`() async {
     let readiness = Readiness()
     #expect(await readiness.readable(-1, as: Waiter()) == .abandoned)
+  }
+}
+
+private extension OneLoopServesEveryDescriptorTests {
+  func isExit(_ ready: Ready?) -> Bool {
+    if case .exited = ready {
+      return true
+    }
+    return false
   }
 }
 

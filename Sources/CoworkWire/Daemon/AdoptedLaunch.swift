@@ -9,37 +9,46 @@ import Foundation
 actor AdoptedLaunch: LaunchHandle {
   nonisolated let id: DispatchID
   private let pid: Int32
-  private let records: any RecordStoring
+  private let settlement: any Settling
   private let observing: any ProcessObserving
+  private let identifying: any ProcessIdentifying
+  private let birth: ProcessStartTime?
   private let waiter = Waiter()
-  private var observation: Task<Ending, Never>?
+  private var observation: Task<Void, Never>?
   private var cancellation: Task<Void, Never>?
   private var exited = false
   private var cancelling = false
+  private var identityLost = false
 
-  init(record: Record, pid: Int32, records: any RecordStoring, observing: any ProcessObserving) {
+  init(
+    record: Record,
+    pid: Int32,
+    records: any RecordStoring,
+    output: any OutputStoring,
+    observing: any ProcessObserving,
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
+  ) {
     id = record.id
     self.pid = pid
-    self.records = records
+    settlement = Settlements.recording(record.id, records: records, output: output)
     self.observing = observing
+    self.identifying = identifying
+    birth = record.processStartTime
   }
 
   func follow() {
     guard observation == nil else { return }
     observation = Task {
       let result = await observing.exit(of: pid, as: waiter)
-      return await ended(result)
+      await ended(result)
     }
   }
 
-  func settled() async -> Ending {
+  func settled() async throws(SettlementFault) -> Ending {
     follow()
-    if let observation {
-      let ending = await observation.value
-      await cancellation?.value
-      return ending
-    }
-    return Ending(state: .orphaned, at: Date(), reason: "process observation unavailable")
+    await observation?.value
+    await cancellation?.value
+    return try await settlement.settled()
   }
 
   func cancel() async {
@@ -49,24 +58,22 @@ actor AdoptedLaunch: LaunchHandle {
     }
     follow()
     guard !exited else { return }
-    cancelling = true
-    // Foundation's workers lead their own group. Never signal a daemon's or
-    // caller's inherited group when adopting a process that does not lead one.
-    let group = getpgid(pid) == pid ? pid : nil
     let task = Task {
+      guard let birth, await identifying.startTime(of: pid) == birth else {
+        await abandonIdentity()
+        return
+      }
+      cancelling = true
+      // Only a proven group leader grants authority over its group.
+      let group = getpgid(pid) == pid ? pid : nil
       _ = kill(pid, SIGTERM)
       // This is a grace timer, not a process poll. The kernel observation
       // settles independently; escalation cleans descendants even if pid exited.
       let escalation = Task {
         try? await Task.sleep(for: .seconds(2))
-        if !self.exited {
-          _ = kill(self.pid, SIGKILL)
-        }
-        if let group {
-          _ = kill(-group, SIGKILL)
-        }
+        await self.escalate(group: group, birth: birth)
       }
-      _ = await self.observation?.value
+      await self.observation?.value
       escalation.cancel()
       await escalation.value
     }
@@ -74,16 +81,43 @@ actor AdoptedLaunch: LaunchHandle {
     await task.value
   }
 
-  private func ended(_ ready: Ready) async -> Ending {
-    exited = true
-    let ending: Ending = switch ready {
-    case let .exited(status):
-      outcome(status)
-    case .abandoned, .ready:
-      Ending(state: .orphaned, at: Date(), reason: "could not observe adopted pid \(pid)")
+  private func abandonIdentity() async {
+    identityLost = true
+    observation?.cancel()
+    await observation?.value
+  }
+
+  private func escalate(group: Int32?, birth: ProcessStartTime) async {
+    let current = await identifying.startTime(of: pid)
+    guard current == birth || (current == nil && exited) else {
+      await abandonIdentity()
+      return
     }
-    do { try await records.end(id, with: ending) } catch {}
-    return await (try? records.read(id))?.ending ?? ending
+    if !exited {
+      _ = kill(pid, SIGKILL)
+    }
+    if let group {
+      _ = kill(-group, SIGKILL)
+    }
+  }
+
+  private func ended(_ ready: Ready) async {
+    exited = true
+    let ending: Ending = if identityLost {
+      Ending(
+        state: .lost,
+        at: Date(),
+        reason: "worker process identity changed; no process signalled",
+      )
+    } else {
+      switch ready {
+      case let .exited(status):
+        outcome(status)
+      case .abandoned, .ready:
+        Ending(state: .orphaned, at: Date(), reason: "could not observe adopted pid \(pid)")
+      }
+    }
+    await settlement.settle(ending)
   }
 
   private func outcome(_ status: Int32?) -> Ending {

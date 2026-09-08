@@ -33,6 +33,7 @@ public struct LaunchStage: Sendable {
     clock: any Clock<Duration> = ContinuousClock(),
     records: MemoryRecordStore = MemoryRecordStore(),
     watching: (any SettlementWatching)? = nil,
+    identifying: any ProcessIdentifying = StatedProcessIdentity(nil),
   ) {
     self.records = records
     output = MemoryOutputStore(records: records)
@@ -57,6 +58,7 @@ public struct LaunchStage: Sendable {
       files: files,
       clock: clock,
       watching: watching,
+      identifying: identifying,
     )
   }
 

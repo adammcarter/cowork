@@ -253,7 +253,7 @@ use_cases:
         steps:
           - "A build stating no path at all; two strays in a row; a stray while workers are running."
     observable_outcomes:
-      - "The stray is refused by name, and the refusal names both its path and the serving cowork's."
+      - "The stray is refused by name, naming its supplied path without disclosing the serving executable pathname."
       - "The daemon is not retiring and has not let go of the way in: everybody else is still served."
       - "A build that will not say where it lives is a stray too."
     host_applicability:

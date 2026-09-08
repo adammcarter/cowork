@@ -6,6 +6,8 @@
 /// socket, and the socket itself is proved by running the same contract against
 /// this and against the fake.
 public protocol Listening: Sendable {
+  /// Fatal acceptance failure, set before the connections stream finishes.
+  var refusal: SocketRefusal? { get async }
   /// Take the address, clearing anything a daemon that died left there.
   ///
   /// **ONLY EVER WHILE HOLDING THE LOCK.** A socket file is not a lock: an
@@ -18,4 +20,10 @@ public protocol Listening: Sendable {
   /// Let go of the way in, so a successor can take it NOW rather than when this
   /// daemon's longest worker finishes. Nothing already attached is disturbed.
   func letGo() async
+}
+
+public extension Listening {
+  var refusal: SocketRefusal? {
+    nil
+  }
 }

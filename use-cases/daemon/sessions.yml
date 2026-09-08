@@ -188,3 +188,43 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch
+    title: "Disconnected session environments are forgotten after their last dispatch"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "Disconnected session environments are forgotten after their last dispatch"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Hang up sessions with zero, one and several workers"
+    scenarios:
+      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.golden
+        kind: steps
+        steps:
+          - "Hang up sessions with zero, one and several workers"
+      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.bad
+        kind: steps
+        steps:
+          - "A second connection with the same session keeps its hello alive"
+      - id: daemon.sessions.disconnected_sessions_are_forgotten_after_the_last_dispatch.edge
+        kind: steps
+        steps:
+          - "Reconnect with live workers, then hang up and finish them one at a time"
+    observable_outcomes:
+      - "A session hello is retained only while a connection or dispatch needs it."
+      - "The last finish releases a disconnected session environment; resuming still lists live dispatches."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

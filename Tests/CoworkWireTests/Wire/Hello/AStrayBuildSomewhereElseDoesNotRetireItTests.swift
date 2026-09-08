@@ -21,7 +21,7 @@ struct AStrayBuildSomewhereElseDoesNotRetireItTests {
 
     let said = try #require(await caller.hearsGreeting()).plainWords
     #expect(said.contains(stray), "the refusal names the stray's path")
-    #expect(said.contains(serving.binary), "and the serving cowork's")
+    #expect(!said.contains(serving.binary), "the serving pathname is not disclosed")
     #expect(await serving.stage.daemon.attachments.retiring == nil, "nothing is retired")
     await serving.stage.stop(running)
   }

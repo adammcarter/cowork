@@ -14,6 +14,7 @@ public struct Launcher: Launching {
   private let records: any RecordStoring
   private let output: any OutputStoring
   private let spawner: any ProcessSpawning
+  private let identifying: any ProcessIdentifying
   private let credentials: any Credentials
   private let coworkExecutable: String
   private let files: any LaunchFileWriting
@@ -32,11 +33,13 @@ public struct Launcher: Launching {
     files: any LaunchFileWriting = LaunchFileWriter(),
     clock: any Clock<Duration> = ContinuousClock(),
     watching: (any SettlementWatching)? = nil,
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
   ) {
     self.configuration = configuration
     self.records = records
     self.output = output
     self.spawner = spawner
+    self.identifying = identifying
     self.credentials = credentials
     self.coworkExecutable = coworkExecutable
     self.files = files
@@ -78,7 +81,8 @@ public struct Launcher: Launching {
         throw LaunchRefusal.spawn(error)
       }
       do {
-        try await records.recordProcess(handle.pid, for: request.id)
+        let start = await identifying.startTime(of: handle.pid)
+        try await records.recordProcess(handle.pid, startedAt: start, for: request.id)
       } catch {
         await handle.stop(gracePeriod: .zero)
         throw error

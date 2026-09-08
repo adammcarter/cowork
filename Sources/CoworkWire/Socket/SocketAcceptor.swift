@@ -52,6 +52,7 @@ public actor SocketAcceptor: Accepting {
       for await channel in channels {
         continuation.yield(SocketSession(over: channel, through: writes()))
       }
+      refusal = await listening.refusal
       continuation.finish()
     }
     return stream

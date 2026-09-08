@@ -17,11 +17,15 @@ public struct DaemonRig: Sendable {
     recordsPath: String = DaemonStage.recordsPath,
     configurationPath: String? = nil,
     records: (any RecordStoring)? = nil,
+    output: (any OutputStoring)? = nil,
     locking: (any Locking)? = nil,
     accepting: (any Accepting)? = nil,
     detaching: (any Detaching)? = nil,
     launchers: (any LauncherMaking)? = nil,
     build: String = DaemonStage.build,
+    naming: any BuildNaming = ExecutableDigest(),
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    observing: any ProcessObserving = Readiness.shared,
   ) {
     self.stage = stage
     self.build = build
@@ -40,6 +44,10 @@ public struct DaemonRig: Sendable {
       records: records ?? stage.records,
       launchers: launchers ?? stage.launchers,
       credentialFile: CredentialFile(besides: path),
+      output: output ?? stage.output,
+      naming: naming,
+      identifying: identifying,
+      observing: observing,
       clock: stage.clock,
       wall: stage.clock,
       watchingEvery: .seconds(1),

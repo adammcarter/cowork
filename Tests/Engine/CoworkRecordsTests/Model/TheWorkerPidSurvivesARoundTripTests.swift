@@ -32,13 +32,17 @@ struct TheWorkerPidSurvivesARoundTripTests {
   }
 
   @Test func `launch persists the worker pid rather than its session pid`() async throws {
-    let stage = LaunchStage(script: .init(lingers: .seconds(600)))
+    let birth = ProcessStartTime(seconds: 1_700_000_000, microseconds: 999_999)
+    let identity = StatedProcessIdentity(birth)
+    let stage = LaunchStage(script: .init(lingers: .seconds(600)), identifying: identity)
     let handle = try await stage.launch()
     let record = try #require(await stage.records.read(stage.id))
     let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
       as? [String: Any])
     let process = try #require(await stage.spawner.handles.first)
     #expect(json["pid"] as? Int32 == process.pid)
+    #expect(record.processStartTime == birth)
+    #expect(await identity.pids == [process.pid])
     let root = try TemporaryRoot()
     let store = FileRecordStore(root: root.url)
     try await store.create(record)
@@ -48,7 +52,45 @@ struct TheWorkerPidSurvivesARoundTripTests {
     let persisted = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(reloaded))
       as? [String: Any])
     #expect(persisted["pid"] as? Int32 == process.pid)
+    #expect(reloaded.processStartTime == birth)
     await handle.cancel()
+  }
+
+  @Test func `the file store persists pid and birth together and legacy pid remains unproven`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let store = FileRecordStore(root: root.url)
+    let stage = LaunchStage()
+    let birth = ProcessStartTime(seconds: 1_700_000_000, microseconds: 1)
+    let record = Record(
+      id: stage.id,
+      backend: "c",
+      intent: "identity",
+      origin: Origin(session: "s"),
+      startedAt: Date(),
+      pid: 123,
+    )
+    let legacy = try JSONDecoder().decode(Record.self, from: JSONEncoder().encode(record))
+    #expect(legacy.processStartTime == nil)
+    try await store.create(record)
+    try await store.recordProcess(456, startedAt: birth, for: record.id)
+    let read = try #require(try await store.read(record.id))
+    #expect(read.pid == 456)
+    #expect(read.processStartTime == birth)
+  }
+
+  @Test func `kernel birth readings are stable for a live child and absent for an invalid pid`(
+  ) async throws {
+    let child = try await ProcessSpawner().spawn(ProcessSpec(
+      executable: "/bin/sleep", arguments: ["600"], environment: [:],
+    ))
+    let identity = SystemProcessIdentity()
+    let birth = try #require(identity.startTime(of: child.pid))
+    #expect(identity.startTime(of: child.pid) == birth)
+    #expect(birth.seconds > 0)
+    #expect(birth.microseconds < 1_000_000)
+    #expect(identity.startTime(of: -1) == nil)
+    await child.stop(gracePeriod: .zero)
   }
 
   @Test func `a legacy record without pid still decodes`() throws {

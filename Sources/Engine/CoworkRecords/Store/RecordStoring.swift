@@ -12,14 +12,28 @@ public protocol RecordStoring: Sendable {
   /// Sets the continuation handle once the worker has said what it is.
   func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
   /// Persists the spawned worker identity before the launch is handed to its caller.
-  func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure)
+  func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure)
   /// Every record, oldest start first.
   func list() async throws(RecordStoreFailure) -> [Record]
+  /// Per-record failures accompany readable records; root enumeration failures throw.
+  func inventory() async throws(RecordStoreFailure) -> RecordInventory
   /// Removes a record and everything kept beside it. Refuses a running one.
   func remove(_ id: DispatchID) async throws(RecordStoreFailure)
 }
 
 public extension RecordStoring {
+  func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await recordProcess(pid, startedAt: nil, for: id)
+  }
+
+  func inventory() async throws(RecordStoreFailure) -> RecordInventory {
+    try await RecordInventory(records: list())
+  }
+
   /// The records a session started, oldest first.
   func list(session: String) async throws(RecordStoreFailure) -> [Record] {
     try await list().filter { $0.origin.session == session }

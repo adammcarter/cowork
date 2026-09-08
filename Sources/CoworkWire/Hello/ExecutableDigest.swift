@@ -22,9 +22,11 @@ public struct ExecutableDigest: BuildNaming {
     var digest = SHA256()
     // A megabyte at a time: a cowork binary is tens of megabytes and reading it
     // whole to name it would be the largest allocation the process ever makes.
-    while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
-      digest.update(data: chunk)
-    }
+    do {
+      while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+        digest.update(data: chunk)
+      }
+    } catch { return Self.unknown }
     return digest.finalize().map { String(format: "%02x", $0) }.joined()
   }
 }

@@ -15,6 +15,12 @@ public actor MemoryListener: Listening {
   /// What was cleared out of the way, in order.
   public private(set) var cleared: [String] = []
   public private(set) var releases = 0
+  public private(set) var refusal: SocketRefusal?
+
+  public func failAccepting(with refusal: SocketRefusal) {
+    self.refusal = refusal
+    arriving?.finish()
+  }
 
   /// Addresses with a socket file at them that nobody is serving through.
   private var litter: Set<String> = []

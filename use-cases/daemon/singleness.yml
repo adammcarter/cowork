@@ -217,6 +217,7 @@ use_cases:
         steps:
           - "Remove the obstruction and start a second Daemon at the same configuration; both locks must be available."
     observable_outcomes:
+      - "A fatal accept error after startup publishes a refusal and releases both serving locks."
       - "An acceptor exposes its startup refusal through its protocol."
       - "Listener startup failure departs and releases every lock without a stop signal."
     host_applicability:
