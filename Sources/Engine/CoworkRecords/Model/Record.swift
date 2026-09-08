@@ -7,6 +7,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let intent: String
   public let origin: Origin
   public let startedAt: Date
+  public var tags: [String]?
   public var pid: Int32?
   public var processStartTime: ProcessStartTime?
   public var continuation: String?
@@ -21,6 +22,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     intent: String,
     origin: Origin,
     startedAt: Date,
+    tags: [String]? = nil,
     pid: Int32? = nil,
     processStartTime: ProcessStartTime? = nil,
     continuation: String? = nil,
@@ -34,6 +36,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     self.intent = intent
     self.origin = origin
     self.startedAt = startedAt
+    self.tags = tags
     self.pid = pid
     self.processStartTime = processStartTime
     self.continuation = continuation

@@ -1,12 +1,32 @@
 import CoworkRecords
+import CoworkRegistry
 
 /// `RecordStoring` in memory: the adopter every suite above Records uses, so
 /// nothing above ever touches a directory. Same refusals as the file store, and
 /// the contract suite proves it.
-public actor MemoryRecordStore: RecordStoring {
+public actor MemoryRecordStore: RecordStoring, LedgerReading {
+  public private(set) var readCalls = 0
   private var records: [DispatchID: Record] = [:]
 
+  private var inventoryRefusals: [RecordStoreFailure] = []
+  private var inventoryFailure: RecordStoreFailure?
+
   public init() {}
+
+  public func failInventory(_ failure: RecordStoreFailure?) {
+    inventoryFailure = failure
+  }
+
+  public func refuseInventory(_ refusals: [RecordStoreFailure]) {
+    inventoryRefusals = refusals
+  }
+
+  public func inventory() throws(RecordStoreFailure) -> RecordInventory {
+    if let inventoryFailure {
+      throw inventoryFailure
+    }
+    return RecordInventory(records: list(), refusals: inventoryRefusals)
+  }
 
   public func create(_ record: Record) throws(RecordStoreFailure) {
     guard records[record.id] == nil else { throw .alreadyExists(record.id) }
@@ -14,7 +34,8 @@ public actor MemoryRecordStore: RecordStoring {
   }
 
   public func read(_ id: DispatchID) -> Record? {
-    records[id]
+    readCalls += 1
+    return records[id]
   }
 
   public func end(_ id: DispatchID, with ending: Ending) throws(RecordStoreFailure) {

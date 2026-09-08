@@ -1,0 +1,450 @@
+schema_version: 1
+feature:
+  id: registry.ledger
+  name: "The durable dispatch ledger"
+  summary: >-
+    Durable records answer status, filtered history, session totals and current tags without supervising workers or inventing completion. A captured inventory carries its unreadable neighbors and supplies stable bounded pages.
+metadata:
+  owner: cowork
+  lifecycle: active
+
+use_cases:
+  - id: registry.ledger.status_reports_persisted_facts
+    title: "Status reports persisted outcome and settlement independently"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Status reports persisted outcome and settlement independently."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.status_reports_persisted_facts.golden
+        kind: steps
+        steps:
+          - "Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault."
+      - id: registry.ledger.status_reports_persisted_facts.bad
+        kind: steps
+        steps:
+          - "A settlement fault is reported as evidence, never changed into a successful completion."
+      - id: registry.ledger.status_reports_persisted_facts.edge
+        kind: steps
+        steps:
+          - "Nil and empty continuation, reason and completion notes stay distinct; lost remains lost."
+      - id: registry.ledger.status_reports_persisted_facts.stress
+        kind: steps
+        steps:
+          - "Read the same record concurrently without changing it."
+    observable_outcomes:
+      - "Read running and every ending with and without Completion; preserve backend, intent, origin, continuation, dates, exit status, reason and settlement fault."
+      - "A settlement fault is reported as evidence, never changed into a successful completion."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.status_refuses_unknown_or_invalid_ids
+    title: "Status distinguishes malformed, absent and unreadable dispatches"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Status distinguishes malformed, absent and unreadable dispatches."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.golden
+        kind: steps
+        steps:
+          - "Read one valid known id."
+      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.bad
+        kind: steps
+        steps:
+          - "Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures."
+      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.edge
+        kind: steps
+        steps:
+          - "Empty, traversal, slash, newline, Unicode and oversized spellings are refused before a store read."
+      - id: registry.ledger.status_refuses_unknown_or_invalid_ids.stress
+        kind: steps
+        steps:
+          - "Repeated invalid and absent reads never mint records."
+    observable_outcomes:
+      - "Read one valid known id."
+      - "Refuse malformed ids as invalidID, missing valid ids as notFound and corrupt records as storage failures."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.listing_filters_exact_metadata
+    title: "Lists combine exact metadata predicates"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Lists combine exact metadata predicates."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.listing_filters_exact_metadata.golden
+        kind: steps
+        steps:
+          - "Filter by id, state, backend and tag using conjunction; no filter includes all history in oldest-start order with id tie breaks."
+      - id: registry.ledger.listing_filters_exact_metadata.bad
+        kind: steps
+        steps:
+          - "A mismatch in any predicate excludes the record."
+      - id: registry.ledger.listing_filters_exact_metadata.edge
+        kind: steps
+        steps:
+          - "Nil means unrestricted; empty strings mean exact empty values; UTF-8 distinct Unicode spellings remain distinct."
+      - id: registry.ledger.listing_filters_exact_metadata.stress
+        kind: steps
+        steps:
+          - "Combine selective filters over many records without dropping matching history."
+    observable_outcomes:
+      - "Filter by id, state, backend and tag using conjunction; no filter includes all history in oldest-start order with id tie breaks."
+      - "A mismatch in any predicate excludes the record."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.session_views_survive_fresh_readers
+    title: "Session views derive from durable origin"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Session views derive from durable origin."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.session_views_survive_fresh_readers.golden
+        kind: steps
+        steps:
+          - "A fresh reader lists every dispatch started by the requested session, including ended work."
+      - id: registry.ledger.session_views_survive_fresh_readers.bad
+        kind: steps
+        steps:
+          - "Another session never appears in the view."
+      - id: registry.ledger.session_views_survive_fresh_readers.edge
+        kind: steps
+        steps:
+          - "No session filter means global; empty session is its own exact scope; canonical-equivalent Unicode spellings do not alias."
+      - id: registry.ledger.session_views_survive_fresh_readers.stress
+        kind: steps
+        steps:
+          - "Repeated session reads after new admissions see new records."
+    observable_outcomes:
+      - "A fresh reader lists every dispatch started by the requested session, including ended work."
+      - "Another session never appears in the view."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.summary_separates_outcome_from_completion
+    title: "Session summaries count outcomes and outstanding settlement"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Session summaries count outcomes and outstanding settlement."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.summary_separates_outcome_from_completion.golden
+        kind: steps
+        steps:
+          - "From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState."
+      - id: registry.ledger.summary_separates_outcome_from_completion.bad
+        kind: steps
+        steps:
+          - "Damaged records are counted separately as unknown; readable counts never imply a complete inventory."
+      - id: registry.ledger.summary_separates_outcome_from_completion.edge
+        kind: steps
+        steps:
+          - "Zero, one and many; ended-but-uncompleted contributes to ended and uncompleted; completed lost stays lost."
+      - id: registry.ledger.summary_separates_outcome_from_completion.stress
+        kind: steps
+        steps:
+          - "Large mixed-state summaries conserve total = running + ended = completed + uncompleted for valid records."
+    observable_outcomes:
+      - "From one snapshot report total, running, ended, completed, uncompleted, settlement faults and counts for every DispatchState."
+      - "Damaged records are counted separately as unknown; readable counts never imply a complete inventory."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.current_tags_count_each_running_dispatch_once
+    title: "Current tags count running dispatches in the requested scope"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Current tags count running dispatches in the requested scope."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.current_tags_count_each_running_dispatch_once.golden
+        kind: steps
+        steps:
+          - "Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes."
+      - id: registry.ledger.current_tags_count_each_running_dispatch_once.bad
+        kind: steps
+        steps:
+          - "Ended work, including uncompleted endings, contributes no current tag."
+      - id: registry.ledger.current_tags_count_each_running_dispatch_once.edge
+        kind: steps
+        steps:
+          - "Nil and empty tag arrays produce none; duplicate tags count once; canonically equivalent spellings count separately."
+      - id: registry.ledger.current_tags_count_each_running_dispatch_once.stress
+        kind: steps
+        steps:
+          - "Thousands of tagged records produce exact counts without quadratic grouping."
+    observable_outcomes:
+      - "Deduplicate tags per running dispatch, aggregate workers per exact tag and sort by UTF-8 bytes."
+      - "Ended work, including uncompleted endings, contributes no current tag."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.tags_survive_record_round_trips
+    title: "Ledger tags persist compatibly with earlier records"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Ledger tags persist compatibly with earlier records."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.tags_survive_record_round_trips.golden
+        kind: steps
+        steps:
+          - "Create tagged records through either store and read them with a fresh ledger."
+      - id: registry.ledger.tags_survive_record_round_trips.bad
+        kind: steps
+        steps:
+          - "Malformed tag data is a corrupt record, not silently discarded metadata."
+      - id: registry.ledger.tags_survive_record_round_trips.edge
+        kind: steps
+        steps:
+          - "Earlier JSON without tags decodes as nil; null and empty arrays remain distinct; Unicode and duplicate tags round-trip unchanged."
+      - id: registry.ledger.tags_survive_record_round_trips.stress
+        kind: steps
+        steps:
+          - "Concurrent reads preserve all persisted tags."
+    observable_outcomes:
+      - "Create tagged records through either store and read them with a fresh ledger."
+      - "Malformed tag data is a corrupt record, not silently discarded metadata."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.inventory_preserves_record_failures
+    title: "An inventory retains readable neighbors and names damaged records"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "An inventory retains readable neighbors and names damaged records."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.inventory_preserves_record_failures.golden
+        kind: steps
+        steps:
+          - "Return good records beside per-record refusals, including under a session filter where damaged membership is unknown."
+      - id: registry.ledger.inventory_preserves_record_failures.bad
+        kind: steps
+        steps:
+          - "Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals."
+      - id: registry.ledger.inventory_preserves_record_failures.edge
+        kind: steps
+        steps:
+          - "A vanished file is absent under the existing store contract; hostile non-id directories are ignored."
+      - id: registry.ledger.inventory_preserves_record_failures.stress
+        kind: steps
+        steps:
+          - "Many corrupt neighbors do not hide readable records or disappear from fault counts."
+    observable_outcomes:
+      - "Return good records beside per-record refusals, including under a session filter where damaged membership is unknown."
+      - "Direct corrupt-record reads throw; corrupt JSON and unreadable record files remain refusals."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.root_failures_are_not_empty_ledgers
+    title: "Missing roots are empty and inaccessible roots are failures"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Missing roots are empty and inaccessible roots are failures."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.root_failures_are_not_empty_ledgers.golden
+        kind: steps
+        steps:
+          - "A missing root returns an empty inventory, summary and tag catalogue without creating directories."
+      - id: registry.ledger.root_failures_are_not_empty_ledgers.bad
+        kind: steps
+        steps:
+          - "An enumeration failure throws unreadable(nil, reason), never an empty success."
+      - id: registry.ledger.root_failures_are_not_empty_ledgers.edge
+        kind: steps
+        steps:
+          - "Empty existing dispatches directory behaves like a missing one; a file occupying dispatches fails."
+      - id: registry.ledger.root_failures_are_not_empty_ledgers.stress
+        kind: steps
+        steps:
+          - "Repeated reads do not create or repair a root."
+    observable_outcomes:
+      - "A missing root returns an empty inventory, summary and tag catalogue without creating directories."
+      - "An enumeration failure throws unreadable(nil, reason), never an empty success."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: registry.ledger.pages_bound_and_traverse_a_snapshot
+    title: "Bounded pages traverse one stable ledger snapshot"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, registry, ledger]
+    actor: "A caller reviewing dispatch history"
+    intent: "Bounded pages traverse one stable ledger snapshot."
+    preconditions:
+      - "A RecordStoring installation, possibly empty or damaged."
+    trigger: "The caller reads the ledger."
+    scenarios:
+      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.golden
+        kind: steps
+        steps:
+          - "Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once."
+      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.bad
+        kind: steps
+        steps:
+          - "Zero or negative limits and offsets outside 0...count are named refusals."
+      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.edge
+        kind: steps
+        steps:
+          - "Empty snapshot and offset at end return no rows and no continuation; Int.max limit cannot overflow; source changes do not alter captured pages."
+      - id: registry.ledger.pages_bound_and_traverse_a_snapshot.stress
+        kind: steps
+        steps:
+          - "Traverse thousands of records in small pages with no omission or duplication."
+    observable_outcomes:
+      - "Page a filtered snapshot with positive limits; resume at nextOffset until nil; return every match once."
+      - "Zero or negative limits and offsets outside 0...count are named refusals."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
