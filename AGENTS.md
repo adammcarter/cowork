@@ -101,6 +101,19 @@ The matrix is the specification, and it comes before any test or code.
 `uc scan` runs in the gate, so a marker out of place or a row without a suite
 turns the gate red.
 
+## Trust boundary
+
+Everything running as the user is trusted. A process with the user's uid can
+read any other of their processes' environment through the kernel, connect to
+the socket, state any session's lineage, and edit the record files it owns; no
+user-land daemon can isolate same-uid code, and this one does not claim to.
+The daemon defends the boundaries it can hold: other users on the machine,
+what a worker is *handed* (environment built from nothing, one credential by
+reference, only its declared tool servers), what reaches a log or a refusal,
+and its own lifecycle under crash, load and time. Decided 2026-09-08 after the
+security fleet; a reconnect/cancel capability token is a follow-up that raises
+the bar without pretending to be a boundary, and real confinement is a feature.
+
 ## Working here
 
 Run `scripts/bootstrap.sh` once per clone or worktree. It points git at the
