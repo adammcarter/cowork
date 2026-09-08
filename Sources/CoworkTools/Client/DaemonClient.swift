@@ -1,0 +1,101 @@
+import CoworkWire
+import Foundation
+
+actor DaemonClient: DaemonCalling {
+  private let channel: any ByteChannel
+  private let wire: ConnectionWire
+  private var reader: Task<Void, Never>?
+  private var greeting: CheckedContinuation<Greeting, any Error>?
+  private var pending: [String: CheckedContinuation<RegistryResult, any Error>] = [:]
+  private var attached = false
+  private var closed = false
+
+  init(channel: any ByteChannel) {
+    self.channel = channel
+    wire = ConnectionWire(over: channel)
+  }
+
+  func attach(_ hello: SessionHello) async throws -> Greeting {
+    guard reader == nil, !closed else { throw WireFault.theWireHasBeenLetGo }
+    reader = Task { await self.read() }
+    return try await withCheckedThrowingContinuation { continuation in
+      greeting = continuation
+      Task {
+        do { try await wire.send(WireCoder().encode(hello)) } catch { await self.fail() }
+      }
+    }
+  }
+
+  func call(_ ask: SessionAsk) async throws -> RegistryResult {
+    guard attached, !closed, let id = RequestKey.of(ask), pending[id] == nil else {
+      throw WireFault.theWireHasBeenLetGo
+    }
+    try Task.checkCancellation()
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        pending[id] = continuation
+        Task {
+          do { try await wire.send(WireCoder().encode(ask)) } catch { self.reject(id) }
+        }
+      }
+    } onCancel: {
+      Task { await self.reject(id) }
+    }
+  }
+
+  func close() async {
+    guard !closed else { return }
+    closed = true
+    await fail()
+    reader?.cancel()
+    await channel.letGo()
+    await reader?.value
+    reader = nil
+  }
+
+  private func reject(_ id: String) {
+    pending.removeValue(forKey: id)?.resume(throwing: CancellationError())
+  }
+
+  private func fail() async {
+    attached = false
+    greeting?.resume(throwing: WireFault.theFarEndHasGone)
+    greeting = nil
+    let waiting = pending
+    pending.removeAll()
+    for continuation in waiting.values {
+      continuation.resume(throwing: WireFault.theFarEndHasGone)
+    }
+  }
+
+  private func read() async {
+    var frames = LineFrames()
+    for await bytes in await channel.bytes() {
+      for frame in frames.take(bytes) {
+        guard case let .message(line) = frame else { await fail()
+          return
+        }
+        do { try receive(line) } catch { await fail()
+          return
+        }
+      }
+    }
+    await fail()
+  }
+
+  private func receive(_ line: String) throws {
+    if let greeting {
+      let answer = try WireCoder().decode(Greeting.self, from: line)
+      self.greeting = nil
+      guard case .serving = answer else {
+        greeting.resume(throwing: ToolFailure(message: Excerpt.of(answer.plainWords)))
+        return
+      }
+      attached = true
+      greeting.resume(returning: answer)
+    } else {
+      let answer = try WireCoder().decode(SessionAnswer.self, from: line)
+      pending.removeValue(forKey: answer.request)?.resume(returning: answer.result)
+    }
+  }
+}

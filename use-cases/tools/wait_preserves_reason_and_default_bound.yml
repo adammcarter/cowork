@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.waiting
+  name: "waiting"
+  summary: "Wait maps seconds to bounded milliseconds and renders its reason"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.waiting.wait_preserves_reason_and_default_bound
+    title: "Wait maps seconds to bounded milliseconds and renders its reason"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, waiting]
+    actor: "An attached MCP client"
+    intent: "Wait maps seconds to bounded milliseconds and renders its reason"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.waiting.wait_preserves_reason_and_default_bound.golden
+        kind: steps
+        steps:
+          - "Default sixty seconds; explicit fractional and zero timeout retained"
+      - id: tools.waiting.wait_preserves_reason_and_default_bound.bad
+        kind: steps
+        steps:
+          - "Negative, nonnumeric and overflowing timeout refused"
+      - id: tools.waiting.wait_preserves_reason_and_default_bound.edge
+        kind: steps
+        steps:
+          - "Ended, boundElapsed, question, gaveUp and storage faults distinguished"
+      - id: tools.waiting.wait_preserves_reason_and_default_bound.stress
+        kind: steps
+        steps:
+          - "Concurrent waiting calls use unique wire request ids"
+    observable_outcomes:
+      - "Wait maps seconds to bounded milliseconds and renders its reason"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

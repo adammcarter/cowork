@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.listing
+  name: "listing"
+  summary: "Opaque public cursors retain daemon token, offset and exact query"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.listing.cursors_remain_bound_to_snapshot_and_session
+    title: "Opaque public cursors retain daemon token, offset and exact query"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, listing]
+    actor: "An attached MCP client"
+    intent: "Opaque public cursors retain daemon token, offset and exact query"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.listing.cursors_remain_bound_to_snapshot_and_session.golden
+        kind: steps
+        steps:
+          - "Continue list snapshot with original filter and next offset"
+      - id: tools.listing.cursors_remain_bound_to_snapshot_and_session.bad
+        kind: steps
+        steps:
+          - "Malformed, unknown, cross-tool, cross-session and changed-filter cursors refused"
+      - id: tools.listing.cursors_remain_bound_to_snapshot_and_session.edge
+        kind: steps
+        steps:
+          - "Replay remains same snapshot; invalid daemon snapshot becomes cursorInvalid"
+      - id: tools.listing.cursors_remain_bound_to_snapshot_and_session.stress
+        kind: steps
+        steps:
+          - "Bounded cursor retention expires oldest entries explicitly"
+    observable_outcomes:
+      - "Opaque public cursors retain daemon token, offset and exact query"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

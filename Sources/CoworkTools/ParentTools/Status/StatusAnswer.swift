@@ -1,0 +1,64 @@
+import CoworkRecords
+import CoworkRegistry
+import Foundation
+
+enum StatusAnswer {
+  static func fields(_ record: Record) -> [String: JSON] {
+    var fields: [String: JSON] = [
+      "id": .string(record.id.value), "state": .string(record.state.rawValue),
+      "backend": .string(record.backend), "intent": .string(record.intent),
+      "intent-display": .string(record.intent),
+      "session": .string(record.origin.session),
+      "started-at": .string(record.startedAt.ISO8601Format()),
+      "completed": .bool(record.completion != nil),
+    ]
+    if let pid = record.pid {
+      fields["pid"] = .integer(Int64(pid))
+    }
+    if let tags = record.tags {
+      fields["tags"] = .array(tags.map(JSON.string))
+    }
+    if let ending = record.ending {
+      fields["ended-at"] = .string(ending.at.ISO8601Format())
+      if let status = ending.exitStatus {
+        fields["exit-status"] = .integer(Int64(status))
+      }
+      if let reason = ending.reason {
+        fields["reason"] = .string(reason)
+      }
+    }
+    if let fault = record.settlementFault {
+      fields["settlement-fault"] = .string(fault)
+    }
+    return fields
+  }
+
+  static func conversation(_ view: ConversationView, active: Bool) -> JSON {
+    let journal = view.journal
+    var fields: [String: JSON] = [
+      "turn": .integer(Int64(journal.turn)), "phase": .string(journal.phase.rawValue),
+      "unread-messages": .integer(Int64(view.unreadMessages)),
+      "observed-messages": .integer(Int64(journal.messages.count)),
+      "messages": .array(journal.messages.map(JSON.string)),
+      "questions": .array(journal.questions.map {
+        [
+          "number": .integer(Int64($0.number)),
+          "text": .string($0.text),
+          "answer": $0.answer.map(JSON.string) ?? .null,
+        ]
+      }),
+      "driver-available": .bool(active && view.driverAvailable),
+      "transfer-failed": .bool(view.transferFailed),
+    ]
+    if active, journal.phase == .awaiting {
+      fields["expected_turn_id"] = .integer(Int64(journal.turn))
+    }
+    if active, let question = journal.pending {
+      fields["question"] = [
+        "number": .integer(Int64(question.number)),
+        "text": .string(question.text),
+      ]
+    }
+    return .object(fields)
+  }
+}

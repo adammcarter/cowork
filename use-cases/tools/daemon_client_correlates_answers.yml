@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.wire
+  name: "wire"
+  summary: "Tool server client sends hello then reads correlated daemon answers"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.wire.daemon_client_correlates_answers
+    title: "Tool server client sends hello then reads correlated daemon answers"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, wire]
+    actor: "An attached MCP client"
+    intent: "Tool server client sends hello then reads correlated daemon answers"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.wire.daemon_client_correlates_answers.golden
+        kind: steps
+        steps:
+          - "MemoryChannel carries SessionHello and SessionAsk and decodes SessionAnswer"
+      - id: tools.wire.daemon_client_correlates_answers.bad
+        kind: steps
+        steps:
+          - "Refused greeting and malformed daemon frame fail pending calls"
+      - id: tools.wire.daemon_client_correlates_answers.edge
+        kind: steps
+        steps:
+          - "Out-of-order replies and late cancelled replies do not cross calls"
+      - id: tools.wire.daemon_client_correlates_answers.stress
+        kind: steps
+        steps:
+          - "Many asks complete and disconnect releases pending continuations"
+    observable_outcomes:
+      - "Tool server client sends hello then reads correlated daemon answers"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

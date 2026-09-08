@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.rendering
+  name: "rendering"
+  summary: "Every echoed string is capped at 256 UTF-8 bytes with visible truncation"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.rendering.echoes_are_utf8_bounded
+    title: "Every echoed string is capped at 256 UTF-8 bytes with visible truncation"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, rendering]
+    actor: "An attached MCP client"
+    intent: "Every echoed string is capped at 256 UTF-8 bytes with visible truncation"
+    preconditions:
+      - "One stdio pair and one daemon connection."
+    trigger: "The client sends a framed JSON-RPC message."
+    scenarios:
+      - id: tools.rendering.echoes_are_utf8_bounded.golden
+        kind: steps
+        steps:
+          - "Unicode excerpt at exact byte boundary stays intact"
+      - id: tools.rendering.echoes_are_utf8_bounded.bad
+        kind: steps
+        steps:
+          - "Hostile argument, method and daemon diagnostic never echo unbounded data"
+      - id: tools.rendering.echoes_are_utf8_bounded.edge
+        kind: steps
+        steps:
+          - "Bound includes marker; control characters serialized safely"
+      - id: tools.rendering.echoes_are_utf8_bounded.stress
+        kind: steps
+        steps:
+          - "Large records and tag observations stay within output byte ceiling"
+    observable_outcomes:
+      - "Every echoed string is capped at 256 UTF-8 bytes with visible truncation"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
