@@ -7,6 +7,21 @@ public protocol LedgerReading: Sendable {
 }
 
 public extension LedgerReading {
+  /// Recover history alongside the greeting addressed to this session. This
+  /// neither attaches a connection nor adopts, launches or signals a worker.
+  /// Endings and Completion remain separate facts in the original records.
+  func adoption(
+    session: String,
+    resuming: [DispatchID]? = nil,
+    notes: [String] = [],
+  ) async throws(RecordStoreFailure) -> AdoptionSnapshot {
+    try await AdoptionSnapshot(
+      ledger: snapshot(LedgerFilter(session: session)),
+      reportedResuming: resuming,
+      daemonNotes: notes,
+    )
+  }
+
   func status(_ value: String) async throws(LedgerFailure) -> Record {
     guard let id = DispatchID(value) else { throw .invalidID }
     let record: Record?
