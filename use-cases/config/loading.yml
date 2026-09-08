@@ -243,7 +243,8 @@ use_cases:
       - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.bad
         kind: steps
         steps:
-          - "Each protected name in cli.<id>.env and in mcp.<name>.env."
+          - "Each protected name, including NAME=value spellings such as PATH=/tmp/evil, in cli.<id>.env and mcp.<name>.env."
+          - "Reject lowercase, leading digit, equals sign, space, empty and non-ASCII keys at their full paths; builders and server resolution re-check callers that bypass loading."
       - id: config.loading.a_protected_variable_cannot_be_set_in_an_env_table.credentials
         kind: steps
         steps:
@@ -320,6 +321,82 @@ use_cases:
           - "Empty values are harmless; a value consisting entirely of syntactic {lower_snake} token placeholders is not a literal secret, even under a secret-shaped key. Ordinary value 1 remains valid under ordinary keys."
     observable_outcomes:
       - "Refusals name each env path, never its literal value. The same rule applies to row and MCP tables."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.a_standing_file_stays_beneath_the_workspace
+    title: "Standing files use a workspace-relative template"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, security]
+    actor: "Cowork"
+    intent: "Standing files use a workspace-relative template"
+    preconditions:
+      - "A configuration and a dispatch."
+    trigger: "Load the configuration or launch the dispatch."
+    scenarios:
+      - id: config.loading.a_standing_file_stays_beneath_the_workspace.golden
+        kind: steps
+        steps:
+          - "Load {workspace}/.cowork-standing.md and nested paths with spaces and Unicode."
+      - id: config.loading.a_standing_file_stays_beneath_the_workspace.bad
+        kind: steps
+        steps:
+          - "Refuse absolute paths, missing workspace token, dot and parent segments, extra template tokens and NUL by cli.<id>.standing_file."
+      - id: config.loading.a_standing_file_stays_beneath_the_workspace.edge
+        kind: steps
+        steps:
+          - "Refuse empty paths, empty segments, repeated and trailing slashes."
+    observable_outcomes:
+      - "Every unsafe template is refused at cli.c.standing_file; valid workspace-relative names load."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: config.loading.retention_ceilings_cannot_be_negative
+    title: "Retention ceilings refuse negative integers by path"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, retention]
+    actor: "Cowork"
+    intent: "Retention ceilings refuse negative integers by path"
+    preconditions:
+      - "A version-one configuration."
+    trigger: "Load the configuration and start a worker."
+    scenarios:
+      - id: config.loading.retention_ceilings_cannot_be_negative.golden
+        kind: steps
+        steps:
+          - "Load zero, positive and absent ceilings."
+      - id: config.loading.retention_ceilings_cannot_be_negative.bad
+        kind: steps
+        steps:
+          - "Set each of the five retention keys to -1 or Int.min."
+      - id: config.loading.retention_ceilings_cannot_be_negative.edge
+        kind: steps
+        steps:
+          - "Int.max loads without conversion overflow; all negative keys are reported together."
+    observable_outcomes:
+      - "Each negative value is refused at retention.<key>; zero remains a valid zero-byte ceiling."
     host_applicability:
       - host_surface: claude.cli
         supported: true

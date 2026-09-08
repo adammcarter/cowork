@@ -9,6 +9,8 @@ public enum EnvironmentRefusal: Error, Equatable, Sendable {
   case credentialSource(CredentialSourceFault)
   /// Protected destinations are refused even when a caller bypasses loading.
   case protectedVariable(variable: String)
+  /// Environment keys must be bare ASCII upper-snake identifiers.
+  case invalidVariable(variable: String)
   /// The row fronts providers and the dispatch named one it does not front.
   case providerNotFronted(String)
   /// The dispatch named a provider and the configuration has no such row.

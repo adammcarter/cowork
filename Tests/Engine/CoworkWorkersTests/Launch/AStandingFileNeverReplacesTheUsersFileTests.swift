@@ -1,0 +1,126 @@
+//: @use-case:workers.launch.a_standing_file_never_replaces_the_users_file
+import CoworkConfig
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWorkers
+
+@Suite("workers.launch.a_standing_file_never_replaces_the_users_file")
+struct AStandingFileNeverReplacesTheUsersFileTests {
+  @Test(arguments: [
+    "file",
+    "symlink",
+    "dangling",
+    "directory",
+  ])
+  func `an existing name refuses launch and survives settlement`(kind: String) async throws {
+    let root = try TemporaryRoot()
+    let target = root.url.appending(path: "指示.md")
+    let victim = root.url.appending(path: "owner.md")
+    try Data("owner text".utf8).write(to: victim)
+    try place(kind, at: target, pointingAt: victim)
+    let before = try FileManager.default.attributesOfItem(atPath: target.path)
+    let stage = LaunchStage()
+    let launcher = launcher(stage, template: "{workspace}/指示.md")
+    var refusal: LaunchRefusal?
+    do {
+      let handle = try await launcher.launch(
+        stage.request(workspace: root.url.path, standingText: "replacement"), as: "c",
+      )
+      _ = try await handle.settled()
+    } catch let error as LaunchRefusal {
+      refusal = error
+    }
+    guard case let .unwritable(path, _)? = refusal else {
+      Issue
+        .record(
+          "expected a launch refusal naming the existing file, got \(String(describing: refusal))",
+        )
+      return
+    }
+    #expect(path == target.path)
+    #expect(await stage.spawner.specs.isEmpty)
+    #expect(await stage.records.read(stage.id)?.state == .failed)
+    let after = try FileManager.default.attributesOfItem(atPath: target.path)
+    #expect(before[.systemFileNumber] as? UInt64 == after[.systemFileNumber] as? UInt64)
+    #expect(try Data(contentsOf: victim) == Data("owner text".utf8))
+    if kind == "file" {
+      #expect(try Data(contentsOf: target) == Data("owner text".utf8))
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).sorted() == [
+      "owner.md",
+      "指示.md",
+    ])
+  }
+
+  @Test func `concurrent creators have one winner and losers cannot clean it up`() async throws {
+    let root = try TemporaryRoot()
+    let target = root.url.appending(path: "standing.md")
+    let writer: any LaunchFileWriting = LaunchFileWriter()
+    let ids = (1 ... 8).map(DaemonStage.id)
+    let winners = await withTaskGroup(of: DispatchID?.self, returning: [DispatchID].self) { group in
+      for id in ids {
+        group.addTask {
+          do {
+            try writer.write(id.value, to: target.path, for: id)
+            return id
+          } catch { return nil }
+        }
+      }
+      var winners: [DispatchID] = []
+      for await winner in group {
+        if let winner {
+          winners.append(winner)
+        }
+      }
+      return winners
+    }
+    #expect(winners.count == 1)
+    let winner = try #require(winners.first)
+    let attributes = try FileManager.default.attributesOfItem(atPath: target.path)
+    #expect(attributes[.posixPermissions] as? Int == 0o600)
+    for id in ids where id != winner {
+      writer.removeAll(for: id)
+    }
+    #expect(try String(contentsOf: target, encoding: .utf8) == winner.value)
+    writer.removeAll(for: winner)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).isEmpty)
+  }
+}
+
+private extension AStandingFileNeverReplacesTheUsersFileTests {
+  func place(_ kind: String, at target: URL, pointingAt victim: URL) throws {
+    switch kind {
+    case "file": try Data("owner text".utf8).write(to: target)
+    case "directory":
+      try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+    default:
+      try FileManager.default.createSymbolicLink(
+        at: target,
+        withDestinationURL: kind == "dangling" ? victim
+          .appendingPathExtension("missing") : victim,
+      )
+    }
+  }
+
+  func launcher(_ stage: LaunchStage, template: String) -> any Launching {
+    var row = LaunchStage.minimalRow()
+    row.standingFile = template
+    row.standingArgs = ["{standing_file}"]
+    return Launcher(
+      configuration: Configuration(
+        schemaVersion: 1,
+        general: General(attachment: .attached),
+        clis: ["c": row],
+      ),
+      records: stage.records,
+      output: stage.output,
+      spawner: stage.spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/bin/cowork",
+    )
+  }
+}
+
+//: @use-case:end workers.launch.a_standing_file_never_replaces_the_users_file

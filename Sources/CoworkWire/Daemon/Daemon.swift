@@ -42,8 +42,9 @@ public struct Daemon: Sendable {
   private let wall: any WallClock
   private let lastGood: LastGood
   private let records: any RecordStoring
-  private let output: any OutputStoring
-  private let launchers: any LauncherMaking
+  private var output: any OutputStoring
+  private let suppliedOutput: Bool
+  private let launchers: (any LauncherMaking)?
   private let credentialFile: any CredentialSource
   /// How long an ended dispatch is kept before the age sweep takes it.
   private let keeping: Duration
@@ -64,7 +65,7 @@ public struct Daemon: Sendable {
     accepting: any Accepting,
     configuration: any ConfigurationReading,
     records: any RecordStoring,
-    launchers: any LauncherMaking,
+    launchers: (any LauncherMaking)? = nil,
     credentialFile: any CredentialSource,
     output: (any OutputStoring)? = nil,
     naming: any BuildNaming = ExecutableDigest(),
@@ -92,6 +93,7 @@ public struct Daemon: Sendable {
     self.wall = wall
     lastGood = LastGood(reading: configuration)
     self.records = records
+    suppliedOutput = output != nil
     self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers
     self.credentialFile = credentialFile
@@ -140,23 +142,24 @@ public extension Daemon {
       return .refused(message: refusal.description, status: 74)
     }
 
+    let configured: Daemon
     do {
-      try await lastGood.establish()
+      configured = try await configuredForServing()
     } catch let fault {
       await lease.surrender(accepting)
       return .refused(message: "cowork: \(fault.description)", status: 78)
     }
 
     do {
-      try await inherit()
+      try await configured.inherit()
     } catch {
       await ownership.releaseAll()
       await lease.surrender(accepting)
       return .refused(message: "cowork could not inherit: \(error)", status: 74)
     }
-    await sweepByAge()
+    await configured.sweepByAge()
 
-    let departure = await serve()
+    let departure = await configured.serve()
     await lease.surrender(accepting)
     await ownership.releaseAll()
     return departure
@@ -164,6 +167,31 @@ public extension Daemon {
 }
 
 private extension Daemon {
+  /// One startup snapshot fixes the shared budget across session reloads.
+  private func configuredForServing() async throws(ConfigurationFault) -> Daemon {
+    try await lastGood.establish()
+    var configured = self
+    do { configured.output = try await configuredOutput() } catch {
+      throw ConfigurationFault(
+        path: configurationPath,
+        reason: "invalid output retention: \(error)",
+      )
+    }
+    return configured
+  }
+
+  private func configuredOutput() async throws -> any OutputStoring {
+    guard !suppliedOutput, let retention = await lastGood.current?.retention else { return output }
+    return try FileOutputStore(
+      root: URL(filePath: recordsPath),
+      ceilings: OutputCeilings(
+        liveBytesPerSource: retention.liveBytesPerSource,
+        liveBytesTotal: retention.liveBytesTotal,
+        sealedBytesTotal: retention.sealedBytesTotal,
+      ),
+    )
+  }
+
   /// THE WORKERS THIS DAEMON INHERITED.
   ///
   /// It holds both serving locks. A per-record claim distinguishes an abandoned
@@ -369,7 +397,14 @@ private extension Daemon {
       notes: notes, resuming: attachments.live(for: session),
     ))
 
-    let launcher = await launchers.launcher(
+    let making = launchers ?? LauncherFactory(
+      records: records,
+      output: output,
+      spawner: ProcessSpawner(),
+      coworkExecutable: executablePath,
+      identifying: identifying,
+    )
+    let launcher = await making.launcher(
       for: source, credentials: credentials(for: hello),
     )
     for await ask in await connection.asks() {

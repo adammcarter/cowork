@@ -95,7 +95,7 @@ public struct SchemaV1: SchemaDescribing {
       ),
       Key(
         "standing_file", .path,
-        meaning: "A file cowork writes the standing text to before launch. Tokens are filled.",
+        meaning: "A new file beneath {workspace}/; no dot segments or replacing existing names.",
       ),
       Key(
         "standing_args", .stringList,

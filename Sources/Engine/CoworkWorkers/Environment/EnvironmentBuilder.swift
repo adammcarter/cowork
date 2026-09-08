@@ -18,6 +18,7 @@ public struct EnvironmentBuilder: EnvironmentBuilding {
   ) throws(EnvironmentRefusal) -> WorkerEnvironment {
     var variables = WorkerEnvironment.base
     for (name, value) in filler.fill(row.environment, with: values) {
+      guard EnvironmentVariableName.isValid(name) else { throw .invalidVariable(variable: name) }
       guard !ProtectedVariables.isProtected(name) else { throw .protectedVariable(variable: name) }
       variables[name] = value
     }

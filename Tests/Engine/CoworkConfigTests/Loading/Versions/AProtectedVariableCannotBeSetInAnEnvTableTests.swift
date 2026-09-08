@@ -1,4 +1,5 @@
 //: @use-case:config.loading.a_protected_variable_cannot_be_set_in_an_env_table
+import CoworkWorkers
 import Testing
 @testable import CoworkConfig
 
@@ -39,11 +40,68 @@ struct AProtectedVariableCannotBeSetInAnEnvTableTests {
   }
 
   @Test(arguments: [
+    "PATH=/tmp/evil",
+    "HOME=/tmp/fake",
+    "BASH_ENV=/tmp/evil.sh",
+    "lowercase",
+    "1NAME",
+    "NAME=value",
+    "HAS SPACE",
+    "",
+    "ÜPPER",
+  ])
+  func `invalid keys refuse at load and at both worker boundaries`(name: String) throws {
+    let reader: any DocumentReading = TOMLDocumentReader()
+    for table in ["cli.c.env", "mcp.m.env"] {
+      let document = try reader.read("""
+      schema = 1
+      [cli.c]
+      executable = "/bin/c"
+      args = ["{task}"]
+      task_delivery = "argv"
+      output = "raw"
+      verdict = "exit_code"
+      [mcp.m]
+      command = "/bin/m"
+      [\(table)]
+      "\(name)" = "x"
+      """)
+      let refusals = loader.load(document).refusals
+      #expect(refusals.count == 1)
+      #expect(refusals.first?.path == "\(table).\(name)")
+    }
+
+    var cli = V1Loader.cli(from: Self.row())
+    cli.environment = [name: "x"]
+    let builder: any EnvironmentBuilding =
+      EnvironmentBuilder(credentials: EnvironmentCredentials([:]))
+    #expect(throws: EnvironmentRefusal.self) {
+      try builder.build(for: cli, providers: [:], fronting: nil, values: TokenValues())
+    }
+    cli.mcpArgs = ["{mcp_config}"]
+    let resolver: any ToolServerResolving = ToolServerResolver(coworkExecutable: "/bin/cowork")
+    let declared: [String: any ToolServerDescribing] = [
+      "m": ToolServer(command: "/bin/m", environment: [name: "x"]),
+    ]
+    #expect(throws: ToolServerRefusal.self) {
+      try resolver.resolve(
+        [ToolServerRequest(name: "m")],
+        for: cli,
+        declared: declared,
+        values: TokenValues(),
+        workspaceProvisioned: false,
+      )
+    }
+  }
+
+  @Test(arguments: [
     "ORACLE_AGENT",
     "GROK_CLAUDE_MCPS_ENABLED",
     "PATHS",
     "HOMEBREW_PREFIX",
-    "MY_LD"
+    "MY_LD",
+    "_",
+    "NAME_123",
   ])
   func `an ordinary variable is not protected`(name: String) {
     let row = Self.document(cli: Self.row(["env": .table([name: .string("x")])]))

@@ -56,9 +56,9 @@ use_cases:
       - id: workers.environment.the_rows_env_is_placed_with_tokens_filled_in_values_only.golden
         kind: steps
         steps:
-          - "Build with an env holding tokens in values and in a key."
+          - "Build with an env holding tokens in values, then one holding a token in a key."
     observable_outcomes:
-      - "Values are filled; the key with a token is left as written."
+      - "Values are filled; a key holding a token is refused as a malformed name, never filled and never placed."
       - "Every hostile value is carried verbatim."
     host_applicability:
       - host_surface: claude.cli
