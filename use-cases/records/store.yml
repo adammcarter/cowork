@@ -136,14 +136,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: records.store.a_continuation_lands_and_removal_needs_an_ending
-    title: "A continuation is set on a running record; removal is refused while running and succeeds after an ending"
+    title: "A continuation lands; removal requires completion and released custody"
     lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
     tags: [decided, records, store, contract]
     actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    intent: "Preserve records while any owner or uncompleted settlement still needs their files."
     preconditions:
       - "A store exists on disk or in memory."
     trigger: "A dispatch is created, changed, listed or removed."
@@ -151,13 +151,19 @@ use_cases:
       - id: records.store.a_continuation_lands_and_removal_needs_an_ending.golden
         kind: steps
         steps:
-          - "Continue, end, remove."
+          - "Continue, end, complete, release custody, then remove."
       - id: records.store.a_continuation_lands_and_removal_needs_an_ending.bad
         kind: steps
         steps:
           - "Remove while running."
+      - id: records.store.a_continuation_lands_and_removal_needs_an_ending.edge
+        kind: steps
+        steps:
+          - "An ending without completion is retained; even a completed record cannot be removed while its ownership claim is held."
     observable_outcomes:
-      - "The continuation reads back; removal while running is refused; after an ending the record and its directory are gone."
+      - "The continuation reads back without changing ending or completion."
+      - "Running and ended-but-uncompleted records refuse removal."
+      - "A completed dispatch is removed with its directory only while holding the previously released custody claim."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -170,14 +176,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: records.store.listing_is_oldest_first_with_session_and_running_filters
-    title: "Listing is oldest start first; the protocol filters by session and by running"
+    title: "Listing is oldest first; running and uncompleted are separate filters"
     lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
     tags: [decided, records, store, contract]
     actor: "Cowork, keeping the truth about every dispatch"
-    intent: "Hold each dispatch's record so no reader ever sees a partial or a second ending."
+    intent: "Distinguish outcome selection from recovery obligations while retaining stable order and session filters."
     preconditions:
       - "A store exists on disk or in memory."
     trigger: "A dispatch is created, changed, listed or removed."
@@ -186,8 +192,14 @@ use_cases:
         kind: steps
         steps:
           - "Create four out of order, end one, list, filter."
+      - id: records.store.listing_is_oldest_first_with_session_and_running_filters.edge
+        kind: steps
+        steps:
+          - "An ended record stays in uncompleted() until complete() lands; a legacy ending never implies completion."
     observable_outcomes:
-      - "Listed oldest first; list(session:) and running() follow from list() in the protocol extension."
+      - "All listings are oldest start first, with id as tie-breaker."
+      - "list(session:) filters by origin; running() means ending == nil."
+      - "uncompleted() means completion == nil and includes chosen endings awaiting reconciliation."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -334,6 +346,88 @@ use_cases:
           - "Read existing whole-second ISO records."
     observable_outcomes:
       - "Dates round-trip exactly. Existing whole-second ISO strings remain supported; fractional dates encode numeric seconds since the Foundation reference epoch without precision loss."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.completion_requires_an_ending_and_is_written_once
+    title: "Completion requires an ending and is written exactly once"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Completion requires an ending and is written exactly once"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: records.store.completion_requires_an_ending_and_is_written_once.golden
+        kind: steps
+        steps:
+          - "End then complete a record through memory and file stores."
+      - id: records.store.completion_requires_an_ending_and_is_written_once.bad
+        kind: steps
+        steps:
+          - "Refuse missing records, running records, and a second completion."
+      - id: records.store.completion_requires_an_ending_and_is_written_once.edge
+        kind: steps
+        steps:
+          - "An ended record stays in uncompleted() while running() excludes it."
+      - id: records.store.completion_requires_an_ending_and_is_written_once.stress
+        kind: steps
+        steps:
+          - "Concurrent stores race completion and continuation without losing either fact."
+    observable_outcomes:
+      - "Completion uses the per-dispatch lock, preserves the first ending, and excludes the record from recovery enumeration."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.removal_requires_released_custody
+    title: "Removal requires durable completion and a released ownership claim"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Removal requires durable completion and a released ownership claim"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: records.store.removal_requires_released_custody.golden
+        kind: steps
+        steps:
+          - "Complete a dispatch, release custody, and remove its directory."
+      - id: records.store.removal_requires_released_custody.bad
+        kind: steps
+        steps:
+          - "Refuse removal while another owner holds the dispatch claim."
+      - id: records.store.removal_requires_released_custody.edge
+        kind: steps
+        steps:
+          - "Daemon custody and deletion share a lock path; a completed record may still have an owner. Releasing custody unlocks even while a fork-inherited descriptor alias remains open."
+    observable_outcomes:
+      - "Deletion acquires custody before taking the record mutation lock and checking completion."
     host_applicability:
       - host_surface: claude.cli
         supported: true

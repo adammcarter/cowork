@@ -56,15 +56,12 @@ struct ProcessBirthIdentityGatesAdoptionTests {
       #expect(await rig.daemon.attachments.liveCount == 1)
     } else {
       #expect(await observer.pids.isEmpty, "unproven pids must never be observed")
-      if scenario == "legacy" {
-        #expect(await rig.daemon.attachments.holding(record.id)?.handle == nil)
-        #expect(await rig.daemon.attachments.live(for: "s_one") == [record.id])
-      } else {
-        #expect(try await stage.records.read(record.id)?.ending?.state == .lost)
-        #expect(await stage.output.read(.stdout, of: record.id).sealed)
-        if case let .serving(notes, _) = await session.greeting {
-          #expect(notes.contains { $0.contains(record.id.value) && $0.contains("lost") })
-        }
+      #expect(await rig.daemon.attachments.live(for: "s_one").isEmpty)
+      #expect(try await stage.records.read(record.id)?.ending?.state == .lost)
+      #expect(try await stage.records.read(record.id)?.completion?.processObserved == false)
+      #expect(await stage.output.read(.stdout, of: record.id).sealed)
+      if case let .serving(notes, _) = await session.greeting {
+        #expect(notes.contains { $0.contains(record.id.value) && $0.contains("unproven") })
       }
     }
     await rig.stop(task)

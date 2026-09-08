@@ -10,8 +10,11 @@ import TestSupport
 struct AStoppedDaemonLeavesNothingRunningTests {
   @Test func `three started and two inherited all have an ending once it has gone`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(8, session: "s_gone"))
-    try await stage.records.create(stage.leftRunning(9, session: "s_gone"))
+    let inherited = try await InheritedWorkers(
+      [stage.leftRunning(8, session: "s_gone"), stage.leftRunning(9, session: "s_gone")],
+      records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
     let session = await stage.attach(stage.hello())
@@ -24,22 +27,23 @@ struct AStoppedDaemonLeavesNothingRunningTests {
     #expect(await stage.stop(running) == .stopped)
 
     #expect(await stage.stillRunning().isEmpty)
+    #expect(try await stage.records.uncompleted().isEmpty)
     #expect(try await stage.records.list().count == 5)
   }
 
-  @Test func `an inherited worker with no handle to signal is still given an ending`()
+  @Test func `a legacy dispatch without signal authority is reconciled honestly`()
     async throws
   {
     let stage = try DaemonStage()
     try await stage.records.create(stage.leftRunning(9, session: "s_gone"))
     let running = stage.start()
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    #expect(await eventually { await stage.journal.noted("accept") })
 
     #expect(await stage.stop(running) == .stopped)
 
     let ending = try await stage.records.read(DaemonStage.id(9))?.ending
-    #expect(ending?.state == .cancelled)
-    #expect(ending?.reason == "cowork was stopped")
+    #expect(ending?.state == .lost)
+    #expect(try await stage.records.read(DaemonStage.id(9))?.completion?.processObserved == false)
   }
 
   @Test func `a daemon that retires rather than stopping also leaves nothing running`()
@@ -58,6 +62,7 @@ struct AStoppedDaemonLeavesNothingRunningTests {
 
     #expect(await running.value == .retired("a newer cowork is installed"))
     #expect(await stage.stillRunning().isEmpty)
+    #expect(try await stage.records.uncompleted().isEmpty)
   }
 
   @Test func `a daemon that held nothing leaves nothing changed`() async throws {

@@ -10,16 +10,16 @@ metadata:
 
 use_cases:
   - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches
-    title: "Workers a previous daemon left running are adopted before any session may attach"
+    title: "Uncompleted inherited dispatches are claimed before sessions attach"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, daemon, inheritance, order]
     actor: "Cowork, starting where a previous cowork stopped"
-    intent: "Owe an ending to every worker the last daemon left behind, before anything else can happen to them."
+    intent: "Recover unfinished custody and settlement, including work whose outcome was already selected."
     preconditions:
-      - "A records root holding records that still read running."
+      - "A records root holding uncompleted dispatches, with and without chosen endings."
     trigger: "A daemon starts."
     scenarios:
       - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches.golden
@@ -29,11 +29,12 @@ use_cases:
       - id: daemon.inheritance.a_previous_daemons_workers_are_adopted_before_any_session_attaches.edge
         kind: steps
         steps:
-          - "Nothing left behind; a root of nothing but ended records; a root of fifty running records."
+          - "Completed records are skipped; legacy records without verifiable identity are reconciled with explicit unknown evidence, never signalled or relaunched."
     observable_outcomes:
-      - "Adoption happens before the acceptor is ever asked for arrivals."
-      - "Every record that read running is live work of this daemon, filed under the session that started it."
-      - "Records that already ended are not adopted."
+      - "A verified live process is adopted under its original session before admission."
+      - "A chosen ending does not exclude a record from recovery."
+      - "Held predecessor claims are skipped and remain candidates for later ticks."
+      - "Unverifiable legacy records are sealed and cleaned as far as can be proved, with completion notes surfaced at inheritance."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -46,14 +47,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted
-    title: "A daemon told to retire before anyone connects still counts the worker it adopted"
+    title: "Retirement before admission still counts unfinished inherited work"
     lifecycle: active
     value_tier: critical
     journey_role: failure
     usage_frequency: rare
     tags: [decided, daemon, inheritance, retirement]
     actor: "Cowork, starting where a previous cowork stopped"
-    intent: "Never retire out from under a worker that has just survived one death."
+    intent: "Keep the daemon responsible until inherited process and settlement obligations finish."
     preconditions:
       - "A records root holding one record that still reads running."
     trigger: "The daemon is retired before any session has connected."
@@ -65,11 +66,11 @@ use_cases:
       - id: daemon.inheritance.retiring_before_anyone_connects_still_counts_the_adopted.edge
         kind: steps
         steps:
-          - "Retire with nothing adopted: the daemon goes at once."
+          - "An inherited ending alone cannot release retirement; completion and the joined signal path must finish."
     observable_outcomes:
-      - "The daemon does not leave while the adopted worker is live, however long it takes."
-      - "It leaves as retired once that worker has an ending."
-      - "With nothing adopted a retirement is immediate."
+      - "Retiring before a session connects counts every adopted uncompleted dispatch."
+      - "A proven live worker prevents retirement until observation and durable settlement finish."
+      - "A daemon with no unfinished holdings may retire; the first retirement decision remains authoritative."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -82,16 +83,16 @@ use_cases:
     approval_policy:
       mode: none
   - id: daemon.inheritance.the_age_sweep_runs_once_at_startup
-    title: "The age sweep runs once at startup, not once per session"
+    title: "The startup age sweep removes only expired completed unowned dispatches"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, daemon, inheritance, retention]
     actor: "Cowork, starting on a machine that has been off for a fortnight"
-    intent: "Clear the expired transcripts a machine that came back from a fortnight off is holding, once, rather than on every session that attaches."
+    intent: "Retain unfinished obligations and recently reconciled work while removing expired completed history."
     preconditions:
-      - "A records root holding ended records older than what is kept, and fresh ones."
+      - "A records root holding expired completions, fresh completions and uncompleted endings."
     trigger: "A daemon starts."
     scenarios:
       - id: daemon.inheritance.the_age_sweep_runs_once_at_startup.golden
@@ -101,11 +102,11 @@ use_cases:
       - id: daemon.inheritance.the_age_sweep_runs_once_at_startup.edge
         kind: steps
         steps:
-          - "A record that expires after the daemon started survives every session that attaches; a record still running is never swept however old."
+          - "Old uncompleted endings are reconciled and retained for a new completion-age interval; a held claim prevents removal even after completion."
     observable_outcomes:
-      - "Records ended longer ago than what is kept are gone; fresher ones stay."
-      - "A record still running is never swept, whatever its age."
-      - "Attaching sessions afterwards sweeps nothing: a record that expired after startup is still there."
+      - "The sweep runs once before admission, never once per attached session."
+      - "Age is measured from the durable completion date."
+      - "Only completed dispatches whose custody can be acquired are removed; held and uncompleted work stays."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -118,14 +119,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: daemon.inheritance.adopted_workers_are_observed_and_stopped
-    title: "A successor owns a process handle for each inherited worker pid"
+    title: "Adopted workers share durable settlement and obey the chosen outcome"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, regression]
     actor: "Cowork daemon and its successor"
-    intent: "A successor owns a process handle for each inherited worker pid"
+    intent: "Observe proven survivors, honour persisted cancellation, and complete only after joined signals, sealing and cleanup."
     preconditions:
       - "Isolated daemon seams and record store."
     trigger: "Launch, depart, or take over the daemon."
@@ -141,12 +142,12 @@ use_cases:
       - id: daemon.inheritance.adopted_workers_are_observed_and_stopped.edge
         kind: steps
         steps:
-          - "An already exited pid settles without hanging; legacy records without a pid remain countable without signalling an arbitrary pid."
+          - "An ended-but-uncompleted cancelled worker is stopped; succeeded and failed workers are only observed. Unverified identity is noted without signalling."
     observable_outcomes:
-      - "A pid already gone at adoption has no provable live identity and ends as lost without observation or signals."
-      - "Adoption installs a handle before admitting sessions, and Readiness is the only kernel exit waiter."
-      - "Stopping an adopted worker signals its pid then its own group and waits for exit."
-      - "A natural exit is ended by the successor without requiring the predecessor settlement path; unavailable exit status is reported honestly."
+      - "A verified inherited pid supplies an observation and cancellation handle."
+      - "Cancellation is durable before signalling and process-group cleanup precedes completion."
+      - "The original ending is preserved while output and the launch-file manifest are reconciled."
+      - "Process evidence that cannot be established is recorded in completion notes and surfaced to sessions."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -242,14 +243,14 @@ use_cases:
       mode: none
 
   - id: daemon.inheritance.skipped_claims_are_retried
-    title: "A successor recovers workers abandoned after its startup scan"
+    title: "Skipped claims are retried while their records remain uncompleted"
     lifecycle: active
     value_tier: critical
     journey_role: failure
     usage_frequency: common
     tags: [decided, lifecycle, regression]
     actor: "The cowork daemon"
-    intent: "A successor recovers workers abandoned after its startup scan"
+    intent: "Keep abandoned predecessor obligations discoverable even after their outcome was selected."
     preconditions:
       - "The daemon or its lifecycle dependency is running."
     trigger: "Start while a predecessor owns a dispatch, then release only that claim"
@@ -261,15 +262,15 @@ use_cases:
       - id: daemon.inheritance.skipped_claims_are_retried.bad
         kind: steps
         steps:
-          - "An ending written before release is reread and never adopted as running"
+          - "An ending written before release is reread and reconciled according to its state; it never removes an uncompleted record from retry candidates"
       - id: daemon.inheritance.skipped_claims_are_retried.edge
         kind: steps
         steps:
-          - "Repeated ticks while the claim is held neither steal nor duplicate work"
+          - "A record that acquires an ending while its claim is held still needs reconciliation; only completion removes it from retry candidates."
     observable_outcomes:
-      - "Skipped dispatch ids are retained and retried by the periodic watch."
-      - "Released claims are acquired and their latest running records adopted."
-      - "Reconnecting sessions can resume the recovered dispatch."
+      - "A live predecessor claim is not stolen."
+      - "A later tick reclaims the released uncompleted record, preserving any first ending."
+      - "Unverified legacy process facts are reported explicitly while sealing and cleanup finish."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -306,11 +307,128 @@ use_cases:
       - id: daemon.inheritance.process_birth_identity_gates_adoption.edge
         kind: steps
         steps:
-          - "Legacy records with no process start remain held without signal authority"
+          - "Legacy records with no process start reconcile output and files without signal authority, recording the unknown process evidence in completion"
     observable_outcomes:
       - "Only a matching pid and process start grant process observation and signal authority."
-      - "A mismatched or unavailable identity ends durably as lost, seals output, and is reported."
-      - "Legacy records still resume but cannot signal a process."
+      - "A mismatched or unavailable identity preserves any chosen ending, otherwise ends as lost; settlement seals output, reconciles launch files and records unknown process evidence."
+      - "Legacy records complete only what is provable; completion notes expose the missing process evidence and no process is signalled."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.uncompleted_endings_are_reconciled
+    title: "Recovery owns and reconciles ended but uncompleted dispatches"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Recovery owns and reconciles ended but uncompleted dispatches"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.inheritance.uncompleted_endings_are_reconciled.golden
+        kind: steps
+        steps:
+          - "A successor claims an ended dispatch with a verified process; cancellation stops it, success and failure only observe."
+      - id: daemon.inheritance.uncompleted_endings_are_reconciled.bad
+        kind: steps
+        steps:
+          - "Never signal an unverified PID and never relaunch business work."
+      - id: daemon.inheritance.uncompleted_endings_are_reconciled.edge
+        kind: steps
+        steps:
+          - "Records lacking identity or a manifest are completed only as far as provable, with durable unknown notes surfaced on inheritance."
+    observable_outcomes:
+      - "Recovery enumerates uncompleted records, preserves their chosen endings, seals output, cleans owned files and records process evidence."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.ended_claims_are_retried_after_owner_loss
+    title: "An ended dispatch skipped for a live claim remains a recovery candidate"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "An ended dispatch skipped for a live claim remains a recovery candidate"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.inheritance.ended_claims_are_retried_after_owner_loss.golden
+        kind: steps
+        steps:
+          - "Start a successor while a predecessor holds the ended record, then abandon the claim and tick."
+      - id: daemon.inheritance.ended_claims_are_retried_after_owner_loss.bad
+        kind: steps
+        steps:
+          - "The successor must not act while the predecessor still owns the record."
+      - id: daemon.inheritance.ended_claims_are_retried_after_owner_loss.edge
+        kind: steps
+        steps:
+          - "The first attempt skips; a later attempt stops and completes without any session relaunch."
+    observable_outcomes:
+      - "Releasing a skipped claim exposes every remaining obligation even when the ending predates successor startup."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches
+    title: "The startup age sweep retains unfinished or still-owned dispatches"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "The startup age sweep retains unfinished or still-owned dispatches"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches.golden
+        kind: steps
+        steps:
+          - "Sweep expired completed work; reconcile old uncompleted work and retain it for a new completion-age interval."
+      - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches.bad
+        kind: steps
+        steps:
+          - "Retain both completed and uncompleted records under another owner's claim."
+      - id: daemon.inheritance.the_age_sweep_preserves_uncompleted_and_claimed_dispatches.edge
+        kind: steps
+        steps:
+          - "A skipped uncompleted claim can be recovered later without rerunning the age sweep."
+    observable_outcomes:
+      - "Age is measured from completion; no unfinished obligation is deleted for having an old ending."
     host_applicability:
       - host_surface: claude.cli
         supported: true

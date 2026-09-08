@@ -156,14 +156,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: daemon.departure.a_stopped_daemon_leaves_nothing_running
-    title: "A stopped daemon leaves no record still reading running"
+    title: "A clean stop leaves durable completion for every dispatch it owned"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, daemon, departure, records]
     actor: "The next cowork to start, and anyone listing dispatches"
-    intent: "Never find a record that says running about a worker nobody owns."
+    intent: "Prove process and settlement obligations rather than treating an empty running() list as clean shutdown."
     preconditions:
       - "A daemon holding started and inherited workers."
     trigger: "The daemon departs, by stop or by retirement."
@@ -175,11 +175,11 @@ use_cases:
       - id: daemon.departure.a_stopped_daemon_leaves_nothing_running.edge
         kind: steps
         steps:
-          - "A daemon that retires rather than stopping; a daemon that never held anything."
+          - "Legacy identity is explicitly unproven; it must not be reported as signalled. A storage fault leaves completion absent and refuses a clean stop."
     observable_outcomes:
-      - "No record reads running once the daemon has gone, whichever way it went."
-      - "An inherited worker with no handle to signal is still given an ending."
-      - "A daemon that held nothing leaves nothing changed."
+      - "Proven launched and inherited workers have stopped and their settlement has completed before clean departure."
+      - "All owned records have completion, both output streams are sealed and known launch files are cleaned."
+      - "Unverifiable history carries honest completion notes; running().isEmpty alone is not acceptance evidence."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -337,6 +337,240 @@ use_cases:
     observable_outcomes:
       - "The stop owns departure once begun; the retirement watch joins the stopping task."
       - "Neither retired nor stopped is returned with a signal outstanding."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.completion_waits_for_the_signal_path
+    title: "A dispatch completes only after the whole signal path is joined"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "A dispatch completes only after the whole signal path is joined"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.completion_waits_for_the_signal_path.golden
+        kind: steps
+        steps:
+          - "Hold an adopted stop after process exit while its group cleanup is still pending."
+      - id: daemon.departure.completion_waits_for_the_signal_path.bad
+        kind: steps
+        steps:
+          - "An ending may exist while signalling remains unfinished; completion must not exist."
+      - id: daemon.departure.completion_waits_for_the_signal_path.edge
+        kind: steps
+        steps:
+          - "Concurrent settled and cancel callers join the same work."
+    observable_outcomes:
+      - "Completion, sealing and successful settlement wait for group cleanup; cancellation is durable before signalling."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.death_after_stop_decisions_is_recovered
+    title: "Death after stop decisions is recovered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Death after stop decisions is recovered"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.death_after_stop_decisions_is_recovered.golden
+        kind: steps
+        steps:
+          - "Hold the predecessor at decision; abandon its real locks and drive a successor over the same on-disk stores."
+      - id: daemon.departure.death_after_stop_decisions_is_recovered.bad
+        kind: steps
+        steps:
+          - "The predecessor cannot continue mutations while the successor proves recovery."
+      - id: daemon.departure.death_after_stop_decisions_is_recovered.edge
+        kind: steps
+        steps:
+          - "Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative."
+    observable_outcomes:
+      - "The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.death_during_a_stop_is_recovered
+    title: "Death during a stop is recovered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Death during a stop is recovered"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.death_during_a_stop_is_recovered.golden
+        kind: steps
+        steps:
+          - "Hold the predecessor at duringStop; abandon its real locks and drive a successor over the same on-disk stores."
+      - id: daemon.departure.death_during_a_stop_is_recovered.bad
+        kind: steps
+        steps:
+          - "The predecessor cannot continue mutations while the successor proves recovery."
+      - id: daemon.departure.death_during_a_stop_is_recovered.edge
+        kind: steps
+        steps:
+          - "Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative."
+    observable_outcomes:
+      - "The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.death_after_ending_before_sealing_is_recovered
+    title: "Death after ending before sealing is recovered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Death after ending before sealing is recovered"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.death_after_ending_before_sealing_is_recovered.golden
+        kind: steps
+        steps:
+          - "Hold the predecessor at beforeSeal; abandon its real locks and drive a successor over the same on-disk stores."
+      - id: daemon.departure.death_after_ending_before_sealing_is_recovered.bad
+        kind: steps
+        steps:
+          - "The predecessor cannot continue mutations while the successor proves recovery."
+      - id: daemon.departure.death_after_ending_before_sealing_is_recovered.edge
+        kind: steps
+        steps:
+          - "Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative."
+    observable_outcomes:
+      - "The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.death_after_sealing_before_cleanup_is_recovered
+    title: "Death after sealing before cleanup is recovered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Death after sealing before cleanup is recovered"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.death_after_sealing_before_cleanup_is_recovered.golden
+        kind: steps
+        steps:
+          - "Hold the predecessor at afterSeal; abandon its real locks and drive a successor over the same on-disk stores."
+      - id: daemon.departure.death_after_sealing_before_cleanup_is_recovered.bad
+        kind: steps
+        steps:
+          - "The predecessor cannot continue mutations while the successor proves recovery."
+      - id: daemon.departure.death_after_sealing_before_cleanup_is_recovered.edge
+        kind: steps
+        steps:
+          - "Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative."
+    observable_outcomes:
+      - "The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.departure.death_after_a_successor_skips_custody_is_recovered
+    title: "Death after a successor skips custody is recovered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Death after a successor skips custody is recovered"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: daemon.departure.death_after_a_successor_skips_custody_is_recovered.golden
+        kind: steps
+        steps:
+          - "Hold the predecessor at decision; abandon its real locks and drive a successor over the same on-disk stores."
+      - id: daemon.departure.death_after_a_successor_skips_custody_is_recovered.bad
+        kind: steps
+        steps:
+          - "The predecessor cannot continue mutations while the successor proves recovery."
+      - id: daemon.departure.death_after_a_successor_skips_custody_is_recovered.edge
+        kind: steps
+        steps:
+          - "Check real worker liveness, both output seals, generated-file cleanup, fresh Registry answers and deletion eligibility; first ending remains authoritative."
+    observable_outcomes:
+      - "The successor finishes every provable obligation without relaunching, and removal becomes eligible only after completion and claim release."
     host_applicability:
       - host_surface: claude.cli
         supported: true

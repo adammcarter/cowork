@@ -204,8 +204,7 @@ private extension Daemon {
   private func inherit() async throws {
     let inventory = try await records.inventory()
     await attachments.refusedInheritance(inventory.refusals)
-    let running = inventory.records.filter { $0.ending == nil }
-    for record in running {
+    for record in try await records.uncompleted() {
       do { try await ownership.claim(record.id) } catch {
         if case .alreadyServed = error {
           await ownership.postpone(record.id)
@@ -218,34 +217,32 @@ private extension Daemon {
   }
 
   private func retryInheritance() async throws {
-    for id in await ownership.pending {
+    // A record skipped while its predecessor held custody remains unfinished
+    // work on every tick, including when that predecessor had chosen an ending.
+    for record in try await records.uncompleted() {
       guard await !attachments.stopping else { return }
-      do { try await ownership.claim(id) } catch {
+      guard await attachments.holding(record.id) == nil else { continue }
+      do { try await ownership.claim(record.id) } catch {
         if case .alreadyServed = error {
+          await ownership.postpone(record.id)
           continue
         }
         throw error
       }
-      try await adoptClaimed(id)
+      try await adoptClaimed(record.id)
     }
   }
 
   private func adoptClaimed(_ id: DispatchID) async throws {
     // A predecessor may have settled between enumeration and claim acquisition.
-    guard let record = try await records.read(id), record.ending == nil,
+    guard let record = try await records.read(id), record.completion == nil,
           await attachments.reserveInheritance(record)
     else {
       await ownership.release(id)
       return
     }
     guard let pid = record.pid, pid > 1, let birth = record.processStartTime else {
-      await attachments.launched(HeldDispatch(id: id, session: record.origin.session))
-      if record.pid != nil {
-        await attachments.noteInheritance(
-          "cowork: dispatch \(id.value) has an unproven legacy process identity; "
-            + "no signal authority",
-        )
-      }
+      await lost(record)
       return
     }
     guard await identifying.startTime(of: pid) == birth else {
@@ -264,7 +261,12 @@ private extension Daemon {
     await attachments.launched(HeldDispatch(
       id: record.id, session: record.origin.session, handle: handle,
     ))
-    Task { await finish(handle) }
+    Task {
+      if record.ending?.state == .cancelled || record.ending?.state == .timedOut {
+        await handle.cancel()
+      }
+      await finishInherited(handle)
+    }
   }
 
   private func lost(_ record: Record) async {
@@ -272,9 +274,16 @@ private extension Daemon {
     await attachments.launched(HeldDispatch(
       id: record.id, session: record.origin.session, handle: handle,
     ))
-    await attachments
-      .noteInheritance("cowork: dispatch \(record.id.value) lost its process identity")
+    await finishInherited(handle)
+  }
+
+  private func finishInherited(_ handle: any LaunchHandle) async {
     await finish(handle)
+    if let completed = try? await records.read(handle.id)?.completion {
+      for note in completed.notes {
+        await attachments.noteInheritance("cowork: dispatch \(handle.id.value): \(note)")
+      }
+    }
   }
 
   /// ONCE, at startup, at the same point in the daemon's life this used to run
@@ -286,7 +295,8 @@ private extension Daemon {
     let seconds = keeping.inSeconds
     guard let all = try? await records.list() else { return }
     for record in all {
-      guard let ending = record.ending, now.timeIntervalSince(ending.at) > seconds else { continue }
+      guard let completion = record.completion,
+            now.timeIntervalSince(completion.at) > seconds else { continue }
       try? await records.remove(record.id)
     }
   }
@@ -301,23 +311,20 @@ private extension Daemon {
       watchingEvery: watchingEvery,
       drain: { await drain(because: $0) },
       tick: { try await retryInheritance()
-        await reapEnded()
+        await reapCompleted()
       },
       attend: { await serve($0) },
     ).run()
   }
 
-  /// The dispatches whose records have since ended, let go on the same tick.
-  ///
-  /// Legacy records have no process identity and can only be reconciled from
-  /// their durable endings. Pending launches and an active stop are excluded:
-  /// a stop writes endings before signalling, so a record is not proof of exit.
-  private func reapEnded() async {
+  /// Release placeholder holdings only when durable completion is available.
+  /// Pending launches and an active stop retain their joined lifecycle paths.
+  private func reapCompleted() async {
     guard await !attachments.stopping else { return }
     guard let all = try? await records.list() else { return }
-    let ended = Set(all.filter { $0.ending != nil }.map(\.id))
+    let completed = Set(all.filter { $0.completion != nil }.map(\.id))
     for dispatch in await attachments.everything
-      where dispatch.handle == nil && ended.contains(dispatch.id)
+      where dispatch.handle == nil && completed.contains(dispatch.id)
     {
       guard await !attachments.stopping,
             await !attachments.isLaunching(dispatch.id) else { continue }

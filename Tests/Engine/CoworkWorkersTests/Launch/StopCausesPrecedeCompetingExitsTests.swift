@@ -42,6 +42,8 @@ struct StopCausesPrecedeCompetingExitsTests {
       }
     }
     #expect(await eventually { await process.stopping })
+    #expect(await store.records.read(id)?.ending?.state == (timeout ? .timedOut : .cancelled))
+    #expect(await store.records.read(id)?.completion == nil)
     let cancelled = Observed<Bool>()
     let settled = Observed<Bool>()
     let second = Task {

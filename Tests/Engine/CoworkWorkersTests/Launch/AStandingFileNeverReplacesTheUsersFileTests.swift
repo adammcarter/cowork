@@ -57,13 +57,17 @@ struct AStandingFileNeverReplacesTheUsersFileTests {
   @Test func `concurrent creators have one winner and losers cannot clean it up`() async throws {
     let root = try TemporaryRoot()
     let target = root.url.appending(path: "standing.md")
-    let writer: any LaunchFileWriting = LaunchFileWriter()
+    let records: any RecordStoring = MemoryRecordStore()
+    let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
     let ids = (1 ... 8).map(DaemonStage.id)
+    for id in ids {
+      try await records.create(WaitStage.record(id))
+    }
     let winners = await withTaskGroup(of: DispatchID?.self, returning: [DispatchID].self) { group in
       for id in ids {
         group.addTask {
           do {
-            try writer.write(id.value, to: target.path, for: id)
+            try await writer.write(id.value, to: target.path, for: id)
             return id
           } catch { return nil }
         }
@@ -81,10 +85,10 @@ struct AStandingFileNeverReplacesTheUsersFileTests {
     let attributes = try FileManager.default.attributesOfItem(atPath: target.path)
     #expect(attributes[.posixPermissions] as? Int == 0o600)
     for id in ids where id != winner {
-      writer.removeAll(for: id)
+      _ = try await writer.removeAll(for: id)
     }
     #expect(try String(contentsOf: target, encoding: .utf8) == winner.value)
-    writer.removeAll(for: winner)
+    _ = try await writer.removeAll(for: winner)
     #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).isEmpty)
   }
 }

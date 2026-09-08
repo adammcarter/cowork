@@ -47,6 +47,34 @@ struct ADispatchThatHasAlreadyEndedAnswersAtOnceTests {
     }
     #expect(await stage.waits.parkedCount == 0, "ended work cannot accumulate waiters")
   }
+
+  @Test(arguments: [Duration.zero, .milliseconds(30)])
+  func `an ending without completion is pending`(bound: Duration) async throws {
+    let records = MemoryRecordStore()
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    try await records.end(id, with: Ending(state: .succeeded, at: Date()))
+    let fresh = Waits(records: records)
+    #expect(await fresh.wait(for: id, bound: bound) == .boundElapsed(after: bound, waitsRunOut: 1))
+  }
+
+  @Test func `a fresh registry notices completion without an in memory notification`(
+  ) async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    let ending = Ending(state: .succeeded, at: Date())
+    try await records.end(id, with: ending)
+    let fresh = Waits(records: FileRecordStore(root: root.url))
+    let answer = Observed<Waited>()
+    let waiting = Task { await answer.put(fresh.wait(for: id, bound: .seconds(2))) }
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(await answer.value == nil)
+    try await records.complete(id, with: Completion(at: Date(), processObserved: true))
+    #expect(await eventually(within: .seconds(1)) { await answer.value == .ended(ending) })
+    await waiting.value
+  }
 }
 
 //: @use-case:end registry.waiting.a_dispatch_that_has_already_ended_answers_at_once

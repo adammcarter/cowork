@@ -24,6 +24,31 @@ public actor MemoryRecordStore: RecordStoring {
     records[id] = record
   }
 
+  public func complete(
+    _ id: DispatchID, with completion: Completion,
+  ) throws(RecordStoreFailure) {
+    guard var record = records[id] else { throw .notFound(id) }
+    guard record.ending != nil else { throw .stillRunning(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    record.completion = completion
+    record.settlementFault = nil
+    records[id] = record
+  }
+
+  public func plan(_ file: LaunchFile, for id: DispatchID) throws(RecordStoreFailure) {
+    guard var record = records[id] else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    record.launchFiles = (record.launchFiles ?? []) + [file]
+    records[id] = record
+  }
+
+  public func fault(_ id: DispatchID, because message: String) throws(RecordStoreFailure) {
+    guard var record = records[id] else { throw .notFound(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    record.settlementFault = message
+    records[id] = record
+  }
+
   public func continueWith(_ continuation: String, for id: DispatchID) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     record.continuation = continuation
@@ -48,6 +73,7 @@ public actor MemoryRecordStore: RecordStoring {
   public func remove(_ id: DispatchID) throws(RecordStoreFailure) {
     guard let record = records[id] else { throw .notFound(id) }
     guard record.ending != nil else { throw .stillRunning(id) }
+    guard record.completion != nil else { throw .uncompleted(id) }
     records[id] = nil
   }
 }

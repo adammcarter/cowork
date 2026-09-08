@@ -17,6 +17,8 @@ public protocol OutputStoring: Sendable {
     -> CapturedOutput
   /// Closes both streams for good. Refuses a second sealing.
   func seal(_ id: DispatchID) async throws(OutputStoreFailure)
+  /// Reconciles finalization, including a seal persisted by an older owner.
+  func finalize(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Bytes of sealed output kept, across every dispatch.
   func sealedBytes() async throws(OutputStoreFailure) -> Int
   /// Removes the oldest sealed outputs until the total is within the ceiling.
@@ -25,6 +27,10 @@ public protocol OutputStoring: Sendable {
 }
 
 public extension OutputStoring {
+  func finalize(_ id: DispatchID) async throws(OutputStoreFailure) {
+    do { try await seal(id) } catch OutputStoreFailure.alreadySealed {}
+  }
+
   func create(_ id: DispatchID) async throws(OutputStoreFailure) {
     try await append(Data(), to: .stdout, of: id)
   }

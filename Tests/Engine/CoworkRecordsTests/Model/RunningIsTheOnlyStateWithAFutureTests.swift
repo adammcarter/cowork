@@ -1,5 +1,7 @@
 //: @use-case:records.model.running_is_the_only_state_with_a_future
+import Foundation
 import Testing
+import TestSupport
 @testable import CoworkRecords
 
 /// Running is the only state with a future.
@@ -30,6 +32,16 @@ struct RunningIsTheOnlyStateWithAFutureTests {
     for state in DispatchState.allCases {
       #expect(state.rawValue == state.rawValue.lowercased())
     }
+  }
+
+  @Test func `outcome finality is separate from completion`() {
+    var record = WaitStage.record(WaitStage.mint())
+    record.ending = Ending(state: .cancelled, at: Date())
+    #expect(record.state == .cancelled)
+    #expect(record.completion == nil)
+    record.completion = Completion(at: Date(), processObserved: true)
+    #expect(record.state == .cancelled)
+    #expect(record.completion != nil)
   }
 }
 

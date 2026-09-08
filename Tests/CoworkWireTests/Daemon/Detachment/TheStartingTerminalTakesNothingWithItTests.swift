@@ -35,7 +35,8 @@ struct TheStartingTerminalTakesNothingWithItTests {
     async throws
   {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1))
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     let session = await stage.attach(stage.hello())
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })

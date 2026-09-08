@@ -14,7 +14,8 @@ import TestSupport
 struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
   @Test func `a daemon retired before anybody connects waits for what it adopted`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1))
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
     let (running, departed) = stage.startWatched()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -24,11 +25,10 @@ struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
 
     #expect(await departed.hasGone == false, "it still owes the adopted worker an ending")
 
-    try await stage.records.end(
-      DaemonStage.id(1), with: Ending(state: .succeeded, at: Date(), exitStatus: 0),
-    )
+    await inherited.stop()
     #expect(await turning(stage.clock, until: { await departed.hasGone }))
     #expect(await running.value == .retired("a newer cowork is installed"))
+    #expect(try await stage.records.read(DaemonStage.id(1))?.completion != nil)
   }
 
   @Test func `retiring with nothing adopted leaves at once`() async throws {
@@ -44,7 +44,8 @@ struct RetiringBeforeAnyoneConnectsStillCountsTheAdoptedTests {
 
   @Test func `retirement is decided once and never taken back`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1))
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 

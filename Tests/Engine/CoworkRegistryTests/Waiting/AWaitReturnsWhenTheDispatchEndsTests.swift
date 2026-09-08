@@ -96,6 +96,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
 
     let ending = Ending(state: .succeeded, at: Date(), exitStatus: 0)
     try? await inner.end(id, with: ending)
+    try? await inner.complete(id, with: Completion(at: ending.at, processObserved: true))
     await waits.settled(id, with: ending)
     await ledger.letGo()
 
@@ -114,6 +115,7 @@ struct AWaitReturnsWhenTheDispatchEndsTests {
       id,
       with: stage.ending(.failed, exitStatus: 3, reason: "the ledger's"),
     )
+    try? await stage.records.complete(id, with: Completion(at: Date(), processObserved: true))
     await stage.waits.settled(id, with: stage.ending(.succeeded, reason: "not the ledger's"))
     #expect(await ended(waited)?.reason == "the ledger's")
   }
@@ -171,6 +173,20 @@ private extension AWaitReturnsWhenTheDispatchEndsTests {
 
     func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
       try await inner.end(id, with: ending)
+    }
+
+    func complete(
+      _ id: DispatchID, with completion: Completion,
+    ) async throws(RecordStoreFailure) {
+      try await inner.complete(id, with: completion)
+    }
+
+    func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {
+      try await inner.plan(file, for: id)
+    }
+
+    func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+      try await inner.fault(id, because: message)
     }
 
     func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure) {

@@ -30,7 +30,7 @@ public struct Launcher: Launching {
     spawner: any ProcessSpawning,
     credentials: any Credentials,
     coworkExecutable: String,
-    files: any LaunchFileWriting = LaunchFileWriter(),
+    files: (any LaunchFileWriting)? = nil,
     clock: any Clock<Duration> = ContinuousClock(),
     watching: (any SettlementWatching)? = nil,
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
@@ -42,7 +42,7 @@ public struct Launcher: Launching {
     self.identifying = identifying
     self.credentials = credentials
     self.coworkExecutable = coworkExecutable
-    self.files = files
+    self.files = files ?? LaunchFileWriter(records: records)
     self.clock = clock
     self.watching = watching
   }
@@ -66,25 +66,21 @@ public struct Launcher: Launching {
     )
     let refusal: LaunchRefusal
     var outputFault: OutputStoreFailure?
+    var processLaunched = false
     do {
       do { try await output.create(request.id) } catch {
         outputFault = error
         throw error
       }
-      let plan = try plan(row, request)
+      let plan = try await plan(row, request)
       let handle: any ProcessHandle
       do {
         handle = try await spawner.spawn(plan.spec)
+        processLaunched = true
       } catch {
         throw LaunchRefusal.spawn(error)
       }
-      do {
-        let start = await identifying.startTime(of: handle.pid)
-        try await records.recordProcess(handle.pid, startedAt: start, for: request.id)
-      } catch {
-        await handle.stop(gracePeriod: .zero)
-        throw error
-      }
+      try await recordProcess(handle, for: request.id)
       let run = Run(id: request.id, handle: handle, settler: settler, output: output)
       await run.follow(timeout: row.timeoutSeconds.map { .seconds($0) }, clock: clock)
       return run
@@ -98,8 +94,20 @@ public struct Launcher: Launching {
     await settler.settle(
       Ending(state: .failed, at: Date(), reason: "\(refusal)"),
       outputFault: outputFault,
+      processObserved: processLaunched,
+      notes: processLaunched ? [] : ["no process was launched"],
     )
     throw refusal
+  }
+
+  private func recordProcess(_ handle: any ProcessHandle, for id: DispatchID) async throws {
+    do {
+      let start = await identifying.startTime(of: handle.pid)
+      try await records.recordProcess(handle.pid, startedAt: start, for: id)
+    } catch {
+      await handle.stop(gracePeriod: .zero)
+      throw error
+    }
   }
 
   private func record(_ request: LaunchRequest, backend: String) -> Record {
@@ -109,6 +117,7 @@ public struct Launcher: Launching {
       intent: request.intent,
       origin: request.origin,
       startedAt: Date(),
+      launchFiles: [],
     )
   }
 
@@ -121,7 +130,7 @@ public struct Launcher: Launching {
   private func plan(
     _ row: any CLIDescribing,
     _ request: LaunchRequest,
-  ) throws(LaunchRefusal) -> Plan {
+  ) async throws(LaunchRefusal) -> Plan {
     var values = TokenValues()
     values[.model] = request.invocation.model
     values[.effort] = request.invocation.effort
@@ -157,9 +166,9 @@ public struct Launcher: Launching {
       )
     } catch { throw .environment(error) }
 
-    let arguments = try invocation.arguments + serverArguments(servers, request)
+    let arguments = try await invocation.arguments + serverArguments(servers, request)
     if let standing = invocation.standingFile, let text = request.standingText {
-      try write(text, to: standing, for: request.id)
+      try await write(text, to: standing, for: request.id)
     }
     return Plan(spec: ProcessSpec(
       executable: invocation.executable,
@@ -174,9 +183,9 @@ public struct Launcher: Launching {
   /// row needs with {mcp_config} filled by a file written beside the record.
   private func serverArguments(
     _ servers: ToolServerHandover, _ request: LaunchRequest,
-  ) throws(LaunchRefusal) -> [String] {
+  ) async throws(LaunchRefusal) -> [String] {
     if let file = servers.file, let workspace = request.invocation.workspace {
-      try write(
+      try await write(
         file.contents,
         to: URL(filePath: workspace).appending(path: file.relativePath).path,
         for: request.id,
@@ -189,7 +198,7 @@ public struct Launcher: Launching {
     var perLaunch = TokenValues()
     let configPath = files.toolServerConfigPath(for: request.id)
     if servers.arguments.contains(where: { $0.contains(Token.mcpConfig.rawValue) }) {
-      try write(
+      try await write(
         ToolServerDocument.render(servers.servers, as: .mcpServersJSON),
         to: configPath,
         for: request.id,
@@ -203,8 +212,8 @@ public struct Launcher: Launching {
     _ contents: String,
     to path: String,
     for id: DispatchID,
-  ) throws(LaunchRefusal) {
-    do { try files.write(contents, to: path, for: id) } catch { throw .unwritable(
+  ) async throws(LaunchRefusal) {
+    do { try await files.write(contents, to: path, for: id) } catch { throw .unwritable(
       path: path,
       reason: "\(error)",
     ) }

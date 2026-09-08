@@ -41,6 +41,9 @@ struct AContinuationLandsAndRemovalNeedsAnEndingTests {
       try await store.remove(record.id)
     }
     try await store.end(record.id, with: Self.ending)
+    await #expect(throws: RecordStoreFailure.self) { try await store.remove(record.id) }
+    #expect(try await store.read(record.id)?.ending == Self.ending)
+    try await store.complete(record.id, with: Completion(at: Date(), processObserved: true))
     try await store.remove(record.id)
     #expect(try await store.read(record.id) == nil)
   }

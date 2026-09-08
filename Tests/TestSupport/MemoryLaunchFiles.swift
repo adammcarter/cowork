@@ -10,6 +10,7 @@ public final class MemoryLaunchFiles: LaunchFileWriting, Sendable {
     var files: [DispatchID: [String: String]] = [:]
     var removed: Set<DispatchID> = []
     var refusing: Set<String> = []
+    var refusesCleanup = false
   }
 
   private let state = Mutex(State())
@@ -37,8 +38,17 @@ public final class MemoryLaunchFiles: LaunchFileWriting, Sendable {
     "/scratch/cowork-\(id.value)-servers.json"
   }
 
-  public func removeAll(for id: DispatchID) {
+  public var refusesCleanup: Bool {
+    get { state.withLock { $0.refusesCleanup } }
+    set { state.withLock { $0.refusesCleanup = newValue } }
+  }
+
+  public func removeAll(for id: DispatchID) throws -> [String] {
+    if refusesCleanup {
+      throw POSIXError(.EACCES)
+    }
     state.withLock { _ = $0.removed.insert(id) }
+    return []
   }
 
   /// What a launch wrote, by path.

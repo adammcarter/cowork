@@ -149,7 +149,20 @@ public actor FileOutputStore: OutputStoring {
       bytes = try OutputLedger.add(bytes, size(file(stream, id)), of: id)
     }
     ledger.sealedBytes = bytes
+    try finalizeStreams(id)
+    // The durable seal certifies both streams were finalized. A partial
+    // permissions failure remains retryable by a replacement store.
     try writeLedger(ledger, id)
+  }
+
+  public func finalize(_ id: DispatchID) async throws(OutputStoreFailure) {
+    do { try await seal(id) } catch OutputStoreFailure.alreadySealed {
+      // Before completion existed, the seal ledger could precede permissions.
+      try finalizeStreams(id)
+    }
+  }
+
+  private func finalizeStreams(_ id: DispatchID) throws(OutputStoreFailure) {
     for stream in WorkerStream.allCases
       where FileManager.default.fileExists(atPath: file(stream, id).path)
     {

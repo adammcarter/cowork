@@ -58,7 +58,11 @@ struct AReconnectingSessionFindsItsOwnWorkTests {
 
   @Test func `a session finds work it inherited as readily as work it started`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1, session: "s_one"))
+    let inherited = try await InheritedWorkers(
+      [stage.leftRunning(1, session: "s_one")],
+      records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
