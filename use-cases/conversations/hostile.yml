@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.hostile
+  name: "hostile"
+  summary: "Payloads and counters are bounded"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.hostile.payloads_and_counters_are_bounded
+    title: "Payloads and counters are bounded"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Payloads and counters are bounded"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.hostile.payloads_and_counters_are_bounded.golden
+        kind: steps
+        steps:
+          - "Accept exact UTF-8 byte boundary."
+      - id: conversations.hostile.payloads_and_counters_are_bounded.bad
+        kind: steps
+        steps:
+          - "Refuse oversized text, NUL, invalid turn and exhausted journal before writes."
+      - id: conversations.hostile.payloads_and_counters_are_bounded.edge
+        kind: steps
+        steps:
+          - "Unicode byte counting and Int.max do not overflow."
+      - id: conversations.hostile.payloads_and_counters_are_bounded.stress
+        kind: steps
+        steps:
+          - "Repeated invalid requests leave the journal unchanged."
+    observable_outcomes:
+      - "Accept exact UTF-8 byte boundary."
+      - "Refuse oversized text, NUL, invalid turn and exhausted journal before writes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

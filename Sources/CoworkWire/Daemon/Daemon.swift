@@ -26,9 +26,10 @@ public struct Daemon: Sendable {
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
   let waits: Waits
+  let conversationService: any ConversationServing
 
   private let lease = ServingLease()
-  private let ownership: DispatchOwnership
+  let ownership: DispatchOwnership
   private let configurationPath: String
   private let recordsPath: String
   private let build: String
@@ -43,7 +44,7 @@ public struct Daemon: Sendable {
   private let clock: any Clock<Duration>
   private let wall: any WallClock
   private let lastGood: LastGood
-  private let records: any RecordStoring
+  let records: any RecordStoring
   private var output: any OutputStoring
   private let suppliedOutput: Bool
   private let launchers: (any LauncherMaking)?
@@ -79,7 +80,9 @@ public struct Daemon: Sendable {
     watchingEvery: Duration = .milliseconds(250),
   ) {
     attachments = Attachments()
-    waits = Waits(records: records, clock: clock)
+    let conversationService = conversations(records: records)
+    self.conversationService = conversationService
+    waits = Waits(records: records, questions: conversationService, clock: clock)
     ownership = DispatchOwnership(root: recordsPath, locking: locking)
     self.configurationPath = configurationPath
     self.recordsPath = recordsPath
@@ -160,6 +163,7 @@ public extension Daemon {
       await lease.surrender(accepting)
       return .refused(message: "cowork could not inherit: \(error)", status: 74)
     }
+    await conversationService.noticeQuestions(with: waits)
     await configured.sweepByAge()
 
     let departure = await configured.serve()
@@ -169,7 +173,7 @@ public extension Daemon {
   }
 }
 
-private extension Daemon {
+extension Daemon {
   /// One startup snapshot fixes the shared budget across session reloads.
   private func configuredForServing() async throws(ConfigurationFault) -> Daemon {
     try await lastGood.establish()
@@ -429,7 +433,7 @@ private extension Daemon {
       switch ask {
       case .status, .list, .tags, .wait:
         await pending.start(ask, through: registry, on: connection)
-      case .start, .cancel:
+      case .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
         await answer(ask, from: hello, through: launcher, on: connection)
       }
     }
@@ -494,6 +498,8 @@ private extension Daemon {
     switch ask {
     case .status, .list, .tags, .wait:
       break
+    case .conversation, .conversationStatus, .showed, .followUp:
+      await answerConversation(ask, from: hello, through: launcher, on: connection)
     case let .start(request, row):
       await start(request, as: row, from: hello, through: launcher, on: connection)
     case let .cancel(id):
@@ -512,31 +518,8 @@ private extension Daemon {
     }
   }
 
-  private func start(
-    _ request: LaunchRequest,
-    as row: String,
-    from hello: SessionHello,
-    through launcher: any Launching,
-    on connection: any SessionConnection,
-  ) async {
-    let session = hello.origin.session
-    if let refusal = await attachments.reserve(request.id, session: session) {
-      await connection.say(.refused(message: refusal, status: 75))
-      return
-    }
-    do {
-      try await ownership.claim(request.id)
-      let handle = try await launcher.launch(SessionStamp(hello: hello).request(request), as: row)
-      await attachments.launched(HeldDispatch(id: request.id, session: session, handle: handle))
-      Task { await finish(handle) }
-    } catch {
-      await ownership.release(request.id)
-      await attachments.launchRefused(request.id)
-      await connection.say(.refused(message: "cowork launch refused: \(error)", status: 75))
-    }
-  }
-
-  private func finished(_ id: DispatchID) async {
+  func finished(_ id: DispatchID) async {
+    await conversationService.detach(id)
     await ownership.release(id)
     await attachments.finished(id)
   }
@@ -549,7 +532,7 @@ private extension Daemon {
   }
 }
 
-private extension Daemon {
+extension Daemon {
   /// EVERY ENDING CLAIMED AND MADE DURABLE BEFORE ANY WORKER IS SIGNALLED, so
   /// a caller reads cowork's own ending rather than the failure cowork's own
   /// signal would otherwise have produced. All of them, then all the signals:
@@ -601,7 +584,7 @@ private extension Daemon {
     return .stopped
   }
 
-  private func finish(_ handle: any LaunchHandle) async {
+  func finish(_ handle: any LaunchHandle) async {
     do {
       let ending = try await handle.settled()
       await waits.settled(handle.id, with: ending)

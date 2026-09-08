@@ -1,0 +1,95 @@
+schema_version: 1
+feature:
+  id: conversations.turns
+  name: "turns"
+  summary: "Reply claims one expected turn before input"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.turns.reply_claims_one_expected_turn_before_input
+    title: "Reply claims one expected turn before input"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Reply claims one expected turn before input"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.turns.reply_claims_one_expected_turn_before_input.golden
+        kind: steps
+        steps:
+          - "Attach input, begin and await turn one, reply claims turn two then transfers exact text."
+      - id: conversations.turns.reply_claims_one_expected_turn_before_input.bad
+        kind: steps
+        steps:
+          - "Stale, running and duplicate replies never transfer bytes."
+      - id: conversations.turns.reply_claims_one_expected_turn_before_input.edge
+        kind: steps
+        steps:
+          - "Unicode and newline payloads remain one framed message."
+      - id: conversations.turns.reply_claims_one_expected_turn_before_input.stress
+        kind: steps
+        steps:
+          - "Concurrent replies to one turn admit exactly one."
+    observable_outcomes:
+      - "Attach input, begin and await turn one, reply claims turn two then transfers exact text."
+      - "Stale, running and duplicate replies never transfer bytes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.turns.finish_closes_only_the_expected_awaited_turn
+    title: "Finish closes only the expected awaited turn"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Finish closes only the expected awaited turn"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.golden
+        kind: steps
+        steps:
+          - "Finish the current awaited turn closes stdin without setting ending or completion."
+      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.bad
+        kind: steps
+        steps:
+          - "Stale finish, running finish and a second finish are refused."
+      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.edge
+        kind: steps
+        steps:
+          - "Finish and reply racing cannot both win."
+      - id: conversations.turns.finish_closes_only_the_expected_awaited_turn.stress
+        kind: steps
+        steps:
+          - "Many independent finishes each close once."
+    observable_outcomes:
+      - "Finish the current awaited turn closes stdin without setting ending or completion."
+      - "Stale finish, running finish and a second finish are refused."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

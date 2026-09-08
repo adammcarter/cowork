@@ -14,6 +14,12 @@ public actor InterruptedStorage: RecordStoring, OutputStoring {
     self.output = output
   }
 
+  public func converse(
+    _ id: DispatchID, _ command: ConversationCommand,
+  ) async throws(ConversationFailure) -> ConversationJournal {
+    try await records.converse(id, command)
+  }
+
   public func abandon() {
     alive = false
   }

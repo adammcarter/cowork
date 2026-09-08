@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.refusals
+  name: "refusals"
+  summary: "Ended unknown and storage faults are named"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.refusals.ended_unknown_and_storage_faults_are_named
+    title: "Ended unknown and storage faults are named"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Ended unknown and storage faults are named"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.golden
+        kind: steps
+        steps:
+          - "Live question commands succeed."
+      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.bad
+        kind: steps
+        steps:
+          - "Unknown, ended, lost and unreadable records have distinct named refusals."
+      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.edge
+        kind: steps
+        steps:
+          - "Ending wins over residual pending journal data."
+      - id: conversations.refusals.ended_unknown_and_storage_faults_are_named.stress
+        kind: steps
+        steps:
+          - "Many refused calls perform no input transfer."
+    observable_outcomes:
+      - "Live question commands succeed."
+      - "Unknown, ended, lost and unreadable records have distinct named refusals."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

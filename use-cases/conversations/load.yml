@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.load
+  name: "load"
+  summary: "Concurrent journal claims have one winner"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.load.concurrent_journal_claims_have_one_winner
+    title: "Concurrent journal claims have one winner"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Concurrent journal claims have one winner"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.load.concurrent_journal_claims_have_one_winner.golden
+        kind: steps
+        steps:
+          - "Concurrent callers answering one question produce one answer."
+      - id: conversations.load.concurrent_journal_claims_have_one_winner.bad
+        kind: steps
+        steps:
+          - "Every losing claimant is refused rather than queued."
+      - id: conversations.load.concurrent_journal_claims_have_one_winner.edge
+        kind: steps
+        steps:
+          - "Independent dispatches never share counters."
+      - id: conversations.load.concurrent_journal_claims_have_one_winner.stress
+        kind: steps
+        steps:
+          - "One thousand questions and replies across independent dispatches settle exactly once."
+    observable_outcomes:
+      - "Concurrent callers answering one question produce one answer."
+      - "Every losing claimant is refused rather than queued."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

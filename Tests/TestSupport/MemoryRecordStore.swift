@@ -38,6 +38,16 @@ public actor MemoryRecordStore: RecordStoring, LedgerReading {
     return records[id]
   }
 
+  public func converse(
+    _ id: DispatchID, _ command: ConversationCommand,
+  ) throws(ConversationFailure) -> ConversationJournal {
+    try command.validate()
+    guard var record = records[id] else { throw .unknown }
+    let journal = try ConversationMutation.apply(command, to: &record)
+    records[id] = record
+    return journal
+  }
+
   public func end(_ id: DispatchID, with ending: Ending) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     guard record.ending == nil else { throw .alreadyEnded(id) }

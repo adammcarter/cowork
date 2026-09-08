@@ -7,6 +7,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let intent: String
   public let origin: Origin
   public let startedAt: Date
+  public var conversation: ConversationJournal?
   public var tags: [String]?
   public var pid: Int32?
   public var processStartTime: ProcessStartTime?

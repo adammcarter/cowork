@@ -8,6 +8,12 @@ public struct ReadRefusingRecords: RecordStoring {
     self.records = records
   }
 
+  public func converse(
+    _ id: DispatchID, _ command: ConversationCommand,
+  ) async throws(ConversationFailure) -> ConversationJournal {
+    try await records.converse(id, command)
+  }
+
   public func read(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
     throw .unreadable(id, "read refused")
   }

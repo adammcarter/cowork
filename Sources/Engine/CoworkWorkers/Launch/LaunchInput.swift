@@ -1,0 +1,19 @@
+import CoworkConfig
+import Foundation
+
+/// Framed first turn for retained stdin; the established task delivery for one-shot work.
+enum LaunchInput {
+  static func shape(_ request: LaunchRequest, row: any CLIDescribing)
+    throws(LaunchRefusal) -> Data?
+  {
+    guard request.conversation == .streamJSON else {
+      return StdinShaper().shape(request.invocation.task, as: row.taskDelivery)
+    }
+    do { return try ConversationFrame(turn: 1, message: request.invocation.task).bytes() } catch {
+      throw .unwritable(
+        path: "conversation input",
+        reason: "invalid first turn",
+      )
+    }
+  }
+}

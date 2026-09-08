@@ -17,6 +17,7 @@ struct SessionStamp {
       toolServers: request.toolServers,
       standingText: request.standingText,
       workspaceProvisioned: request.workspaceProvisioned,
+      conversation: request.conversation,
     )
   }
 

@@ -10,9 +10,15 @@ actor StdinDelivery {
     self.writer = writer
   }
 
-  func start(_ data: Data?) {
+  func start(_ data: Data?, keepOpen: Bool = false) {
     guard feeding == nil, closing == nil else { return }
-    feeding = Task { await writer.feed(data) }
+    feeding = Task { await writer.feed(data, keepOpen: keepOpen) }
+  }
+
+  func send(_ frame: ConversationFrame) async throws(InputFailure) {
+    await feeding?.value
+    guard closing == nil else { throw .closed }
+    try await writer.write(frame.bytes())
   }
 
   func close() async {

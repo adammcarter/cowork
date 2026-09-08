@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.wire
+  name: "wire"
+  summary: "Conversation commands cross the daemon surface"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.wire.conversation_commands_cross_the_daemon_surface
+    title: "Conversation commands cross the daemon surface"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Conversation commands cross the daemon surface"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.wire.conversation_commands_cross_the_daemon_surface.golden
+        kind: steps
+        steps:
+          - "Encode and decode conversation operations and typed results; daemon answers a question request."
+      - id: conversations.wire.conversation_commands_cross_the_daemon_surface.bad
+        kind: steps
+        steps:
+          - "Malformed correlation and unknown dispatch yield named replies."
+      - id: conversations.wire.conversation_commands_cross_the_daemon_surface.edge
+        kind: steps
+        steps:
+          - "Question and turn reply remain distinct wire operations."
+      - id: conversations.wire.conversation_commands_cross_the_daemon_surface.stress
+        kind: steps
+        steps:
+          - "Many correlated conversation requests retain their identities."
+    observable_outcomes:
+      - "Encode and decode conversation operations and typed results; daemon answers a question request."
+      - "Malformed correlation and unknown dispatch yield named replies."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

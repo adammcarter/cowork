@@ -23,29 +23,44 @@ actor StdinWriter {
     }
   }
 
-  func feed(_ data: Data?) async {
+  private var writing = false
+
+  func feed(_ data: Data?, keepOpen: Bool) async {
     if let data {
-      var offset = 0
-      while !closed, !Task.isCancelled, offset < data.count {
-        let count = data.withUnsafeBytes {
-          Darwin.write(
-            handle.fileDescriptor,
-            $0.baseAddress?.advanced(by: offset),
-            min(64 * 1024, $0.count - offset),
-          )
+      try? await write(data)
+    }
+    if !keepOpen {
+      await close()
+    }
+  }
+
+  func write(_ data: Data) async throws(InputFailure) {
+    guard !closed else { throw .closed }
+    guard !writing else { throw .busy }
+    writing = true
+    defer { writing = false }
+    var offset = 0
+    while offset < data.count {
+      guard !closed, !Task.isCancelled else { throw .closed }
+      let count = data.withUnsafeBytes {
+        Darwin.write(
+          handle.fileDescriptor,
+          $0.baseAddress?.advanced(by: offset),
+          min(64 * 1024, $0.count - offset),
+        )
+      }
+      if count > 0 {
+        offset += count
+      } else if count < 0, errno == EINTR {
+        continue
+      } else if count < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+        guard await readiness.writable(handle.fileDescriptor, as: waiter) == .ready else {
+          throw .closed
         }
-        if count > 0 {
-          offset += count
-        } else if count < 0, errno == EINTR {
-          continue
-        } else if count < 0, errno == EAGAIN || errno == EWOULDBLOCK {
-          guard await readiness.writable(handle.fileDescriptor, as: waiter) == .ready else { break }
-        } else {
-          break
-        }
+      } else {
+        throw .failed
       }
     }
-    await close()
   }
 
   func close() async {

@@ -2,6 +2,10 @@ import CoworkRecords
 import CoworkRegistry
 
 public enum RegistryResult: Codable, Sendable {
+  case conversation(ConversationJournal)
+  case conversationStatus(ConversationView)
+  case conversationRefused(ConversationFailure)
+  case followedUp(DispatchID)
   case status(Record)
   case waited(Waited)
   case listed(token: String, records: [Record], nextOffset: Int?, refusals: [RecordStoreFailure])
