@@ -33,7 +33,7 @@ use_cases:
       - id: daemon.admission.a_record_is_stamped_with_what_the_session_said.edge
         kind: steps
         steps:
-          - "A session that names no workspace; a session stating no lineage at all."
+          - "A session that names no workspace; a session stating no lineage at all; record creation finishing after admission has reserved the dispatch."
     observable_outcomes:
       - "The record's origin is the one derived from what the session said, and never the daemon's own process."
       - "An origin the session tried to state for itself is replaced by the daemon's; a session cannot file work under another session's name."

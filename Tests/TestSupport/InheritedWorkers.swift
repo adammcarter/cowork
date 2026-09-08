@@ -12,7 +12,12 @@ public struct InheritedWorkers: Sendable {
     do {
       for draft in drafts {
         let process = try await ProcessSpawner().spawn(ProcessSpec(
-          executable: "/bin/sleep", arguments: ["600"], environment: [:],
+          executable: "/bin/sleep",
+          arguments: [
+            "600",
+          ],
+          environment: [:],
+          workingDirectory: "/",
         ))
         started.append(process)
         guard let birth = SystemProcessIdentity().startTime(of: process.pid) else {
