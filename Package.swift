@@ -95,6 +95,7 @@ let package = Package(
         "CoworkConfig",
         "CoworkRecords",
         "CoworkWorkers",
+        "CoworkRegistry",
         "CoworkReadiness",
       ],
       path: "Sources/CoworkWire",
@@ -107,6 +108,15 @@ let package = Package(
       name: "CoworkWireTests",
       dependencies: ["CoworkWire", "TestSupport"],
       path: "Tests/CoworkWireTests",
+      exclude: ["Registry"],
+      swiftSettings: strict,
+    ),
+    // Heavy registry acceptance runs in its own test process. Its load must
+    // not consume the wall-clock bounds of unrelated readiness unit tests.
+    .testTarget(
+      name: "CoworkRegistryWireTests",
+      dependencies: ["CoworkWire", "TestSupport"],
+      path: "Tests/CoworkWireTests/Registry",
       swiftSettings: strict,
     ),
 
@@ -115,6 +125,13 @@ let package = Package(
       name: "Prove",
       dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
       path: "Sources/Prove",
+      swiftSettings: strict,
+    ),
+
+    .executableTarget(
+      name: "RegistryProbe",
+      dependencies: ["CoworkWire", "CoworkRecords"],
+      path: "Tests/RegistryProbe",
       swiftSettings: strict,
     ),
 

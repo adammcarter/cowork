@@ -15,6 +15,13 @@ public enum FramingRefusal: Error, Equatable, CustomStringConvertible {
   /// Text, but not anything cowork says.
   case notSomethingCoworkSays(String)
 
+  var bounded: FramingRefusal {
+    if case let .notSomethingCoworkSays(value) = self {
+      return .notSomethingCoworkSays(ClientExcerpt.of(value))
+    }
+    return self
+  }
+
   public var description: String {
     switch self {
     case let .aLineTooLongToBeAMessage(bytes):
@@ -22,7 +29,7 @@ public enum FramingRefusal: Error, Equatable, CustomStringConvertible {
     case let .bytesThatAreNotText(bytes):
       "\(bytes) bytes arrived that are not text, and cowork will not guess at them"
     case let .notSomethingCoworkSays(said):
-      "cowork could not read this as anything it says: \(said)"
+      "cowork could not read this as anything it says: \(ClientExcerpt.of(said))"
     }
   }
 }

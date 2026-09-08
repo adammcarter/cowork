@@ -4,7 +4,7 @@
 /// is wanted from the same call that told it to stop waiting — rather than
 /// having to go and ask a second question to find out why the first one came
 /// back.
-public struct Question: Equatable, Sendable {
+public struct Question: Codable, Equatable, Sendable {
   /// Which question this is, so an answer can name the one it answers. A worker
   /// may ask more than once and the answers may not come back in order.
   public let number: Int

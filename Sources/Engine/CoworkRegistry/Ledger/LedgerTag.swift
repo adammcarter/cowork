@@ -1,4 +1,4 @@
-public struct LedgerTag: Equatable, Sendable {
+public struct LedgerTag: Codable, Equatable, Sendable {
   public let value: String
   public let workers: Int
 

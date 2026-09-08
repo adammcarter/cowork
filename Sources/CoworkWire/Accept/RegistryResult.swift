@@ -1,0 +1,13 @@
+import CoworkRecords
+import CoworkRegistry
+
+public enum RegistryResult: Codable, Sendable {
+  case status(Record)
+  case waited(Waited)
+  case listed(token: String, records: [Record], nextOffset: Int?, refusals: [RecordStoreFailure])
+  case tags([LedgerTag], refusals: [RecordStoreFailure])
+  case refused(LedgerFailure)
+  case invalidSnapshot
+  case malformed(String)
+  case answerTooLarge
+}

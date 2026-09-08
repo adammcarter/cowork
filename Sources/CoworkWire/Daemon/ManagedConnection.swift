@@ -20,6 +20,10 @@ actor ManagedConnection: SessionConnection {
     await connection.asks()
   }
 
+  func reply(_ answer: SessionAnswer) async throws(WireFault) {
+    try await connection.reply(answer)
+  }
+
   func close() async {
     if let closing {
       await closing.value

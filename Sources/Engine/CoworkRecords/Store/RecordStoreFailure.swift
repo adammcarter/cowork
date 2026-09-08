@@ -1,5 +1,5 @@
 /// What a store refuses, by name.
-public enum RecordStoreFailure: Error, Equatable, Sendable {
+public enum RecordStoreFailure: Codable, Error, Equatable, Sendable {
   case alreadyExists(DispatchID)
   case notFound(DispatchID)
   case alreadyEnded(DispatchID)

@@ -82,6 +82,17 @@ public actor SocketSession: SessionConnection {
     try? await wire.send(said)
   }
 
+  public func reply(_ answer: SessionAnswer) async throws(WireFault) {
+    guard !hungUp else { throw .theWireHasBeenLetGo }
+    startReading()
+    let deadline = expire(after: writeDeadline, on: clock)
+    defer { deadline.cancel() }
+    sending += 1
+    defer { sending -= 1 }
+    guard let bytes = try? coder.encode(answer) else { throw .theWireHasBeenLetGo }
+    try await wire.send(bytes)
+  }
+
   public func asks() async -> AsyncStream<SessionAsk> {
     let (stream, continuation) = AsyncStream<SessionAsk>.makeStream()
     Task {
@@ -91,12 +102,12 @@ public actor SocketSession: SessionConnection {
           guard let ask = try? coder.decode(SessionAsk.self, from: line) else {
             /// REFUSING A LINE IS NEVER REFUSING THE CONNECTION. A session that
             /// sends one bad message still has an hour-long worker running.
-            note(.notSomethingCoworkSays(line))
+            await refuse(.notSomethingCoworkSays(line), request: RegistryShape.request(in: line))
             continue
           }
           continuation.yield(ask)
         case let .refused(refusal):
-          note(refusal)
+          await refuse(refusal)
         }
       }
       continuation.finish()
@@ -175,6 +186,15 @@ public actor SocketSession: SessionConnection {
     guard let asking else { return }
     self.asking = nil
     asking.resume(returning: nil)
+  }
+
+  private func refuse(_ refusal: FramingRefusal, request: String = "") async {
+    let bounded = refusal.bounded
+    note(bounded)
+    try? await reply(SessionAnswer(
+      request: ClientExcerpt.of(request),
+      result: .malformed(bounded.description),
+    ))
   }
 
   private func note(_ refusal: FramingRefusal) {

@@ -1,4 +1,5 @@
 import CoworkRecords
+import CoworkRegistry
 import CoworkWorkers
 
 /// What a session asks its daemon for while it is attached.
@@ -17,4 +18,8 @@ public enum SessionAsk: Sendable, Codable {
   /// Stop one of this session's own workers. A session may not cancel work it
   /// did not start.
   case cancel(DispatchID)
+  case status(request: String, id: String)
+  case wait(request: String, id: String, milliseconds: Int64)
+  case list(request: String, filter: LedgerFilter, token: String?, offset: Int?, limit: Int)
+  case tags(request: String, filter: LedgerFilter)
 }

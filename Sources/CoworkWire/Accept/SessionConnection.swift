@@ -15,5 +15,6 @@ public protocol SessionConnection: Sendable {
   /// What the session asks for while it is attached. Finishes when it hangs up.
   func asks() async -> AsyncStream<SessionAsk>
   /// Lets this end go. A hang-up is not the end of the session's work.
+  func reply(_ answer: SessionAnswer) async throws(WireFault)
   func close() async
 }
