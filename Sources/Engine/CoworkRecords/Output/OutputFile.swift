@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -18,6 +19,9 @@ struct OutputFile {
     else {
       try? handle.close()
       throw POSIXError(.EPERM)
+    }
+    if writing {
+      try FilePermissions.stripACL(descriptor)
     }
     return handle
   }
@@ -41,14 +45,14 @@ struct OutputFile {
     guard size > UInt64(ceiling) else { return 0 }
     try handle.seek(toOffset: size - UInt64(ceiling))
     let kept = try handle.readToEnd() ?? Data()
-    try kept.write(to: url, options: .atomic)
-    try permissions(0o600)
+    try AtomicRecordFile(url: url).write(kept)
     return Int(size) - kept.count
   }
 
   func permissions(_ mode: mode_t) throws {
     let handle = try open()
     defer { try? handle.close() }
+    try FilePermissions.stripACL(handle.fileDescriptor)
     guard fchmod(handle.fileDescriptor, mode) == 0 else {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }

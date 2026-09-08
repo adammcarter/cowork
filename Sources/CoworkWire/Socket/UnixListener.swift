@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -13,6 +14,9 @@ public actor UnixListener: Listening {
   private let readiness: Readiness
   private let clock: any Clock<Duration>
   private let calls: any SocketAccepting
+  private let peers: any PeerIdentifying
+  public private(set) var refusedConnectionCount = 0
+  public private(set) var connectionRefusal: SocketRefusal?
   public private(set) var refusal: SocketRefusal?
   private let waiter = Waiter()
   private var descriptor: Int32?
@@ -27,10 +31,12 @@ public actor UnixListener: Listening {
     readiness: Readiness = .shared,
     clock: any Clock<Duration> = ContinuousClock(),
     accepting: any SocketAccepting = KernelAccept(),
+    identifying peers: any PeerIdentifying = KernelPeerIdentity(),
   ) {
     self.readiness = readiness
     self.clock = clock
     calls = accepting
+    self.peers = peers
   }
 
   public func take(_ address: SocketAddress) throws(SocketRefusal) {
@@ -68,7 +74,14 @@ public actor UnixListener: Listening {
     /// suites. The run directory is already 0700, which makes the socket
     /// unreachable by anybody else whatever its own mode is, so the window the
     /// `umask` was buying was not worth what it cost.
-    chmod(address.path, 0o600)
+    do {
+      guard chmod(address.path, 0o600) == 0 else { throw POSIXError(.EPERM) }
+      try FilePermissions.stripACL(at: address.path)
+    } catch {
+      close(listener)
+      unlink(address.path)
+      throw .couldNotTakeTheAddress(address.path, reason: "permissions: \(error)")
+    }
 
     if let previous = descriptor {
       close(previous)
@@ -123,25 +136,20 @@ public actor UnixListener: Listening {
   /// user's environment and one user's work.
   private func establish(_ directory: String) throws(SocketRefusal) {
     var status = stat()
-    if stat(directory, &status) == 0 {
-      guard status.st_mode & 0o077 == 0 else {
+    if lstat(directory, &status) == 0 {
+      guard status.st_mode & S_IFMT == S_IFDIR, status.st_uid == geteuid(),
+            status.st_mode & 0o077 == 0
+      else {
         throw .theDirectoryIsNotOurs(directory, mode: UInt16(status.st_mode & 0o777))
       }
-      /// Owner-only is not the same as USABLE: a directory left at 0600 by a
-      /// narrow umask is nobody else's and also nobody's, because without its
-      /// execute bit not even the owner can reach what is inside it.
-      chmod(directory, 0o700)
-      return
     }
     do {
-      try FileManager.default.createDirectory(
-        at: URL(filePath: directory),
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: 0o700],
-      )
-      // Said again for the same reason the socket's mode is: `umask` belongs to
-      // the process, not to us.
-      chmod(directory, 0o700)
+      try FilePermissions.createDirectories(at: URL(filePath: directory))
+      let descriptor = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+      guard descriptor >= 0 else { throw POSIXError(.EPERM) }
+      defer { close(descriptor) }
+      guard fchmod(descriptor, 0o700) == 0 else { throw POSIXError(.EPERM) }
+      try FilePermissions.stripACL(descriptor)
     } catch {
       throw .couldNotMakeTheDirectory(directory, reason: "\(error)")
     }
@@ -161,6 +169,24 @@ public actor UnixListener: Listening {
     }
   }
 
+  private func admit(_ descriptor: Int32) -> Bool {
+    let reason: String
+    do {
+      let uid = try peers.uid(of: descriptor)
+      if uid == geteuid() {
+        return true
+      }
+      reason = "peer uid \(uid) is not daemon uid \(geteuid())"
+    } catch {
+      let code = (error as? POSIXError)?.code.rawValue ?? EIO
+      reason = "peer credentials failed with errno \(code)"
+    }
+    close(descriptor)
+    refusedConnectionCount += 1
+    connectionRefusal = .connectionRefused(reason: reason, count: refusedConnectionCount)
+    return false
+  }
+
   /// Connections as the kernel hands them over, until the way in is let go.
   private func accept(
     _ listener: Int32,
@@ -169,6 +195,7 @@ public actor UnixListener: Listening {
     while !Task.isCancelled {
       let result = await calls.accept(from: listener)
       if case let .accepted(arrived) = result {
+        guard admit(arrived) else { continue }
         /// OWNED: a daemon closes the connections it accepted, or it runs out
         /// of descriptors after a few hundred sessions.
         continuation.yield(DescriptorChannel(

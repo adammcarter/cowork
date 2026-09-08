@@ -1,3 +1,4 @@
+import CoworkFiles
 import CoworkRecords
 import Darwin
 import Foundation
@@ -13,7 +14,7 @@ struct WrittenLaunchFile: Sendable {
 
   static func plan(at url: URL) throws -> LaunchFile {
     let parent = url.deletingLastPathComponent()
-    try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    try FilePermissions.createDirectories(at: parent)
     let descriptor = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
     guard descriptor >= 0 else { throw failure() }
     defer { close(descriptor) }
@@ -37,6 +38,7 @@ struct WrittenLaunchFile: Sendable {
     guard descriptor >= 0 else { throw Self.failure() }
     file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     defer { _ = unlinkat(parent, temporary, 0) }
+    try FilePermissions.stripACL(descriptor)
     let tag = Data(plan.token.utf8)
     let tagged = tag.withUnsafeBytes {
       fsetxattr(descriptor, Self.attribute, $0.baseAddress, $0.count, 0, XATTR_CREATE)

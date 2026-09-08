@@ -9,6 +9,8 @@ public protocol Accepting: Sendable {
   /// been let go.
   /// Failure to take the listening address, available after arrivals is requested.
   var refusal: SocketRefusal? { get async }
+  /// Counted nonfatal admission refusals, available while acceptance continues.
+  var connectionRefusal: SocketRefusal? { get async }
   func arrivals() async -> AsyncStream<any SessionConnection>
   /// Lets go of what the sessions reach, so a successor can take it NOW rather
   /// than when this daemon's longest worker finishes. Before this was
@@ -18,6 +20,10 @@ public protocol Accepting: Sendable {
 }
 
 public extension Accepting {
+  var connectionRefusal: SocketRefusal? {
+    nil
+  }
+
   var refusal: SocketRefusal? {
     nil
   }

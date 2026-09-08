@@ -1,6 +1,7 @@
 //: @use-case:workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement
 import CoworkConfig
 import CoworkRecords
+import Darwin
 import Foundation
 import Testing
 import TestSupport
@@ -11,6 +12,29 @@ import TestSupport
 /// record and fills {mcp_config}.
 @Suite("workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement")
 struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
+  @Test func `new launch directories and files are private from creation`() async throws {
+    let root = try TemporaryRoot()
+    let original = try FileManager.default
+      .attributesOfItem(atPath: root.url.path)[.posixPermissions] as? Int
+    let target = root.url.appending(path: "workspace/nested/mcp.json")
+    let records = MemoryRecordStore()
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
+    try await writer.write("private", to: target.path, for: id)
+    for (path, mode) in [
+      (root.url.appending(path: "workspace").path, 0o700),
+      (target.deletingLastPathComponent().path, 0o700),
+      (target.path, 0o600),
+    ] {
+      let actual = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+      #expect(actual == mode, "\(path) must start private")
+    }
+    #expect(try FileManager.default
+      .attributesOfItem(atPath: root.url.path)[.posixPermissions] as? Int == original)
+    _ = try await writer.removeAll(for: id)
+  }
+
   @Test(arguments: [
     "original",
     "replacement",

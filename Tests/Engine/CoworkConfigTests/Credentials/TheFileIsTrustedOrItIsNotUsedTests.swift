@@ -8,6 +8,21 @@ import TestSupport
 /// reached without a link, mode 0400 or 0600, and not the configuration itself.
 @Suite("config.credentials.the_file_is_trusted_or_it_is_not_used")
 struct TheFileIsTrustedOrItIsNotUsedTests {
+  @Test func `an ACL refuses the credential before any secret is read`() throws {
+    let stage = try CredentialFileStage()
+    try stage.env("KEY=secret-must-not-escape\n")
+    try FileACL.grantEveryone(stage.envPath)
+    #expect(try FileACL.hasEntries(stage.envPath))
+    let refusal = Self.fault(stage.file, stage)
+    guard case let .untrusted(path, reason)? = refusal else {
+      Issue.record("expected a named untrusted ACL refusal")
+      return
+    }
+    #expect(path == stage.envPath)
+    #expect(reason.contains("ACL"))
+    #expect(!reason.contains("secret-must-not-escape"))
+  }
+
   @Test(arguments: [0o600, 0o400])
   func `0600 and 0400 are trusted`(mode: Int) throws {
     let stage = try CredentialFileStage()

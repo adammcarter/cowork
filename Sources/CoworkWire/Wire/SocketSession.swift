@@ -12,6 +12,13 @@ public actor SocketSession: SessionConnection {
   public private(set) var refusalCount = 0
   public private(set) var lastRefusal: FramingRefusal?
 
+  private let clock: any Clock<Duration>
+  private let writeDeadline: Duration
+  private let helloDeadline: Duration
+  var pendingFrameCount: Int {
+    arrived.count
+  }
+
   private let channel: any ByteChannel
   private let wire: ConnectionWire
   private let coder = WireCoder()
@@ -19,11 +26,21 @@ public actor SocketSession: SessionConnection {
   private var arrived: [Framed] = []
   private var asking: CheckedContinuation<Framed?, Never>?
   private var reading = false
+  private var sending = 0
   private var hungUp = false
   private var closing: Task<Void, Never>?
 
-  public init(over channel: any ByteChannel, through writes: any Serialising = WriteTurns()) {
+  public init(
+    over channel: any ByteChannel,
+    through writes: any Serialising = WriteTurns(),
+    clock: any Clock<Duration> = ContinuousClock(),
+    writeDeadline: Duration = .seconds(10),
+    helloDeadline: Duration = .seconds(30),
+  ) {
     self.channel = channel
+    self.clock = clock
+    self.writeDeadline = writeDeadline
+    self.helloDeadline = helloDeadline
     wire = ConnectionWire(over: channel, through: writes)
   }
 
@@ -31,6 +48,9 @@ public actor SocketSession: SessionConnection {
   /// directory and environment are the daemon's, and a record stamped from
   /// them would say every dispatch on the machine came from one place.
   public func hello() async throws(AttachRefusal) -> SessionHello {
+    let clock = clock
+    let deadline = expire(after: helloDeadline, on: clock)
+    defer { deadline.cancel() }
     guard let first = await next() else { throw .hungUpBeforeSayingWhoItWas }
     switch first {
     case let .message(line):
@@ -46,6 +66,16 @@ public actor SocketSession: SessionConnection {
   }
 
   public func say(_ greeting: Greeting) async {
+    guard !hungUp else {
+      await close()
+      return
+    }
+    startReading()
+    let clock = clock
+    let deadline = expire(after: writeDeadline, on: clock)
+    defer { deadline.cancel() }
+    sending += 1
+    defer { sending -= 1 }
     guard let said = try? coder.encode(greeting) else { return }
     /// Nothing is done about a greeting that will not go out: the only thing
     /// it could have said is that this connection is over, and it is.
@@ -79,6 +109,8 @@ public actor SocketSession: SessionConnection {
       await closing.value
       return
     }
+    hangUp()
+    arrived.removeAll(keepingCapacity: false)
     let close = Task { await channel.letGo() }
     closing = close
     await close.value
@@ -87,10 +119,7 @@ public actor SocketSession: SessionConnection {
   /// The next thing this connection said, whole — from ONE reader, so the
   /// hello and the asks that follow it read the same stream in order.
   private func next() async -> Framed? {
-    if !reading {
-      reading = true
-      read()
-    }
+    startReading()
     if !arrived.isEmpty {
       return arrived.removeFirst()
     }
@@ -100,16 +129,35 @@ public actor SocketSession: SessionConnection {
     return await withCheckedContinuation { asking = $0 }
   }
 
-  private func read() {
+  private func startReading() {
+    guard !reading, !hungUp else { return }
+    reading = true
     Task {
       var frames = LineFrames()
       for await chunk in await channel.bytes() {
+        guard !hungUp else { break }
         for said in frames.take(chunk) {
           deliver(said)
         }
       }
       /// A partial message left unfinished at the hang-up is never delivered.
       hangUp()
+      // A read half-close may leave the peer's unread receive buffer full.
+      // Closing the channel wakes that write's readiness wait immediately.
+      if sending > 0 {
+        await close()
+      }
+    }
+  }
+
+  private func expire<C: Clock>(after bound: Duration, on clock: C) -> Task<Void, Never>
+    where C.Duration == Duration
+  {
+    let deadline = clock.now.advanced(by: bound)
+    return Task {
+      do { try await clock.sleep(until: deadline, tolerance: nil) } catch { return }
+      guard !Task.isCancelled else { return }
+      await close()
     }
   }
 

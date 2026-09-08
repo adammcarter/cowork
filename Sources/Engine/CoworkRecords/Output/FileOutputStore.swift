@@ -261,8 +261,7 @@ public actor FileOutputStore: OutputStoring {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       encoder.dateEncodingStrategy = RecordDates.encoding
-      try encoder.encode(ledger).write(to: target, options: [.atomic])
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+      try AtomicRecordFile(url: target).write(encoder.encode(ledger))
     } catch {
       throw .unwritable(id, "\(error)")
     }
@@ -274,8 +273,10 @@ public actor FileOutputStore: OutputStoring {
     let target = ledgerFile(id)
     guard !owned.contains(id) else { return }
     do {
-      try JSONEncoder().encode(OutputLedger()).write(to: target, options: .withoutOverwriting)
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+      try AtomicRecordFile(url: target).write(
+        JSONEncoder().encode(OutputLedger()),
+        exclusively: true,
+      )
       owned.insert(id)
     } catch CocoaError.fileWriteFileExists {
       throw .unreadable(id, "foreign output ledger")

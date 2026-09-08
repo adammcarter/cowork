@@ -231,3 +231,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: daemon.singleness.unsafe_locks_are_refused_by_name
+    title: "Unsafe locks are refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "Unsafe locks are refused by name"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: daemon.singleness.unsafe_locks_are_refused_by_name.golden
+        kind: steps
+        steps:
+          - "A regular lock in an owned 0700 parent is held exclusively; EWOULDBLOCK alone means another server won."
+      - id: daemon.singleness.unsafe_locks_are_refused_by_name.bad
+        kind: steps
+        steps:
+          - "FIFO, symlink, foreign or non-private parents refuse by path and rule. Every other flock errno refuses by errno and path."
+      - id: daemon.singleness.unsafe_locks_are_refused_by_name.edge
+        kind: steps
+        steps:
+          - "Both serving and per-dispatch locks obey the same file checks; new parent directories are private."
+      - id: daemon.singleness.unsafe_locks_are_refused_by_name.stress
+        kind: steps
+        steps:
+          - "Racing legitimate holders preserve exactly one owner."
+    observable_outcomes:
+      - "Unsafe locks never masquerade as already served and cannot block an open."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -11,6 +11,10 @@ public actor SocketAcceptor: Accepting {
   /// connections.
   public private(set) var refusal: SocketRefusal?
 
+  public var connectionRefusal: SocketRefusal? {
+    get async { await listening.connectionRefusal }
+  }
+
   private let address: SocketAddress
   private let listening: any Listening
   private let writes: @Sendable () -> any Serialising
