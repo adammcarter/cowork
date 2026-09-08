@@ -102,6 +102,7 @@ use_cases:
         steps:
           - "Launch a file row naming a server without a provisioned workspace."
     observable_outcomes:
+      - "Real launch files begin at 0600 and every newly created intermediate directory is 0700; existing workspace modes are preserved."
       - "Cleanup removes only the regular inode written by this launch; replacements, symlinks and redirected ancestors survive unchanged."
       - "The file exists with the resolved contents and mode 0600 when spawn is called."
       - "The file is gone after the ending is recorded."

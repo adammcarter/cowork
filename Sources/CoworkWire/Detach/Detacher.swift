@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -37,15 +38,12 @@ public struct Detacher: Detaching {
   public func recordServingProcess(at path: String) throws(DetachRefusal) -> Int32 {
     let serving = getpid()
     do {
-      try FileManager.default.createDirectory(
-        at: URL(filePath: path).deletingLastPathComponent(),
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: 0o700],
-      )
+      try FilePermissions.createDirectories(at: URL(filePath: path).deletingLastPathComponent())
       // Atomically, so a stale pid left by a daemon that died is REPLACED
       // rather than half-overwritten: a reader that catches the file mid-write
       // would address a process id that never existed.
       try "\(serving)\n".write(toFile: path, atomically: true, encoding: .utf8)
+      try FilePermissions.stripACL(at: path)
     } catch {
       throw .couldNotSayWhoIsServing(path: path, reason: "\(error)")
     }

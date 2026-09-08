@@ -316,7 +316,7 @@ private extension Daemon {
     guard hello.configurationPath == configurationPath else {
       await connection.say(.refused(
         message: "cowork is serving configuration \(configurationPath) and this session expects "
-          + "\(hello.configurationPath) — one cowork is one configuration file.",
+          + "\(ClientExcerpt.of(hello.configurationPath)) — one cowork is one configuration file.",
         status: 78,
       ))
       await connection.close()
@@ -328,7 +328,7 @@ private extension Daemon {
     guard hello.recordsPath == recordsPath else {
       await connection.say(.refused(
         message: "cowork is serving \(recordsPath) and this session expects "
-          + "\(hello.recordsPath) — one cowork is one records root.",
+          + "\(ClientExcerpt.of(hello.recordsPath)) — one cowork is one records root.",
         status: 78,
       ))
       await connection.close()
@@ -345,6 +345,9 @@ private extension Daemon {
   /// or under the last one that loaded, said plainly.
   private func attend(_ hello: SessionHello, on connection: any SessionConnection) async {
     var notes = await attachments.inheritanceRefusals
+    if let refusal = await accepting.connectionRefusal {
+      notes.append(refusal.description)
+    }
     let source: any ConfigurationDescribing
     switch await lastGood.reread() {
     case let .loaded(fresh):
@@ -397,7 +400,7 @@ private extension Daemon {
         ? "the claimed install" : hello.executablePath ?? "an unknown path"
       await connection.say(.refused(
         message: "cowork: this session is a different build "
-          + "(\(supplied)) from the cowork serving this "
+          + "(\(ClientExcerpt.of(supplied))) from the cowork serving this "
           + "machine. Install it, or run it against a configuration "
           + "of its own.",
         status: 78,

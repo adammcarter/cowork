@@ -12,7 +12,11 @@ struct TheDiskIsNeverHalfWrittenAndNeverOverReadTests {
     let (store, root) = try fresh()
     defer { withExtendedLifetime(root) {} }
     let stray = root.url.appendingPathComponent("dispatches/not-an-id", isDirectory: true)
-    try FileManager.default.createDirectory(at: stray, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: stray,
+      withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700],
+    )
     try Data("{}".utf8).write(to: stray.appendingPathComponent("record.json"))
     try await store.create(Self.record(seed: 8))
     #expect(try await store.list().count == 1)

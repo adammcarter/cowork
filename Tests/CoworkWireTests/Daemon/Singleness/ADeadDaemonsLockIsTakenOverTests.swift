@@ -80,7 +80,9 @@ private extension ADeadDaemonsLockIsTakenOverTests {
       case .real:
         let paths = DaemonPaths(configuration: path)
         try? FileManager.default.createDirectory(
-          at: URL(filePath: paths.directory), withIntermediateDirectories: true,
+          at: URL(filePath: paths.directory),
+          withIntermediateDirectories: true,
+          attributes: [.posixPermissions: 0o700],
         )
         let descriptor = open(paths.lock, O_CREAT | O_RDWR, 0o600)
         _ = flock(descriptor, LOCK_EX | LOCK_NB)

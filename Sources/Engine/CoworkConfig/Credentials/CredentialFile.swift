@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -85,6 +86,13 @@ public struct CredentialFile: CredentialSource {
         path: path,
         reason: String(format: "mode %04o; only 0600 and 0400 are trusted", mode),
       )
+    }
+    do {
+      if try FilePermissions.hasACL(descriptor) {
+        throw CredentialSourceFault.untrusted(path: path, reason: "carries an ACL")
+      }
+    } catch let fault as CredentialSourceFault { throw fault } catch {
+      throw .unreadable(path: path, reason: "could not inspect ACL: \(error)")
     }
     var own = stat()
     if stat(configurationPath, &own) == 0, own.st_dev == status.st_dev,

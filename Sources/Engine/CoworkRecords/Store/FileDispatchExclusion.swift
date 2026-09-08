@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -5,35 +6,72 @@ import Foundation
 /// The lock inode outlives record removal; unlinking a held lock splits exclusion.
 struct FileDispatchExclusion: DispatchExcluding {
   let root: URL
+  let attempting: any LockAttempting
+  let inspecting: any FileStatusReading
+  let clock: any Clock<Duration>
+  let wait: Duration
+
+  init(
+    root: URL,
+    attempting: any LockAttempting = KernelLockAttempt(),
+    inspecting: any FileStatusReading = KernelFileStatus(),
+    clock: any Clock<Duration> = ContinuousClock(),
+    wait: Duration = .seconds(5),
+  ) {
+    self.root = root
+    self.attempting = attempting
+    self.inspecting = inspecting
+    self.clock = clock
+    self.wait = wait
+  }
 
   func take(_ id: DispatchID) async throws(RecordStoreFailure) -> any DispatchLockHolding {
-    let directory = root.appending(path: "dispatches/.locks")
+    let clock = clock
+    return try await take(id, on: clock)
+  }
+
+  private func take<C: Clock>(
+    _ id: DispatchID,
+    on clock: C,
+  ) async throws(RecordStoreFailure) -> any DispatchLockHolding
+    where C.Duration == Duration
+  {
+    let deadline = clock.now.advanced(by: wait)
+    let path = root.appending(path: "dispatches/.locks/\(id.value).lock").path
+    let descriptor: Int32
     do {
-      try FileManager.default.createDirectory(
-        at: directory,
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: 0o700],
-      )
+      descriptor = try SecureLockFile(path: path, inspecting: inspecting).open()
     } catch { throw .unwritable(id, "\(error)") }
-    let descriptor = open(
-      directory.appending(path: "\(id.value).lock").path,
-      O_CREAT | O_RDWR | O_CLOEXEC,
-      0o600,
-    )
-    guard descriptor >= 0 else { throw .unwritable(id, String(cString: strerror(errno))) }
-    while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
-      let failure = errno
-      guard failure == EWOULDBLOCK || failure == EINTR else {
-        _ = close(descriptor)
-        throw .unwritable(id, String(cString: strerror(failure)))
-      }
-      do {
-        try await Task.sleep(for: .milliseconds(2))
-      } catch {
-        _ = close(descriptor)
-        throw .unwritable(id, "cancelled while waiting for record lock")
+    var transferred = false
+    defer {
+      if !transferred {
+        close(descriptor)
       }
     }
-    return FileDispatchLock(descriptor: descriptor)
+    var contended = false
+    while true {
+      if Task.isCancelled {
+        throw .unwritable(id, "cancelled waiting for \(path)")
+      }
+      if contended, clock.now >= deadline {
+        throw .unwritable(id, "dispatch \(id.value) waited \(wait) for record lock \(path)")
+      }
+      guard let failure = attempting.exclusive(descriptor) else {
+        transferred = true
+        return FileDispatchLock(descriptor: descriptor)
+      }
+      guard failure == EWOULDBLOCK else {
+        throw .unwritable(id, "flock errno \(failure) at \(path)")
+      }
+      contended = true
+      do {
+        try await clock.sleep(
+          until: min(deadline, clock.now.advanced(by: .milliseconds(2))),
+          tolerance: nil,
+        )
+      } catch {
+        throw .unwritable(id, "cancelled waiting for record lock \(path)")
+      }
+    }
   }
 }

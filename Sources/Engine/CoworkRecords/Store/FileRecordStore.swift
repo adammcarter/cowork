@@ -1,3 +1,4 @@
+import CoworkFiles
 import Foundation
 
 /// Records as files: `<root>/dispatches/<id>/record.json`, owner-only.
@@ -10,10 +11,17 @@ public actor FileRecordStore: RecordStoring {
   private let encoder: JSONEncoder
   private let decoder: JSONDecoder
   private let exclusion: any DispatchExcluding
+  private let inspecting: any FileStatusReading
 
-  public init(root: URL) {
+  public init(
+    root: URL,
+    inspecting: any FileStatusReading = KernelFileStatus(),
+    clock: any Clock<Duration> = ContinuousClock(),
+    lockWait: Duration = .seconds(5),
+  ) {
     self.root = root
-    exclusion = FileDispatchExclusion(root: root)
+    self.inspecting = inspecting
+    exclusion = FileDispatchExclusion(root: root, clock: clock, wait: lockWait)
     encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = RecordDates.encoding
@@ -37,11 +45,7 @@ public actor FileRecordStore: RecordStoring {
     let held = try await exclusion.take(record.id)
     defer { held.release() }
     do {
-      try FileManager.default.createDirectory(
-        at: dispatches,
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: 0o700],
-      )
+      try FilePermissions.createDirectories(at: dispatches)
     } catch {
       throw .unwritable(nil, "\(error)")
     }
@@ -49,11 +53,7 @@ public actor FileRecordStore: RecordStoring {
     // it succeeds for exactly one creator and throws `fileWriteFileExists` for
     // every other, which is mkdir(2)'s EEXIST with a type on it.
     do {
-      try FileManager.default.createDirectory(
-        at: directory(record.id),
-        withIntermediateDirectories: false,
-        attributes: [.posixPermissions: 0o700],
-      )
+      try FilePermissions.createDirectory(at: directory(record.id))
     } catch CocoaError.fileWriteFileExists {
       throw .alreadyExists(record.id)
     } catch {
@@ -69,7 +69,9 @@ public actor FileRecordStore: RecordStoring {
   private func snapshot(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
     let path = file(id)
     do {
-      return try decoder.decode(Record.self, from: Data(contentsOf: path))
+      guard let data = try TrustedRecordFile(url: path, inspecting: inspecting).read()
+      else { return nil }
+      return try decoder.decode(Record.self, from: data)
     } catch CocoaError.fileReadNoSuchFile {
       return nil
     } catch {
@@ -151,16 +153,11 @@ public actor FileRecordStore: RecordStoring {
     }
   }
 
-  /// `.atomic` IS the temp-file-then-rename: Foundation writes an auxiliary
-  /// file beside the target and renames it into place, so a reader sees the old
-  /// record or the new one and never half of either. The mode is set after the
-  /// rename; the enclosing directory is 0700, so no other party can reach the
-  /// file in the moment between.
+  /// Publish a complete, already-private inode through the held directory.
   private func write(_ record: Record) throws(RecordStoreFailure) {
     let target = file(record.id)
     do {
-      try encoder.encode(record).write(to: target, options: [.atomic])
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+      try AtomicRecordFile(url: target).write(encoder.encode(record))
     } catch {
       throw .unwritable(record.id, "\(error)")
     }

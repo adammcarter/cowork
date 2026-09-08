@@ -123,3 +123,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal
+    title: "An untrusted file is a configuration refusal"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "An untrusted file is a configuration refusal"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.golden
+        kind: steps
+        steps:
+          - "Our regular config at 0400, 0600 or 0644 loads through the descriptor checked."
+      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.bad
+        kind: steps
+        steps:
+          - "Foreign owner, group or other write access, any ACL, symlink and non-regular config refuse by path and trust rule before contents are parsed."
+      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.edge
+        kind: steps
+        steps:
+          - "An unsafe edit keeps the last good snapshot and names the refusal on the session."
+      - id: daemon.configuration.an_untrusted_file_is_a_configuration_refusal.stress
+        kind: steps
+        steps:
+          - "Repeated rereads enforce trust every time."
+    observable_outcomes:
+      - "ConfigurationFault uses the existing parse-refusal path and never echoes unsafe file contents."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -345,3 +345,132 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: records.store.atomic_writes_reject_redirected_parents
+    title: "Atomic writes reject redirected parents"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "Atomic writes reject redirected parents"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: records.store.atomic_writes_reject_redirected_parents.golden
+        kind: steps
+        steps:
+          - "Record and ledger writes publish complete owner-only files."
+      - id: records.store.atomic_writes_reject_redirected_parents.bad
+        kind: steps
+        steps:
+          - "A symlink substituted for the dispatch directory refuses both record and ledger writes by name."
+      - id: records.store.atomic_writes_reject_redirected_parents.edge
+        kind: steps
+        steps:
+          - "Exclusive ledger creation never overwrites an existing ledger; failed writes leave no temporary files."
+      - id: records.store.atomic_writes_reject_redirected_parents.stress
+        kind: steps
+        steps:
+          - "Concurrent readers see whole old or new JSON documents."
+    observable_outcomes:
+      - "Permissions are applied to the descriptor before publishing; no permission change follows a mutable target pathname."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.untrusted_inventory_entries_are_refused
+    title: "Untrusted inventory entries are refused"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "Untrusted inventory entries are refused"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: records.store.untrusted_inventory_entries_are_refused.golden
+        kind: steps
+        steps:
+          - "Owned regular records in an owned 0700 dispatches namespace list normally."
+      - id: records.store.untrusted_inventory_entries_are_refused.bad
+        kind: steps
+        steps:
+          - "Foreign dispatch directories or record owners and symlinked paths become named per-record refusals; no record is adopted."
+      - id: records.store.untrusted_inventory_entries_are_refused.edge
+        kind: steps
+        steps:
+          - "An unsafe dispatches parent refuses every matching record by id; unrelated valid records still list."
+      - id: records.store.untrusted_inventory_entries_are_refused.stress
+        kind: steps
+        steps:
+          - "Many mixed valid and refused entries keep independent outcomes."
+    observable_outcomes:
+      - "Inventory opens directories and record.json without following symlinks and checks the opened inode ownership before decoding."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.store.a_held_record_lock_has_a_deadline
+    title: "A held record lock has a deadline"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "A held record lock has a deadline"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: records.store.a_held_record_lock_has_a_deadline.golden
+        kind: steps
+        steps:
+          - "A record lock released before its bound is acquired and the transaction completes."
+      - id: records.store.a_held_record_lock_has_a_deadline.bad
+        kind: steps
+        steps:
+          - "A lock still held at the default five-second deadline refuses by dispatch, path and wait duration."
+      - id: records.store.a_held_record_lock_has_a_deadline.edge
+        kind: steps
+        steps:
+          - "Cancellation closes the waiting descriptor immediately; an injected clock controls the deadline."
+      - id: records.store.a_held_record_lock_has_a_deadline.stress
+        kind: steps
+        steps:
+          - "Repeated timed out attempts do not leak descriptors or retain exclusion."
+    observable_outcomes:
+      - "The store returns a named refusal instead of suspending startup or stop forever."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

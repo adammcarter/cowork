@@ -20,10 +20,12 @@ let package = Package(
     .target(name: "Cowork", swiftSettings: strict),
     .testTarget(name: "CoworkTests", dependencies: ["Cowork"], swiftSettings: strict),
 
+    .target(name: "CoworkFiles", path: "Sources/Engine/CoworkFiles", swiftSettings: strict),
+
     // The engine. Config is first because everything above it reads it.
     .target(
       name: "CoworkConfig",
-      dependencies: [.product(name: "TOML", package: "swift-toml")],
+      dependencies: ["CoworkFiles", .product(name: "TOML", package: "swift-toml")],
       path: "Sources/Engine/CoworkConfig",
       swiftSettings: strict,
     ),
@@ -37,7 +39,12 @@ let package = Package(
       swiftSettings: strict,
     ),
 
-    .target(name: "CoworkRecords", path: "Sources/Engine/CoworkRecords", swiftSettings: strict),
+    .target(
+      name: "CoworkRecords",
+      dependencies: ["CoworkFiles"],
+      path: "Sources/Engine/CoworkRecords",
+      swiftSettings: strict,
+    ),
     .testTarget(
       name: "CoworkRecordsTests",
       dependencies: ["CoworkRecords", "TestSupport"],
@@ -48,6 +55,7 @@ let package = Package(
     .target(
       name: "CoworkWorkers",
       dependencies: [
+        "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",
         "CoworkReadiness",
@@ -83,6 +91,7 @@ let package = Package(
     .target(
       name: "CoworkWire",
       dependencies: [
+        "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",
         "CoworkWorkers",
@@ -113,6 +122,7 @@ let package = Package(
     .target(
       name: "TestSupport",
       dependencies: [
+        "CoworkFiles",
         "CoworkConfig",
         "CoworkRecords",
         "CoworkWorkers",

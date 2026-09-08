@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -10,26 +11,31 @@ import Foundation
 /// exists: a file that exists cannot tell those two apart, and the version that
 /// guesses sometimes locks a user out of their own machine forever.
 public struct FileLock: Locking {
-  public init() {}
+  private let attempting: any LockAttempting
+  private let inspecting: any FileStatusReading
+
+  public init(
+    attempting: any LockAttempting = KernelLockAttempt(),
+    inspecting: any FileStatusReading = KernelFileStatus(),
+  ) {
+    self.attempting = attempting
+    self.inspecting = inspecting
+  }
 
   public func take(for configurationPath: String) throws(LockRefusal) -> any LockHolding {
     let paths = DaemonPaths(configuration: configurationPath)
+    let descriptor: Int32
     do {
-      try FileManager.default.createDirectory(
-        at: URL(filePath: paths.directory),
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: 0o700],
-      )
+      descriptor = try SecureLockFile(path: paths.lock, inspecting: inspecting).open()
     } catch {
-      throw .unreachable(path: paths.directory, reason: "\(error)")
+      throw .unreachable(path: paths.lock, reason: "\(error)")
     }
-    let descriptor = open(paths.lock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-    guard descriptor >= 0 else {
-      throw .unreachable(path: paths.lock, reason: String(cString: strerror(errno)))
-    }
-    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+    if let code = attempting.exclusive(descriptor) {
       close(descriptor)
-      throw .alreadyServed(paths.lock)
+      if code == EWOULDBLOCK {
+        throw .alreadyServed(paths.lock)
+      }
+      throw .unreachable(path: paths.lock, reason: "flock errno \(code) at \(paths.lock)")
     }
     return HeldFile(path: paths.lock, descriptor: descriptor)
   }

@@ -158,3 +158,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.address.daemon_files_discard_inherited_acls
+    title: "Daemon files discard inherited ACLs"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "Daemon files discard inherited ACLs"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: wire.address.daemon_files_discard_inherited_acls.golden
+        kind: steps
+        steps:
+          - "Records, output, launch files, locks, pid, run directory and socket contain no ACL entries after creation under an inheritable ACL."
+      - id: wire.address.daemon_files_discard_inherited_acls.bad
+        kind: steps
+        steps:
+          - "Failure to clear an ACL refuses the operation rather than leaving a usable exposed object."
+      - id: wire.address.daemon_files_discard_inherited_acls.edge
+        kind: steps
+        steps:
+          - "Output trimming and sealing and repeated atomic writes preserve an empty ACL."
+      - id: wire.address.daemon_files_discard_inherited_acls.stress
+        kind: steps
+        steps:
+          - "Repeated creates under inherited grants never accumulate grants."
+    observable_outcomes:
+      - "One shared helper clears ACLs on every daemon-created file and directory."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

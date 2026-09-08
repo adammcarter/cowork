@@ -1,3 +1,4 @@
+import CoworkFiles
 import Darwin
 import Foundation
 
@@ -10,7 +11,7 @@ struct WrittenLaunchFile: Sendable {
 
   init(_ contents: String, at url: URL) throws {
     let parent = url.deletingLastPathComponent()
-    try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+    try FilePermissions.createDirectories(at: parent)
     let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
     guard parentFD >= 0 else { throw Self.failure() }
     directory = FileHandle(fileDescriptor: parentFD, closeOnDealloc: true)
@@ -20,6 +21,7 @@ struct WrittenLaunchFile: Sendable {
     guard descriptor >= 0 else { throw Self.failure() }
     file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     defer { Self.remove(temporary, from: parentFD, matching: descriptor) }
+    try FilePermissions.stripACL(descriptor)
     try file.write(contentsOf: Data(contents.utf8))
     guard renameat(parentFD, temporary, parentFD, name) == 0 else { throw Self.failure() }
   }

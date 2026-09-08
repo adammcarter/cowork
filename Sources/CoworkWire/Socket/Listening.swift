@@ -8,6 +8,8 @@
 public protocol Listening: Sendable {
   /// Fatal acceptance failure, set before the connections stream finishes.
   var refusal: SocketRefusal? { get async }
+  /// Counted nonfatal admission refusals, available while acceptance continues.
+  var connectionRefusal: SocketRefusal? { get async }
   /// Take the address, clearing anything a daemon that died left there.
   ///
   /// **ONLY EVER WHILE HOLDING THE LOCK.** A socket file is not a lock: an
@@ -23,6 +25,10 @@ public protocol Listening: Sendable {
 }
 
 public extension Listening {
+  var connectionRefusal: SocketRefusal? {
+    nil
+  }
+
   var refusal: SocketRefusal? {
     nil
   }

@@ -304,3 +304,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.hello.refusals_bound_client_supplied_strings
+    title: "Refusals bound client supplied strings"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, boundary]
+    actor: "The cowork daemon"
+    intent: "Refusals bound client supplied strings"
+    preconditions:
+      - "Cowork is running as the owner account."
+    trigger: "The named boundary is exercised."
+    scenarios:
+      - id: wire.hello.refusals_bound_client_supplied_strings.golden
+        kind: steps
+        steps:
+          - "Short claimed paths remain readable in named refusals."
+      - id: wire.hello.refusals_bound_client_supplied_strings.bad
+        kind: steps
+        steps:
+          - "Configuration, records and executable paths in pre-admission refusals echo at most 256 UTF-8 bytes each including the truncation marker."
+      - id: wire.hello.refusals_bound_client_supplied_strings.edge
+        kind: steps
+        steps:
+          - "ASCII, multibyte scalars and long combining sequences truncate without producing invalid Unicode."
+      - id: wire.hello.refusals_bound_client_supplied_strings.stress
+        kind: steps
+        steps:
+          - "Repeated megabyte hellos do not produce megabyte refusals."
+    observable_outcomes:
+      - "Every hello-derived refusal uses the same bounded excerpt helper."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
