@@ -21,5 +21,9 @@ public enum SessionAsk: Sendable, Codable {
   case status(request: String, id: String)
   case wait(request: String, id: String, milliseconds: Int64)
   case list(request: String, filter: LedgerFilter, token: String?, offset: Int?, limit: Int)
+  case conversation(request: String, id: DispatchID, command: ConversationCommand)
+  case conversationStatus(request: String, id: DispatchID)
+  case showed(request: String, id: DispatchID, count: Int)
+  case followUp(request: String, predecessor: DispatchID, launch: LaunchRequest)
   case tags(request: String, filter: LedgerFilter)
 }

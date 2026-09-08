@@ -81,6 +81,26 @@ public actor FileRecordStore: RecordStoring {
     }
   }
 
+  public func converse(
+    _ id: DispatchID, _ command: ConversationCommand,
+  ) async throws(ConversationFailure) -> ConversationJournal {
+    try command.validate()
+    do {
+      let held = try await exclusion.take(id)
+      defer { held.release() }
+      guard var record = try snapshot(id) else { throw ConversationFailure.unknown }
+      let journal = try ConversationMutation.apply(command, to: &record)
+      try write(record)
+      return journal
+    } catch let failure as ConversationFailure { throw failure
+    } catch let failure as RecordStoreFailure { throw .storage(failure) } catch {
+      throw .storage(.unwritable(
+        id,
+        "journal transaction failed",
+      ))
+    }
+  }
+
   public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
     let held = try await exclusion.take(id)
     defer { held.release() }

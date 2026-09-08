@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.stdin
+  name: "stdin"
+  summary: "Live input transfers frames and finish sends EOF"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof
+    title: "Live input transfers frames and finish sends EOF"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Live input transfers frames and finish sends EOF"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.golden
+        kind: steps
+        steps:
+          - "A real child reads framed input and exits on finish EOF."
+      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.bad
+        kind: steps
+        steps:
+          - "Closed input refuses further writes."
+      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.edge
+        kind: steps
+        steps:
+          - "Initial stdin remains compatible with one-shot launches."
+      - id: conversations.stdin.live_input_transfers_frames_and_finish_sends_eof.stress
+        kind: steps
+        steps:
+          - "Large input uses suspending pipe readiness."
+    observable_outcomes:
+      - "A real child reads framed input and exits on finish EOF."
+      - "Closed input refuses further writes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

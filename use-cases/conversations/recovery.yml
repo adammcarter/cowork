@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.recovery
+  name: "recovery"
+  summary: "Restart preserves journal but loses input"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.recovery.restart_preserves_journal_but_loses_input
+    title: "Restart preserves journal but loses input"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Restart preserves journal but loses input"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.recovery.restart_preserves_journal_but_loses_input.golden
+        kind: steps
+        steps:
+          - "Reopen durable storage; pending question and answered history survive."
+      - id: conversations.recovery.restart_preserves_journal_but_loses_input.bad
+        kind: steps
+        steps:
+          - "A restarted service refuses turn reply and finish with driverLost."
+      - id: conversations.recovery.restart_preserves_journal_but_loses_input.edge
+        kind: steps
+        steps:
+          - "Durable running turn remains running, never replayed."
+      - id: conversations.recovery.restart_preserves_journal_but_loses_input.stress
+        kind: steps
+        steps:
+          - "Repeated reconstruction never duplicates answers."
+    observable_outcomes:
+      - "Reopen durable storage; pending question and answered history survive."
+      - "A restarted service refuses turn reply and finish with driverLost."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

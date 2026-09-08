@@ -3,7 +3,7 @@ import Foundation
 
 /// One launched worker. Settlement follows consumption of the stream and any
 /// process-group stop; no producer completion can seal ahead of the follower.
-actor Run: LaunchHandle {
+actor Run: LaunchHandle, ConversationInput {
   nonisolated let id: DispatchID
   private let handle: any ProcessHandle
   private let settler: Settler
@@ -72,6 +72,15 @@ actor Run: LaunchHandle {
     case .output:
       nil
     }
+  }
+
+  func send(_ frame: ConversationFrame) async throws(InputFailure) {
+    guard let input = handle as? any ConversationInput else { throw .closed }
+    try await input.send(frame)
+  }
+
+  func closeInput() async {
+    await (handle as? any ConversationInput)?.closeInput()
   }
 
   func cancel() async {

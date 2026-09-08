@@ -7,6 +7,7 @@ public struct ProcessSpec: Equatable, Sendable {
   public let arguments: [String]
   public let environment: [String: String]
   public let workingDirectory: String?
+  public let keepInputOpen: Bool
   public let stdin: Data?
 
   public init(
@@ -15,11 +16,13 @@ public struct ProcessSpec: Equatable, Sendable {
     environment: [String: String],
     workingDirectory: String? = nil,
     stdin: Data? = nil,
+    keepInputOpen: Bool = false,
   ) {
     self.executable = executable
     self.arguments = arguments
     self.environment = environment
     self.workingDirectory = workingDirectory
     self.stdin = stdin
+    self.keepInputOpen = keepInputOpen
   }
 }

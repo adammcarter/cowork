@@ -6,6 +6,7 @@ import CoworkRecords
 /// is one line of JSON. Nothing here is derived from the process that decodes
 /// it: what the session said is what the daemon acts on.
 public struct LaunchRequest: Sendable, Codable {
+  public let conversation: ConversationMode?
   public let id: DispatchID
   public let intent: String
   public let origin: Origin
@@ -27,7 +28,9 @@ public struct LaunchRequest: Sendable, Codable {
     toolServers: [ToolServerRequest] = [],
     standingText: String? = nil,
     workspaceProvisioned: Bool = false,
+    conversation: ConversationMode? = nil,
   ) {
+    self.conversation = conversation
     self.id = id
     self.intent = intent
     self.origin = origin

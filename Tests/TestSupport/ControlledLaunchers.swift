@@ -10,6 +10,7 @@ public actor ControlledLaunchers: LauncherMaking, Launching {
   private let records: any RecordStoring
   private let cancellation: Suspension
   private let refuses: Bool
+  public private(set) var requests: [LaunchRequest] = []
   public private(set) var handles: [ControlledLaunch] = []
 
   public init(
@@ -37,6 +38,7 @@ public actor ControlledLaunchers: LauncherMaking, Launching {
     _ request: LaunchRequest,
     as row: String,
   ) async throws(LaunchRefusal) -> any LaunchHandle {
+    requests.append(request)
     await launchGate.wait()
     if refuses {
       throw .noSuchRow(row)

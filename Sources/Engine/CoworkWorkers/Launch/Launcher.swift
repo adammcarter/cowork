@@ -111,7 +111,7 @@ public struct Launcher: Launching {
   }
 
   private func record(_ request: LaunchRequest, backend: String) -> Record {
-    Record(
+    var record = Record(
       id: request.id,
       backend: backend,
       intent: request.intent,
@@ -119,6 +119,13 @@ public struct Launcher: Launching {
       startedAt: Date(),
       launchFiles: [],
     )
+    if request.conversation == .streamJSON {
+      var journal = ConversationJournal()
+      journal.turn = 1
+      journal.phase = .running
+      record.conversation = journal
+    }
+    return record
   }
 
   private struct Plan {
@@ -170,12 +177,13 @@ public struct Launcher: Launching {
     if let standing = invocation.standingFile, let text = request.standingText {
       try await write(text, to: standing, for: request.id)
     }
-    return Plan(spec: ProcessSpec(
+    return try Plan(spec: ProcessSpec(
       executable: invocation.executable,
       arguments: arguments,
       environment: environment.variables,
       workingDirectory: invocation.workingDirectory,
-      stdin: StdinShaper().shape(request.invocation.task, as: row.taskDelivery),
+      stdin: LaunchInput.shape(request, row: row),
+      keepInputOpen: request.conversation == .streamJSON,
     ))
   }
 

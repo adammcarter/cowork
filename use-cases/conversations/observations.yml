@@ -1,0 +1,52 @@
+schema_version: 1
+feature:
+  id: conversations.observations
+  name: "observations"
+  summary: "Shown messages do not mark unseen output"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.observations.shown_messages_do_not_mark_unseen_output
+    title: "Shown messages do not mark unseen output"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Shown messages do not mark unseen output"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.observations.shown_messages_do_not_mark_unseen_output.golden
+        kind: steps
+        steps:
+          - "Record two messages, mark one seen, report one unread."
+      - id: conversations.observations.shown_messages_do_not_mark_unseen_output.bad
+        kind: steps
+        steps:
+          - "Reject a mark beyond the observed journal count."
+      - id: conversations.observations.shown_messages_do_not_mark_unseen_output.edge
+        kind: steps
+        steps:
+          - "A fresh service forgets read marks; empty journal has zero unread."
+      - id: conversations.observations.shown_messages_do_not_mark_unseen_output.stress
+        kind: steps
+        steps:
+          - "Many messages retain order and exact text."
+    observable_outcomes:
+      - "Record two messages, mark one seen, report one unread."
+      - "Reject a mark beyond the observed journal count."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

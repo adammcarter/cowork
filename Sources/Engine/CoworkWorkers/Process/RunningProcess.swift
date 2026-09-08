@@ -2,7 +2,7 @@ import CoworkRecords
 import Foundation
 
 /// A process that has been started.
-actor RunningProcess: ProcessHandle {
+actor RunningProcess: ProcessHandle, ConversationInput {
   nonisolated let pid: Int32
   nonisolated let events: AsyncStream<ProcessEvent>
   private let process: Process
@@ -35,7 +35,7 @@ actor RunningProcess: ProcessHandle {
     )
     let events = AsyncStream(unfolding: { await output.next() })
     await drains.start()
-    await input.start(spec.stdin)
+    await input.start(spec.stdin, keepOpen: spec.keepInputOpen)
     process.terminationHandler = { process in
       let ending: ProcessEvent = process.terminationReason == .uncaughtSignal
         ? .signalled(process.terminationStatus) : .exited(process.terminationStatus)
@@ -53,6 +53,14 @@ actor RunningProcess: ProcessHandle {
     self.drains = drains
     pid = process.processIdentifier
     self.events = events
+  }
+
+  func send(_ frame: ConversationFrame) async throws(InputFailure) {
+    try await input.send(frame)
+  }
+
+  func closeInput() async {
+    await input.close()
   }
 
   func stop(gracePeriod: Duration) async {

@@ -13,6 +13,22 @@ public actor HeldStorage: RecordStoring, OutputStoring {
   private var failedEnding = false
   private var failedEndings: Set<DispatchID> = []
 
+  private var conversationFails = false
+
+  public func failConversation(_ fails: Bool) {
+    conversationFails = fails
+  }
+
+  public func converse(
+    _ id: DispatchID, _ command: ConversationCommand,
+  ) async throws(ConversationFailure) -> ConversationJournal {
+    await pause("converse")
+    if conversationFails {
+      throw .storage(.unwritable(id, "journal refused"))
+    }
+    return try await records.converse(id, command)
+  }
+
   public func failEnding(_ id: DispatchID) {
     failedEndings.insert(id)
   }

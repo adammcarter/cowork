@@ -7,6 +7,8 @@ import CoworkWorkers
 enum RegistryDiagnostics {
   static func bound(_ result: RegistryResult) -> RegistryResult {
     switch result {
+    case let .conversationRefused(.storage(failure)):
+      .conversationRefused(.storage(bound(failure)))
     case let .refused(.storage(failure)):
       .refused(.storage(bound(failure)))
     case let .waited(waited):

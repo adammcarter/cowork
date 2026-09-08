@@ -1,0 +1,95 @@
+schema_version: 1
+feature:
+  id: conversations.questions
+  name: "questions"
+  summary: "Journal numbers and answers are durable"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: conversations.questions.journal_numbers_and_answers_are_durable
+    title: "Journal numbers and answers are durable"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Journal numbers and answers are durable"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.questions.journal_numbers_and_answers_are_durable.golden
+        kind: steps
+        steps:
+          - "Ask, read and answer exact unicode text; another store reads the same answer."
+      - id: conversations.questions.journal_numbers_and_answers_are_durable.bad
+        kind: steps
+        steps:
+          - "Refuse a second outstanding question and stale or duplicate answers."
+      - id: conversations.questions.journal_numbers_and_answers_are_durable.edge
+        kind: steps
+        steps:
+          - "Empty answer is valid; numbering starts at one."
+      - id: conversations.questions.journal_numbers_and_answers_are_durable.stress
+        kind: steps
+        steps:
+          - "Many sequential question and answer pairs retain exact identities."
+    observable_outcomes:
+      - "Ask, read and answer exact unicode text; another store reads the same answer."
+      - "Refuse a second outstanding question and stale or duplicate answers."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.questions.questions_release_existing_and_new_waits
+    title: "Questions release existing and new waits"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, conversations]
+    actor: "A worker or its caller"
+    intent: "Questions release existing and new waits"
+    preconditions:
+      - "A record store and conversation service."
+    trigger: "A conversation operation is requested."
+    scenarios:
+      - id: conversations.questions.questions_release_existing_and_new_waits.golden
+        kind: steps
+        steps:
+          - "Publish a question while a wait is parked; a later wait sees it immediately."
+      - id: conversations.questions.questions_release_existing_and_new_waits.bad
+        kind: steps
+        steps:
+          - "Ended records never expose a pending question."
+      - id: conversations.questions.questions_release_existing_and_new_waits.edge
+        kind: steps
+        steps:
+          - "Registration racing publication cannot miss a question."
+      - id: conversations.questions.questions_release_existing_and_new_waits.stress
+        kind: steps
+        steps:
+          - "Many waiters share the published question."
+    observable_outcomes:
+      - "Publish a question while a wait is parked; a later wait sees it immediately."
+      - "Ended records never expose a pending question."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

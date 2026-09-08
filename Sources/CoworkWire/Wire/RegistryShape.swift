@@ -35,6 +35,10 @@ enum RegistryShape {
 
   private static func allowedFields(_ verb: String) throws -> Set<String> {
     switch verb {
+    case "conversation": ["request", "id", "command"]
+    case "conversationStatus": ["request", "id"]
+    case "showed": ["request", "id", "count"]
+    case "followUp": ["request", "predecessor", "launch"]
     case "status": [
         "request",
         "id",

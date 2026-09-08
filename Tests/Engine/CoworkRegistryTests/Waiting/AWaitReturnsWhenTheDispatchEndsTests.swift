@@ -167,6 +167,12 @@ private extension AWaitReturnsWhenTheDispatchEndsTests {
       return snapshot
     }
 
+    func converse(_ id: DispatchID, _ command: ConversationCommand)
+      async throws(ConversationFailure) -> ConversationJournal
+    {
+      try await inner.converse(id, command)
+    }
+
     func create(_ record: Record) async throws(RecordStoreFailure) {
       try await inner.create(record)
     }

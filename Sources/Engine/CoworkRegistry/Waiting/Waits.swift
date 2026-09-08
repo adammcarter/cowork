@@ -138,6 +138,8 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
       }
       if let answer = outcome(record) {
         releaseAll(id, with: answer)
+      } else if record.ending == nil, let question = await questions.question(for: id) {
+        releaseAll(id, with: .askedItsCaller(question))
       }
     } catch { releaseAll(id, with: .recordUnreadable(error)) }
   }
