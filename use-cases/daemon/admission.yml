@@ -140,8 +140,9 @@ use_cases:
         steps:
           - "A different build from a worktree connects while three workers run."
     observable_outcomes:
-      - "A different build at the daemon's own path retires it, is told so with what is left to finish, and the socket is let go at once rather than when the last worker finishes."
-      - "A different build from anywhere else is refused by name, naming both paths, and the daemon is not retired."
+      - "Retirement requires the current installed digest to differ from the running build and equal the claimed build; path equality alone, an unreadable file, and unknown digests are refused."
+      - "A verified new install is told what remains and the socket is released immediately."
+      - "A stray build is refused by name without disclosing the serving executable pathname, and the daemon is not retired."
       - "A stray build never takes the machine's daemon away from the sessions using it."
     host_applicability:
       - host_surface: claude.cli
@@ -297,6 +298,46 @@ use_cases:
       - "Option (a): retirement releases the socket before both serving locks (configuration and records root), retaining only per-record draining ownership markers under the records root."
       - "Each marker is a kernel-held lock claimed before launch or adoption, retained through settlement; the successor skips held markers and adopts abandoned ones."
       - "Serving locks prevent concurrent admission; draining markers prevent concurrent ownership, and process death releases both without trusting stale files."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.admission.a_different_configuration_is_refused_by_name
+    title: "A foreign configuration is refused by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "A foreign configuration is refused by name"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Attach with the served build and records root but a different configuration path"
+    scenarios:
+      - id: daemon.admission.a_different_configuration_is_refused_by_name.golden
+        kind: steps
+        steps:
+          - "Attach with the served build and records root but a different configuration path"
+      - id: daemon.admission.a_different_configuration_is_refused_by_name.bad
+        kind: steps
+        steps:
+          - "A different build cannot use the configuration mismatch to retire the daemon"
+      - id: daemon.admission.a_different_configuration_is_refused_by_name.edge
+        kind: steps
+        steps:
+          - "A matching configuration is still admitted after the refusal"
+    observable_outcomes:
+      - "The refusal names the served and requested configuration paths."
+      - "No launcher is created for the foreign configuration and the daemon continues serving."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -275,3 +275,43 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+  - id: wire.connections.accept_failures_retry_or_report
+    title: "Accept resource failures retry and fatal failures are reported"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "Accept resource failures retry and fatal failures are reported"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Inject each transient accept error and advance the manual clock to admit a connection"
+    scenarios:
+      - id: wire.connections.accept_failures_retry_or_report.golden
+        kind: steps
+        steps:
+          - "Inject each transient accept error and advance the manual clock to admit a connection"
+      - id: wire.connections.accept_failures_retry_or_report.bad
+        kind: steps
+        steps:
+          - "A fatal accept error closes arrivals and is reported to the daemon"
+      - id: wire.connections.accept_failures_retry_or_report.edge
+        kind: steps
+        steps:
+          - "Release while paused cancels and joins the accept loop; EINTR retries immediately"
+    observable_outcomes:
+      - "EMFILE, ENFILE, ENOMEM and ENOBUFS suspend for a short clock-driven pause before retrying."
+      - "A fatal error finishes arrivals with a named refusal; it cannot silently strand the serving lease."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

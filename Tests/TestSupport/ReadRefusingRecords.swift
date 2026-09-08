@@ -1,0 +1,42 @@
+import CoworkRecords
+
+/// A readable inventory whose individual record reads fail during settlement.
+public struct ReadRefusingRecords: RecordStoring {
+  private let records: any RecordStoring
+
+  public init(_ records: any RecordStoring) {
+    self.records = records
+  }
+
+  public func read(_ id: DispatchID) throws(RecordStoreFailure) -> Record? {
+    throw .unreadable(id, "read refused")
+  }
+
+  public func create(_ record: Record) async throws(RecordStoreFailure) {
+    try await records.create(record)
+  }
+
+  public func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure) {
+    try await records.end(id, with: ending)
+  }
+
+  public func continueWith(_ value: String, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.continueWith(value, for: id)
+  }
+
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    try await records.recordProcess(pid, startedAt: startedAt, for: id)
+  }
+
+  public func list() async throws(RecordStoreFailure) -> [Record] {
+    try await records.list()
+  }
+
+  public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.remove(id)
+  }
+}

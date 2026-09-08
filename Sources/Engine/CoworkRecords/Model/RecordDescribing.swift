@@ -13,6 +13,7 @@ public protocol RecordDescribing: Sendable {
   /// The handle the worker's own program uses to continue this work, once known.
   /// The worker process identity, absent in records written before adoption support.
   var pid: Int32? { get }
+  var processStartTime: ProcessStartTime? { get }
   var continuation: String? { get }
   var ending: Ending? { get }
 }

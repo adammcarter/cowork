@@ -52,6 +52,7 @@ public struct DaemonStage: Sendable {
     /// they are made-up names; a test proving the build rules end to end names
     /// real files here so the digests are real ones.
     build: String = DaemonStage.build,
+    naming: any BuildNaming = ExecutableDigest(),
     executablePath: String = DaemonStage.ownPath,
     watchingEvery: Duration = .seconds(1),
   ) throws {
@@ -72,7 +73,11 @@ public struct DaemonStage: Sendable {
     spawner = FakeSpawner(fallback: script)
     launchers = JournalledLaunchers(
       making: LauncherFactory(
-        records: records, output: output, spawner: spawner, coworkExecutable: Self.ownPath,
+        records: records,
+        output: output,
+        spawner: spawner,
+        coworkExecutable: Self.ownPath,
+        identifying: StatedProcessIdentity(nil),
       ),
       journal: journal,
     )
@@ -89,6 +94,8 @@ public struct DaemonStage: Sendable {
       records: records,
       launchers: launchers,
       credentialFile: CredentialFile(besides: configurationPath),
+      output: output,
+      naming: naming,
       clock: clocking ?? clock,
       wall: wall ?? clock,
       keeping: keeping,
@@ -110,6 +117,7 @@ public struct DaemonStage: Sendable {
     environment: [String: String] = [:],
     recordsPath: String = DaemonStage.recordsPath,
     build: String = DaemonStage.build,
+    naming: any BuildNaming = ExecutableDigest(),
     executablePath: String? = DaemonStage.ownPath,
   ) -> SessionHello {
     var stated = environment

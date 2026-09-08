@@ -143,9 +143,174 @@ use_cases:
         steps:
           - "An already exited pid settles without hanging; legacy records without a pid remain countable without signalling an arbitrary pid."
     observable_outcomes:
+      - "A pid already gone at adoption has no provable live identity and ends as lost without observation or signals."
       - "Adoption installs a handle before admitting sessions, and Readiness is the only kernel exit waiter."
       - "Stopping an adopted worker signals its pid then its own group and waits for exit."
       - "A natural exit is ended by the successor without requiring the predecessor settlement path; unavailable exit status is reported honestly."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.unreadable_records_do_not_hide_survivors
+    title: "Unreadable records are reported without hiding readable survivors"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "Unreadable records are reported without hiding readable survivors"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Start over readable survivors and an unreadable or undecodable record"
+    scenarios:
+      - id: daemon.inheritance.unreadable_records_do_not_hide_survivors.golden
+        kind: steps
+        steps:
+          - "Start over readable survivors and an unreadable or undecodable record"
+      - id: daemon.inheritance.unreadable_records_do_not_hide_survivors.bad
+        kind: steps
+        steps:
+          - "Refuse a root that cannot be enumerated, rather than pretending it is empty"
+      - id: daemon.inheritance.unreadable_records_do_not_hide_survivors.edge
+        kind: steps
+        steps:
+          - "The failed record is named in admission notes and never adopted"
+    observable_outcomes:
+      - "Readable running records are adopted despite a bad neighbor."
+      - "Each unreadable record produces a named refusal surfaced by the daemon."
+      - "Failure to enumerate the root is a refused departure."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.adopted_settlement_is_durable
+    title: "Adopted workers settle durably and seal predecessor output"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "Adopted workers settle durably and seal predecessor output"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Observe an adopted exit and await both early and late settlement callers"
+    scenarios:
+      - id: daemon.inheritance.adopted_settlement_is_durable.golden
+        kind: steps
+        steps:
+          - "Observe an adopted exit and await both early and late settlement callers"
+      - id: daemon.inheritance.adopted_settlement_is_durable.bad
+        kind: steps
+        steps:
+          - "Ending writes, reads of already-ended records and output seals fail as settlement faults"
+      - id: daemon.inheritance.adopted_settlement_is_durable.edge
+        kind: steps
+        steps:
+          - "An existing durable cancellation wins over the observed exit"
+    observable_outcomes:
+      - "No invented ending is returned after a storage fault."
+      - "Successful adoption seals predecessor output after its durable ending."
+      - "Every settlement caller sees the same ending or fault."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.skipped_claims_are_retried
+    title: "A successor recovers workers abandoned after its startup scan"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "A successor recovers workers abandoned after its startup scan"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Start while a predecessor owns a dispatch, then release only that claim"
+    scenarios:
+      - id: daemon.inheritance.skipped_claims_are_retried.golden
+        kind: steps
+        steps:
+          - "Start while a predecessor owns a dispatch, then release only that claim"
+      - id: daemon.inheritance.skipped_claims_are_retried.bad
+        kind: steps
+        steps:
+          - "An ending written before release is reread and never adopted as running"
+      - id: daemon.inheritance.skipped_claims_are_retried.edge
+        kind: steps
+        steps:
+          - "Repeated ticks while the claim is held neither steal nor duplicate work"
+    observable_outcomes:
+      - "Skipped dispatch ids are retained and retried by the periodic watch."
+      - "Released claims are acquired and their latest running records adopted."
+      - "Reconnecting sessions can resume the recovered dispatch."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: daemon.inheritance.process_birth_identity_gates_adoption
+    title: "Process birth identity protects adoption from PID reuse"
+    lifecycle: active
+    value_tier: critical
+    journey_role: failure
+    usage_frequency: common
+    tags: [decided, lifecycle, regression]
+    actor: "The cowork daemon"
+    intent: "Process birth identity protects adoption from PID reuse"
+    preconditions:
+      - "The daemon or its lifecycle dependency is running."
+    trigger: "Adopt a record whose persisted process start matches the live start"
+    scenarios:
+      - id: daemon.inheritance.process_birth_identity_gates_adoption.golden
+        kind: steps
+        steps:
+          - "Adopt a record whose persisted process start matches the live start"
+      - id: daemon.inheritance.process_birth_identity_gates_adoption.bad
+        kind: steps
+        steps:
+          - "A mismatched or unavailable live start produces a lost ending without observation or signals"
+      - id: daemon.inheritance.process_birth_identity_gates_adoption.edge
+        kind: steps
+        steps:
+          - "Legacy records with no process start remain held without signal authority"
+    observable_outcomes:
+      - "Only a matching pid and process start grant process observation and signal authority."
+      - "A mismatched or unavailable identity ends durably as lost, seals output, and is reported."
+      - "Legacy records still resume but cannot signal a process."
     host_applicability:
       - host_surface: claude.cli
         supported: true

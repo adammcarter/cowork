@@ -11,17 +11,20 @@ public struct LauncherFactory: LauncherMaking {
   private let output: any OutputStoring
   private let spawner: any ProcessSpawning
   private let coworkExecutable: String
+  private let identifying: any ProcessIdentifying
 
   public init(
     records: any RecordStoring,
     output: any OutputStoring,
     spawner: any ProcessSpawning,
     coworkExecutable: String,
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
   ) {
     self.records = records
     self.output = output
     self.spawner = spawner
     self.coworkExecutable = coworkExecutable
+    self.identifying = identifying
   }
 
   public func launcher(
@@ -34,6 +37,7 @@ public struct LauncherFactory: LauncherMaking {
       spawner: spawner,
       credentials: credentials,
       coworkExecutable: coworkExecutable,
+      identifying: identifying,
     )
   }
 }

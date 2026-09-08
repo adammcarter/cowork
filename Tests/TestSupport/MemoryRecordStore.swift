@@ -30,9 +30,14 @@ public actor MemoryRecordStore: RecordStoring {
     records[id] = record
   }
 
-  public func recordProcess(_ pid: Int32, for id: DispatchID) throws(RecordStoreFailure) {
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) throws(RecordStoreFailure) {
     guard var record = records[id] else { throw .notFound(id) }
     record.pid = pid
+    record.processStartTime = startedAt
     records[id] = record
   }
 

@@ -47,7 +47,14 @@ public actor Readiness: ProcessObserving {
   private let queue: Int32
   private var parked: [UInt64: Parked] = [:]
   private var nextWait: UInt64 = 0
+
+  var waitingCount: Int {
+    parked.count
+  }
+
   private var registrations: [UInt64: ReadinessRegistration] = [:]
+  /// EVFILT_PROC identifies a pid, never a socket descriptor or SocketIdentity.
+  private var processes: [UInt64: Int32] = [:]
   /// Waiters told to stop. A wait asked for AFTER the telling is answered at
   /// once rather than parked: the telling and the asking race, and the loser
   /// must not be a wait that never ends.
@@ -144,7 +151,8 @@ public actor Readiness: ProcessObserving {
     // Match the descriptor's identity as well as its number and filter: a new
     // socket on a reused number must never join or wake an old registration.
     let existing = filter == Int16(EVFILT_PROC)
-      ? nil : registrations.first { $0.value.matches(descriptor, filter) }?.key
+      ? processes.first { $0.value == descriptor }?.key
+      : registrations.first { $0.value.matches(descriptor, filter) }?.key
     let registration = existing ?? token
     return await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Ready, Never>) in
@@ -154,7 +162,9 @@ public actor Readiness: ProcessObserving {
           continuation: continuation,
         )
         guard existing == nil else { return }
-        if filter != Int16(EVFILT_PROC) {
+        if filter == Int16(EVFILT_PROC) {
+          processes[registration] = descriptor
+        } else {
           registrations[registration] = ReadinessRegistration(
             descriptor: descriptor,
             filter: filter,
@@ -187,15 +197,20 @@ public actor Readiness: ProcessObserving {
     guard let wait = parked.removeValue(forKey: token) else { return }
     if !parked.values.contains(where: { $0.registration == wait.registration }) {
       registrations[wait.registration] = nil
+      processes[wait.registration] = nil
     }
     wait.continuation.resume(returning: outcome)
   }
 
   private func resumeRegistration(_ token: UInt64) {
     guard let registration = registrations[token], registration.isCurrent else { return }
+    resumeSubscribers(token, with: .ready)
+  }
+
+  private func resumeSubscribers(_ token: UInt64, with outcome: Ready) {
     let subscribers = parked.filter { $0.value.registration == token }
     for subscriber in subscribers.keys {
-      resume(subscriber, with: .ready)
+      resume(subscriber, with: outcome)
     }
   }
 
@@ -222,8 +237,8 @@ public actor Readiness: ProcessObserving {
           continuation.yield(())
         }
       } else if event.filter == Int16(EVFILT_PROC) {
-        // A process exit has exactly one waiter and shares no registration.
-        resume(event.token, with: .exited(status: Int32(truncatingIfNeeded: event.data)))
+        guard processes[event.token] == Int32(truncatingIfNeeded: event.ident) else { continue }
+        resumeSubscribers(event.token, with: .exited(status: Int32(truncatingIfNeeded: event.data)))
       } else {
         // The event's unique registration, never the descriptor number.
         resumeRegistration(event.token)

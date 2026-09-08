@@ -8,6 +8,8 @@ public enum DispatchState: String, Equatable, Sendable, Codable, CaseIterable {
   case timedOut = "timed_out"
   /// The cowork that owned the worker went away and nobody adopted it.
   case orphaned
+  /// The persisted process identity is no longer ours to observe or signal.
+  case lost
 
   public var isEnding: Bool {
     self != .running

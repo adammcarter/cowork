@@ -8,6 +8,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let origin: Origin
   public let startedAt: Date
   public var pid: Int32?
+  public var processStartTime: ProcessStartTime?
   public var continuation: String?
   public var ending: Ending?
 
@@ -18,6 +19,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     origin: Origin,
     startedAt: Date,
     pid: Int32? = nil,
+    processStartTime: ProcessStartTime? = nil,
     continuation: String? = nil,
     ending: Ending? = nil,
   ) {
@@ -27,6 +29,7 @@ public struct Record: RecordDescribing, Equatable, Codable {
     self.origin = origin
     self.startedAt = startedAt
     self.pid = pid
+    self.processStartTime = processStartTime
     self.continuation = continuation
     self.ending = ending
   }

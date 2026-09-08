@@ -12,6 +12,17 @@ import CoworkWorkers
 public actor Attachments {
   private var held: [DispatchID: HeldDispatch] = [:]
   private var stated: [String: SessionHello] = [:]
+  private var connections: [String: Int] = [:]
+  public private(set) var inheritanceRefusals: [String] = []
+
+  func refusedInheritance(_ refusals: [RecordStoreFailure]) {
+    inheritanceRefusals = refusals.map { "cowork refused to adopt record: \($0)" }
+  }
+
+  func noteInheritance(_ message: String) {
+    inheritanceRefusals.append(message)
+  }
+
   private var faults: [DispatchID: SettlementFault] = [:]
   private var draining = false
   /// Once set, this daemon takes no new sessions and no new work, and leaves
@@ -46,9 +57,20 @@ public actor Attachments {
     resolved(dispatch.id)
   }
 
+  /// Adoption may continue during retirement, but never cross a stop's snapshot.
+  func reserveInheritance(_ record: Record) -> Bool {
+    guard !stopping, held[record.id] == nil else { return false }
+    held[record.id] = HeldDispatch(id: record.id, session: record.origin.session)
+    pending.insert(record.id)
+    return true
+  }
+
   public func launchRefused(_ id: DispatchID) {
-    held[id] = nil
+    let session = held.removeValue(forKey: id)?.session
     resolved(id)
+    if let session {
+      forgetIfUnused(session)
+    }
   }
 
   public func beginStop() {
@@ -88,7 +110,9 @@ public actor Attachments {
 
   public func finished(_ id: DispatchID) {
     guard faults[id] == nil, !pending.contains(id) else { return }
-    held[id] = nil
+    if let session = held.removeValue(forKey: id)?.session {
+      forgetIfUnused(session)
+    }
   }
 
   func faulted(_ id: DispatchID, with fault: SettlementFault) {
@@ -124,6 +148,19 @@ public actor Attachments {
   /// What a session said about itself when it attached, kept as it was said.
   public func attach(_ hello: SessionHello) {
     stated[hello.origin.session] = hello
+    connections[hello.origin.session, default: 0] += 1
+  }
+
+  public func detach(_ session: String) {
+    let remaining = (connections[session] ?? 0) - 1
+    connections[session] = remaining > 0 ? remaining : nil
+    forgetIfUnused(session)
+  }
+
+  private func forgetIfUnused(_ session: String) {
+    guard connections[session] == nil,
+          !held.values.contains(where: { $0.session == session }) else { return }
+    stated[session] = nil
   }
 
   public func said(by session: String) -> SessionHello? {

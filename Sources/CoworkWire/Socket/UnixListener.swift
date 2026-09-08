@@ -11,6 +11,9 @@ import Foundation
 /// task waits on `Readiness` for the next connection to arrive.
 public actor UnixListener: Listening {
   private let readiness: Readiness
+  private let clock: any Clock<Duration>
+  private let calls: any SocketAccepting
+  public private(set) var refusal: SocketRefusal?
   private let waiter = Waiter()
   private var descriptor: Int32?
   private var path: String?
@@ -20,8 +23,14 @@ public actor UnixListener: Listening {
   private var acceptorStopped = true
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
 
-  public init(readiness: Readiness = .shared) {
+  public init(
+    readiness: Readiness = .shared,
+    clock: any Clock<Duration> = ContinuousClock(),
+    accepting: any SocketAccepting = KernelAccept(),
+  ) {
     self.readiness = readiness
+    self.clock = clock
+    calls = accepting
   }
 
   public func take(_ address: SocketAddress) throws(SocketRefusal) {
@@ -76,8 +85,11 @@ public actor UnixListener: Listening {
     }
     arriving = continuation
     acceptorStopped = false
-    accepting = Task { [readiness, waiter] in
-      await Self.accept(listener, waitingOn: readiness, as: waiter, into: continuation)
+    accepting = Task {
+      if let code = await accept(listener, into: continuation) {
+        refusal = .couldNotAccept(reason: String(cString: strerror(code)))
+      }
+      continuation.finish()
       self.acceptorLeft()
     }
     return stream
@@ -91,6 +103,7 @@ public actor UnixListener: Listening {
     letGone = true
     let listener = descriptor
     descriptor = nil
+    accepting?.cancel()
     await readiness.forget(waiter)
     await acceptorToLeave()
     await readiness.release(waiter)
@@ -149,15 +162,13 @@ public actor UnixListener: Listening {
   }
 
   /// Connections as the kernel hands them over, until the way in is let go.
-  private static func accept(
+  private func accept(
     _ listener: Int32,
-    waitingOn readiness: Readiness,
-    as waiter: Waiter,
     into continuation: AsyncStream<any ByteChannel>.Continuation,
-  ) async {
-    while true {
-      let arrived = Darwin.accept(listener, nil, nil)
-      if arrived >= 0 {
+  ) async -> Int32? {
+    while !Task.isCancelled {
+      let result = await calls.accept(from: listener)
+      if case let .accepted(arrived) = result {
         /// OWNED: a daemon closes the connections it accepted, or it runs out
         /// of descriptors after a few hundred sessions.
         continuation.yield(DescriptorChannel(
@@ -167,9 +178,20 @@ public actor UnixListener: Listening {
         ))
         continue
       }
-      guard errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR else { break }
-      guard await readiness.readable(listener, as: waiter) == .ready else { break }
+      guard case let .failed(code) = result else { continue }
+      switch code {
+      case EINTR:
+        continue
+      case EMFILE, ENFILE, ENOMEM, ENOBUFS:
+        do { try await clock.sleep(for: .milliseconds(50)) } catch { return nil }
+      case EAGAIN, EWOULDBLOCK:
+        guard await readiness.readable(listener, as: waiter) == .ready else {
+          return Task.isCancelled ? nil : EBADF
+        }
+      default:
+        return code
+      }
     }
-    continuation.finish()
+    return nil
   }
 }

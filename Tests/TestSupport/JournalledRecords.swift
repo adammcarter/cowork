@@ -34,8 +34,12 @@ public actor JournalledRecords: RecordStoring {
     try await records.continueWith(continuation, for: id)
   }
 
-  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
-    try await records.recordProcess(pid, for: id)
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
+    try await records.recordProcess(pid, startedAt: startedAt, for: id)
   }
 
   public func list() async throws(RecordStoreFailure) -> [Record] {

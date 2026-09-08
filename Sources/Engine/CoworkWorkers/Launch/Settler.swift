@@ -3,7 +3,7 @@ import Foundation
 
 /// The one gate every settlement goes through. The first ending wins; the
 /// record is ended, then the output sealed, then the launch\'s files removed.
-actor Settler {
+actor Settler: Settling {
   private let id: DispatchID
   private let records: any RecordStoring
   private let output: any OutputStoring

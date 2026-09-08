@@ -35,6 +35,7 @@ use_cases:
         steps:
           - "Park multiple waits on the same descriptor and filter, then deliver one event; cancel or forget one subscriber while another remains. Close and reuse the descriptor number while a stale wait is parked."
     observable_outcomes:
+      - "Concurrent process-exit subscribers share one EVFILT_PROC registration and all receive the same exit status; cancelling one does not strand another."
       - "The thread count does not grow with the number of idle connections."
       - "A forgotten descriptor's waiter is resumed, never left parked on a number that will be reused."
       - "One event resumes all current subscribers of the same registration, independent cancellation leaves the others parked, and reused descriptor numbers never wake a stale registration."

@@ -10,6 +10,33 @@ import TestSupport
 
 @Suite("daemon.singleness.a_listener_failure_releases_the_daemon")
 struct AListenerFailureReleasesTheDaemonTests {
+  @Test func `a fatal accept failure after startup publishes refusal and frees the lease`(
+  ) async throws {
+    let stage = try DaemonStage()
+    let address = try SocketAddress(forConfigurationAt: stage.configurationPath)
+    let listener = MemoryListener()
+    let acceptor = SocketAcceptor(at: address, over: listener)
+    let rig = DaemonRig(stage: stage, accepting: acceptor)
+    let (task, departed) = rig.start()
+    #expect(await eventually { await listener.takes.count == 1 })
+    await listener.failAccepting(with: .couldNotTakeTheAddress(
+      address.path,
+      reason: "fatal accept",
+    ))
+    #expect(await eventually(within: .milliseconds(200)) { await departed.hasGone })
+    if case let .refused(message, _) = await departed.departure {
+      #expect(message.contains("fatal accept"))
+    } else {
+      Issue.record("a fatal accept failure must publish a refused departure")
+    }
+    await rig.stop(task)
+    let next = DaemonRig(stage: stage)
+    let (successor, _) = next.start()
+    let session = await next.attach()
+    #expect(await eventually { await session.greeting != nil })
+    await next.stop(successor)
+  }
+
   @Test func `an occupied address reports failure and releases both locks`() async throws {
     let stage = try DaemonStage()
     let address = try SocketAddress(forConfigurationAt: stage.configurationPath)

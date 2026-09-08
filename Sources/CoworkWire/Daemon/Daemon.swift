@@ -31,6 +31,9 @@ public struct Daemon: Sendable {
   private let recordsPath: String
   private let build: String
   private let executablePath: String
+  private let naming: any BuildNaming
+  private let identifying: any ProcessIdentifying
+  private let observing: any ProcessObserving
   private let locking: any Locking
   private let detaching: any Detaching
   private let signals: any SignalWatching
@@ -39,6 +42,7 @@ public struct Daemon: Sendable {
   private let wall: any WallClock
   private let lastGood: LastGood
   private let records: any RecordStoring
+  private let output: any OutputStoring
   private let launchers: any LauncherMaking
   private let credentialFile: any CredentialSource
   /// How long an ended dispatch is kept before the age sweep takes it.
@@ -62,6 +66,10 @@ public struct Daemon: Sendable {
     records: any RecordStoring,
     launchers: any LauncherMaking,
     credentialFile: any CredentialSource,
+    output: (any OutputStoring)? = nil,
+    naming: any BuildNaming = ExecutableDigest(),
+    identifying: any ProcessIdentifying = SystemProcessIdentity(),
+    observing: any ProcessObserving = Readiness.shared,
     clock: any Clock<Duration> = ContinuousClock(),
     wall: any WallClock = SystemClock(),
     keeping: Duration = .seconds(14 * 24 * 60 * 60),
@@ -73,6 +81,9 @@ public struct Daemon: Sendable {
     self.recordsPath = recordsPath
     self.build = build
     self.executablePath = executablePath
+    self.naming = naming
+    self.identifying = identifying
+    self.observing = observing
     self.locking = locking
     self.detaching = detaching
     self.signals = signals
@@ -81,6 +92,7 @@ public struct Daemon: Sendable {
     self.wall = wall
     lastGood = LastGood(reading: configuration)
     self.records = records
+    self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers
     self.credentialFile = credentialFile
     self.keeping = keeping
@@ -140,7 +152,7 @@ public extension Daemon {
     } catch {
       await ownership.releaseAll()
       await lease.surrender(accepting)
-      return .refused(message: error.description, status: 74)
+      return .refused(message: "cowork could not inherit: \(error)", status: 74)
     }
     await sweepByAge()
 
@@ -161,37 +173,80 @@ private extension Daemon {
   /// retire before anybody connects still counts the worker it adopted. A
   /// daemon that retired out from under an inherited worker would be killing
   /// work that had just survived one death.
-  private func inherit() async throws(LockRefusal) {
-    guard let running = try? await records.running() else { return }
+  private func inherit() async throws {
+    let inventory = try await records.inventory()
+    await attachments.refusedInheritance(inventory.refusals)
+    let running = inventory.records.filter { $0.ending == nil }
     for record in running {
       do { try await ownership.claim(record.id) } catch {
+        if case .alreadyServed = error {
+          await ownership.postpone(record.id)
+          continue
+        }
+        throw error
+      }
+      try await adoptClaimed(record.id)
+    }
+  }
+
+  private func retryInheritance() async throws {
+    for id in await ownership.pending {
+      guard await !attachments.stopping else { return }
+      do { try await ownership.claim(id) } catch {
         if case .alreadyServed = error {
           continue
         }
         throw error
       }
-      let handle: (any LaunchHandle)?
-      if let pid = record.pid, pid > 1 {
-        let adopted = AdoptedLaunch(
-          record: record,
-          pid: pid,
-          records: records,
-          observing: Readiness.shared,
-        )
-        await adopted.follow()
-        handle = adopted
-      } else {
-        handle = nil
-      }
-      await attachments.take(HeldDispatch(
-        id: record.id,
-        session: record.origin.session,
-        handle: handle,
-      ))
-      if let handle {
-        Task { await finish(handle) }
-      }
+      try await adoptClaimed(id)
     }
+  }
+
+  private func adoptClaimed(_ id: DispatchID) async throws {
+    // A predecessor may have settled between enumeration and claim acquisition.
+    guard let record = try await records.read(id), record.ending == nil,
+          await attachments.reserveInheritance(record)
+    else {
+      await ownership.release(id)
+      return
+    }
+    guard let pid = record.pid, pid > 1, let birth = record.processStartTime else {
+      await attachments.launched(HeldDispatch(id: id, session: record.origin.session))
+      if record.pid != nil {
+        await attachments.noteInheritance(
+          "cowork: dispatch \(id.value) has an unproven legacy process identity; "
+            + "no signal authority",
+        )
+      }
+      return
+    }
+    guard await identifying.startTime(of: pid) == birth else {
+      await lost(record)
+      return
+    }
+    let handle = AdoptedLaunch(
+      record: record,
+      pid: pid,
+      records: records,
+      output: output,
+      observing: observing,
+      identifying: identifying,
+    )
+    await handle.follow()
+    await attachments.launched(HeldDispatch(
+      id: record.id, session: record.origin.session, handle: handle,
+    ))
+    Task { await finish(handle) }
+  }
+
+  private func lost(_ record: Record) async {
+    let handle = LostLaunch(record: record, records: records, output: output)
+    await attachments.launched(HeldDispatch(
+      id: record.id, session: record.origin.session, handle: handle,
+    ))
+    await attachments
+      .noteInheritance("cowork: dispatch \(record.id.value) lost its process identity")
+    await finish(handle)
   }
 
   /// ONCE, at startup, at the same point in the daemon's life this used to run
@@ -208,72 +263,20 @@ private extension Daemon {
     }
   }
 
-  /// Serving, until something takes the daemon away. Three things run at once
-  /// and the first to answer decides how it went.
   private func serve() async -> Departure {
-    let (departures, saying) = AsyncStream<Departure>.makeStream()
-
-    let stopping = Task {
-      for await _ in await signals.stops() {
-        guard !Task.isCancelled else { break }
-        /// What the sessions reach goes FIRST, so a session that connects
-        /// while the drain runs finds nothing rather than attaching to a
-        /// daemon on its way out.
-        await attachments.beginStop()
-        await lease.surrender(accepting)
-        await saying.yield(drain(because: "cowork was stopped"))
-        break
-      }
-    }
-    let watching = Task {
-      while !Task.isCancelled {
-        try? await clock.sleep(for: watchingEvery)
-        guard !Task.isCancelled else { break }
-        if await attachments.stopping {
-          await stopping.value
-          break
-        }
+    await DaemonService(
+      attachments: attachments,
+      lease: lease,
+      signals: signals,
+      accepting: accepting,
+      clock: clock,
+      watchingEvery: watchingEvery,
+      drain: { await drain(because: $0) },
+      tick: { try await retryInheritance()
         await reapEnded()
-        guard await attachments.mayLeave else { continue }
-        await saying.yield(.retired(attachments.retiring ?? "asked to"))
-        break
-      }
-    }
-    let serving = Task {
-      let arrivals = await accepting.arrivals()
-      if let refusal = await accepting.refusal {
-        saying.yield(.refused(message: refusal.description, status: 74))
-        return
-      }
-      for await connection in arrivals {
-        /// Every session on its own task, so a connection that never says who
-        /// it is holds up nobody else.
-        Task { await serve(connection) }
-      }
-    }
-
-    var departure = Departure.stopped
-    for await first in departures {
-      departure = first
-      break
-    }
-    departure = await join(stopping, before: departure)
-    watching.cancel()
-    serving.cancel()
-    return departure
-  }
-
-  func join(_ stopping: Task<Void, Never>, before departure: Departure) async -> Departure {
-    if await !attachments.stopping {
-      stopping.cancel()
-    }
-    await stopping.value
-    // The stop owns departure — but a refused drain is not a stop that happened,
-    // and saying "stopped" over it would claim workers were ended that were not.
-    if case .refused = departure {
-      return departure
-    }
-    return await attachments.stopping ? .stopped : departure
+      },
+      attend: { await serve($0) },
+    ).run()
   }
 
   /// The dispatches whose records have since ended, let go on the same tick.
@@ -310,8 +313,13 @@ private extension Daemon {
       await connection.close()
       return
     }
-    guard hello.build == build else {
-      await meetADifferentBuild(hello, on: connection)
+    guard hello.configurationPath == configurationPath else {
+      await connection.say(.refused(
+        message: "cowork is serving configuration \(configurationPath) and this session expects "
+          + "\(hello.configurationPath) — one cowork is one configuration file.",
+        status: 78,
+      ))
+      await connection.close()
       return
     }
     /// One daemon is one records root. A session expecting a different one is
@@ -326,13 +334,17 @@ private extension Daemon {
       await connection.close()
       return
     }
+    guard hello.build == build else {
+      await meetADifferentBuild(hello, on: connection)
+      return
+    }
     await attend(hello, on: connection)
   }
 
   /// Admitted. From here the session is served under today's configuration —
   /// or under the last one that loaded, said plainly.
   private func attend(_ hello: SessionHello, on connection: any SessionConnection) async {
-    var notes: [String] = []
+    var notes = await attachments.inheritanceRefusals
     let source: any ConfigurationDescribing
     switch await lastGood.reread() {
     case let .loaded(fresh):
@@ -367,6 +379,7 @@ private extension Daemon {
     /// running, still holding the pipes, and a reconnect is a hang-up followed
     /// by a new connection from the same place. Ending the work on hang-up is
     /// the one thing the daemon was built to make unnecessary.
+    await attachments.detach(session)
     await connection.close()
   }
 
@@ -379,11 +392,13 @@ private extension Daemon {
   private func meetADifferentBuild(
     _ hello: SessionHello, on connection: any SessionConnection,
   ) async {
-    guard hello.executablePath == executablePath else {
+    guard isInstalled(hello) else {
+      let supplied = hello.executablePath == executablePath
+        ? "the claimed install" : hello.executablePath ?? "an unknown path"
       await connection.say(.refused(
         message: "cowork: this session is a different build "
-          + "(\(hello.executablePath ?? "an unknown path")) from the cowork serving this "
-          + "machine (\(executablePath)). Install it, or run it against a configuration "
+          + "(\(supplied)) from the cowork serving this "
+          + "machine. Install it, or run it against a configuration "
           + "of its own.",
         status: 78,
       ))
@@ -402,6 +417,12 @@ private extension Daemon {
         : "a newer cowork is installed; this one is finishing \(live) dispatch"
         + (live == 1 ? "" : "es") + " before it goes"))
     await connection.close()
+  }
+
+  private func isInstalled(_ hello: SessionHello) -> Bool {
+    guard hello.executablePath == executablePath else { return false }
+    let installed = naming.build(of: executablePath)
+    return installed != ExecutableDigest.unknown && installed != build && installed == hello.build
   }
 
   private func answer(
@@ -510,28 +531,40 @@ private extension Daemon {
     await attachments.beginDrain()
     let holding = await attachments.everything
     let now = await wall.date
-    var failed: RecordStoreFailure?
+    var failed: [RecordStoreFailure] = []
+    var persisted: [HeldDispatch] = []
     for dispatch in holding {
       do {
         try await records.end(
           dispatch.id, with: Ending(state: .cancelled, at: now, reason: reason),
         )
       } catch RecordStoreFailure.alreadyEnded {
+        // The existing durable ending also authorizes joining this worker.
+      } catch {
+        failed.append(error)
         continue
-      } catch { failed = error }
-    }
-    // A refused durable claim is a refused shutdown, not permission to signal
-    // unclaimed work. Retain the attachments so the refusal describes reality.
-    if let failed {
-      return .refused(message: SettlementFault.ending(failed).description, status: 74)
-    }
-    for dispatch in holding {
-      await dispatch.handle?.cancel()
-      if let handle = dispatch.handle {
-        await finish(handle)
-      } else {
-        await finished(dispatch.id)
       }
+      persisted.append(dispatch)
+    }
+    await withTaskGroup(of: Void.self) { group in
+      for dispatch in persisted {
+        group.addTask {
+          await dispatch.handle?.cancel()
+          if let handle = dispatch.handle {
+            await finish(handle)
+          }
+        }
+      }
+    }
+    for dispatch in persisted {
+      await attachments.finished(dispatch.id)
+    }
+    // Keep failed writes accounted for, but first honor every successful claim.
+    if !failed.isEmpty {
+      return .refused(
+        message: failed.map { SettlementFault.ending($0).description }.joined(separator: "; "),
+        status: 74,
+      )
     }
     if let fault = await attachments.settlementFault {
       return .refused(message: fault.description, status: 74)

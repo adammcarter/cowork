@@ -22,7 +22,11 @@ public struct RefusingProcessRecords: RecordStoring {
     try await records.continueWith(value, for: id)
   }
 
-  public func recordProcess(_ pid: Int32, for id: DispatchID) throws(RecordStoreFailure) {
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) throws(RecordStoreFailure) {
     throw .unwritable(id, "pid persistence refused")
   }
 

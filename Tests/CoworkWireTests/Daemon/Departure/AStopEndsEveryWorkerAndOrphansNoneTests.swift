@@ -66,6 +66,40 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     }
   }
 
+  @Test func `cancelling run drains before releasing ownership and joins connections`(
+  ) async throws {
+    let stage = try DaemonStage()
+    let cancellation = Suspension()
+    let launches = ControlledLaunchers(records: stage.records, cancellation: cancellation)
+    let rig = DaemonRig(stage: stage, launchers: launches)
+    let (running, departed) = rig.start()
+    let session = await rig.attach()
+    let stalled = MemorySession(.stalls)
+    await rig.acceptor.hand(stalled)
+    #expect(await eventually { await session.greeting != nil })
+    await session.ask(.start(stage.request(1), row: "c"))
+    #expect(await eventually { await launches.handles.count == 1 })
+
+    running.cancel()
+    #expect(await eventually { await cancellation.entered })
+    #expect(await rig.daemon.attachments.stopping)
+    #expect(await departed.hasGone == false)
+    #expect(await rig.acceptor.releases == 0, "lease stays until cancellation joins")
+    await cancellation.release()
+    #expect(await running.value == .stopped)
+    #expect(await launches.handles.first?.cancelled == true)
+    #expect(await session.closes == 1)
+    #expect(await stalled.closes == 1, "even a connection stalled in hello is joined")
+    await session.ask(.start(stage.request(2), row: "c"))
+    #expect(await launches.handles.count == 1)
+    #expect(await rig.acceptor.releases == 1)
+    // Clean up the unfixed implementation's discarded connection tasks too.
+    await session.hangUp()
+    for handle in await launches.handles {
+      await handle.finish()
+    }
+  }
+
   @Test func `a stop with nothing running departs at once and changes nothing`() async throws {
     let stage = try DaemonStage()
     let running = stage.start()

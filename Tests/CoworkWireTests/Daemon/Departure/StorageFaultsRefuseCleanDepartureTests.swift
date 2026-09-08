@@ -9,6 +9,43 @@ import TestSupport
 
 @Suite("daemon.departure.storage_faults_refuse_clean_departure")
 struct StorageFaultsRefuseCleanDepartureTests {
+  @Test(arguments: [[2], [1, 3]])
+  func `a partial drain joins persisted workers and names all failed endings`(
+    _ failed: [Int],
+  ) async throws {
+    let stage = try DaemonStage()
+    let store = HeldStorage()
+    let cancellation = Suspension()
+    let launches = ControlledLaunchers(records: store, cancellation: cancellation)
+    let rig = DaemonRig(stage: stage, records: store, launchers: launches)
+    let (task, departed) = rig.start()
+    let session = await rig.attach()
+    #expect(await eventually { await session.greeting != nil })
+    for number in 1 ... 3 {
+      await session.ask(.start(stage.request(number), row: "c"))
+    }
+    #expect(await eventually { await launches.handles.count == 3 })
+    for number in failed {
+      await store.failEnding(DaemonStage.id(number))
+    }
+    await rig.signals.deliverStop()
+    #expect(await eventually(within: .milliseconds(200)) { await cancellation.entered })
+    #expect(await departed.hasGone == false, "successful claims still owe signal joins")
+    #expect(await store.endingCalls == 3, "all ending writes precede signalling")
+    await cancellation.release()
+    if case let .refused(message, _) = await task.value {
+      for number in failed {
+        #expect(message.contains(DaemonStage.id(number).value))
+      }
+    } else {
+      Issue.record("partial persistence refuses a clean stop")
+    }
+    for (index, handle) in await launches.handles.enumerated() {
+      #expect(await handle.cancelled == !failed.contains(index + 1))
+      await handle.finish()
+    }
+  }
+
   @Test func `an inherited ending write failure refuses clean shutdown`() async throws {
     let stage = try DaemonStage()
     let store = HeldStorage()

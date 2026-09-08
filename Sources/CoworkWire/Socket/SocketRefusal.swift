@@ -13,6 +13,7 @@ public enum SocketRefusal: Error, Equatable, CustomStringConvertible {
   case theDirectoryIsNotOurs(String, mode: UInt16)
   case couldNotMakeTheDirectory(String, reason: String)
   case couldNotTakeTheAddress(String, reason: String)
+  case couldNotAccept(reason: String)
 
   public var description: String {
     switch self {
@@ -27,6 +28,8 @@ public enum SocketRefusal: Error, Equatable, CustomStringConvertible {
       "cowork could not make \(path): \(reason)"
     case let .couldNotTakeTheAddress(path, reason):
       "cowork could not take its socket at \(path): \(reason)"
+    case let .couldNotAccept(reason):
+      "cowork could not accept a connection: \(reason)"
     }
   }
 }

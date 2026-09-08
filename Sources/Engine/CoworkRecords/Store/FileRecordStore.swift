@@ -97,21 +97,43 @@ public actor FileRecordStore: RecordStoring {
     try write(record)
   }
 
-  public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
+  public func recordProcess(
+    _ pid: Int32,
+    startedAt: ProcessStartTime?,
+    for id: DispatchID,
+  ) async throws(RecordStoreFailure) {
     guard var record = try await read(id) else { throw .notFound(id) }
     record.pid = pid
+    record.processStartTime = startedAt
     try write(record)
   }
 
   public func list() async throws(RecordStoreFailure) -> [Record] {
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: dispatches.path)) ?? []
+    try await inventory().records
+  }
+
+  public func inventory() async throws(RecordStoreFailure) -> RecordInventory {
+    let names: [String]
+    do {
+      names = try FileManager.default.contentsOfDirectory(atPath: dispatches.path).sorted()
+    } catch CocoaError.fileReadNoSuchFile {
+      return RecordInventory(records: [])
+    } catch { throw .unreadable(nil, "could not enumerate records: \(error)") }
     var records: [Record] = []
+    var refusals: [RecordStoreFailure] = []
     for name in names {
       // A directory that is not an id is not a record, whatever it holds.
-      guard let id = DispatchID(name), let record = try await read(id) else { continue }
-      records.append(record)
+      guard let id = DispatchID(name) else { continue }
+      do {
+        if let record = try snapshot(id) {
+          records.append(record)
+        }
+      } catch { refusals.append(error) }
     }
-    return records.sorted { ($0.startedAt, $0.id.value) < ($1.startedAt, $1.id.value) }
+    return RecordInventory(
+      records: records.sorted { ($0.startedAt, $0.id.value) < ($1.startedAt, $1.id.value) },
+      refusals: refusals,
+    )
   }
 
   public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {

@@ -141,6 +141,8 @@ use_cases:
         steps:
           - "A record written before the pid field existed decodes with no pid; ending and continuation writes preserve the pid."
     observable_outcomes:
+      - "The kernel process start seconds and microseconds are captured after spawn and survive JSON and file-store round trips beside the pid."
+      - "Legacy records with a pid but no process start still decode as unproven."
       - "RecordDescribing exposes the optional worker pid; old records remain readable."
       - "The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive."
     host_applicability:
