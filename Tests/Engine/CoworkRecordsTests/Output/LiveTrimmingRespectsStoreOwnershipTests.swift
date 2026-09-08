@@ -6,7 +6,37 @@ import TestSupport
 
 @Suite("records.output.live_trimming_respects_store_ownership")
 struct LiveTrimmingRespectsStoreOwnershipTests {
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `a preexisting ledger cannot opt out of ownership`(createdByStore: Bool) async throws {
+    let root = try TemporaryRoot()
+    let id = WaitStage.mint()
+    try await FileRecordStore(root: root.url).create(WaitStage.record(id))
+    let ledger = root.url.appending(path: "dispatches/\(id.value)/output.json")
+    if createdByStore {
+      try await FileOutputStore(root: root.url).append(Data("old".utf8), to: .stdout, of: id)
+    } else {
+      try Data("{\"dropped\":{}}".utf8).write(to: ledger)
+    }
+    let before = try Data(contentsOf: ledger)
+    let store: any OutputStoring = try FileOutputStore(
+      root: root.url,
+      ceilings: OutputCeilings(liveBytesTotal: 20),
+    )
+    let prior = try await store.read(.stdout, of: id)
+    await #expect(throws: OutputStoreFailure.self) {
+      try await store.append(Data(repeating: 120, count: 30), to: .stdout, of: id)
+    }
+    #expect(try Data(contentsOf: ledger) == before)
+    #expect(try await store.read(.stdout, of: id) == prior)
+  }
+
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `another stores newest bytes and seal survive a global trim`(sealed: Bool) async throws {
     let root = try TemporaryRoot()
     let records = FileRecordStore(root: root.url)

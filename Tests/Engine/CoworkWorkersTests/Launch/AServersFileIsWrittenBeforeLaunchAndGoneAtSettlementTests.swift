@@ -1,6 +1,7 @@
 //: @use-case:workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement
 import CoworkConfig
 import CoworkRecords
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkWorkers
@@ -10,6 +11,52 @@ import TestSupport
 /// record and fills {mcp_config}.
 @Suite("workers.launch.a_servers_file_is_written_before_launch_and_gone_at_settlement")
 struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
+  @Test(arguments: [
+    "original",
+    "replacement",
+    "symlink",
+    "directory",
+    "ancestor",
+  ])
+  func `cleanup only removes the regular file this launch wrote`(change: String) throws {
+    let root = try TemporaryRoot()
+    let id = WaitStage.mint()
+    let target = root.url.appending(path: "workspace/mcp.json")
+    let victim = root.url.appending(path: "victim/mcp.json")
+    try FileManager.default.createDirectory(
+      at: victim.deletingLastPathComponent(),
+      withIntermediateDirectories: true,
+    )
+    try Data("victim".utf8).write(to: victim)
+    let writer: any LaunchFileWriting = LaunchFileWriter()
+    try writer.write("ours", to: target.path, for: id)
+    switch change {
+    case "replacement":
+      try Data("replacement".utf8).write(to: target, options: .atomic)
+    case "symlink":
+      try FileManager.default.removeItem(at: target)
+      try FileManager.default.createSymbolicLink(at: target, withDestinationURL: victim)
+    case "directory":
+      try FileManager.default.removeItem(at: target)
+      try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+    case "ancestor":
+      let parent = target.deletingLastPathComponent()
+      try FileManager.default.moveItem(at: parent, to: root.url.appending(path: "old"))
+      try FileManager.default.createSymbolicLink(
+        at: parent,
+        withDestinationURL: victim
+          .deletingLastPathComponent(),
+      )
+    default: break
+    }
+    writer.removeAll(for: id)
+    #expect(FileManager.default.fileExists(atPath: target.path) == (change != "original"))
+    #expect(try Data(contentsOf: victim) == Data("victim".utf8))
+    if change == "replacement" {
+      #expect(try Data(contentsOf: target) == Data("replacement".utf8))
+    }
+  }
+
   @Test func `the file exists with the resolved contents at spawn, and is gone after settlement`(
   ) async throws {
     var row = LaunchStage.minimalRow()

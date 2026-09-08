@@ -1,5 +1,6 @@
 //: @use-case:workers.process.stdin_is_fed_whole_and_closed
 import CoworkRecords
+import Darwin
 import Foundation
 import Testing
 import TestSupport
@@ -10,6 +11,56 @@ import TestSupport
 @Suite("workers.process.stdin_is_fed_whole_and_closed")
 struct StdinIsFedWholeAndClosedTests {
   let spawner: any ProcessSpawning = ProcessSpawner()
+
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `stdin suspends on a full pipe and closes before settlement`(stopped: Bool) async throws {
+    let root = try TemporaryRoot()
+    let release = root.url.appending(path: "release")
+    let handle = try await spawner.spawn(ProcessSpec(
+      executable: "/bin/sh",
+      arguments: [
+        "-c",
+        "exec 3<&0; /bin/sleep 60 <&3 & echo ready; "
+          + "while [ ! -e \"$1\" ]; do /bin/sleep 0.01; done",
+        "stdin-test",
+        release.path,
+      ],
+      environment: [:],
+      stdin: Data(repeating: 120, count: 8 * 1024 * 1024),
+    ))
+    defer { _ = kill(-handle.pid, SIGKILL) }
+    let output = Observed<Bool>()
+    let completed = Observed<Bool>()
+    let consuming = Task {
+      for await event in handle.events {
+        if case .output = event {
+          await output.put(true)
+        }
+      }
+      await completed.put(true)
+    }
+    #expect(await eventually { await output.value == true })
+    let peer = try #require(Self.pipeInfo(handle.pid, 0)?.pipeinfo.pipe_peerhandle)
+    let writer = try #require((0 ..< Int32(1024)).first {
+      Self.pipeInfo(getpid(), $0)?.pipeinfo.pipe_handle == peer
+    })
+    #expect(fcntl(writer, F_GETFL) & O_NONBLOCK != 0, "stdin must never block an executor")
+    if stopped {
+      await handle.stop(gracePeriod: .zero)
+    } else {
+      try Data().write(to: release)
+    }
+    #expect(await eventually { await completed.value == true })
+    #expect(
+      Self.pipeInfo(getpid(), writer)?.pipeinfo.pipe_handle != peer,
+      "settlement must close its stdin writer even while descendants hold the reader",
+    )
+    _ = kill(-handle.pid, SIGKILL)
+    await consuming.value
+  }
 
   @Test func `no stdin means EOF at once; a program that reads it does not hang`() async throws {
     let root = try TemporaryRoot()
@@ -32,6 +83,15 @@ struct StdinIsFedWholeAndClosedTests {
 // MARK: - Helpers
 
 private extension StdinIsFedWholeAndClosedTests {
+  static func pipeInfo(_ pid: Int32, _ descriptor: Int32) -> pipe_fdinfo? {
+    var info = pipe_fdinfo()
+    let size = Int32(MemoryLayout<pipe_fdinfo>.size)
+    guard proc_pidfdinfo(pid, descriptor, PROC_PIDFDPIPEINFO, &info, size) == size else {
+      return nil
+    }
+    return info
+  }
+
   struct Drained {
     var stdout = Data()
     var stderr = Data()

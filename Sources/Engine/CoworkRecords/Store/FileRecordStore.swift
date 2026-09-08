@@ -98,7 +98,10 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
-    guard var record = try await read(id) else { throw .notFound(id) }
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
     record.pid = pid
     try write(record)
   }

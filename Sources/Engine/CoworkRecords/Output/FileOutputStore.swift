@@ -11,12 +11,6 @@ public actor FileOutputStore: OutputStoring {
   public let ceilings: OutputCeilings
   private var owned: Set<DispatchID> = []
 
-  private struct Ledger: Codable, Equatable {
-    var dropped: [String: Int] = [:]
-    var sealedAt: Date?
-    var sealedBytes: Int?
-  }
-
   public init(root: URL, ceilings: OutputCeilings = .none) {
     self.root = root
     self.ceilings = ceilings
@@ -38,6 +32,13 @@ public actor FileOutputStore: OutputStoring {
     directory(id).appendingPathComponent("output.json")
   }
 
+  public func create(_ id: DispatchID) async throws(OutputStoreFailure) {
+    guard FileManager.default.fileExists(atPath: directory(id).path) else {
+      throw .noSuchDispatch(id)
+    }
+    try createLedgerIfNeeded(id)
+  }
+
   // MARK: Appending
 
   public func append(
@@ -52,19 +53,12 @@ public actor FileOutputStore: OutputStoring {
     guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
     let target = file(stream, id)
     do {
-      if !FileManager.default.fileExists(atPath: target.path) {
-        try Data().write(to: target)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
-      }
-      let handle = try FileHandle(forWritingTo: target)
-      defer { try? handle.close() }
-      try handle.seekToEnd()
-      try handle.write(contentsOf: data)
+      try OutputFile(url: target).append(data)
     } catch {
       throw .unwritable(id, "\(error)")
     }
     if let ceiling = ceilings.liveBytesPerSource {
-      ledger.dropped[stream.rawValue, default: 0] += try trim(target, to: ceiling, id)
+      try ledger.drop(trim(target, to: ceiling, id), from: stream, of: id)
     }
     try writeLedger(ledger, id)
     try enforceLiveTotal()
@@ -77,15 +71,7 @@ public actor FileOutputStore: OutputStoring {
     _ id: DispatchID,
   ) throws(OutputStoreFailure) -> Int {
     do {
-      let size = try FileManager.default.attributesOfItem(atPath: target.path)[.size] as? Int ?? 0
-      guard size > ceiling else { return 0 }
-      let bytes = try Data(contentsOf: target)
-      let kept = bytes.suffix(ceiling)
-      // `.atomic` writes an auxiliary file beside the target and renames it in,
-      // so a reader never sees a half-trimmed stream.
-      try Data(kept).write(to: target, options: [.atomic])
-      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
-      return size - kept.count
+      return try OutputFile(url: target).trim(to: ceiling)
     } catch {
       throw .unwritable(id, "\(error)")
     }
@@ -98,10 +84,12 @@ public actor FileOutputStore: OutputStoring {
     while true {
       var largest: LiveStream?
       var total = 0
-      for id in owned.sorted(by: { $0.value < $1.value }) where try readLedger(id).sealedAt == nil {
+      for id in owned.sorted(by: { $0.value < $1.value })
+        where try readLedger(id).sealedAt == nil
+      {
         for stream in WorkerStream.allCases {
           let size = self.size(file(stream, id))
-          total += size
+          total = try OutputLedger.add(total, size, of: id)
           if size > (largest?.size ?? 0) {
             largest = LiveStream(id: id, stream: stream, size: size)
           }
@@ -110,8 +98,11 @@ public actor FileOutputStore: OutputStoring {
       guard total > ceiling, let largest else { return }
       var ledger = try readLedger(largest.id)
       let keep = max(0, largest.size - (total - ceiling))
-      ledger.dropped[largest.stream.rawValue, default: 0] +=
-      try trim(file(largest.stream, largest.id), to: keep, largest.id)
+      try ledger.drop(
+        trim(file(largest.stream, largest.id), to: keep, largest.id),
+        from: largest.stream,
+        of: largest.id,
+      )
       try writeLedger(ledger, largest.id)
     }
   }
@@ -136,7 +127,7 @@ public actor FileOutputStore: OutputStoring {
     }
     do {
       return try CapturedOutput(
-        bytes: Data(contentsOf: target),
+        bytes: OutputFile(url: target).read(),
         droppedBytes: ledger.dropped[stream.rawValue] ?? 0,
         sealed: ledger.sealedAt != nil,
       )
@@ -153,26 +144,29 @@ public actor FileOutputStore: OutputStoring {
     var ledger = try readLedger(id)
     guard ledger.sealedAt == nil else { throw .alreadySealed(id) }
     ledger.sealedAt = Date()
-    ledger.sealedBytes = WorkerStream.allCases.reduce(0) { $0 + size(file($1, id)) }
+    var bytes = 0
+    for stream in WorkerStream.allCases {
+      bytes = try OutputLedger.add(bytes, size(file(stream, id)), of: id)
+    }
+    ledger.sealedBytes = bytes
     try writeLedger(ledger, id)
     for stream in WorkerStream.allCases
       where FileManager.default.fileExists(atPath: file(stream, id).path)
     {
-      try? FileManager.default.setAttributes(
-        [.posixPermissions: 0o400],
-        ofItemAtPath: file(stream, id).path,
-      )
+      do { try OutputFile(url: file(stream, id)).permissions(0o400) } catch {
+        throw .unwritable(id, "\(error)")
+      }
     }
   }
 
   public func sealedBytes() async throws(OutputStoreFailure) -> Int {
-    try sealed().reduce(0) { $0 + $1.bytes }
+    try total(sealed())
   }
 
   public func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID] {
     guard let ceiling = ceilings.sealedBytesTotal else { return [] }
     var remaining = try sealed().sorted { ($0.at, $0.id.value) < ($1.at, $1.id.value) }
-    var total = remaining.reduce(0) { $0 + $1.bytes }
+    var total = try total(remaining)
     var removed: [DispatchID] = []
     while total > ceiling, !remaining.isEmpty {
       let oldest = remaining.removeFirst()
@@ -187,8 +181,7 @@ public actor FileOutputStore: OutputStoring {
       }
       var ledger = try readLedger(oldest.id)
       ledger.sealedBytes = 0
-      ledger
-        .dropped = Dictionary(uniqueKeysWithValues: WorkerStream.allCases.map { ($0.rawValue, -1) })
+      ledger.dropped = [:]
       try writeLedger(ledger, oldest.id)
       total -= oldest.bytes
       removed.append(oldest.id)
@@ -200,6 +193,14 @@ public actor FileOutputStore: OutputStoring {
     let id: DispatchID
     let at: Date
     let bytes: Int
+  }
+
+  private func total(_ entries: [Sealed]) throws(OutputStoreFailure) -> Int {
+    var total = 0
+    for entry in entries {
+      total = try OutputLedger.add(total, entry.bytes, of: entry.id)
+    }
+    return total
   }
 
   private func sealed() throws(OutputStoreFailure) -> [Sealed] {
@@ -224,19 +225,24 @@ public actor FileOutputStore: OutputStoring {
     (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
   }
 
-  private func readLedger(_ id: DispatchID) throws(OutputStoreFailure) -> Ledger {
+  private func readLedger(_ id: DispatchID) throws(OutputStoreFailure) -> OutputLedger {
     let target = ledgerFile(id)
-    guard FileManager.default.fileExists(atPath: target.path) else { return Ledger() }
+    guard FileManager.default.fileExists(atPath: target.path) else { return OutputLedger() }
     do {
       let decoder = JSONDecoder()
       decoder.dateDecodingStrategy = RecordDates.decoding
-      return try decoder.decode(Ledger.self, from: Data(contentsOf: target))
+      let ledger = try decoder.decode(OutputLedger.self, from: Data(contentsOf: target))
+      try ledger.validate(id)
+      return ledger
     } catch {
       throw .unreadable(id, "\(error)")
     }
   }
 
-  private func writeLedger(_ ledger: Ledger, _ id: DispatchID) throws(OutputStoreFailure) {
+  private func writeLedger(
+    _ ledger: OutputLedger,
+    _ id: DispatchID,
+  ) throws(OutputStoreFailure) {
     let target = ledgerFile(id)
     do {
       let encoder = JSONEncoder()
@@ -253,13 +259,13 @@ public actor FileOutputStore: OutputStoring {
   /// Exclusive creation prevents two independent stores from both claiming it.
   private func createLedgerIfNeeded(_ id: DispatchID) throws(OutputStoreFailure) {
     let target = ledgerFile(id)
-    guard !FileManager.default.fileExists(atPath: target.path) else { return }
+    guard !owned.contains(id) else { return }
     do {
-      try JSONEncoder().encode(Ledger()).write(to: target, options: .withoutOverwriting)
+      try JSONEncoder().encode(OutputLedger()).write(to: target, options: .withoutOverwriting)
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
       owned.insert(id)
     } catch CocoaError.fileWriteFileExists {
-      return
+      throw .unreadable(id, "foreign output ledger")
     } catch { throw .unwritable(id, "\(error)") }
   }
 }

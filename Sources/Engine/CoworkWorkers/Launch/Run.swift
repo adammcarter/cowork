@@ -1,8 +1,8 @@
 import CoworkRecords
 import Foundation
 
-/// One launched worker: follows its events into the output store, settles it
-/// when it ends, and stops it on cancel or timeout.
+/// One launched worker. Settlement follows consumption of the stream and any
+/// process-group stop; no producer completion can seal ahead of the follower.
 actor Run: LaunchHandle {
   nonisolated let id: DispatchID
   private let handle: any ProcessHandle
@@ -10,6 +10,8 @@ actor Run: LaunchHandle {
   private let output: any OutputStoring
   private var follower: Task<Void, Never>?
   private var timer: Task<Void, Never>?
+  private var stopping: Task<Void, Never>?
+  private var outputFault: OutputStoreFailure?
 
   init(id: DispatchID, handle: any ProcessHandle, settler: Settler, output: any OutputStoring) {
     self.id = id
@@ -19,51 +21,82 @@ actor Run: LaunchHandle {
   }
 
   func follow(timeout: Duration?, clock: any Clock<Duration>) {
-    follower = Task { [self] in
-      for await event in handle.events {
-        switch event {
-        case let .output(stream, data):
-          try? await output.append(data, to: stream, of: id)
-        case let .exited(status):
-          let state: DispatchState = status == 0 ? .succeeded : .failed
-          await settler.settle(Ending(state: state, at: Date(), exitStatus: status))
-          timer?.cancel()
-        case let .signalled(signal):
-          await settler.settle(Ending(
-            state: .failed,
-            at: Date(),
-            exitStatus: signal,
-            reason: "signal \(signal)",
-          ))
-          timer?.cancel()
-        }
-      }
-    }
+    guard follower == nil else { return }
+    follower = Task { await consume() }
     if let timeout {
-      timer = Task { [self] in
+      timer = Task {
         try? await clock.sleep(for: timeout)
         guard !Task.isCancelled else { return }
-        let ending = Ending(
+        await stop(with: Ending(
           state: .timedOut,
           at: Date(),
           reason: "timed out after \(timeout)",
-        )
-        guard await settler.reserve(ending) else { return }
-        await handle.stop(gracePeriod: .seconds(2))
-        await settler.settle(ending)
+        ))
       }
+    }
+  }
+
+  private func consume() async {
+    var ending: Ending?
+    for await event in handle.events {
+      switch event {
+      case let .output(stream, data):
+        do { try await output.append(data, to: stream, of: id) } catch {
+          if outputFault == nil {
+            outputFault = error
+          }
+        }
+      case .exited, .signalled:
+        if ending == nil {
+          ending = Self.ending(event)
+          if let ending {
+            _ = await settler.reserve(ending)
+          }
+        }
+        timer?.cancel()
+      }
+    }
+    await stopping?.value
+    if let ending {
+      await settler.settle(ending, outputFault: outputFault)
+    }
+  }
+
+  private static func ending(_ event: ProcessEvent) -> Ending? {
+    switch event {
+    case let .exited(status):
+      Ending(state: status == 0 ? .succeeded : .failed, at: Date(), exitStatus: status)
+    case let .signalled(signal):
+      Ending(state: .failed, at: Date(), exitStatus: signal, reason: "signal \(signal)")
+    case .output:
+      nil
     }
   }
 
   func cancel() async {
-    let ending = Ending(state: .cancelled, at: Date(), reason: "cancelled")
-    guard await settler.reserve(ending) else { return }
     timer?.cancel()
-    await handle.stop(gracePeriod: .seconds(2))
-    await settler.settle(ending)
+    await stop(with: Ending(state: .cancelled, at: Date(), reason: "cancelled"))
+  }
+
+  private func stop(with ending: Ending) async {
+    if let stopping {
+      await stopping.value
+    } else {
+      // Install the join before the first suspension, including reservation.
+      let stopping = Task {
+        guard await settler.reserve(ending) else { return }
+        await handle.stop(gracePeriod: .seconds(2))
+      }
+      self.stopping = stopping
+      await stopping.value
+    }
+    await follower?.value
+    await settler.settle(ending, outputFault: outputFault)
   }
 
   func settled() async throws(SettlementFault) -> Ending {
-    try await settler.settled()
+    await follower?.value
+    await stopping?.value
+    return try await settler.settled()
   }
 }

@@ -1,12 +1,11 @@
 import CoworkRecords
 import Foundation
-import Synchronization
 
 /// The one real spawner, over Foundation's Process.
 ///
 /// Stdin is written on a task of its own, so a program that never reads it
-/// cannot block the spawn. Each stream is read on its own handler into the
-/// event stream. The ending follows EOF or the 250 ms post-exit drain allowance.
+/// cannot block the spawn. Each stream has a suspending reader and a bounded output
+/// queue. The ending follows EOF or the 250 ms post-exit drain allowance.
 public struct ProcessSpawner: ProcessSpawning {
   public init() {}
 
@@ -21,7 +20,7 @@ public struct ProcessSpawner: ProcessSpawning {
       else { throw .noSuchDirectory(directory) }
     }
     do {
-      return try RunningProcess(spec)
+      return try await RunningProcess(spec)
     } catch {
       throw .failed("\(error)")
     }

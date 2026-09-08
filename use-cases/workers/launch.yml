@@ -31,6 +31,7 @@ use_cases:
         steps:
           - "Launch against a spawner that refuses."
     observable_outcomes:
+      - "The output store creates and owns the ledger before spawn; all honest worker output counts toward its live total."
       - "The record is running before spawn is called."
       - "A refused spawn ends the record as failed with the refusal in its reason; it is never left running."
     host_applicability:
@@ -101,6 +102,7 @@ use_cases:
         steps:
           - "Launch a file row naming a server without a provisioned workspace."
     observable_outcomes:
+      - "Cleanup removes only the regular inode written by this launch; replacements, symlinks and redirected ancestors survive unchanged."
       - "The file exists with the resolved contents and mode 0600 when spawn is called."
       - "The file is gone after the ending is recorded."
       - "Without a provisioned workspace the launch is refused by name and no record is left running."
@@ -171,6 +173,7 @@ use_cases:
         steps:
           - "Binary bytes; a hostile string."
     observable_outcomes:
+      - "Queued stdout and stderr are appended before any seal; retention trims remain visible as dropped-byte counts."
       - "Each chunk is in the output store on its stream before the worker ends."
       - "The record reads as running while the worker lingers."
     host_applicability:
@@ -202,6 +205,7 @@ use_cases:
         steps:
           - "Workers that exit 0 and 3."
     observable_outcomes:
+      - "Cancellation and timeout join the follower after process stop, then record the ending and seal."
       - "Exit 0 is succeeded with exit status 0; exit 3 is failed with exit status 3."
       - "At the moment the ending is written the output is not yet sealed; afterwards it is."
     host_applicability:
@@ -439,6 +443,7 @@ use_cases:
         steps:
           - "Early and late launch waiters receive the same fault; a failed record write leaves a running ledger explicitly reported as a fault, and a failed seal leaves the recorded ending intact."
     observable_outcomes:
+      - "An append refusal is retained as an output settlement fault and delivered to early and late waiters and the settlement watcher; the transcript is not sealed as complete."
       - "LaunchHandle.settled throws SettlementFault naming the failed stage and original storage error. No unwritten fallback ending is published."
       - "A fault is terminal for this launch; storage is not assumed repairable. Successful settlement is published only after ending, seal and cleanup."
     host_applicability:
@@ -511,6 +516,7 @@ use_cases:
           - "Timeout a worker whose stop emits signalled(SIGTERM) before returning; prove both events for both causes."
     observable_outcomes:
       - "Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged."
+      - "Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -7,7 +7,47 @@ import TestSupport
 
 @Suite("workers.launch.settlement_failures_are_faults")
 struct SettlementFailuresAreFaultsTests {
-  @Test(arguments: [false, true])
+  @Test(arguments: [
+    "unwritable",
+    "unreadable",
+    "sealed",
+  ])
+  func `append failures reach every settlement observer`(kind: String) async throws {
+    let store = HeldStorage()
+    let watcher = SettlementProbe()
+    let id = WaitStage.mint()
+    try await store.create(WaitStage.record(id))
+    let fault: OutputStoreFailure = kind == "sealed" ? .alreadySealed(id) :
+      kind == "unreadable" ? .unreadable(id, "corrupt ledger") : .unwritable(id, "append refused")
+    await store.fail(append: fault)
+    let process = try await FakeSpawner(fallback: .init(stdout: Data("lost".utf8)))
+      .spawn(ProcessSpec(executable: "/bin/fake", arguments: [], environment: [:]))
+    let run = Run(
+      id: id,
+      handle: process,
+      settler: Settler(
+        id: id,
+        records: store,
+        output: store,
+        files: MemoryLaunchFiles(),
+        watching: watcher,
+      ),
+      output: store,
+    )
+    await run.follow(timeout: nil, clock: ContinuousClock())
+    for _ in 0 ..< 2 {
+      await #expect(throws: SettlementFault.output(fault)) { try await run.settled() }
+    }
+    #expect(await eventually { await watcher.faults == [.output(fault)] })
+    #expect(await watcher.endings.isEmpty)
+    #expect(await store.sealCalls == 0)
+    #expect(await store.records.read(id)?.ending != nil)
+  }
+
+  @Test(arguments: [
+    false,
+    true,
+  ])
   func `a failed ending or seal never publishes successful settlement`(seal: Bool) async throws {
     let store = HeldStorage()
     let watcher = SettlementProbe()

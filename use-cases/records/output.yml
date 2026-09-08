@@ -62,6 +62,7 @@ use_cases:
         steps:
           - "Append to an id that was never created."
     observable_outcomes:
+      - "Stream writes never follow a symlink and refuse nonregular or foreign-owned stream files."
       - "Refused as no such dispatch."
     host_applicability:
       - host_surface: claude.cli
@@ -257,6 +258,7 @@ use_cases:
         steps:
           - "Overwrite output.json with bytes that are not JSON."
     observable_outcomes:
+      - "Negative counters and counters beyond the exact JSON integer range (2^53 - 1) are corrupt; arithmetic crossing that bound refuses without trapping."
       - "read is refused by name."
     host_applicability:
       - host_surface: claude.cli
@@ -296,6 +298,7 @@ use_cases:
         steps:
           - "The other dispatch is sealed or gains newest bytes during independent writes."
     observable_outcomes:
+      - "First append refuses a pre-existing ledger the store did not create as foreign, without changing the ledger or stream."
       - "The live-total ceiling covers dispatches whose output ledger this FileOutputStore creates; it never scans and trims foreign dispatches."
     host_applicability:
       - host_surface: claude.cli

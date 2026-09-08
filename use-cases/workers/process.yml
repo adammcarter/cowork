@@ -93,6 +93,7 @@ use_cases:
           - "Spawn with no stdin; spawn with a megabyte."
     observable_outcomes:
       - "A program that reads stdin does not hang on none; the megabyte arrives entire."
+      - "The stdin writer is nonblocking and is closed before either natural or stopped settlement, even if a descendant holds stdin open."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -290,6 +291,76 @@ use_cases:
           - "Stop after the leader has exited; a surviving descendant ignoring TERM receives KILL after the grace period."
     observable_outcomes:
       - "Each real launch has its own process group; stop targets the entire group even when the leader has exited."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.process.an_exit_ends_the_process_group
+    title: "An exit ends the process group"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "An exit ends the process group."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.process.an_exit_ends_the_process_group.golden
+        kind: steps
+        steps:
+          - "Let a leader exit 0 or 3 with a TERM-ignoring descendant in its group."
+      - id: workers.process.an_exit_ends_the_process_group.edge
+        kind: steps
+        steps:
+          - "Exercise descendants retaining output pipes and descendants with both outputs redirected."
+    observable_outcomes:
+      - "Before publishing a natural ending, close stdin and finish the bounded output drain, then kill remaining group members. The leader status is preserved."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.process.output_waits_for_its_consumer
+    title: "Output waits for its consumer"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression, storage]
+    actor: "Cowork and callers sharing durable dispatch state"
+    intent: "Output waits for its consumer."
+    preconditions:
+      - "The corresponding store, waiter or worker is configured."
+    trigger: "The operation races or encounters the named fault."
+    scenarios:
+      - id: workers.process.output_waits_for_its_consumer.golden
+        kind: steps
+        steps:
+          - "Pause consumption while a real worker writes eight MiB to stdout, stderr or both; then resume."
+      - id: workers.process.output_waits_for_its_consumer.edge
+        kind: steps
+        steps:
+          - "Stop a prolific process without consuming its output; stop completes and already-read bytes precede the ending."
+    observable_outcomes:
+      - "A one MiB queue plus at most one 64 KiB in-flight chunk per pipe bounds retained process output. Readers suspend when full, applying pipe backpressure. Resuming loses no bytes; bounded stop preserves already-read chunks."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -8,6 +8,43 @@ import TestSupport
 /// share is in the contract suite.
 @Suite("records.output.a_corrupt_ledger_is_refused")
 struct ACorruptLedgerIsRefusedTests {
+  @Test(arguments: [
+    -1,
+    Int.min,
+    Int.max,
+    Int.max - 1,
+    1 << 53,
+  ])
+  func `hostile dropped counters are corrupt before any trim`(count: Int) async throws {
+    let stage = try await fresh(ceilings: OutputCeilings(liveBytesPerSource: 1))
+    try await stage.store.append(Data(), to: .stdout, of: stage.id)
+    let ledger = stage.root.url.appending(path: "dispatches/\(stage.id.value)/output.json")
+    let bytes = Data("{\"dropped\":{\"stdout\":\(count)}}".utf8)
+    try bytes.write(to: ledger)
+    await #expect(throws: OutputStoreFailure.self) {
+      try await stage.store.read(.stdout, of: stage.id)
+    }
+    #expect(try Data(contentsOf: ledger) == bytes, "a refusal leaves corrupt input untouched")
+  }
+
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `a trim cannot grow a valid counter past its bound`(global: Bool) async throws {
+    let stage = try await fresh(ceilings: OutputCeilings(
+      liveBytesPerSource: global ? nil : 1, liveBytesTotal: global ? 1 : nil,
+    ))
+    try await stage.store.append(Data(), to: .stdout, of: stage.id)
+    let ledger = stage.root.url.appending(path: "dispatches/\(stage.id.value)/output.json")
+    let count = (1 << 53) - 1
+    try Data("{\"dropped\":{\"stdout\":\(count)}}".utf8).write(to: ledger)
+    #expect(try await stage.store.read(.stdout, of: stage.id).droppedBytes == count)
+    await #expect(throws: OutputStoreFailure.self) {
+      try await stage.store.append(Data("ab".utf8), to: .stdout, of: stage.id)
+    }
+  }
+
   @Test func `a corrupt ledger is refused by name, not read as a fresh one`() async throws {
     let stage = try await fresh()
     let store = stage.store

@@ -10,7 +10,64 @@ import TestSupport
 /// sealed after the ending is written, never before.
 @Suite("workers.launch.an_exit_settles_the_record_and_seals_the_output_in_that_order")
 struct AnExitSettlesTheRecordAndSealsTheOutputInThatOrderTests {
-  @Test(arguments: [(Int32(0), DispatchState.succeeded), (3, .failed), (127, .failed)])
+  @Test(arguments: [
+    false,
+    true,
+  ])
+  func `stopping joins queued appends before sealing`(timeout: Bool) async throws {
+    let store = HeldStorage()
+    let id = WaitStage.mint()
+    try await store.create(WaitStage.record(id))
+    await store.hold("append")
+    let process = try await FakeSpawner(fallback: .init(
+      stdout: Data("out".utf8), stderr: Data("err".utf8), lingers: .seconds(60),
+    )).spawn(ProcessSpec(executable: "/bin/fake", arguments: [], environment: [:]))
+    let clock = ManualClock()
+    let run = Run(
+      id: id,
+      handle: process,
+      settler: Settler(
+        id: id,
+        records: store,
+        output: store,
+        files: MemoryLaunchFiles(),
+      ),
+      output: store,
+    )
+    await run.follow(timeout: timeout ? .seconds(5) : nil, clock: clock)
+    #expect(await eventually { await store.isHolding })
+    let stopping = Task {
+      if timeout {
+        #expect(await eventually { clock.sleeping == 1 })
+        clock.advance(by: .seconds(5))
+      } else {
+        await run.cancel()
+      }
+    }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(await store.sealCalls == 0, "the held append and queued stderr must precede seal")
+    await store.release()
+    await stopping.value
+    _ = try await run.settled()
+    #expect(await store.output.read(.stdout, of: id).bytes == Data("out".utf8))
+    #expect(await store.output.read(.stderr, of: id).bytes == Data("err".utf8))
+    #expect(await store.sealCalls == 1)
+  }
+
+  @Test(arguments: [
+    (
+      Int32(0),
+      DispatchState.succeeded,
+    ),
+    (
+      3,
+      .failed,
+    ),
+    (
+      127,
+      .failed,
+    ),
+  ])
   func `an exit status becomes the ending`(status: Int32, state: DispatchState) async throws {
     let stage = LaunchStage(script: .init(ending: .exited(status)))
     let ending = try await (stage.launch()).settled()

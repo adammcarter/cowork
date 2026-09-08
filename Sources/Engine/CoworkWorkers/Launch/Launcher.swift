@@ -49,15 +49,8 @@ public struct Launcher: Launching {
     as rowID: String,
   ) async throws(LaunchRefusal) -> any LaunchHandle {
     guard let row = configuration.clis[rowID] else { throw .noSuchRow(rowID) }
-    let record = Record(
-      id: request.id,
-      backend: rowID,
-      intent: request.intent,
-      origin: request.origin,
-      startedAt: Date(),
-    )
     do {
-      try await records.create(record)
+      try await records.create(record(request, backend: rowID))
     } catch {
       throw .unwritable(path: "record \(request.id)", reason: "\(error)")
     }
@@ -69,7 +62,12 @@ public struct Launcher: Launching {
       watching: watching,
     )
     let refusal: LaunchRefusal
+    var outputFault: OutputStoreFailure?
     do {
+      do { try await output.create(request.id) } catch {
+        outputFault = error
+        throw error
+      }
       let plan = try plan(row, request)
       let handle: any ProcessHandle
       do {
@@ -93,8 +91,21 @@ public struct Launcher: Launching {
     }
     // A refusal after the record exists ends it as failed, so nothing is left
     // running on paper. The refusal itself is what the caller gets.
-    await settler.settle(Ending(state: .failed, at: Date(), reason: "\(refusal)"))
+    await settler.settle(
+      Ending(state: .failed, at: Date(), reason: "\(refusal)"),
+      outputFault: outputFault,
+    )
     throw refusal
+  }
+
+  private func record(_ request: LaunchRequest, backend: String) -> Record {
+    Record(
+      id: request.id,
+      backend: backend,
+      intent: request.intent,
+      origin: request.origin,
+      startedAt: Date(),
+    )
   }
 
   private struct Plan {

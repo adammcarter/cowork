@@ -296,6 +296,7 @@ use_cases:
         steps:
           - "Race many independent stores on the same id; exactly one ending is accepted."
     observable_outcomes:
+      - "PID persistence takes the same per-dispatch exclusion and refuses an already-ended record without changing its PID or ending."
       - "A nonblocking flock on dispatches/.locks/<id>.lock covers each read-modify-write; contention suspends with Swift concurrency."
       - "Locks persist outside the removable record directory to avoid split lock identities. Continuation updates preserve a recorded ending."
     host_applicability:
