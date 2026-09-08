@@ -3,6 +3,8 @@ import Foundation
 /// Where what a worker writes is kept. Beside its record; live while it runs,
 /// sealed at the ending, swept when the sealed total passes its ceiling.
 public protocol OutputStoring: Sendable {
+  /// Claims an empty output ledger before a worker can touch its directory.
+  func create(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Appends bytes to one stream of a running dispatch, trimming the oldest
   /// bytes when a live ceiling is passed. Refuses a sealed dispatch.
   func append(
@@ -20,4 +22,10 @@ public protocol OutputStoring: Sendable {
   /// Removes the oldest sealed outputs until the total is within the ceiling.
   /// Answers the dispatches whose output went. Running output is never swept.
   func sweepSealed() async throws(OutputStoreFailure) -> [DispatchID]
+}
+
+public extension OutputStoring {
+  func create(_ id: DispatchID) async throws(OutputStoreFailure) {
+    try await append(Data(), to: .stdout, of: id)
+  }
 }

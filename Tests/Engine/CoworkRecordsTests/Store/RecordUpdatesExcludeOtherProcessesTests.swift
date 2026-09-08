@@ -6,8 +6,12 @@ import TestSupport
 
 @Suite("records.store.record_updates_exclude_other_processes")
 struct RecordUpdatesExcludeOtherProcessesTests {
-  @Test(arguments: [false, true])
-  func `a second process owns exclusion during record updates`(continuing: Bool) async throws {
+  @Test(arguments: [
+    "ending",
+    "continuation",
+    "pid",
+  ])
+  func `a second process owns exclusion during record updates`(mutation: String) async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
     let store: any RecordStoring = FileRecordStore(root: root.url)
@@ -28,8 +32,12 @@ struct RecordUpdatesExcludeOtherProcessesTests {
     let done = Observed<Bool>()
     let competitor: any RecordStoring = FileRecordStore(root: root.url)
     let update = Task {
-      if continuing {
+      if mutation == "continuation" {
         try? await competitor.continueWith("next", for: id)
+      } else if mutation == "pid" {
+        await #expect(throws: RecordStoreFailure.alreadyEnded(id)) {
+          try await competitor.recordProcess(123, for: id)
+        }
       } else {
         try? await competitor.end(id, with: Ending(state: .succeeded, at: Date()))
       }
@@ -45,9 +53,22 @@ struct RecordUpdatesExcludeOtherProcessesTests {
     await update.value
     #expect(helper.terminationStatus == 0)
     #expect(try await store.read(id)?.ending?.reason == "external ending")
-    if continuing {
+    if mutation == "continuation" {
       #expect(try await store.read(id)?.continuation == "next")
     }
+  }
+
+  @Test func `an ended record refuses a pid without rewriting it`() async throws {
+    let root = try TemporaryRoot()
+    let id = WaitStage.mint()
+    let store: any RecordStoring = FileRecordStore(root: root.url)
+    try await store.create(WaitStage.record(id))
+    try await store.end(id, with: Ending(state: .succeeded, at: Date()))
+    let before = try await store.read(id)
+    await #expect(throws: RecordStoreFailure.alreadyEnded(id)) {
+      try await store.recordProcess(123, for: id)
+    }
+    #expect(try await store.read(id) == before)
   }
 
   @Test func `two independent stores accept exactly one competing ending`() async throws {

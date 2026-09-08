@@ -47,7 +47,11 @@ let package = Package(
 
     .target(
       name: "CoworkWorkers",
-      dependencies: ["CoworkConfig", "CoworkRecords"],
+      dependencies: [
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkReadiness",
+      ],
       path: "Sources/Engine/CoworkWorkers",
       swiftSettings: strict,
     ),
@@ -73,11 +77,21 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    .target(name: "CoworkReadiness", path: "Sources/CoworkWire/Readiness", swiftSettings: strict),
+
     // Transport: the daemon, the socket it accepts on, and who is on the other end.
     .target(
       name: "CoworkWire",
-      dependencies: ["CoworkConfig", "CoworkRecords", "CoworkWorkers"],
+      dependencies: [
+        "CoworkConfig",
+        "CoworkRecords",
+        "CoworkWorkers",
+        "CoworkReadiness",
+      ],
       path: "Sources/CoworkWire",
+      exclude: [
+        "Readiness",
+      ],
       swiftSettings: strict,
     ),
     .testTarget(

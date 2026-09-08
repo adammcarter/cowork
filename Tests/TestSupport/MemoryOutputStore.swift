@@ -75,7 +75,7 @@ public actor MemoryOutputStore: OutputStoring {
       let (id, entry) = sealed.removeFirst()
       var emptied = entry
       emptied.bytes = [:]
-      emptied.dropped = Dictionary(uniqueKeysWithValues: WorkerStream.allCases.map { ($0, -1) })
+      emptied.dropped = [:]
       emptied.sealedBytes = 0
       kept[id] = emptied
       total -= entry.sealedBytes

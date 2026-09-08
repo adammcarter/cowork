@@ -18,6 +18,7 @@ public actor HeldStorage: RecordStoring, OutputStoring {
   }
 
   private var failedSeal = false
+  private var failedAppend: OutputStoreFailure?
 
   public init() {
     output = MemoryOutputStore(records: records)
@@ -27,9 +28,10 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     holdNext = operation
   }
 
-  public func fail(ending: Bool = false, seal: Bool = false) {
+  public func fail(ending: Bool = false, seal: Bool = false, append: OutputStoreFailure? = nil) {
     failedEnding = ending
     failedSeal = seal
+    failedAppend = append
   }
 
   public func release() {
@@ -92,6 +94,10 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     to stream: WorkerStream,
     of id: DispatchID,
   ) async throws(OutputStoreFailure) {
+    await pause("append")
+    if let failedAppend {
+      throw failedAppend
+    }
     try await output.append(bytes, to: stream, of: id)
   }
 

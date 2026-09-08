@@ -37,7 +37,7 @@ actor Settler: Settling {
     return true
   }
 
-  func settle(_ proposed: Ending) async {
+  func settle(_ proposed: Ending, outputFault: OutputStoreFailure?) async {
     guard !persisting, result == nil else { return }
     persisting = true
     let ending = reserved ?? proposed
@@ -46,6 +46,9 @@ actor Settler: Settling {
     let finished: Result<Ending, SettlementFault>
     do throws(SettlementFault) {
       let recorded = try await record(ending)
+      if let outputFault {
+        throw .output(outputFault)
+      }
       do {
         try await output.seal(id)
       } catch {

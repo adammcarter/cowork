@@ -48,7 +48,7 @@ public actor Readiness: ProcessObserving {
   private var parked: [UInt64: Parked] = [:]
   private var nextWait: UInt64 = 0
 
-  var waitingCount: Int {
+  package var waitingCount: Int {
     parked.count
   }
 

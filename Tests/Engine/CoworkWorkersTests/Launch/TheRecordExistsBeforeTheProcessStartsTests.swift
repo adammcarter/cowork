@@ -1,5 +1,7 @@
 //: @use-case:workers.launch.the_record_exists_before_the_process_starts
+import CoworkConfig
 import CoworkRecords
+import Foundation
 import Testing
 import TestSupport
 @testable import CoworkWorkers
@@ -8,6 +10,42 @@ import TestSupport
 /// left running on paper that is not running in fact.
 @Suite("workers.launch.the_record_exists_before_the_process_starts")
 struct TheRecordExistsBeforeTheProcessStartsTests {
+  @Test func `the output ledger is owned before a real worker can emit bytes`() async throws {
+    let root = try TemporaryRoot()
+    let stage = LaunchStage()
+    let ledger = root.url.appending(path: "dispatches/\(stage.id.value)/output.json")
+    var row = LaunchStage.minimalRow()
+    row.executable = "/bin/sh"
+    row.args = [
+      "-c",
+      "test -f \"$1\" || exit 42; printf 123456789012345678901234567890",
+      "ledger-test",
+      ledger.path,
+      "{task}",
+    ]
+    let store = try FileOutputStore(root: root.url, ceilings: OutputCeilings(liveBytesTotal: 20))
+    let launcher = Launcher(
+      configuration: Configuration(
+        schemaVersion: 1,
+        general: General(attachment: .attached),
+        clis: [
+          "c": row,
+        ],
+      ),
+      records: FileRecordStore(root: root.url),
+      output: store,
+      spawner: ProcessSpawner(),
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/cowork",
+      files: MemoryLaunchFiles(),
+    )
+    let ending = try await launcher.launch(stage.request(), as: "c").settled()
+    #expect(ending.state == .succeeded, "the ledger must exist at the instant spawn runs")
+    let captured = try await store.read(.stdout, of: stage.id)
+    #expect(captured.bytes.count == 20)
+    #expect(captured.droppedBytes == 10)
+  }
+
   @Test func `the record is running before spawn is called`() async throws {
     let stage = LaunchStage(script: .init(lingers: .seconds(5)))
     let handle = try await stage.launch()

@@ -1,4 +1,5 @@
 //: @use-case:records.output.output_goes_beside_a_record_and_nowhere_else
+import Darwin
 import Foundation
 import Testing
 import TestSupport
@@ -8,6 +9,38 @@ import TestSupport
 /// memory store alike.
 @Suite("records.output.output_goes_beside_a_record_and_nowhere_else")
 struct OutputGoesBesideARecordAndNowhereElseTests {
+  @Test(arguments: WorkerStream.allCases, ["symlink", "fifo", "hardlink"])
+  func `a hostile stream cannot redirect output writes`(stream: WorkerStream, kind: String)
+    async throws
+  {
+    let root = try TemporaryRoot()
+    let id = WaitStage.mint()
+    try await FileRecordStore(root: root.url).create(WaitStage.record(id))
+    let store: any OutputStoring = FileOutputStore(root: root.url)
+    try await store.create(id)
+    let target = root.url.appending(path: "dispatches/\(id.value)/\(stream.rawValue).log")
+    let victim = root.url.appending(path: "victim")
+    try Data("untouched".utf8).write(to: victim)
+    var pipe: Int32 = -1
+    if kind == "symlink" {
+      try FileManager.default.createSymbolicLink(at: target, withDestinationURL: victim)
+    } else if kind == "hardlink" {
+      try FileManager.default.linkItem(at: victim, to: target)
+    } else {
+      #expect(mkfifo(target.path, 0o600) == 0)
+      pipe = open(target.path, O_RDWR | O_NONBLOCK)
+    }
+    defer {
+      if pipe >= 0 {
+        close(pipe)
+      }
+    }
+    await #expect(throws: OutputStoreFailure.self) {
+      try await store.append(Data("hostile".utf8), to: stream, of: id)
+    }
+    #expect(try Data(contentsOf: victim) == Data("untouched".utf8))
+  }
+
   enum Adopter: CaseIterable, CustomTestStringConvertible {
     case file
     case memory
