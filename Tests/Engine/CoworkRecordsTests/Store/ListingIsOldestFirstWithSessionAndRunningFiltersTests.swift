@@ -50,6 +50,9 @@ struct ListingIsOldestFirstWithSessionAndRunningFiltersTests {
     #expect(try await store.list().map(\.intent) == ["i 0", "i 1", "i 2", "i 3"])
     #expect(try await store.list(session: "even").map(\.intent) == ["i 0", "i 2"])
     #expect(try await store.running().map(\.intent) == ["i 0", "i 1", "i 2"])
+    #expect(try await store.uncompleted().map(\.intent) == ["i 0", "i 1", "i 2", "i 3"])
+    try await store.complete(records[0].id, with: Completion(at: Date(), processObserved: true))
+    #expect(try await store.uncompleted().map(\.intent) == ["i 0", "i 1", "i 2"])
   }
 }
 

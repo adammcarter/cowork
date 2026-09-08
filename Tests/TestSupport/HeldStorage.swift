@@ -17,6 +17,17 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     failedEndings.insert(id)
   }
 
+  private var failedCompletion = false
+  private var failedFaultWrite = false
+
+  public func failCompletion(_ fails: Bool) {
+    failedCompletion = fails
+  }
+
+  public func failFaultWrite(_ fails: Bool) {
+    failedFaultWrite = fails
+  }
+
   private var failedSeal = false
   private var failedAppend: OutputStoreFailure?
 
@@ -38,6 +49,10 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     held?.resume()
     held = nil
     isHolding = false
+  }
+
+  public func checkpoint(_ operation: String) async {
+    await pause(operation)
   }
 
   private func pause(_ operation: String) async {
@@ -72,6 +87,28 @@ public actor HeldStorage: RecordStoring, OutputStoring {
     for id: DispatchID,
   ) async throws(RecordStoreFailure) {
     try await records.recordProcess(pid, startedAt: startedAt, for: id)
+  }
+
+  public func complete(
+    _ id: DispatchID, with completion: Completion,
+  ) async throws(RecordStoreFailure) {
+    await pause("complete")
+    if failedCompletion {
+      throw .unwritable(id, "completion refused")
+    }
+    try await records.complete(id, with: completion)
+  }
+
+  public func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {
+    await pause("launchFile")
+    try await records.plan(file, for: id)
+  }
+
+  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+    if failedFaultWrite {
+      throw .unwritable(id, "fault write refused")
+    }
+    try await records.fault(id, because: message)
   }
 
   public func continueWith(

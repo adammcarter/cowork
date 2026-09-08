@@ -14,9 +14,11 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
   {
     let root = MemoryRecordStore()
     let died = try DaemonStage(over: root)
-    for number in 1 ... 2 {
-      try await died.records.create(died.leftRunning(number, session: "s_gone"))
-    }
+    let inherited = try await InheritedWorkers(
+      (1 ... 2).map { died.leftRunning($0, session: "s_gone") },
+      records: died.records,
+    )
+    defer { Task { await inherited.stop() } }
     // No daemon ran them out: this is exactly what a death leaves behind.
 
     let next = try DaemonStage(over: root)
@@ -27,19 +29,19 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     #expect(await next.stop(running) == .stopped)
 
     #expect(await next.stillRunning().isEmpty)
+    #expect(try await next.records.uncompleted().isEmpty)
   }
 
   @Test func `however many daemons died in between, the first clean departure settles all of it`()
     async throws
   {
     let root = MemoryRecordStore()
-    var number = 1
-    for _ in 1 ... 3 {
-      let died = try DaemonStage(over: root)
-      try await died.records.create(died.leftRunning(number, session: "s_gone"))
-      number += 1
-      // Started, left something running, and went without a word.
-    }
+    let died = try DaemonStage(over: root)
+    let inherited = try await InheritedWorkers(
+      (1 ... 3).map { died.leftRunning($0, session: "s_gone") },
+      records: died.records,
+    )
+    defer { Task { await inherited.stop() } }
 
     let last = try DaemonStage(over: root)
     let running = last.start()
@@ -48,6 +50,7 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     #expect(await last.stop(running) == .stopped)
 
     #expect(await last.stillRunning().isEmpty)
+    #expect(try await last.records.uncompleted().isEmpty)
     #expect(try await last.records.list().count == 3)
   }
 
@@ -56,7 +59,11 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
   {
     let root = MemoryRecordStore()
     let died = try DaemonStage(over: root)
-    try await died.records.create(died.leftRunning(9, session: "s_gone"))
+    let inherited = try await InheritedWorkers(
+      [died.leftRunning(9, session: "s_gone")],
+      records: died.records,
+    )
+    defer { Task { await inherited.stop() } }
 
     let next = try DaemonStage(over: root)
     let running = next.start()
@@ -68,6 +75,7 @@ struct ADaemonThatDiedIsReconciledByTheNextTests {
     #expect(await next.stop(running) == .stopped)
 
     #expect(await next.stillRunning().isEmpty)
+    #expect(try await next.records.uncompleted().isEmpty)
     #expect(try await next.records.read(DaemonStage.id(9))?.ending?.reason == "cowork was stopped")
     #expect(try await next.records.read(DaemonStage.id(1))?.ending?.reason == "cowork was stopped")
   }

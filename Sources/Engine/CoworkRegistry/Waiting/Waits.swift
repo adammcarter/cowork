@@ -18,6 +18,7 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
   private var ranOut: [DispatchID: Int] = [:]
   private var faults: [DispatchID: SettlementFault] = [:]
   private var persisting: Set<DispatchID> = []
+  private var watching: [DispatchID: Task<Void, Never>] = [:]
 
   public init(
     records: any RecordStoring,
@@ -74,9 +75,6 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
   private func lookup(_ ticket: UInt64, bound: Duration) async {
     guard let waiting = parked[ticket] else { return }
     let id = waiting.id
-    if let fault = faults[id] {
-      return release(ticket, with: .settlementFault(fault))
-    }
     let record: Record?
     do {
       record = try await records.read(id)
@@ -85,14 +83,17 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
     }
     guard parked[ticket] != nil else { return }
     guard let record else { return release(ticket, with: .noSuchDispatch(id)) }
+    if let answer = outcome(record) {
+      return release(ticket, with: answer)
+    }
+    if bound > .zero {
+      watch(id)
+    }
     if persisting.contains(id) {
       if bound == .zero {
         expire(ticket, after: bound)
       }
       return
-    }
-    if let ending = record.ending {
-      return release(ticket, with: .ended(ending))
     }
     if let question = await questions.question(for: id) {
       return release(ticket, with: .askedItsCaller(question))
@@ -102,18 +103,60 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
     }
   }
 
+  /// Durable completion supersedes both a prior fault and an in-memory write
+  /// in progress. A fresh Registry reads the same fact as an existing one.
+  private func outcome(_ record: Record) -> Waited? {
+    if record.completion != nil, let ending = record.ending {
+      faults[record.id] = nil
+      persisting.remove(record.id)
+      return .ended(ending)
+    }
+    if let message = record.settlementFault {
+      let fault = faults[record.id]
+      return .settlementFault(fault?
+        .description == message ? fault ?? .persisted(message) : .persisted(message))
+    }
+    return faults[record.id].map(Waited.settlementFault)
+  }
+
+  /// One suspension per dispatch watches settlement by another owner. Local
+  /// notifications still wake waiters immediately; disk remains the authority.
+  private func watch(_ id: DispatchID) {
+    guard watching[id] == nil else { return }
+    watching[id] = Task {
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        await refresh(id)
+      }
+    }
+  }
+
+  private func refresh(_ id: DispatchID) async {
+    do {
+      guard let record = try await records.read(id) else {
+        return releaseAll(id, with: .noSuchDispatch(id))
+      }
+      if let answer = outcome(record) {
+        releaseAll(id, with: answer)
+      }
+    } catch { releaseAll(id, with: .recordUnreadable(error)) }
+  }
+
   public func settling(_ id: DispatchID) {
     persisting.insert(id)
   }
 
   public func settled(_ id: DispatchID, with _: Ending) async {
     do {
-      guard let ending = try await records.read(id)?.ending else {
+      guard let record = try await records.read(id), record.completion != nil,
+            let ending = record.ending
+      else {
         return faulted(
           id,
-          with: .ending(.unwritable(id, "settlement notification has no recorded ending")),
+          with: .completion(.unwritable(id, "settlement notification has no durable completion")),
         )
       }
+      faults[id] = nil
       ranOut[id] = nil
       persisting.remove(id)
       releaseAll(id, with: .ended(ending))
@@ -147,6 +190,10 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
   }
 
   private func release(_ ticket: UInt64, with answer: Waited) {
-    parked.removeValue(forKey: ticket)?.continuation.resume(returning: answer)
+    guard let waiting = parked.removeValue(forKey: ticket) else { return }
+    if !parked.values.contains(where: { $0.id == waiting.id }) {
+      watching.removeValue(forKey: waiting.id)?.cancel()
+    }
+    waiting.continuation.resume(returning: answer)
   }
 }

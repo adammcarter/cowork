@@ -15,10 +15,13 @@ actor AdoptedLaunch: LaunchHandle {
   private let birth: ProcessStartTime?
   private let waiter = Waiter()
   private var observation: Task<Void, Never>?
+  private var finalization: Task<Void, Never>?
   private var cancellation: Task<Void, Never>?
   private var exited = false
   private var cancelling = false
   private var identityLost = false
+  private var observationEnding: Ending?
+  private var processObserved = false
 
   init(
     record: Record,
@@ -46,8 +49,20 @@ actor AdoptedLaunch: LaunchHandle {
 
   func settled() async throws(SettlementFault) -> Ending {
     follow()
-    await observation?.value
-    await cancellation?.value
+    if finalization == nil {
+      finalization = Task {
+        await observation?.value
+        await cancellation?.value
+        if let ending = observationEnding {
+          await settlement.settle(
+            ending,
+            processObserved: processObserved,
+            notes: processObserved ? [] :
+              ["process exit could not be verified; no signal authority"],
+          )
+        }
+      }
+    }
     return try await settlement.settled()
   }
 
@@ -59,6 +74,17 @@ actor AdoptedLaunch: LaunchHandle {
     follow()
     guard !exited else { return }
     let task = Task {
+      do throws(SettlementFault) {
+        guard try await settlement.decide(Ending(
+          state: .cancelled,
+          at: Date(),
+          reason: "cancelled",
+        ))
+        else { return }
+      } catch {
+        await settlement.fail(error)
+        return
+      }
       guard let birth, await identifying.startTime(of: pid) == birth else {
         await abandonIdentity()
         return
@@ -117,7 +143,10 @@ actor AdoptedLaunch: LaunchHandle {
         Ending(state: .orphaned, at: Date(), reason: "could not observe adopted pid \(pid)")
       }
     }
-    await settlement.settle(ending)
+    if case .exited = ready, !identityLost {
+      processObserved = true
+    }
+    observationEnding = ending
   }
 
   private func outcome(_ status: Int32?) -> Ending {

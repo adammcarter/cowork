@@ -19,6 +19,9 @@ actor HeldFile: LockHolding {
   func release() {
     guard !released else { return }
     released = true
+    // A fork can temporarily inherit this open-file description before exec.
+    // Explicitly surrender custody even while that duplicate still exists.
+    _ = flock(descriptor, LOCK_UN)
     close(descriptor)
   }
 }

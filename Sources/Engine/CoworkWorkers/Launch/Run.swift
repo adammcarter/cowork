@@ -12,6 +12,7 @@ actor Run: LaunchHandle {
   private var timer: Task<Void, Never>?
   private var stopping: Task<Void, Never>?
   private var outputFault: OutputStoreFailure?
+  private var stopFailed = false
 
   init(id: DispatchID, handle: any ProcessHandle, settler: Settler, output: any OutputStoring) {
     self.id = id
@@ -84,19 +85,25 @@ actor Run: LaunchHandle {
     } else {
       // Install the join before the first suspension, including reservation.
       let stopping = Task {
-        guard await settler.reserve(ending) else { return }
-        await handle.stop(gracePeriod: .seconds(2))
+        do throws(SettlementFault) {
+          guard try await settler.decide(ending) else { return }
+          await handle.stop(gracePeriod: .seconds(2))
+        } catch {
+          stopFailed = true
+          await settler.fail(error)
+        }
       }
       self.stopping = stopping
       await stopping.value
     }
+    guard !stopFailed else { return }
     await follower?.value
     await settler.settle(ending, outputFault: outputFault)
   }
 
   func settled() async throws(SettlementFault) -> Ending {
-    await follower?.value
-    await stopping?.value
-    return try await settler.settled()
+    // The settlement gate itself joins the consumer and signal path; a failed
+    // decision write must still be answerable while the worker remains live.
+    try await settler.settled()
   }
 }

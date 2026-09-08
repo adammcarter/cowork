@@ -255,14 +255,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.launch.a_cancel_stops_the_worker_and_says_so
-    title: "Cancelling a running launch stops the worker and ends the record as cancelled, not failed"
+    title: "Cancellation persists its cause, stops the worker and completes settlement"
     lifecycle: active
     value_tier: critical
     journey_role: failure
     usage_frequency: common
     tags: [decided, workers, launch, cancel]
     actor: "Cowork, starting a worker for a dispatch"
-    intent: "Put the pure pieces together and run a worker, recording it as it goes, so nothing is ever left running on paper that is not running in fact."
+    intent: "Keep the first chosen outcome and discharge cancellation obligations before announcing completion."
     preconditions:
       - "A loaded row, a request, a record store, an output store and a spawner."
     trigger: "A dispatch is launched."
@@ -274,10 +274,11 @@ use_cases:
       - id: workers.launch.a_cancel_stops_the_worker_and_says_so.edge
         kind: steps
         steps:
-          - "Cancel a worker that has already ended."
+          - "An ending without completion is unfinished; cancellation after completed settlement changes nothing. An earlier durable outcome remains authoritative."
     observable_outcomes:
-      - "The worker is stopped; the ending is cancelled."
-      - "Cancelling after an ending changes nothing."
+      - "A cancellation decision is durable before the signal that provokes exit."
+      - "Stopping and output consumption finish before sealing, launch-file cleanup and completion."
+      - "A completed dispatch keeps its ending and receives no new stop; a settlement fault never invents completion."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -517,6 +518,84 @@ use_cases:
     observable_outcomes:
       - "Reserve the first stop cause before awaiting stop; the induced exit cannot replace cancelled or timedOut. An already settled exit remains unchanged."
       - "Concurrent cancel and settled calls join the in-flight process-group stop; the watcher receives no settlement until stop completes."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.launch.completion_follows_every_settlement_obligation
+    title: "Completion follows durable ending, output seal and launch-file cleanup"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Completion follows durable ending, output seal and launch-file cleanup"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: workers.launch.completion_follows_every_settlement_obligation.golden
+        kind: steps
+        steps:
+          - "Hold sealing, then finish settlement and inspect the completed record."
+      - id: workers.launch.completion_follows_every_settlement_obligation.bad
+        kind: steps
+        steps:
+          - "Ending, seal, cleanup and completion-write faults leave completion absent and persist the fault when possible."
+      - id: workers.launch.completion_follows_every_settlement_obligation.edge
+        kind: steps
+        steps:
+          - "Retry an existing seal by reapplying stream permissions before completion, including legacy seal-before-permissions history. A failed fault write leaves completion absent. A pre-spawn refusal records that no process was launched."
+    observable_outcomes:
+      - "Completion is never published before cleanup; every settlement failure remains durable or uncompleted."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: workers.launch.launch_file_cleanup_survives_its_writer
+    title: "Launch-file cleanup survives the writer and preserves replacement files"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Launch-file cleanup survives the writer and preserves replacement files"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: workers.launch.launch_file_cleanup_survives_its_writer.golden
+        kind: steps
+        steps:
+          - "Persist the manifest before writing each file; a fresh writer cleans the original."
+      - id: workers.launch.launch_file_cleanup_survives_its_writer.bad
+        kind: steps
+        steps:
+          - "Refuse a manifest write before materializing a file; cleanup errors refuse settlement."
+      - id: workers.launch.launch_file_cleanup_survives_its_writer.edge
+        kind: steps
+        steps:
+          - "Missing files are already cleaned; replacement files, symlinks and redirected ancestors are retained and reported by a successor. The live writer uses its held directory descriptor to clean its original after an ancestor rename."
+    observable_outcomes:
+      - "Recovery uses durable ownership evidence; legacy missing manifests remain explicitly unproven."
     host_applicability:
       - host_surface: claude.cli
         supported: true

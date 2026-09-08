@@ -10,10 +10,12 @@ public actor FileRecordStore: RecordStoring {
   private let encoder: JSONEncoder
   private let decoder: JSONDecoder
   private let exclusion: any DispatchExcluding
+  private let custody: any DispatchExcluding
 
   public init(root: URL) {
     self.root = root
     exclusion = FileDispatchExclusion(root: root)
+    custody = FileDispatchCustody(root: root)
     encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = RecordDates.encoding
@@ -86,6 +88,37 @@ public actor FileRecordStore: RecordStoring {
     try write(record)
   }
 
+  public func complete(
+    _ id: DispatchID, with completion: Completion,
+  ) async throws(RecordStoreFailure) {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.ending != nil else { throw .stillRunning(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    record.completion = completion
+    record.settlementFault = nil
+    try write(record)
+  }
+
+  public func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.ending == nil else { throw .alreadyEnded(id) }
+    record.launchFiles = (record.launchFiles ?? []) + [file]
+    try write(record)
+  }
+
+  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+    let held = try await exclusion.take(id)
+    defer { held.release() }
+    guard var record = try snapshot(id) else { throw .notFound(id) }
+    guard record.completion == nil else { throw .alreadyCompleted(id) }
+    record.settlementFault = message
+    try write(record)
+  }
+
   public func continueWith(
     _ continuation: String,
     for id: DispatchID,
@@ -140,10 +173,13 @@ public actor FileRecordStore: RecordStoring {
   }
 
   public func remove(_ id: DispatchID) async throws(RecordStoreFailure) {
+    let claim = try await custody.take(id)
+    defer { claim.release() }
     let held = try await exclusion.take(id)
     defer { held.release() }
     guard let record = try snapshot(id) else { throw .notFound(id) }
     guard record.ending != nil else { throw .stillRunning(id) }
+    guard record.completion != nil else { throw .uncompleted(id) }
     do {
       try FileManager.default.removeItem(at: directory(id))
     } catch {

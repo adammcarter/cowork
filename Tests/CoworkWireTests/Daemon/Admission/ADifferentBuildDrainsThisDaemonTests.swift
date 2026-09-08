@@ -67,9 +67,11 @@ struct ADifferentBuildDrainsThisDaemonTests {
 
   @Test func `the session is told what is left to finish`() async throws {
     let stage = try DaemonStage(naming: NamedBuilds([DaemonStage.ownPath: "sha-the-new-install"]))
-    for number in 1 ... 3 {
-      try await stage.records.create(stage.leftRunning(number))
-    }
+    let inherited = try await InheritedWorkers(
+      (1 ... 3).map { stage.leftRunning($0) },
+      records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
 
@@ -86,9 +88,11 @@ struct ADifferentBuildDrainsThisDaemonTests {
     async throws
   {
     let stage = try DaemonStage()
-    for number in 1 ... 3 {
-      try await stage.records.create(stage.leftRunning(number))
-    }
+    let inherited = try await InheritedWorkers(
+      (1 ... 3).map { stage.leftRunning($0) },
+      records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
 

@@ -14,9 +14,12 @@ struct UnreadableRecordsDoNotHideSurvivorsTests {
     let stage = try DaemonStage()
     let root = stage.root.url.appending(path: "records")
     let store = FileRecordStore(root: root)
-    for number in 1 ... 3 {
-      try await store.create(stage.leftRunning(number))
-    }
+    let inherited = try await InheritedWorkers(
+      [stage.leftRunning(1), stage.leftRunning(3)],
+      records: store,
+    )
+    defer { Task { await inherited.stop() } }
+    try await store.create(stage.leftRunning(2))
     let bad = DaemonStage.id(2)
     let file = root.appending(path: "dispatches/\(bad.value)/record.json")
     if unreadable {
@@ -27,7 +30,12 @@ struct UnreadableRecordsDoNotHideSurvivorsTests {
     }
     let expected = [DaemonStage.id(1), DaemonStage.id(3)]
     #expect(try await store.running().map(\.id) == expected)
-    let rig = DaemonRig(stage: stage, recordsPath: root.path(), records: store)
+    let rig = DaemonRig(
+      stage: stage,
+      recordsPath: root.path(),
+      records: store,
+      output: FileOutputStore(root: root),
+    )
     let (task, _) = rig.start()
     let session = await rig.attach()
     #expect(await eventually { await session.greeting != nil })

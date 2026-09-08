@@ -29,9 +29,10 @@ struct TheAgeSweepRunsOnceAtStartupTests {
 
   @Test func `a record still running is never swept, whatever its age`() async throws {
     let stage = try DaemonStage(keeping: .seconds(60))
-    try await stage.records.create(
+    let inherited = try await InheritedWorkers([
       stage.leftRunning(1, startedAt: Date(timeIntervalSince1970: 0)),
-    )
+    ], records: stage.records)
+    defer { Task { await inherited.stop() } }
 
     let running = stage.start()
     #expect(await eventually { await stage.journal.noted("accept") })
@@ -90,6 +91,10 @@ private extension DaemonStage {
     try await records.end(
       DaemonStage.id(number),
       with: Ending(state: .succeeded, at: now.addingTimeInterval(-seconds), exitStatus: 0),
+    )
+    try await records.complete(
+      DaemonStage.id(number),
+      with: Completion(at: now.addingTimeInterval(-seconds), processObserved: true),
     )
   }
 }

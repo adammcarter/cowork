@@ -8,7 +8,7 @@ import TestSupport
 @Suite("daemon.inheritance.skipped_claims_are_retried")
 struct SkippedClaimsAreRetriedTests {
   @Test(arguments: [false, true])
-  func `the watch recovers a released claim only if its latest record is running`(
+  func `the watch recovers a released claim until its latest record is durably completed`(
     _ ended: Bool,
   ) async throws {
     let stage = try DaemonStage()
@@ -30,12 +30,21 @@ struct SkippedClaimsAreRetriedTests {
     await predecessor.release()
     stage.clock.advance(by: .seconds(1))
     #expect(await eventually { stage.clock.sleeping > 0 })
-    #expect(await rig.daemon.attachments.liveCount == (ended ? 0 : 1))
+    #expect(await turning(stage.clock, until: {
+      await (try? stage.records.read(id))?.completion != nil
+    }))
+    #expect(await rig.daemon.attachments.liveCount == 0)
     let again = await rig.attach()
     #expect(await eventually { await again.greeting != nil })
-    #expect(await again.greeting == .serving(notes: [], resuming: ended ? [] : [id]))
+    if case let .serving(notes, resuming) = await again.greeting {
+      #expect(resuming.isEmpty)
+      #expect(notes.contains { $0.contains(id.value) && $0.contains("unproven") })
+    } else {
+      Issue.record("reconciled legacy work is named in the greeting")
+    }
     await rig.stop(task)
-    #expect(try await stage.records.read(id)?.ending != nil)
+    #expect(try await stage.records.read(id)?.ending?.state == (ended ? .succeeded : .lost))
+    #expect(try await stage.records.read(id)?.completion?.processObserved == false)
   }
 }
 

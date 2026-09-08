@@ -22,7 +22,13 @@ struct LostLaunch: LaunchHandle {
   func cancel() {}
 
   func settled() async throws(SettlementFault) -> Ending {
-    await settlement.settle(ending)
+    await settlement.settle(
+      ending,
+      processObserved: false,
+      notes: [
+        "process identity unproven; exit or stop could not be verified; no process signalled",
+      ],
+    )
     return try await settlement.settled()
   }
 }

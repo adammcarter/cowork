@@ -32,6 +32,7 @@ public struct WaitStage: Sendable {
   /// change underneath them.
   public func settle(_ id: DispatchID, _ ending: Ending) async {
     try? await records.end(id, with: ending)
+    try? await records.complete(id, with: Completion(at: ending.at, processObserved: true))
     await waits.settled(id, with: ending)
   }
 

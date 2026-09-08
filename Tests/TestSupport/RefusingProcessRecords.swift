@@ -18,6 +18,20 @@ public struct RefusingProcessRecords: RecordStoring {
     try await records.end(id, with: ending)
   }
 
+  public func complete(
+    _ id: DispatchID, with completion: Completion,
+  ) async throws(RecordStoreFailure) {
+    try await records.complete(id, with: completion)
+  }
+
+  public func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure) {
+    try await records.plan(file, for: id)
+  }
+
+  public func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure) {
+    try await records.fault(id, because: message)
+  }
+
   public func continueWith(_ value: String, for id: DispatchID) async throws(RecordStoreFailure) {
     try await records.continueWith(value, for: id)
   }

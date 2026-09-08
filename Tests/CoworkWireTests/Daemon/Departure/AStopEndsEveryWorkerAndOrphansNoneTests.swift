@@ -46,7 +46,11 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
     }
     let watcher = Self.watching(adopter)
     let stage = try DaemonStage(signals: watcher)
-    try await stage.records.create(stage.leftRunning(9, session: "s_inherited"))
+    let inherited = try await InheritedWorkers(
+      [stage.leftRunning(9, session: "s_inherited")],
+      records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let (running, departed) = stage.startWatched()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     for number in 1 ... 3 {
@@ -60,6 +64,7 @@ struct AStopEndsEveryWorkerAndOrphansNoneTests {
 
     #expect(await running.value == .stopped)
     #expect(await stage.stillRunning().isEmpty, "nothing orphaned")
+    #expect(try await stage.records.uncompleted().isEmpty)
     #expect(await stage.acceptor.releases >= 1, "the way in goes first")
     for index in 0 ..< 3 {
       #expect(await stage.spawner.handles[index].stopped, "worker \(index) was signalled")

@@ -3,7 +3,7 @@ feature:
   id: records.model
   name: "What cowork remembers about a dispatch"
   summary: >-
-    A dispatch id is a closed grammar because it becomes a directory name and a word in a shell command. Running is the only state with a future.
+    A dispatch id is a closed grammar because it becomes a directory name and a word in a shell command. An ending fixes the outcome; a separate durable completion records discharged lifecycle obligations.
 metadata:
   owner: cowork
   lifecycle: active
@@ -80,14 +80,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: records.model.running_is_the_only_state_with_a_future
-    title: "Running may become any ending; an ending may become nothing"
+    title: "An ending fixes the outcome; completion fixes the lifecycle"
     lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
     tags: [decided]
     actor: "Cowork, minting and reading ids"
-    intent: "Never move a record past its ending."
+    intent: "Keep outcome transitions final without inferring that custody and settlement are finished."
     preconditions:
       - "The state set exists."
     trigger: "A transition is asked for."
@@ -100,10 +100,14 @@ use_cases:
         kind: steps
         steps:
           - "An ending to any state; running to running."
+      - id: records.model.running_is_the_only_state_with_a_future.edge
+        kind: steps
+        steps:
+          - "A cancelled or succeeded record without completion still owes settlement; legacy records never acquire completion on decode."
     observable_outcomes:
-      - "Running is the one state that is not an ending."
-      - "Running may become each ending and not running; every ending may become nothing."
-      - "States are spelled in lower snake case on disk."
+      - "Running may become each ending; an ending cannot change to another state."
+      - "A chosen ending is independent of the optional durable completion fact."
+      - "States retain their lower snake case disk spellings."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -145,6 +149,41 @@ use_cases:
       - "Legacy records with a pid but no process start still decode as unproven."
       - "RecordDescribing exposes the optional worker pid; old records remain readable."
       - "The launcher persists the process handle pid before returning a launch handle; a refused persistence leaves no process alive."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: records.model.completion_survives_a_round_trip
+    title: "Completion is durable and separate from the chosen ending"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, regression]
+    actor: "Cowork and its successor"
+    intent: "Completion is durable and separate from the chosen ending"
+    preconditions:
+      - "The dispatch stores and lifecycle seams are available."
+    trigger: "Settlement or recovery crosses the named boundary."
+    scenarios:
+      - id: records.model.completion_survives_a_round_trip.golden
+        kind: steps
+        steps:
+          - "Round-trip the completion date, process evidence and unknown notes through JSON and disk."
+      - id: records.model.completion_survives_a_round_trip.edge
+        kind: steps
+        steps:
+          - "An ended legacy JSON record lacking completion decodes unproven; empty and unicode notes survive."
+    observable_outcomes:
+      - "An ending without completion retains unfinished obligations; no decode invents completion."
     host_applicability:
       - host_surface: claude.cli
         supported: true

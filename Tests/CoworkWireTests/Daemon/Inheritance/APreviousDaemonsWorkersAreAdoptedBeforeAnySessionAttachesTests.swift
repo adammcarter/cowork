@@ -14,10 +14,13 @@ struct APreviousDaemonsWorkersAreAdoptedBeforeAnySessionAttachesTests {
     async throws
   {
     let stage = try DaemonStage()
-    for number in 1 ... 3 {
-      try await stage.records.create(stage.leftRunning(number, session: "s_one"))
-    }
-    try await stage.records.create(stage.leftRunning(4, session: "s_other"))
+    let inherited = try await InheritedWorkers(
+      (1 ... 3).map { stage.leftRunning($0, session: "s_one") } + [stage.leftRunning(
+        4,
+        session: "s_other",
+      )], records: stage.records,
+    )
+    defer { Task { await inherited.stop() } }
 
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 4 })
@@ -29,7 +32,8 @@ struct APreviousDaemonsWorkersAreAdoptedBeforeAnySessionAttachesTests {
 
   @Test func `adoption is finished before the way in is even asked for`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1))
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
     let running = stage.start()
     let session = await stage.attach(stage.hello(session: "s_one"))
     #expect(await eventually { await session.greeting != nil })
@@ -41,14 +45,19 @@ struct APreviousDaemonsWorkersAreAdoptedBeforeAnySessionAttachesTests {
     await stage.stop(running)
   }
 
-  @Test func `records that already ended are not adopted`() async throws {
+  @Test func `records with durable completion are not adopted`() async throws {
     let stage = try DaemonStage()
-    try await stage.records.create(stage.leftRunning(1))
+    let inherited = try await InheritedWorkers([stage.leftRunning(1)], records: stage.records)
+    defer { Task { await inherited.stop() } }
     try await stage.records.create(stage.leftRunning(2))
     try await stage.records.end(
       DaemonStage.id(2), with: Ending(state: .succeeded, at: Date(), exitStatus: 0),
     )
 
+    try await stage.records.complete(
+      DaemonStage.id(2),
+      with: Completion(at: Date(), processObserved: true),
+    )
     let running = stage.start()
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
 
@@ -67,16 +76,18 @@ struct APreviousDaemonsWorkersAreAdoptedBeforeAnySessionAttachesTests {
     await stage.stop(running)
   }
 
-  @Test func `fifty left running are fifty adopted`() async throws {
+  @Test func `fifty unproven legacy records are fifty reconciled`() async throws {
     let stage = try DaemonStage()
     for number in 1 ... 50 {
       try await stage.records.create(stage.leftRunning(number))
     }
 
     let running = stage.start()
-    #expect(await eventually { await stage.daemon.attachments.liveCount == 50 })
-
-    #expect(await stage.daemon.attachments.live(for: "s_one").count == 50)
+    #expect(await eventually { await stage.journal.noted("accept") })
+    #expect(try await stage.records.uncompleted().isEmpty)
+    #expect(try await stage.records.list().count == 50)
+    #expect(try await stage.records.list().allSatisfy { $0.completion?.processObserved == false })
+    #expect(await stage.daemon.attachments.live(for: "s_one").isEmpty)
     await stage.stop(running)
   }
 }

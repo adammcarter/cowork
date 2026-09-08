@@ -5,11 +5,17 @@ import CoworkRecords
 public enum SettlementFault: Error, Equatable, Sendable, CustomStringConvertible {
   case ending(RecordStoreFailure)
   case output(OutputStoreFailure)
+  case completion(RecordStoreFailure)
+  case cleanup(String)
+  case persisted(String)
 
   public var description: String {
     switch self {
     case let .ending(failure): "ending could not be recorded: \(failure)"
     case let .output(failure): "output could not be completed: \(failure)"
+    case let .cleanup(message): "launch files could not be cleaned: \(message)"
+    case let .persisted(message): message
+    case let .completion(failure): "completion could not be recorded: \(failure)"
     }
   }
 }

@@ -18,7 +18,7 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
     "directory",
     "ancestor",
   ])
-  func `cleanup only removes the regular file this launch wrote`(change: String) throws {
+  func `cleanup only removes the regular file this launch wrote`(change: String) async throws {
     let root = try TemporaryRoot()
     let id = WaitStage.mint()
     let target = root.url.appending(path: "workspace/mcp.json")
@@ -28,8 +28,10 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
       withIntermediateDirectories: true,
     )
     try Data("victim".utf8).write(to: victim)
-    let writer: any LaunchFileWriting = LaunchFileWriter()
-    try writer.write("ours", to: target.path, for: id)
+    let records = MemoryRecordStore()
+    try await records.create(WaitStage.record(id))
+    let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
+    try await writer.write("ours", to: target.path, for: id)
     switch change {
     case "replacement":
       try Data("replacement".utf8).write(to: target, options: .atomic)
@@ -49,11 +51,15 @@ struct AServersFileIsWrittenBeforeLaunchAndGoneAtSettlementTests {
       )
     default: break
     }
-    writer.removeAll(for: id)
+    _ = try await writer.removeAll(for: id)
     #expect(FileManager.default.fileExists(atPath: target.path) == (change != "original"))
     #expect(try Data(contentsOf: victim) == Data("victim".utf8))
     if change == "replacement" {
       #expect(try Data(contentsOf: target) == Data("replacement".utf8))
+    }
+    if change == "ancestor" {
+      let original = root.url.appending(path: "old/mcp.json")
+      #expect(!FileManager.default.fileExists(atPath: original.path))
     }
   }
 

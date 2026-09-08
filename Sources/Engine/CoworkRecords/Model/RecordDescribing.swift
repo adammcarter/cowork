@@ -16,6 +16,7 @@ public protocol RecordDescribing: Sendable {
   var processStartTime: ProcessStartTime? { get }
   var continuation: String? { get }
   var ending: Ending? { get }
+  var completion: Completion? { get }
 }
 
 public extension RecordDescribing {

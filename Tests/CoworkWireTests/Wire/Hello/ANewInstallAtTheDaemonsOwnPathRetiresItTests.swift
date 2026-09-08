@@ -58,9 +58,11 @@ struct ANewInstallAtTheDaemonsOwnPathRetiresItTests {
     async throws
   {
     let serving = try Serving()
-    for number in 1 ... 2 {
-      try await serving.stage.records.create(serving.stage.leftRunning(number))
-    }
+    let inherited = try await InheritedWorkers(
+      (1 ... 2).map { serving.stage.leftRunning($0) },
+      records: serving.stage.records,
+    )
+    defer { Task { await inherited.stop() } }
     let running = serving.stage.start()
     #expect(await eventually { await serving.stage.daemon.attachments.liveCount == 2 })
     let caller = try await Caller.waitingFor(serving.address)

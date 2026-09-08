@@ -2,7 +2,7 @@ import CoworkRecords
 import Foundation
 
 /// The one gate every settlement goes through. The first ending wins; the
-/// record is ended, then the output sealed, then the launch\'s files removed.
+/// record is ended, output finalized, launch files reconciled, then completion written.
 actor Settler: Settling {
   private let id: DispatchID
   private let records: any RecordStoring
@@ -12,6 +12,7 @@ actor Settler: Settling {
   /// announces its outcome only after both stores and cleanup have finished.
   private let watching: (any SettlementWatching)?
   private var reserved: Ending?
+  private var durable: Ending?
   private var persisting = false
   private var result: Result<Ending, SettlementFault>?
   private var waiters: [CheckedContinuation<Result<Ending, SettlementFault>, Never>] = []
@@ -37,7 +38,26 @@ actor Settler: Settling {
     return true
   }
 
-  func settle(_ proposed: Ending, outputFault: OutputStoreFailure?) async {
+  func decide(_ ending: Ending) async throws(SettlementFault) -> Bool {
+    guard reserve(ending) else { return false }
+    let chosen = try await record(ending)
+    reserved = chosen
+    return chosen.state == .cancelled || chosen.state == .timedOut
+  }
+
+  func fail(_ fault: SettlementFault) async {
+    guard !persisting, result == nil else { return }
+    persisting = true
+    try? await records.fault(id, because: fault.description)
+    await publish(.failure(fault))
+  }
+
+  func settle(
+    _ proposed: Ending,
+    outputFault: OutputStoreFailure? = nil,
+    processObserved: Bool = true,
+    notes: [String] = [],
+  ) async {
     guard !persisting, result == nil else { return }
     persisting = true
     let ending = reserved ?? proposed
@@ -50,15 +70,33 @@ actor Settler: Settling {
         throw .output(outputFault)
       }
       do {
-        try await output.seal(id)
+        try await output.finalize(id)
       } catch {
         throw SettlementFault.output(error)
       }
+      let cleanupNotes: [String]
+      do { cleanupNotes = try await files.removeAll(for: id) } catch {
+        throw SettlementFault.cleanup("\(error)")
+      }
+      do {
+        try await records.complete(
+          id,
+          with: Completion(
+            at: Date(),
+            processObserved: processObserved,
+            notes: notes + cleanupNotes,
+          ),
+        )
+      } catch { throw SettlementFault.completion(error) }
       finished = .success(recorded)
     } catch {
+      try? await records.fault(id, because: error.description)
       finished = .failure(error)
     }
-    files.removeAll(for: id)
+    await publish(finished)
+  }
+
+  private func publish(_ finished: Result<Ending, SettlementFault>) async {
     result = finished
     let waiting = waiters
     waiters = []
@@ -80,8 +118,12 @@ actor Settler: Settling {
   }
 
   private func record(_ ending: Ending) async throws(SettlementFault) -> Ending {
+    if let durable {
+      return durable
+    }
     do {
       try await records.end(id, with: ending)
+      durable = ending
       return ending
     } catch RecordStoreFailure.alreadyEnded {
       // The daemon may have claimed its own ending before signalling. Its
@@ -90,6 +132,7 @@ actor Settler: Settling {
         guard let held = try await records.read(id)?.ending else {
           throw RecordStoreFailure.unreadable(id, "an already-ended record has no ending")
         }
+        durable = held
         return held
       } catch { throw .ending(error) }
     } catch { throw .ending(error) }

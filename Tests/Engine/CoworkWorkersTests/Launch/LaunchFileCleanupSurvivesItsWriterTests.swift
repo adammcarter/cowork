@@ -1,0 +1,72 @@
+//: @use-case:workers.launch.launch_file_cleanup_survives_its_writer
+import CoworkRecords
+import Foundation
+import Testing
+import TestSupport
+@testable import CoworkWorkers
+
+@Suite("workers.launch.launch_file_cleanup_survives_its_writer")
+struct LaunchFileCleanupSurvivesItsWriterTests {
+  @Test(arguments: ["original", "missing", "replacement", "symlink", "ancestor"])
+  func `fresh writer`(change: String) async throws {
+    let root = try TemporaryRoot()
+    let records: any RecordStoring = FileRecordStore(root: root.url)
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    let target = root.url.appending(path: "workspace/config.json")
+    let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
+    try await writer.write("ours", to: target.path, for: id)
+    let manifest = try #require(try await records.read(id)?.launchFiles)
+    #expect(manifest.count == 1)
+    #expect(manifest.first?.path == target.path)
+    switch change {
+    case "missing": try FileManager.default.removeItem(at: target)
+    case "replacement": try Data("replacement".utf8).write(to: target, options: .atomic)
+    case "symlink":
+      try FileManager.default.removeItem(at: target)
+      try FileManager.default.createSymbolicLink(
+        atPath: target.path,
+        withDestinationPath: "/dev/null",
+      )
+    case "ancestor":
+      try FileManager.default.moveItem(
+        at: target.deletingLastPathComponent(),
+        to: root.url.appending(path: "old"),
+      )
+      try FileManager.default.createDirectory(
+        at: target.deletingLastPathComponent(),
+        withIntermediateDirectories: false,
+      )
+      try Data("replacement".utf8).write(to: target)
+    default: break
+    }
+    let fresh: any LaunchFileWriting = LaunchFileWriter(records: FileRecordStore(root: root.url))
+    let notes = try await fresh.removeAll(for: id)
+    if change == "original" || change == "missing" {
+      #expect(notes.isEmpty)
+      #expect(!FileManager.default.fileExists(atPath: target.path))
+    } else {
+      #expect(!notes.isEmpty)
+      #expect(FileManager.default.fileExists(atPath: target.path))
+    }
+  }
+
+  @Test func `manifest precedes materialization`() async throws {
+    let root = try TemporaryRoot()
+    let records = HeldStorage()
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    await records.hold("launchFile")
+    let target = root.url.appending(path: "config.json")
+    let writer: any LaunchFileWriting = LaunchFileWriter(records: records)
+    let writing = Task { try await writer.write("ours", to: target.path, for: id) }
+    #expect(await eventually { await records.isHolding })
+    #expect(!FileManager.default.fileExists(atPath: target.path))
+    await records.release()
+    try await writing.value
+    #expect(await records.records.read(id)?.launchFiles?.count == 1)
+    _ = try await writer.removeAll(for: id)
+  }
+}
+
+//: @use-case:end workers.launch.launch_file_cleanup_survives_its_writer

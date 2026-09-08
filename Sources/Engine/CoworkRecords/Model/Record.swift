@@ -11,6 +11,9 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public var processStartTime: ProcessStartTime?
   public var continuation: String?
   public var ending: Ending?
+  public var completion: Completion?
+  public var launchFiles: [LaunchFile]?
+  public var settlementFault: String?
 
   public init(
     id: DispatchID,
@@ -22,6 +25,9 @@ public struct Record: RecordDescribing, Equatable, Codable {
     processStartTime: ProcessStartTime? = nil,
     continuation: String? = nil,
     ending: Ending? = nil,
+    completion: Completion? = nil,
+    launchFiles: [LaunchFile]? = nil,
+    settlementFault: String? = nil,
   ) {
     self.id = id
     self.backend = backend
@@ -32,5 +38,8 @@ public struct Record: RecordDescribing, Equatable, Codable {
     self.processStartTime = processStartTime
     self.continuation = continuation
     self.ending = ending
+    self.completion = completion
+    self.launchFiles = launchFiles
+    self.settlementFault = settlementFault
   }
 }

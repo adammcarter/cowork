@@ -92,14 +92,14 @@ use_cases:
       mode: none
 
   - id: registry.waiting.a_dispatch_that_has_already_ended_answers_at_once
-    title: "A dispatch that has already ended answers at once"
+    title: "A dispatch with durable completion answers immediately with its chosen ending"
     lifecycle: active
     value_tier: core
     journey_role: golden
     usage_frequency: common
     tags: [decided, registry, waiting]
     actor: "A caller coming back to work it started earlier"
-    intent: "Collect a result I already have without waiting for anything."
+    intent: "Make persisted completion the authority for an immediate result, including in a fresh Registry."
     preconditions:
       - "A dispatch that has already settled."
     trigger: "A wait is asked for on it."
@@ -111,11 +111,11 @@ use_cases:
       - id: registry.waiting.a_dispatch_that_has_already_ended_answers_at_once.edge
         kind: steps
         steps:
-          - "Waiting on an ended dispatch many times over answers the same way every time and parks nobody."
-          - "A bound of any size, including zero, makes no difference: nothing about an ended dispatch will ever change."
+          - "Ended-but-uncompleted work stays pending until its bound or completion; persisted settlement faults survive a fresh Registry and completion supersedes stale cached faults."
     observable_outcomes:
-      - "The wait returns with the ending without suspending on the clock: no sleeper is registered on it."
-      - "Nothing is parked, so an ended dispatch cannot accumulate waiters."
+      - "Only a record with both ending and completion answers ended immediately."
+      - "An ended record without completion remains pending and a later disk completion wakes parked waits without a local callback."
+      - "Persisted faults are returned as settlement faults; the first ending remains the final result after completion."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -364,14 +364,14 @@ use_cases:
       mode: none
 
   - id: registry.waiting.settlement_faults_never_invent_endings
-    title: "Settlement faults never invent endings"
+    title: "Settlement faults survive Registry replacement without inventing completion"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, regression, storage]
     actor: "Cowork and callers sharing durable dispatch state"
-    intent: "Settlement faults never invent endings."
+    intent: "A failed persistence step cannot become an ended answer merely because the Registry was replaced."
     preconditions:
       - "The corresponding store, waiter or worker is configured."
     trigger: "The operation races or encounters the named fault."
@@ -387,7 +387,7 @@ use_cases:
       - id: registry.waiting.settlement_faults_never_invent_endings.edge
         kind: steps
         steps:
-          - "A launcher storage fault releases existing and subsequent waits with the same fault, without inventing a ledger ending."
+          - "Persist a seal fault on disk, create a fresh Registry, then complete through a successor: the fault survives replacement and durable completion supersedes both persisted and cached faults."
     observable_outcomes:
       - "Waited distinguishes a settlement fault from an ending; no notification substitutes for a ledger write."
     host_applicability:

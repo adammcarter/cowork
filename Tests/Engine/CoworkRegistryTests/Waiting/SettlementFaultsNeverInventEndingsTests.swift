@@ -51,6 +51,33 @@ struct SettlementFaultsNeverInventEndingsTests {
     #expect(await waits.wait(for: id, bound: .zero) == result, "current and later waits agree")
     #expect(await store.read(id)?.ending == nil)
   }
+
+  @Test func `a persisted seal fault survives A fresh registry`() async throws {
+    let root = try TemporaryRoot()
+    let records = FileRecordStore(root: root.url)
+    let failing = HeldStorage()
+    let id = WaitStage.mint()
+    try await records.create(WaitStage.record(id))
+    await failing.fail(seal: true)
+    let predecessor = Waits(records: records)
+    let settler = Settler(
+      id: id,
+      records: records,
+      output: failing,
+      files: MemoryLaunchFiles(),
+      watching: predecessor,
+    )
+    await settler.settle(Ending(state: .succeeded, at: Date()))
+    let persisted = try #require(try await records.read(id)?.settlementFault)
+    let fresh = Waits(records: FileRecordStore(root: root.url))
+    #expect(await fresh.wait(for: id, bound: .zero) == .settlementFault(.persisted(persisted)))
+    #expect(try await records.read(id)?.completion == nil)
+    // A successful successor supersedes even the predecessor's cached fault.
+    try await records.complete(id, with: Completion(at: Date(), processObserved: true))
+    let ending = try #require(try await records.read(id)?.ending)
+    #expect(await fresh.wait(for: id, bound: .zero) == .ended(ending))
+    #expect(await predecessor.wait(for: id, bound: .zero) == .ended(ending))
+  }
 }
 
 //: @use-case:end registry.waiting.settlement_faults_never_invent_endings

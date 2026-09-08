@@ -9,6 +9,12 @@ public protocol RecordStoring: Sendable {
   /// Records the ending of a running dispatch. Refuses a second ending, and an
   /// ending for a record that does not exist.
   func end(_ id: DispatchID, with ending: Ending) async throws(RecordStoreFailure)
+  /// Discharges settlement after the chosen ending. Refuses a second completion.
+  func complete(_ id: DispatchID, with completion: Completion) async throws(RecordStoreFailure)
+  /// Persists owned-file cleanup before materializing a launch file.
+  func plan(_ file: LaunchFile, for id: DispatchID) async throws(RecordStoreFailure)
+  /// Retains a settlement fault across owner loss. Completion clears it.
+  func fault(_ id: DispatchID, because message: String) async throws(RecordStoreFailure)
   /// Sets the continuation handle once the worker has said what it is.
   func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
   /// Persists the spawned worker identity before the launch is handed to its caller.
@@ -21,7 +27,8 @@ public protocol RecordStoring: Sendable {
   func list() async throws(RecordStoreFailure) -> [Record]
   /// Per-record failures accompany readable records; root enumeration failures throw.
   func inventory() async throws(RecordStoreFailure) -> RecordInventory
-  /// Removes a record and everything kept beside it. Refuses a running one.
+  /// Removes a completed dispatch after acquiring its released custody claim.
+  /// Running, ended-but-uncompleted and currently owned dispatches are refused.
   func remove(_ id: DispatchID) async throws(RecordStoreFailure)
 }
 
@@ -37,6 +44,11 @@ public extension RecordStoring {
   /// The records a session started, oldest first.
   func list(session: String) async throws(RecordStoreFailure) -> [Record] {
     try await list().filter { $0.origin.session == session }
+  }
+
+  /// Unfinished custody and settlement, including records with an ending.
+  func uncompleted() async throws(RecordStoreFailure) -> [Record] {
+    try await list().filter { $0.completion == nil }
   }
 
   /// The records still running, oldest first.
