@@ -85,6 +85,14 @@ public struct OwnerLaunchStage: Sendable {
         .toolServerConfigPath(for: WaitStage.mint(seed: UInt64(turn))) : nil)
   }
 
+  /// The carrier cowork writes for this turn: under its own records, never in
+  /// the workspace the worker is pointed at.
+  public func standingCarrier(turn: Int) -> String? {
+    guard row.standingFile != nil else { return nil }
+    return files.standingDirectory(for: WaitStage.mint(seed: UInt64(turn)))
+      + "/.cowork-standing.md"
+  }
+
   public func capture(_ field: String, turn: Int) -> URL {
     root.url.appending(path: field + "-" + String(turn))
   }
@@ -99,9 +107,12 @@ private extension OwnerLaunchStage {
       program += "/bin/cp " + Self.quote(carrier) + " "
         + Self.quote(capture("carrier", turn: turn).path) + " || exit 71\n"
     }
-    if row.standingFile != nil {
-      program += "test \"$(/bin/cat " + Self.quote(workspace + "/.cowork-standing.md")
+    if let standing = standingCarrier(turn: turn) {
+      program += "test \"$(/bin/cat " + Self.quote(standing)
         + ")\" = " + Self.quote("standing 雪") + " || exit 72\n"
+      // Nothing of the caller's prose may be anywhere under the workspace.
+      program += "! /usr/bin/grep -rqlF " + Self.quote("standing 雪") + " "
+        + Self.quote(workspace) + " || exit 73\n"
     }
     program += "/bin/cat " + Self.quote(transcript.path) + "\n"
     try program.write(toFile: row.executable, atomically: true, encoding: .utf8)

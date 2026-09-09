@@ -23,6 +23,7 @@ struct ProvisioningCreatesPrivateWorkspacesTests {
       resume: "handle",
       hasStandingText: true,
       fallbackWorkingDirectory: "/fallback",
+      standingDirectory: "/records/standing/d",
     )
     let request = LaunchRequest(
       id: WaitStage.mint(seed: 10),

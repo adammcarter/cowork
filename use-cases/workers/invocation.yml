@@ -216,9 +216,11 @@ use_cases:
       - id: workers.invocation.a_standing_file_is_named_and_its_args_appended.golden
         kind: steps
         steps:
-          - "Build with a standing file and a workspace."
+          - "Build with a standing file and a workspace, and again with no workspace at all."
     observable_outcomes:
-      - "The path is the template filled; {standing_file} in standing_args is filled with it; the path is carried for the launcher."
+      - "The path is the carrier's absolute path under the dispatch's own standing directory, never a path inside the workspace."
+      - "{standing_file} in standing_args is filled with that absolute path, wherever it appears in the argument; the path is carried for the launcher to write."
+      - "A row whose standing_file is not a valid template is refused by name rather than launched with a guessed path."
     host_applicability:
       - host_surface: claude.cli
         supported: true

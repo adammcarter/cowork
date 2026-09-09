@@ -119,7 +119,7 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.launch.a_standing_file_is_written_before_launch
-    title: "A standing file is written at the path the invocation named, owner-only, with the standing text, before spawn"
+    title: "The carrier is written under cowork's records at the path the invocation named, owner-only, before spawn"
     lifecycle: active
     value_tier: critical
     journey_role: golden
@@ -138,9 +138,11 @@ use_cases:
       - id: workers.launch.a_standing_file_is_written_before_launch.edge
         kind: steps
         steps:
-          - "Empty standing text; an unprovisioned caller workspace remains supported; an existing name refuses without replacement."
+          - "Empty standing text; an unprovisioned caller workspace remains supported; a dispatch with no workspace at all; an existing name refuses without replacement."
     observable_outcomes:
       - "The file exists at the named path with the text and mode 0600 when spawn is called."
+      - "The named path is under the dispatch's own standing directory in the records root, and nothing is written into the caller's workspace."
+      - "No standing text means no carrier is written at all."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -544,14 +546,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: workers.launch.a_standing_file_never_replaces_the_users_file
-    title: "A standing file never replaces a name already in the workspace"
+    title: "A standing file never replaces a name that already exists"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, security]
     actor: "Cowork"
-    intent: "A standing file never replaces a name already in the workspace"
+    intent: "Create the carrier or refuse; never write through a name somebody else already owns."
     preconditions:
       - "A configuration and a dispatch."
     trigger: "Load the configuration or launch the dispatch."
@@ -563,7 +565,7 @@ use_cases:
       - id: workers.launch.a_standing_file_never_replaces_the_users_file.bad
         kind: steps
         steps:
-          - "An existing file, symlink, dangling symlink or directory refuses launch by path before spawn and survives cleanup."
+          - "An existing file, symlink, dangling symlink or directory at the carrier's path refuses launch by path before spawn and survives cleanup."
       - id: workers.launch.a_standing_file_never_replaces_the_users_file.edge
         kind: steps
         steps:
@@ -573,8 +575,9 @@ use_cases:
         steps:
           - "Eight concurrent creators contend for one name; exactly one succeeds and only its cleanup removes the file."
     observable_outcomes:
-      - "The owner file and its inode survive launch refusal; no worker is spawned."
+      - "The existing file and its inode survive launch refusal; no worker is spawned."
       - "No temporary file remains after refusal; competing launches cannot overwrite or remove the winner."
+      - "The rule holds for the carrier's own path under the records root, which is where the carrier now lives."
     host_applicability:
       - host_surface: claude.cli
         supported: true

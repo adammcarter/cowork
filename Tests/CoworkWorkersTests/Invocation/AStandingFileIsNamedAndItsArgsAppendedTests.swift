@@ -16,16 +16,53 @@ struct AStandingFileIsNamedAndItsArgsAppendedTests {
     row.standingArgs = ["--append-system-prompt-file", "{standing_file}"]
     let line = try builder.build(
       row,
-      for: InvocationRequest(task: "t", workspace: "/private/var/w", hasStandingText: true),
+      for: InvocationRequest(
+        task: "t",
+        workspace: "/private/var/w",
+        hasStandingText: true,
+        standingDirectory: "/records/standing/d",
+      ),
     )
-    #expect(line.standingFile == "/private/var/w/.cowork-standing.md")
+    #expect(line.standingFile == "/records/standing/d/.cowork-standing.md")
     #expect(line.arguments == [
       "-p",
       "t",
       "--append-system-prompt-file",
-      "/private/var/w/.cowork-standing.md",
+      "/records/standing/d/.cowork-standing.md",
     ])
     #expect(line.workingDirectory == "/private/var/w")
+  }
+
+  @Test func `an unconfined dispatch still names its carrier`() throws {
+    var row = Self.row()
+    row.standingFile = "{workspace}/nested/指示.md"
+    row.standingArgs = ["--rules={standing_file}"]
+    let line = try builder.build(
+      row,
+      for: InvocationRequest(
+        task: "t",
+        hasStandingText: true,
+        standingDirectory: "/records/standing/d",
+      ),
+    )
+    #expect(line.standingFile == "/records/standing/d/nested/指示.md")
+    #expect(line.arguments == ["-p", "t", "--rules=/records/standing/d/nested/指示.md"])
+  }
+
+  @Test func `a row whose standing_file is not a template is refused, never guessed`() throws {
+    var row = Self.row()
+    row.standingFile = "/tmp/somebody-elses.md"
+    row.standingArgs = ["--rules", "{standing_file}"]
+    #expect(throws: InvocationRefusal.standingFileNotATemplate) {
+      try builder.build(
+        row,
+        for: InvocationRequest(
+          task: "t",
+          hasStandingText: true,
+          standingDirectory: "/records/standing/d",
+        ),
+      )
+    }
   }
 }
 

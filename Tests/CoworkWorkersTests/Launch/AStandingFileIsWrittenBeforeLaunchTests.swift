@@ -15,13 +15,14 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
     row.standingFile = "{workspace}/.cowork-standing.md"
     row.standingArgs = ["--system", "{standing_file}"]
     let stage = LaunchStage(row: row, script: .init(lingers: .seconds(5)))
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/.cowork-standing.md"
     let handle = try await stage.launch(stage.request(
       workspace: "/private/var/w", standingText: "# Standing\nBe brief.",
     ))
-    #expect(stage.files
-      .written(for: stage.id)["/private/var/w/.cowork-standing.md"] == "# Standing\nBe brief.")
+    #expect(stage.files.written(for: stage.id)[carrier] == "# Standing\nBe brief.")
+    #expect(!carrier.hasPrefix("/private/var/w"))
     let spec = try #require(await stage.spawner.specs.first)
-    #expect(spec.arguments.contains("/private/var/w/.cowork-standing.md"))
+    #expect(spec.arguments.contains(carrier))
     await handle.cancel()
   }
 
@@ -46,6 +47,7 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
       spawner: ProcessSpawner(),
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/bin/cowork",
+      files: LaunchFileWriter(records: stage.records, scratch: root.url.path),
     )
     let handle = try await launcher.launch(
       stage.request(workspace: root.url.path, standingText: text), as: "c",
@@ -57,16 +59,17 @@ struct AStandingFileIsWrittenBeforeLaunchTests {
 
   @Test func `empty standing text still writes the file, empty`() async throws {
     var row = LaunchStage.minimalRow()
-    row.standingFile = "/tmp/s.md"
+    row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
     let stage = LaunchStage(row: row)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/s.md"
     _ = try await (stage.launch(stage.request(standingText: ""))).settled()
-    #expect(stage.files.written(for: stage.id)["/tmp/s.md"]?.isEmpty == true)
+    #expect(stage.files.written(for: stage.id)[carrier]?.isEmpty == true)
   }
 
   @Test func `no standing text means no file is written`() async throws {
     var row = LaunchStage.minimalRow()
-    row.standingFile = "/tmp/s.md"
+    row.standingFile = "{workspace}/s.md"
     row.standingArgs = ["--system", "{standing_file}"]
     let stage = LaunchStage(row: row)
     _ = try await (stage.launch(stage.request())).settled()

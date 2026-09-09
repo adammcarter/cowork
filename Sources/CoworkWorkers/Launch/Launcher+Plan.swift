@@ -11,6 +11,12 @@ extension Launcher {
     _ request: LaunchRequest,
   ) async throws(LaunchRefusal) -> LaunchPlan {
     try demandTheAdmittedImage(row)
+    // The carrier's directory is cowork's own, decided once and carried on the
+    // request, so every later turn of a session resolves the same path.
+    let carrier = files.standingDirectory(for: request.id)
+    let request = request.updating {
+      $0.invocation = $0.invocation.updating { $0.standingDirectory = carrier }
+    }
     let values = tokens(request)
 
     let servers: ToolServerHandover
@@ -129,6 +135,7 @@ extension Launcher {
       resolvedSecrets: environment.resolvedSecrets.union(journal.secrets),
       carrierNotes: carrierNotes,
       extraArguments: extraArguments,
+      invocation: request.invocationForLaunch,
     )
   }
 
@@ -137,11 +144,15 @@ extension Launcher {
   {
     var carrierNotes: [String] = []
     if let standing = invocation.standingFile, let text = request.standingText {
-      try await write(
+      do { try await files.write(
         text,
         to: standing,
         for: request.id,
-      )
+        role: .standing,
+      ) } catch { throw .unwritable(
+        path: standing,
+        reason: "\(error)",
+      ) }
       carrierNotes = ["standing carrier created"]
     }
     return carrierNotes

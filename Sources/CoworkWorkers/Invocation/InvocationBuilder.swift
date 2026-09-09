@@ -39,7 +39,8 @@ public struct InvocationBuilder: InvocationBuilding {
     // A granted workspace the row cannot name in args is where the process starts.
     let workingDirectory = (row.workspaceArgs == nil ? request.workspace : nil)
       ?? request.fallbackWorkingDirectory
-    let standingFile = request.hasStandingText ? standing(row, &values, &arguments) : nil
+    let standingFile = try request.hasStandingText
+      ? standing(row, request, &values, &arguments) : nil
     arguments = filler.fill(arguments, with: values)
     continuationArguments = filler.fill(continuationArguments, with: values)
 
@@ -114,12 +115,22 @@ public struct InvocationBuilder: InvocationBuilding {
     return added
   }
 
-  /// The standing file's path, filled from its template, and its args appended.
+  /// The carrier's absolute path and its args appended.
+  ///
+  /// The template supplies the NAME; cowork supplies the directory. A row that
+  /// spells its template some other way is refused rather than resolved against
+  /// a workspace, because the whole point of the location is that the caller's
+  /// prose never lands in the user's tree.
   private func standing(
-    _ row: any CLIDescribing, _ values: inout TokenValues, _ arguments: inout [String],
-  ) -> String? {
+    _ row: any CLIDescribing,
+    _ request: InvocationRequest,
+    _ values: inout TokenValues,
+    _ arguments: inout [String],
+  ) throws(InvocationRefusal) -> String? {
     guard let template = row.standingFile, let standingArgs = row.standingArgs else { return nil }
-    let path = filler.fill(template, with: values)
+    guard let name = StandingFileTemplate(template) else { throw .standingFileNotATemplate }
+    guard let directory = request.standingDirectory else { throw .standingCarrierUnavailable }
+    let path = URL(filePath: directory).appending(path: name.relativePath).path
     values[.standingFile] = path
     arguments += standingArgs
     return path

@@ -261,6 +261,7 @@ private extension RouteResolutionTests {
         resume: "thread",
         hasStandingText: true,
         fallbackWorkingDirectory: "/fallback",
+        standingDirectory: "/records/standing/d",
       ),
       provider: "before",
       toolServers: [ToolServerRequest(name: "x")],

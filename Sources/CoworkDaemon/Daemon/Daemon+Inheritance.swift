@@ -99,6 +99,20 @@ extension Daemon {
     }
   }
 
+  /// ONCE, at startup, after inheritance has adopted or lost every worker this
+  /// daemon can account for, and before anything is served. What is left in the
+  /// standing tree at that point belongs to a dispatch that is completed or has
+  /// no record at all; a live dispatch's carrier is not residue and is left.
+  func reconcileStandingCarriers() async {
+    let notes = await StandingReconciliation(
+      root: URL(filePath: recordsPath),
+      records: records,
+    ).reconcile()
+    for note in notes {
+      await attachments.noteInheritance(note)
+    }
+  }
+
   /// ONCE, at startup, at the same point in the daemon's life this used to run
   /// at in a session's: a machine that comes back after a fortnight off has a
   /// root full of expired transcripts and no seal coming. Once per session

@@ -86,7 +86,7 @@ actor Settler: Settling {
         throw .output(outputFault)
       }
       try await seal()
-      let cleanupNotes = try await reclaim(
+      let launchCleanup = try await reclaim(
         after: recorded, processObserved: processObserved, containment: containment,
       )
       do {
@@ -96,7 +96,8 @@ actor Settler: Settling {
             at: Date(),
             processObserved: processObserved,
             containment: containment,
-            notes: notes + cleanupNotes,
+            notes: notes + launchCleanup.notes,
+            standingCleanup: launchCleanup.standing,
           ),
         )
       } catch { throw SettlementFault.completion(error) }
@@ -124,26 +125,27 @@ actor Settler: Settling {
     await sealObserver?.sealed(id)
   }
 
-  /// The home, the launch files and the workspace — which containment may hold
-  /// back, and says so in its notes.
+  /// The home, the launch files (whose carrier fate is observed, never
+  /// assumed), then the workspace — which containment may hold back, and says
+  /// so in its notes.
   private func reclaim(
     after ending: Ending, processObserved: Bool, containment: Containment,
-  ) async throws(SettlementFault) -> [String] {
-    var notes: [String]
+  ) async throws(SettlementFault) -> LaunchCleanup {
+    let cleanup: LaunchCleanup
     do {
       if try await records.shouldRemoveIsolatedHome(for: id) {
         try await homes?.remove(for: id)
       }
-      notes = try await files.removeAll(for: id)
+      cleanup = try await files.removeAll(for: id)
     } catch {
       throw SettlementFault.cleanup("\(error)")
     }
     do {
-      notes += try await workspaceCleanup?.clean(
+      let workspace = try await workspaceCleanup?.clean(
         id, ending: ending, processObserved: processObserved, containment: containment,
       ) ?? []
+      return LaunchCleanup(notes: cleanup.notes + workspace, standing: cleanup.standing)
     } catch { throw SettlementFault.cleanup("\(error)") }
-    return notes
   }
 
   private func publish(_ finished: Result<Ending, SettlementFault>) async {

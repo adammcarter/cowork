@@ -169,6 +169,7 @@ public extension Daemon {
       await lease.surrender(accepting)
       return .refused(message: "cowork could not inherit: \(error)", status: 74)
     }
+    await configured.reconcileStandingCarriers()
     await conversationService.noticeQuestions(with: waits)
     await configured.sweepByAge()
 

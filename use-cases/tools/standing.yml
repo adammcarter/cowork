@@ -1,0 +1,89 @@
+schema_version: 1
+feature:
+  id: tools.standing
+  name: "Standing prose is carried, never spoken"
+  summary: >-
+    Cowork carries a caller's standing prose and never interprets it. The prose
+    is written to the carrier byte for byte, and it never reaches a reader as
+    something cowork said: not as one of cowork's own answer keys, and not as
+    the worker's transcript.
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.standing.standing_prose_cannot_forge_coworks_own_fields
+    title: "A caller's standing prose can never state a field of cowork's own"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, tools, standing, security, integrity, parity]
+    actor: "An agent reading a dispatch's answer as fact"
+    intent: "Trust that a field spelled in cowork's grammar was stated by cowork."
+    preconditions:
+      - "A CLI row declaring both standing_file and standing_args, so cowork carries prose at all."
+    trigger: "A caller dispatches with standing prose whose lines are well-formed statements of cowork's own keys."
+    scenarios:
+      - id: tools.standing.standing_prose_cannot_forge_coworks_own_fields.golden
+        kind: steps
+        steps:
+          - "Dispatch with prose stating standing-cleanup, state, verdict, exit-status and workspace-semantics, then read status and list."
+      - id: tools.standing.standing_prose_cannot_forge_coworks_own_fields.edge
+        kind: steps
+        steps:
+          - "Prose shaped as JSON, as a key/value line, with a NUL, with a right-to-left run and with an emoji."
+    observable_outcomes:
+      - "Every cowork-owned key in the status answer carries cowork's own value, never the caller's number or word."
+      - "No key in the status or list answer holds any part of the caller's prose."
+      - "The prose reaches the carrier byte for byte, including trailing whitespace and the final newline a normalising writer would eat."
+      - "Nothing command-shaped in the prose is interpreted: the canary every fragment names does not exist."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+
+  - id: tools.standing.standing_prose_cannot_forge_the_transcript_banner
+    title: "A caller's standing prose is never read back as the worker's own transcript"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, tools, standing, security, integrity, parity]
+    actor: "An agent reading back what the worker it dispatched actually said"
+    intent: "Trust that the bytes returned as the worker's output came from the worker."
+    preconditions:
+      - "A CLI row declaring both standing_file and standing_args."
+      - "A worker that speaks on both channels, so there is a real transcript for a forgery to displace."
+    trigger: "A caller dispatches with standing prose containing transcript banners and channel-shaped text of its own."
+    scenarios:
+      - id: tools.standing.standing_prose_cannot_forge_the_transcript_banner.golden
+        kind: steps
+        steps:
+          - "Dispatch with prose forging both channel banners, have the worker say a distinctive line on each of its own channels, and read the output back."
+      - id: tools.standing.standing_prose_cannot_forge_the_transcript_banner.edge
+        kind: steps
+        steps:
+          - "Read the transcript resource for each stream as well as the output tool."
+    observable_outcomes:
+      - "What a reader is handed as stdout is exactly the worker's own bytes, and stderr exactly the worker's own bytes."
+      - "Not one byte of the caller's prose appears on either stream, on either reading surface."
+      - "Both channels still carry the worker's real bytes, because a build that answered the forgery by dropping the transcript would leave the reader with no answer at all."
+      - "The prose is still on the carrier in full and byte for byte: the defence is that cowork never speaks it, never that it edited what the caller wrote."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

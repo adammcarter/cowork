@@ -32,10 +32,8 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       let actual = try Data(contentsOf: stage.capture("argv", turn: turn)).split(separator: 0)
         .map { String(decoding: $0, as: UTF8.self) }
       #expect(actual == Self.ownerArguments(
-        name,
-        task: stage.task,
-        workspace: stage.workspace,
-        config: stage.files.toolServerConfigPath(for: id),
+        stage,
+        turn: turn,
         resume: turn == 2 ? name + "-thread" : nil,
       ))
       try Self.checkInput(stage, turn: turn)
@@ -62,6 +60,7 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       effort: "low",
       workspace: "/workspace",
       hasStandingText: true,
+      standingDirectory: "/records/standing/d",
     )
     if name == "claude" {
       #expect(try builder.build(row, for: request).standingFile != nil)
@@ -110,6 +109,7 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       workspace: "/work space",
       resume: "opaque/雪",
       hasStandingText: true,
+      standingDirectory: "/records/standing/d",
     )
     let invocation = try builder.build(row, for: request, session: session)
     let base = empty ? (driver == "resume-per-turn" ? row.args : []) : session.args
@@ -121,7 +121,7 @@ struct AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "-C",
       "/work space",
       "--standing",
-      "/work space/standing.md",
+      "/records/standing/d/standing.md",
       "--session-resume",
       "opaque/雪",
     ])
@@ -248,13 +248,19 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
   }
 
   static func ownerArguments(
-    _ name: String, task: String, workspace: String, config: String, resume: String?,
+    _ stage: OwnerLaunchStage, turn: Int, resume: String?,
   ) -> [String] {
+    let name = stage.name
+    let task = stage.task
+    let workspace = stage.workspace
     let base: [String]
     let tail: [String]
     switch name {
     case "claude":
-      base = claudeArguments(workspace: workspace, config: config)
+      base = claudeArguments(
+        standing: stage.standingCarrier(turn: turn) ?? "",
+        config: stage.files.toolServerConfigPath(for: WaitStage.mint(seed: UInt64(turn))),
+      )
       tail = resume.map { ["--resume", $0] } ?? []
     case "codex":
       base = codexArguments(workspace: workspace)
@@ -293,7 +299,7 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
     return base + tail
   }
 
-  static func claudeArguments(workspace: String, config: String) -> [String] {
+  static func claudeArguments(standing: String, config: String) -> [String] {
     [
       "-p",
       "--input-format",
@@ -314,7 +320,7 @@ private extension AFollowUpUsesResumeArgsInPlaceOfArgsTests {
       "--effort",
       "low",
       "--append-system-prompt-file",
-      workspace + "/.cowork-standing.md",
+      standing,
       "--mcp-config",
       config,
       "--allowed-tools",

@@ -5,6 +5,11 @@ public enum InvocationRefusal: Error, Equatable, Sendable {
   case rowTakesNoModel
   /// Standing is required but no file/argument carrier is configured.
   case rowTakesNoStanding
+  /// The row's `standing_file` is not a template a carrier name can be read
+  /// from. Refused rather than launched against a guessed path.
+  case standingFileNotATemplate
+  /// The dispatch has standing prose and nowhere private to put the carrier.
+  case standingCarrierUnavailable
   /// The dispatch named an effort and the row has no `effort_args`.
   case rowTakesNoEffort
   /// The dispatch is a follow-up and the row has no `resume_args`.
