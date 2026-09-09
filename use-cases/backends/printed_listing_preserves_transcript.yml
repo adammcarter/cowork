@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.catalogue
+  name: "catalogue"
+  summary: "Printed listings preserve exact lines without inventing model IDs"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.catalogue.printed_listing_preserves_transcript
+    title: "Printed listings preserve exact lines without inventing model IDs"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, backends, catalogue]
+    actor: "An attached daemon client"
+    intent: "Printed listings preserve exact lines without inventing model IDs"
+    preconditions:
+      - "A loaded configuration and injected service boundaries."
+    trigger: "The caller asks for models or capability proof."
+    scenarios:
+      - id: backends.catalogue.printed_listing_preserves_transcript.golden
+        kind: steps
+        steps:
+          - "Run only recipe args; stdin EOF; preserve blank lines and Unicode"
+      - id: backends.catalogue.printed_listing_preserves_transcript.bad
+        kind: steps
+        steps:
+          - "Nonzero exit command_failed; invalid UTF8 malformed_body"
+      - id: backends.catalogue.printed_listing_preserves_transcript.edge
+        kind: steps
+        steps:
+          - "Empty transcript and trailing newline"
+      - id: backends.catalogue.printed_listing_preserves_transcript.stress
+        kind: steps
+        steps:
+          - "Concurrent independent listings"
+    observable_outcomes:
+      - "Printed listings preserve exact lines without inventing model IDs"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

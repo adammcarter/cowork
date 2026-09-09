@@ -2,7 +2,7 @@ import CoworkRecords
 import Foundation
 
 /// A process that has been started.
-actor RunningProcess: ProcessHandle, ConversationInput {
+actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
   nonisolated let pid: Int32
   nonisolated let events: AsyncStream<ProcessEvent>
   private let process: Process
@@ -57,6 +57,10 @@ actor RunningProcess: ProcessHandle, ConversationInput {
 
   func send(_ frame: ConversationFrame) async throws(InputFailure) {
     try await input.send(frame)
+  }
+
+  func writeInput(_ bytes: Data) async throws(InputFailure) {
+    try await input.write(bytes)
   }
 
   func closeInput() async {

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.catalogue
+  name: "catalogue"
+  summary: "Provider catalogue GET uses declared URL and credential"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.catalogue.provider_listing_uses_declared_endpoint
+    title: "Provider catalogue GET uses declared URL and credential"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, backends, catalogue]
+    actor: "An attached daemon client"
+    intent: "Provider catalogue GET uses declared URL and credential"
+    preconditions:
+      - "A loaded configuration and injected service boundaries."
+    trigger: "The caller asks for models or capability proof."
+    scenarios:
+      - id: backends.catalogue.provider_listing_uses_declared_endpoint.golden
+        kind: steps
+        steps:
+          - "GET base plus models path; Bearer credential; exact IDs"
+      - id: backends.catalogue.provider_listing_uses_declared_endpoint.bad
+        kind: steps
+        steps:
+          - "HTTP status http_error; transport no_answer; redirects refused"
+      - id: backends.catalogue.provider_listing_uses_declared_endpoint.edge
+        kind: steps
+        steps:
+          - "Empty data and slash or Unicode IDs"
+      - id: backends.catalogue.provider_listing_uses_declared_endpoint.stress
+        kind: steps
+        steps:
+          - "Concurrent fake HTTP calls without network"
+    observable_outcomes:
+      - "Provider catalogue GET uses declared URL and credential"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

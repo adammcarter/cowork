@@ -16,9 +16,13 @@ actor StdinDelivery {
   }
 
   func send(_ frame: ConversationFrame) async throws(InputFailure) {
+    try await write(frame.bytes())
+  }
+
+  func write(_ bytes: Data) async throws(InputFailure) {
     await feeding?.value
     guard closing == nil else { throw .closed }
-    try await writer.write(frame.bytes())
+    try await writer.write(bytes)
   }
 
   func close() async {
