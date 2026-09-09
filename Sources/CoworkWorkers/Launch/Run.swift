@@ -173,6 +173,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     if let continuationFault {
       await settler.fail(.completion(continuationFault))
     } else if let ending {
+      await recordEndings()
       await settler.settle(
         ending,
         outputFault: outputFault,
@@ -193,6 +194,19 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     let verdict = await handle.contained(for: id)
     contained = verdict
     return verdict
+  }
+
+  /// What the pipes saw, written down before the seal closes the ledger. Only
+  /// a clean end-of-file makes a channel's bytes a complete suffix, so the
+  /// difference has to survive settlement.
+  func recordEndings() async {
+    for (stream, ending) in await handle.streamEndings() {
+      do { try await output.recordEnding(ending, for: stream, of: id) } catch {
+        if outputFault == nil {
+          outputFault = error
+        }
+      }
+    }
   }
 
   func append(_ data: Data, to stream: WorkerStream) async {
@@ -276,6 +290,7 @@ actor Run: LaunchHandle, ConversationInput, TurnObserving {
     }
     guard !stopFailed else { return }
     await follower?.value
+    await recordEndings()
     await settler.settle(
       ending,
       outputFault: outputFault,

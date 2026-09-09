@@ -18,10 +18,15 @@ public struct Record: RecordDescribing, Equatable, Codable {
   /// Absolute execution bound frozen at launch; nil on older or unbounded records.
   public var launchDeadline: Date?
   public var pid: Int32?
+  /// Written once when a launch is authorised; a second authorisation installs nothing.
+  public var launchAuthorisedAt: Date?
   public var processStartTime: ProcessStartTime?
   public var continuation: String?
   public var declaredOutcome: DeclaredOutcome?
   public var verdictRule: String?
+  /// What the row asked cowork to do with the bytes, frozen at admission, so a
+  /// configuration changed afterwards never redescribes a settled dispatch.
+  public var outputRule: String?
   public var ending: Ending?
   public var completion: Completion?
   public var launchFiles: [LaunchFile]?

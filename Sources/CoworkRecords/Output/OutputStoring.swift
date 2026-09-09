@@ -22,6 +22,13 @@ public protocol OutputStoring: Sendable {
     for stream: WorkerStream,
     of id: DispatchID,
   ) async throws(OutputStoreFailure)
+  /// States how one channel stopped. The first observation stands: a channel
+  /// stops once, and a later word would overwrite what cowork actually saw.
+  func recordEnding(
+    _ ending: StreamEnding,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure)
   /// Closes both streams for good. Refuses a second sealing.
   func seal(_ id: DispatchID) async throws(OutputStoreFailure)
   /// Reconciles finalization, including a seal persisted by an older owner.
@@ -51,6 +58,12 @@ public extension OutputStoring {
 
   func recordRedactions(
     _ count: Int,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {}
+
+  func recordEnding(
+    _ ending: StreamEnding,
     for stream: WorkerStream,
     of id: DispatchID,
   ) async throws(OutputStoreFailure) {}

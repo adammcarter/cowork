@@ -1,3 +1,4 @@
+import CoworkRecords
 import CoworkTransport
 import Foundation
 
@@ -12,6 +13,15 @@ public struct OutputPage: Codable, Sendable {
   public let generation: String?
   public let flushed: Bool
   public let endCause: String?
+  /// Which answer this page is: available, truncated, empty, purged,
+  /// never_captured or lost_to_crash.
+  public let availability: String
+  /// How this channel stopped, in its own words.
+  public let channelEnding: String?
+  /// Present exactly when the answer is purged.
+  public let purgeReason: String?
+  /// Whether the retained bytes are provably the end of what the worker said.
+  public let completeSuffix: Bool
   public init(
     bytes: Data,
     offset: Int,
@@ -22,6 +32,10 @@ public struct OutputPage: Codable, Sendable {
     generation: String? = nil,
     flushed: Bool = false,
     endCause: String? = nil,
+    availability: String = OutputAvailability.available.rawValue,
+    channelEnding: String? = nil,
+    purgeReason: String? = nil,
+    completeSuffix: Bool = false,
   ) {
     self.bytes = bytes
     self.offset = offset
@@ -32,5 +46,9 @@ public struct OutputPage: Codable, Sendable {
     self.generation = generation
     self.flushed = flushed
     self.endCause = endCause
+    self.availability = availability
+    self.channelEnding = channelEnding
+    self.purgeReason = purgeReason
+    self.completeSuffix = completeSuffix
   }
 }

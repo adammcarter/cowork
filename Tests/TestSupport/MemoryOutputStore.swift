@@ -10,6 +10,8 @@ public actor MemoryOutputStore: KernelOutputStoring {
     var dropped: [WorkerStream: Int] = [:]
     var sealedAt: Date?
     var sealedBytes = 0
+    var endings: [WorkerStream: StreamEnding] = [:]
+    var purged = false
   }
 
   private let records: MemoryRecordStore
@@ -61,7 +63,23 @@ public actor MemoryOutputStore: KernelOutputStoring {
       bytes: entry.bytes[stream] ?? Data(),
       droppedBytes: entry.dropped[stream] ?? 0,
       sealed: entry.sealedAt != nil,
+      ending: entry.endings[stream],
+      purged: entry.purged,
+      captured: kept[id] != nil,
     )
+  }
+
+  public func recordEnding(
+    _ ending: StreamEnding,
+    for stream: WorkerStream,
+    of id: DispatchID,
+  ) async throws(OutputStoreFailure) {
+    guard await records.read(id) != nil else { throw .noSuchDispatch(id) }
+    var entry = kept[id] ?? Kept()
+    guard entry.sealedAt == nil else { throw .alreadySealed(id) }
+    guard entry.endings[stream] == nil else { return }
+    entry.endings[stream] = ending
+    kept[id] = entry
   }
 
   public func seal(_ id: DispatchID) async throws(OutputStoreFailure) {
@@ -88,12 +106,8 @@ public actor MemoryOutputStore: KernelOutputStoring {
     }.sorted { ($0.value.sealedAt ?? .distantPast, $0.key.value)
       < ($1.value.sealedAt ?? .distantPast, $1.key.value)
     }
-    for (id, entry) in expired {
-      var empty = entry
-      empty.bytes = [:]
-      empty.dropped = [:]
-      empty.sealedBytes = 0
-      kept[id] = empty
+    for (id, _) in expired {
+      purge(id)
     }
     return expired.map(\.key)
   }
@@ -110,15 +124,22 @@ public actor MemoryOutputStore: KernelOutputStoring {
     var removed: [DispatchID] = []
     while total > ceiling, !sealed.isEmpty {
       let (id, entry) = sealed.removeFirst()
-      var emptied = entry
-      emptied.bytes = [:]
-      emptied.dropped = [:]
-      emptied.sealedBytes = 0
-      kept[id] = emptied
+      purge(id)
       total -= entry.sealedBytes
       removed.append(id)
     }
     return removed
+  }
+
+  /// Removes one sealed generation, as a sweep does: the bytes go, the record
+  /// stays, and the answer becomes purged rather than empty.
+  public func purge(_ id: DispatchID) {
+    guard var entry = kept[id] else { return }
+    entry.bytes = [:]
+    entry.dropped = [:]
+    entry.sealedBytes = 0
+    entry.purged = true
+    kept[id] = entry
   }
 
   private func enforceLiveTotal() {

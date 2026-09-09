@@ -25,6 +25,10 @@ public protocol RecordStoring: ConversationRecording, WorkspaceLocating, Teardow
   ) async throws(RecordStoreFailure)
   /// Sets the continuation handle once the worker has said what it is.
   func continueWith(_ continuation: String, for id: DispatchID) async throws(RecordStoreFailure)
+  /// Opens the launch window: nobody yet knows what came of the spawn. Answers
+  /// false when one was already authorised, because a second authorisation
+  /// would be a second spawn nobody holds the identity of.
+  func authoriseLaunch(for id: DispatchID) async throws(RecordStoreFailure) -> Bool
   /// Persists the spawned worker identity before the launch is handed to its caller.
   func recordProcess(
     _ pid: Int32,
@@ -77,6 +81,12 @@ public extension RecordStoring {
 
   var workspaceRoot: URL? {
     nil
+  }
+
+  /// A store that keeps no launch window admits the launch and records
+  /// nothing; its records read queued until a spawn is registered.
+  func authoriseLaunch(for _: DispatchID) async throws(RecordStoreFailure) -> Bool {
+    true
   }
 
   func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {

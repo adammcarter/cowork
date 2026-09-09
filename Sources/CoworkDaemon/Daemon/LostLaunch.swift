@@ -7,10 +7,12 @@ import Foundation
 struct LostLaunch: LaunchHandle {
   let id: DispatchID
   private let settlement: any Settling
+  private let output: any OutputStoring
   private let ending: Ending
 
   init(record: Record, records: any RecordStoring, output: any OutputStoring) {
     id = record.id
+    self.output = output
     settlement = Settlements.recording(record.id, records: records, output: output)
     ending = Ending(
       state: .lost,
@@ -23,6 +25,11 @@ struct LostLaunch: LaunchHandle {
   func cancel() {}
 
   func settled() async throws(SettlementFault) -> Ending {
+    // Nobody was reading these channels when their owner went away, so neither
+    // reached an end-of-file anybody saw.
+    for stream in WorkerStream.allCases {
+      try? await output.recordEnding(.lostOwner, for: stream, of: id)
+    }
     await settlement.settle(
       ending,
       processObserved: false,

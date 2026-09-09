@@ -81,6 +81,10 @@ actor RunningProcess: ProcessHandle, ConversationInput, ProcessInputWriting {
     await input.taskWasTaken()
   }
 
+  func streamEndings() async -> [WorkerStream: StreamEnding] {
+    await drains.endings()
+  }
+
   func stop(gracePeriod: Duration) async {
     await drains.stopping()
     await input.close()

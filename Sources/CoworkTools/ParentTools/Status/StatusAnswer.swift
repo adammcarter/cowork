@@ -26,6 +26,12 @@ enum StatusAnswer {
       // the result and, separately, whether to go hunting for a leak.
       "containment": .string(record.containment.description),
     ]
+    // One vocabulary across both read surfaces. `status` serves what the row
+    // asked cowork to keep — the transcript, or the answer an extractor pulled
+    // out of it — and says which, always, so its absence is never the claim.
+    let extractor = record.outputRule.flatMap { $0 == "raw" ? nil : $0 }
+    fields["served"] = .string(extractor == nil ? "transcript" : "extracted")
+    fields["extractor"] = extractor.map(JSON.string) ?? .null
     if let pid = record.pid {
       fields["pid"] = .integer(Int64(pid))
     }

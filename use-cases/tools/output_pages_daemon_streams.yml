@@ -39,6 +39,7 @@ use_cases:
     observable_outcomes:
       - "An extracted READY\nAPPLE transcript retains its LF in text view and in decoded base64 byte view."
       - "Output pages sealed and live daemon-owned streams"
+      - "A page of a running dispatch says sealed false, so live bytes are never mistaken for a complete suffix."
     host_applicability:
       - host_surface: claude.cli
         supported: true

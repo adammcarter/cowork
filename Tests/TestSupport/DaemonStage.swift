@@ -56,6 +56,9 @@ public struct DaemonStage: Sendable {
     naming: any BuildNaming = ExecutableDigest(),
     executablePath: String = DaemonStage.ownPath,
     watchingEvery: Duration = .seconds(1),
+    /// The retention this stage's output store keeps to. Left alone it keeps
+    /// everything, which is what a configuration saying nothing means.
+    ceilings: OutputCeilings = .none,
   ) throws {
     root = try TemporaryRoot()
     configurationPath = configurationAt
@@ -70,7 +73,7 @@ public struct DaemonStage: Sendable {
       at: configurationPath, configuration, afterwards: afterwards, journal: journal,
     )
     records = JournalledRecords(records: memory, journal: journal)
-    output = MemoryOutputStore(records: memory)
+    output = MemoryOutputStore(records: memory, ceilings: ceilings)
     spawner = FakeSpawner(fallback: script)
     launchers = JournalledLaunchers(
       making: LauncherFactory(

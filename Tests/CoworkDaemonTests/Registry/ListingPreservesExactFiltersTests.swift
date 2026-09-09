@@ -39,6 +39,9 @@ struct ListingPreservesExactFiltersTests {
         origin: Origin(session: "s"),
         startedAt: Date(),
         tags: ["e\u{301}"],
+        // A listed dispatch is one a worker was handed; without a registered
+        // spawn it reads queued and the running filter would not name it.
+        pid: 4242,
       ),
     ]
     for record in records {

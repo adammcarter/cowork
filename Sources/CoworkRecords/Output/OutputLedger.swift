@@ -11,6 +11,9 @@ struct OutputLedger: Codable, Equatable {
   var flushed: [String: Bool]?
   var sealedAt: Date?
   var sealedBytes: Int?
+  var endings: [String: String]?
+  var purgedAt: Date?
+  var purgeReason: String?
 
   func validate(_ id: DispatchID) throws(OutputStoreFailure) {
     var counts = Array(dropped.values) + Array((redactions ?? [:]).values)

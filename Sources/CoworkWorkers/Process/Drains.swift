@@ -41,6 +41,16 @@ actor Drains {
     isStopping = true
   }
 
+  /// How each channel stopped, as its reader saw it. A channel still open has
+  /// no ending yet and contributes none.
+  func endings() async -> [WorkerStream: StreamEnding] {
+    var found: [WorkerStream: StreamEnding] = [:]
+    for (stream, reader) in readers {
+      found[stream] = await reader.howItEnded()
+    }
+    return found
+  }
+
   func finish(with ending: ProcessEvent, group: Int32) {
     guard self.ending == nil else { return }
     self.ending = ending

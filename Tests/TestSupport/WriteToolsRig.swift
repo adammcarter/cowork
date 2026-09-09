@@ -1,4 +1,5 @@
 import CoworkDaemon
+import CoworkRecords
 import CoworkTools
 import CoworkTransport
 
@@ -24,8 +25,8 @@ public struct WriteToolsRig: Sendable {
     self.running = running
   }
 
-  public static func open() async throws -> WriteToolsRig {
-    let stage = try DaemonStage()
+  public static func open(ceilings: OutputCeilings = .none) async throws -> WriteToolsRig {
+    let stage = try DaemonStage(ceilings: ceilings)
     let rig = DaemonRig(stage: stage)
     let (running, _) = rig.start()
     let pair = SocketPair()
