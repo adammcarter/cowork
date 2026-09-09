@@ -77,6 +77,7 @@ struct EveryEndingIsDurableBeforeAnySignalTests {
     await session.ask(.start(stage.request(1), row: "c"))
     await session.ask(.start(stage.request(2), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.finish(0)
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
     let first = try await stage.records.read(DaemonStage.id(1))?.ending

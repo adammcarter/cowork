@@ -61,6 +61,43 @@ struct AnUnparseableLineIsRefusedAndTheConnectionSurvivesTests {
     #expect(await session.refusalCount == 3, "each bad line refused by name")
     #expect(await session.lastRefusal != nil)
   }
+
+  @Test(arguments: [
+    0,
+    1,
+    3,
+  ]) func `EOF drains queued asks after releasing a blocked refusal`(_ count: Int) async throws {
+    let channel = MemoryChannel(room: .none)
+    let session = SocketSession(over: channel)
+    let asks = await session.asks()
+    channel.arrive(Array("rubbish\n".utf8))
+    #expect(await eventually { channel.waitedForRoom > 0 })
+
+    let expected = (1 ..< (count + 1)).map { SessionAsk.cancel(DaemonStage.id($0)) }
+    for ask in expected {
+      try channel.arrive(WireCoder().encode(ask) + [UInt8(ascii: "\n")])
+    }
+    channel.arrive(Array("unfinished".utf8))
+    #expect(await eventually { await session.pendingFrameCount == count })
+    channel.hangUp()
+
+    var delivered: [SessionAsk] = []
+    for await ask in asks {
+      delivered.append(ask)
+    }
+    let ids = delivered.compactMap { ask in
+      guard case let .cancel(id) = ask else { return nil as String? }
+      return id.value
+    }
+    #expect(delivered.count == count)
+    #expect(
+      ids == (1 ..< (count + 1)).map { DaemonStage.id($0).value },
+      "every queued ask survives EOF in order",
+    )
+    #expect(await session.refusalCount == 1)
+    #expect(await session.pendingFrameCount == 0)
+    #expect(channel.releases == 1, "EOF releases the blocked write")
+  }
 }
 
 // MARK: - Helpers

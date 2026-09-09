@@ -25,11 +25,11 @@ use_cases:
       - id: daemon.sessions.the_daemon_holds_the_live_work_not_the_connection.golden
         kind: steps
         steps:
-          - "One session starts three workers; read what the daemon is holding."
+          - "One session starts three workers; observe their reservations and join launchComplete for each before reading running records."
       - id: daemon.sessions.the_daemon_holds_the_live_work_not_the_connection.edge
         kind: steps
         steps:
-          - "A worker that ends by itself; a worker the session cancels; a launch that is refused."
+          - "A worker that ends by itself after its reservation and launchComplete join; a worker the session cancels; a launch that is refused."
     observable_outcomes:
       - "Every worker the session started is live work of the daemon, filed under that session."
       - "A worker that ends stops being live work, and one the session cancels ends as cancelled."
@@ -61,7 +61,7 @@ use_cases:
       - id: daemon.sessions.a_hangup_leaves_the_workers_running.bad
         kind: steps
         steps:
-          - "Start a worker, hang up, and look at the worker and the record."
+          - "Start a worker; observe its reservation and join launchComplete before hanging up and inspecting the process handle and record."
       - id: daemon.sessions.a_hangup_leaves_the_workers_running.edge
         kind: steps
         steps:

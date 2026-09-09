@@ -20,6 +20,9 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
       await session.ask(.start(stage.request(number), row: "c"))
     }
     #expect(await eventually { await stage.daemon.attachments.liveCount == 3 })
+    for number in 1 ... 3 {
+      await stage.daemon.attachments.launchComplete(DaemonStage.id(number))
+    }
 
     #expect(await stage.daemon.attachments.live(for: "s_one")
       == [1, 2, 3].map { DaemonStage.id($0) }.sorted { $0.value < $1.value })
@@ -34,6 +37,7 @@ struct TheDaemonHoldsTheLiveWorkNotTheConnectionTests {
     #expect(await eventually { await session.greeting != nil })
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
 
     await stage.finish(0)
 

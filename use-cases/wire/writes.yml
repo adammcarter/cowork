@@ -219,7 +219,7 @@ use_cases:
       - id: wire.writes.a_blocked_session_write_has_a_deadline.edge
         kind: steps
         steps:
-          - "Queued sends fail after closure; read EOF aborts a blocked write immediately without waiting for the clock."
+          - "Queued sends fail after closure; read EOF aborts a blocked write immediately without waiting for the clock, preserving complete queued input until the asks consumer drains it, including when a greeting is attempted after EOF."
       - id: wire.writes.a_blocked_session_write_has_a_deadline.stress
         kind: steps
         steps:

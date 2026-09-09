@@ -67,7 +67,7 @@ public actor SocketSession: SessionConnection {
 
   public func say(_ greeting: Greeting) async {
     guard !hungUp else {
-      await close()
+      await releaseChannel()
       return
     }
     startReading()
@@ -116,12 +116,18 @@ public actor SocketSession: SessionConnection {
   }
 
   public func close() async {
+    hangUp()
+    arrived.removeAll(keepingCapacity: false)
+    await releaseChannel()
+  }
+
+  /// Releasing the descriptor need not discard complete input. EOF releases
+  /// blocked writes while the asks consumer still owns the queued frames.
+  private func releaseChannel() async {
     if let closing {
       await closing.value
       return
     }
-    hangUp()
-    arrived.removeAll(keepingCapacity: false)
     let close = Task { await channel.letGo() }
     closing = close
     await close.value
@@ -156,7 +162,7 @@ public actor SocketSession: SessionConnection {
       // A read half-close may leave the peer's unread receive buffer full.
       // Closing the channel wakes that write's readiness wait immediately.
       if sending > 0 {
-        await close()
+        await releaseChannel()
       }
     }
   }
