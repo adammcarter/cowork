@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.wire
+  name: "wire"
+  summary: "Daemon and MCP render actual backend results"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.wire.daemon_returns_backend_evidence
+    title: "Daemon and MCP render actual backend results"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, backends, wire]
+    actor: "An attached daemon client"
+    intent: "Daemon and MCP render actual backend results"
+    preconditions:
+      - "A loaded configuration and injected service boundaries."
+    trigger: "The caller asks for models or capability proof."
+    scenarios:
+      - id: backends.wire.daemon_returns_backend_evidence.golden
+        kind: steps
+        steps:
+          - "Real socket routes catalogue and proof; typed payload round trips"
+      - id: backends.wire.daemon_returns_backend_evidence.bad
+        kind: steps
+        steps:
+          - "Unknown backend and missing recipes keep correlated refusals"
+      - id: backends.wire.daemon_returns_backend_evidence.edge
+        kind: steps
+        steps:
+          - "Exact long identifiers survive tool rendering"
+      - id: backends.wire.daemon_returns_backend_evidence.stress
+        kind: steps
+        steps:
+          - "Concurrent requests keep request identity"
+    observable_outcomes:
+      - "Daemon and MCP render actual backend results"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

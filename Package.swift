@@ -70,6 +70,19 @@ let package = Package(
       swiftSettings: strict,
     ),
 
+    .target(
+      name: "CoworkBackends",
+      dependencies: ["CoworkConfig", "CoworkWorkers"],
+      path: "Sources/Engine/CoworkBackends",
+      swiftSettings: strict,
+    ),
+    .testTarget(
+      name: "CoworkBackendsTests",
+      dependencies: ["CoworkBackends", "TestSupport"],
+      path: "Tests/Engine/CoworkBackendsTests",
+      swiftSettings: strict,
+    ),
+
     // What one cowork holds about the dispatches it is responsible for. Waiting
     // is the first piece: a suspension fed by the settlement path in Workers.
     .target(
@@ -96,6 +109,7 @@ let package = Package(
         "CoworkRecords",
         "CoworkWorkers",
         "CoworkRegistry",
+        "CoworkBackends",
         "CoworkReadiness",
       ],
       path: "Sources/CoworkWire",
@@ -162,6 +176,7 @@ let package = Package(
         "CoworkRecords",
         "CoworkWorkers",
         "CoworkRegistry",
+        "CoworkBackends",
         "CoworkWire",
         "CoworkTools",
       ],

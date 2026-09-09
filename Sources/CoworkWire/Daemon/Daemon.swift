@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkConfig
 import CoworkRecords
 import CoworkRegistry
@@ -26,6 +27,7 @@ public struct Daemon: Sendable {
   /// person — and a test — reads to know what the daemon is holding.
   public let attachments: Attachments
   let waits: Waits
+  let backends: (any BackendServing)?
   let conversationService: any ConversationServing
 
   private let lease = ServingLease()
@@ -71,6 +73,7 @@ public struct Daemon: Sendable {
     launchers: (any LauncherMaking)? = nil,
     credentialFile: any CredentialSource,
     output: (any OutputStoring)? = nil,
+    backends: (any BackendServing)? = nil,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
     observing: any ProcessObserving = Readiness.shared,
@@ -103,6 +106,7 @@ public struct Daemon: Sendable {
     self.output = output ?? FileOutputStore(root: URL(filePath: recordsPath))
     self.launchers = launchers
     self.credentialFile = credentialFile
+    self.backends = backends
     self.keeping = keeping
     self.watchingEvery = watchingEvery
   }
@@ -539,6 +543,10 @@ extension Daemon {
   /// The credentials THIS session's workers resolve against: the file beside
   /// the configuration first, then the shell that session came from. Which
   /// shell started the DAEMON never decides which key a session's worker gets.
+  func backendService(for hello: SessionHello) -> any BackendServing {
+    backends ?? backendServices(credentials: credentials(for: hello), clock: clock)
+  }
+
   func credentials(for hello: SessionHello) -> any Credentials {
     ResolvedCredentials(file: credentialFile, environment: hello.environment)
   }

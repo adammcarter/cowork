@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.proof
+  name: "proof"
+  summary: "Every proof attempt has a private workspace removed on every exit"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.proof.workspaces_are_cleaned
+    title: "Every proof attempt has a private workspace removed on every exit"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, backends, proof]
+    actor: "An attached daemon client"
+    intent: "Every proof attempt has a private workspace removed on every exit"
+    preconditions:
+      - "A loaded configuration and injected service boundaries."
+    trigger: "The caller asks for models or capability proof."
+    scenarios:
+      - id: backends.proof.workspaces_are_cleaned.golden
+        kind: steps
+        steps:
+          - "Retry at most twice; stop on first proof; remove every directory"
+      - id: backends.proof.workspaces_are_cleaned.bad
+        kind: steps
+        steps:
+          - "Workspace or read failure not_run or no_file; cleanup_failed explicit"
+      - id: backends.proof.workspaces_are_cleaned.edge
+        kind: steps
+        steps:
+          - "Symlink, FIFO, directory and oversized proof refused without blocking"
+      - id: backends.proof.workspaces_are_cleaned.stress
+        kind: steps
+        steps:
+          - "Parallel real filesystem attempts stay separate"
+    observable_outcomes:
+      - "Every proof attempt has a private workspace removed on every exit"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

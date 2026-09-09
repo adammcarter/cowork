@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkConfig
 import CoworkRecords
 import CoworkWire
@@ -22,6 +23,7 @@ public struct DaemonRig: Sendable {
     accepting: (any Accepting)? = nil,
     detaching: (any Detaching)? = nil,
     launchers: (any LauncherMaking)? = nil,
+    backends: (any BackendServing)? = nil,
     build: String = DaemonStage.build,
     naming: any BuildNaming = ExecutableDigest(),
     identifying: any ProcessIdentifying = SystemProcessIdentity(),
@@ -45,6 +47,7 @@ public struct DaemonRig: Sendable {
       launchers: launchers ?? stage.launchers,
       credentialFile: CredentialFile(besides: path),
       output: output ?? stage.output,
+      backends: backends,
       naming: naming,
       identifying: identifying,
       observing: observing,

@@ -1,3 +1,4 @@
+import CoworkBackends
 import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
@@ -37,15 +38,18 @@ extension Daemon {
       return await outputResult(id: id, stream: stream, offset: offset, limit: limit)
     case let .backends(_, backend): return backendResult(source, backend: backend)
     case let .backendModels(_, backend):
-      if case let .unavailable(reason) = backendResult(source, backend: backend) {
-        return .unavailable(reason)
+      do { return try await .backendCatalogues(backendService(for: hello).models(
+        source,
+        backend: backend,
+      )) } catch {
+        return .unavailable((error as? BackendFailure ?? .noAnswer).rawValue)
       }
-      return .unavailable("backend.models_unavailable: no catalogue execution service is installed")
     case let .backendProve(_, backend):
-      if case let .unavailable(reason) = backendResult(source, backend: backend) {
-        return .unavailable(reason)
+      do {
+        return try await .backendProof(backendService(for: hello).prove(source, backend: backend))
+      } catch {
+        return .unavailable((error as? BackendFailure ?? .noAnswer).rawValue)
       }
-      return .unavailable("backend.proof_unavailable: no capability probing service is installed")
     default: return .malformed("not a tool ask")
     }
   }

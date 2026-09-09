@@ -1,7 +1,10 @@
+import CoworkBackends
 import CoworkRecords
 import CoworkRegistry
 
 public enum RegistryResult: Codable, Sendable {
+  case backendCatalogues([BackendCatalogue])
+  case backendProof(CapabilityProof)
   case started(DispatchID)
   case output(OutputPage)
   case backends([BackendDescription])
