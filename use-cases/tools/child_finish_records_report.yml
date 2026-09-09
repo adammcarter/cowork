@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.child
+  name: "child"
+  summary: "Child finish records outcome and deliverables without settling the process"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.child.child_finish_records_report
+    title: "Child finish records outcome and deliverables without settling the process"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, child]
+    actor: "An attached MCP client"
+    intent: "Child finish records outcome and deliverables without settling the process"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.child.child_finish_records_report.golden
+        kind: steps
+        steps:
+          - "Journal the validated report and finish a running interactive turn through awaitTurn"
+      - id: tools.child.child_finish_records_report.bad
+        kind: steps
+        steps:
+          - "needs_input, malformed deliverables and missing identity refuse"
+      - id: tools.child.child_finish_records_report.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.child.child_finish_records_report.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Child finish records outcome and deliverables without settling the process"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -8,6 +8,9 @@ enum RegistryInput {
          let .list(request, _, _, _, _), let .tags(request, _): request
     case let .conversation(request, _, _), let .conversationStatus(request, _),
          let .showed(request, _, _), let .followUp(request, _, _): request
+    case let .startCorrelated(request, _, _), let .cancelCorrelated(request, _),
+         let .output(request, _, _, _, _), let .backends(request, _),
+         let .backendModels(request, _), let .backendProve(request, _): request
     case .start, .cancel: nil
     }
   }
@@ -17,6 +20,8 @@ enum RegistryInput {
       return false
     }
     switch ask {
+    case let .output(_, _, _, offset, limit):
+      return (offset ?? 0) >= 0 && limit > 0 && limit <= 1024 * 1024
     case let .wait(_, _, milliseconds):
       return milliseconds >= 0 && milliseconds <= maximumMilliseconds
     case let .list(_, _, token, offset, limit):

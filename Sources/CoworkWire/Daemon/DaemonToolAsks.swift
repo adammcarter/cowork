@@ -1,0 +1,133 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
+
+extension Daemon {
+  func answerToolAsk(
+    _ ask: SessionAsk,
+    from hello: SessionHello,
+    source: any ConfigurationDescribing,
+    launcher: any Launching,
+    on connection: any SessionConnection,
+  ) async {
+    guard let request = RegistryInput.request(ask) else { return }
+    let result: RegistryResult = if RegistryInput.valid(ask) {
+      await toolResult(ask, hello: hello, source: source, launcher: launcher)
+    } else {
+      .malformed("invalid request")
+    }
+    try? await connection.reply(SessionAnswer(request: request, result: result))
+  }
+
+  private func toolResult(
+    _ ask: SessionAsk,
+    hello: SessionHello,
+    source: any ConfigurationDescribing,
+    launcher: any Launching,
+  ) async -> RegistryResult {
+    switch ask {
+    case let .startCorrelated(_, request, row):
+      let reply = LaunchReplyConnection()
+      guard await start(request, as: row, from: hello, through: launcher, on: reply) else {
+        return await .unavailable(reply.refusal ?? "launchRefused")
+      }
+      return .started(request.id)
+    case let .cancelCorrelated(_, id): return await cancelTool(id, hello: hello)
+    case let .output(_, id, stream, offset, limit):
+      return await outputResult(id: id, stream: stream, offset: offset, limit: limit)
+    case let .backends(_, backend): return backendResult(source, backend: backend)
+    case let .backendModels(_, backend):
+      if case let .unavailable(reason) = backendResult(source, backend: backend) {
+        return .unavailable(reason)
+      }
+      return .unavailable("backend.models_unavailable: no catalogue execution service is installed")
+    case let .backendProve(_, backend):
+      if case let .unavailable(reason) = backendResult(source, backend: backend) {
+        return .unavailable(reason)
+      }
+      return .unavailable("backend.proof_unavailable: no capability probing service is installed")
+    default: return .malformed("not a tool ask")
+    }
+  }
+
+  private func cancelTool(_ id: DispatchID, hello: SessionHello) async -> RegistryResult {
+    guard let held = await attachments.holding(id), held.session == hello.origin.session else {
+      return .unavailable("cancel.not_owned: no live dispatch owned by this session")
+    }
+    await attachments.launchComplete(id)
+    guard let ready = await attachments.holding(id) else { return await cancelledRecord(id) }
+    await ready.handle?.cancel()
+    if let handle = ready.handle {
+      await finish(handle)
+    } else {
+      await finished(id)
+    }
+    return await cancelledRecord(id)
+  }
+
+  private func cancelledRecord(_ id: DispatchID) async -> RegistryResult {
+    do {
+      guard let record = try await records.read(id) else { return .refused(.notFound(id)) }
+      return .status(record)
+    } catch { return .refused(.storage(error)) }
+  }
+
+  private func outputResult(
+    id: DispatchID, stream: WorkerStream, offset: Int?, limit: Int,
+  ) async -> RegistryResult {
+    do {
+      guard try await records.read(id) != nil else { return .refused(.notFound(id)) }
+    } catch { return .refused(.storage(error)) }
+    do {
+      let retained = try await output.read(stream, of: id)
+      let start = offset ?? retained.droppedBytes
+      guard start >= retained.droppedBytes
+      else { return .unavailable("cursorInvalid: output was trimmed") }
+      let relative = start - retained.droppedBytes
+      guard relative <= retained.bytes.count
+      else { return .unavailable("cursorInvalid: offset exceeds stream") }
+      let count = min(limit, retained.bytes.count - relative)
+      let bytes = retained.bytes.subdata(in: relative ..< relative + count)
+      let end = start + count
+      return .output(OutputPage(
+        bytes: bytes,
+        offset: start,
+        nextOffset: relative + count < retained.bytes.count || !retained
+          .sealed ? end : nil,
+        droppedBytes: retained.droppedBytes,
+        sealed: retained.sealed,
+      ))
+    } catch { return .unavailable("output.read_failed: \(error)") }
+  }
+
+  private func backendResult(
+    _ source: any ConfigurationDescribing, backend: String?,
+  ) -> RegistryResult {
+    if let backend, source.clis[backend] == nil, source.providers[backend] == nil {
+      return .unavailable("backend.unknown: " + ClientExcerpt.of(backend))
+    }
+    let clis = source.clis.keys.sorted().compactMap { id -> BackendDescription? in
+      guard backend == nil || backend == id, let row = source.clis[id] else { return nil }
+      return BackendDescription(
+        id: id,
+        kind: "cli",
+        model: row.modelArgs == nil ? "not_declared" : "optional",
+        effort: row.effortArgs != nil,
+        toolServers: row.mcpArgs != nil || row.mcpServerArgs != nil,
+        modelListing: row.models != nil,
+      )
+    }
+    let providers = source.providers.keys.sorted().compactMap { id -> BackendDescription? in
+      guard backend == nil || backend == id else { return nil }
+      return BackendDescription(
+        id: id,
+        kind: "provider",
+        model: "required",
+        effort: false,
+        toolServers: false,
+        modelListing: source.providers[id]?.modelsPath != nil,
+      )
+    }
+    return .backends(clis + providers)
+  }
+}

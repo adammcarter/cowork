@@ -1,0 +1,84 @@
+import CoworkRecords
+import CoworkWire
+import Foundation
+
+enum OutputAnswer {
+  static func call(_ arguments: ReadArguments, context: WriteContext) async throws -> ToolResult {
+    let id = try arguments.identifier()
+    let source = try WriteArguments.choice(arguments, "source", allowed: [
+      "stdout",
+      "stderr",
+    ])
+    let stream: WorkerStream = source == "stdout" ? .stdout : .stderr
+    let view = try arguments.string("view") ?? "bytes"
+    guard view == "bytes" || view == "text"
+    else { throw ToolFailure(message: "view must be bytes or text") }
+    let limit = try pageLimit(arguments)
+    var offset: Int?
+    if let key = try arguments.string("cursor") {
+      let cursor = try await context.outputCursors.read(key)
+      guard cursor.id == id, cursor.stream == stream,
+            cursor.view == view else { throw ToolFailure(message: "cursorInvalid: query changed") }
+      offset = cursor.offset
+    }
+    let result = try await context.ask { .output(
+      request: $0,
+      id: id,
+      stream: stream,
+      offset: offset,
+      limit: limit,
+    ) }
+    guard case let .output(page) = result else { return WriteResult.refusal(result) }
+    return await render(page, id: id, stream: stream, view: view, context: context)
+  }
+
+  private static func render(
+    _ page: OutputPage,
+    id: DispatchID,
+    stream: WorkerStream,
+    view: String,
+    context: WriteContext,
+  ) async -> ToolResult {
+    var fields: [String: JSON] = [
+      "id": .string(id.value),
+      "state": "available",
+      "served": "transcript",
+      "bytes-evicted": .string(String(page.droppedBytes)),
+      "source": .string(stream.rawValue),
+      "offset": .integer(Int64(page.offset)),
+      "dropped-bytes": .integer(Int64(page.droppedBytes)),
+      "sealed": .bool(page.sealed),
+      "byte-count": .integer(Int64(page.bytes.count)),
+    ]
+    if let next = page.nextOffset {
+      fields["cursor"] = await .string(context.outputCursors.save(OutputCursor(
+        id: id,
+        stream: stream,
+        view: view,
+        offset: next,
+      )))
+    }
+    let payload = view == "bytes" ? page.bytes.base64EncodedString() : String(
+      decoding: page.bytes,
+      as: UTF8.self,
+    )
+    fields["encoding"] = .string(view == "bytes" ? "base64" : "utf8-lossy")
+    fields["content-encoding"] = .string(view == "bytes" ? "base64" : "none")
+    if view == "text" {
+      fields["replaced"] = .bool(String(data: page.bytes, encoding: .utf8) == nil)
+    }
+    return ToolResult(
+      fields: .object(fields),
+      payloadKey: view == "bytes" ? "bytes" : "text",
+      payload: payload,
+    )
+  }
+
+  private static func pageLimit(_ arguments: ReadArguments) throws -> Int {
+    guard let value = arguments.values["max_bytes"] else { return 65536 }
+    guard let limit = value.integer, limit > 0,
+          limit <= 1024 * 1024
+    else { throw ToolFailure(message: "max_bytes must be 1 through 1048576") }
+    return Int(limit)
+  }
+}

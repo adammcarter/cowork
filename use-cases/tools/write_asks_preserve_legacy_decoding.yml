@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.wire
+  name: "wire"
+  summary: "Correlated mutations coexist with legacy start and cancel shapes"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.wire.write_asks_preserve_legacy_decoding
+    title: "Correlated mutations coexist with legacy start and cancel shapes"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, wire]
+    actor: "An attached MCP client"
+    intent: "Correlated mutations coexist with legacy start and cancel shapes"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.wire.write_asks_preserve_legacy_decoding.golden
+        kind: steps
+        steps:
+          - "New correlated start/cancel variants retain old decoding and request identity"
+      - id: tools.wire.write_asks_preserve_legacy_decoding.bad
+        kind: steps
+        steps:
+          - "Launch refusal is a correlated result and does not corrupt client framing"
+      - id: tools.wire.write_asks_preserve_legacy_decoding.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.wire.write_asks_preserve_legacy_decoding.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Correlated mutations coexist with legacy start and cancel shapes"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.showed
+  name: "showed"
+  summary: "Showed acknowledges only a count explicitly observed by the renderer"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.showed.showed_acknowledges_observed_count
+    title: "Showed acknowledges only a count explicitly observed by the renderer"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, showed]
+    actor: "An attached MCP client"
+    intent: "Showed acknowledges only a count explicitly observed by the renderer"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.showed.showed_acknowledges_observed_count.golden
+        kind: steps
+        steps:
+          - "A separate protocol sends the showed ask after rendering"
+      - id: tools.showed.showed_acknowledges_observed_count.bad
+        kind: steps
+        steps:
+          - "No public seventeenth tool or automatic read acknowledgement"
+      - id: tools.showed.showed_acknowledges_observed_count.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.showed.showed_acknowledges_observed_count.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Showed acknowledges only a count explicitly observed by the renderer"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

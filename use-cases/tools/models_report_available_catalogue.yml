@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.models
+  name: "models"
+  summary: "Backend models asks the daemon for catalogue availability"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.models.models_report_available_catalogue
+    title: "Backend models asks the daemon for catalogue availability"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, tools, models]
+    actor: "An attached MCP client"
+    intent: "Backend models asks the daemon for catalogue availability"
+    preconditions:
+      - "One tool registry and daemon connection."
+    trigger: "The client invokes the tool."
+    scenarios:
+      - id: tools.models.models_report_available_catalogue.golden
+        kind: steps
+        steps:
+          - "Daemon identifies configured rows and whether a model listing is declared"
+      - id: tools.models.models_report_available_catalogue.bad
+        kind: steps
+        steps:
+          - "Missing execution service is explicitly unavailable rather than an invented catalogue"
+      - id: tools.models.models_report_available_catalogue.edge
+        kind: steps
+        steps:
+          - "Empty, Unicode and bounded inputs retain exact meaning or a named refusal"
+      - id: tools.models.models_report_available_catalogue.stress
+        kind: steps
+        steps:
+          - "Concurrent calls retain their own identities and cannot cross answers"
+    observable_outcomes:
+      - "Backend models asks the daemon for catalogue availability"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

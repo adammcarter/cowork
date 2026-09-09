@@ -11,6 +11,7 @@ public actor MemoryToolDaemon: DaemonCalling {
   public private(set) var offsets: [Int?] = []
   public private(set) var closes = 0
   public private(set) var cancelled = 0
+  public private(set) var recordedAsks: [SessionAsk] = []
   private var result: RegistryResult?
   private var waiting: Waited?
   public func setWaitResult(_ waited: Waited) {
@@ -37,6 +38,7 @@ public actor MemoryToolDaemon: DaemonCalling {
   }
 
   public func call(_ ask: SessionAsk) async throws -> RegistryResult {
+    recordedAsks.append(ask)
     switch ask {
     case .status:
       askNames.append("status")
@@ -63,22 +65,34 @@ public actor MemoryToolDaemon: DaemonCalling {
       filters.append(filter)
       return result ?? .tags([], refusals: [])
     case .conversationStatus:
-      askNames.append("conversationStatus")
-      var journal = ConversationJournal()
-      journal.turn = 3
-      journal.phase = .awaiting
-      journal.messages = ["message"]
-      journal.questions = [QuestionExchange(number: 1, text: "Which option?")]
-      return .conversationStatus(ConversationView(
-        journal: journal,
-        unreadMessages: 1,
-        driverAvailable: true,
-        transferFailed: false,
-      ))
+      return conversationResult()
     default:
       askNames.append("unexpected mutation")
-      return .malformed("Unexpected mutation")
+      return result ?? .malformed("Unexpected mutation")
     }
+  }
+
+  private func conversationResult() -> RegistryResult {
+    if let result, case let .conversation(journal) = result {
+      return .conversationStatus(ConversationView(
+        journal: journal,
+        unreadMessages: 0,
+        driverAvailable: false,
+        transferFailed: false,
+      ))
+    }
+    askNames.append("conversationStatus")
+    var journal = ConversationJournal()
+    journal.turn = 3
+    journal.phase = .awaiting
+    journal.messages = ["message"]
+    journal.questions = [QuestionExchange(number: 1, text: "Which option?")]
+    return .conversationStatus(ConversationView(
+      journal: journal,
+      unreadMessages: 1,
+      driverAvailable: true,
+      transferFailed: false,
+    ))
   }
 
   public func close() {
