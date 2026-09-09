@@ -52,7 +52,7 @@ actor Settler: Settling {
     guard reserve(ending) else { return false }
     let chosen = try await record(ending)
     reserved = chosen
-    return chosen.state == .cancelled || chosen.state == .timedOut
+    return chosen.state == .cancelled || chosen.state == .timedOut || chosen.state == .failed
   }
 
   func fail(_ fault: SettlementFault) async {

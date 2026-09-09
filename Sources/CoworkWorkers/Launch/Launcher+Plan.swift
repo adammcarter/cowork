@@ -93,6 +93,8 @@ extension Launcher {
         throw .invalidChoice("isolation.prepare_failed: \(error)")
       }
     }
+    let journal = try await prepareJournal(row, request: request)
+    variables.merge(journal.environment) { _, new in new }
     let spec = try ProcessSpec(
       executable: invocation.executable,
       arguments: invocation.arguments + extraArguments + invocation.continuationArguments,
@@ -104,6 +106,19 @@ extension Launcher {
       ),
       keepInputOpen: request.conversation != nil && row.session?.driver != "resume-per-turn",
     )
+    let carrierNotes = try await standingNotes(invocation, request: request)
+    return LaunchPlan(
+      journal: journal.reader,
+      spec: spec,
+      resolvedSecrets: environment.resolvedSecrets.union(journal.secrets),
+      carrierNotes: carrierNotes,
+      extraArguments: extraArguments,
+    )
+  }
+
+  private func standingNotes(_ invocation: Invocation, request: LaunchRequest)
+    async throws(LaunchRefusal) -> [String]
+  {
     var carrierNotes: [String] = []
     if let standing = invocation.standingFile, let text = request.standingText {
       try await write(
@@ -113,12 +128,7 @@ extension Launcher {
       )
       carrierNotes = ["standing carrier created"]
     }
-    return LaunchPlan(
-      spec: spec,
-      resolvedSecrets: environment.resolvedSecrets,
-      carrierNotes: carrierNotes,
-      extraArguments: extraArguments,
-    )
+    return carrierNotes
   }
 
   /// Routing is supplied by the binary daemon. Standalone engine callers keep

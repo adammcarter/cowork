@@ -134,16 +134,29 @@ protocol = "stream_json"
 driver = "unknown-format"
 args = []
 ''')
+            for driver in ['cowork-session-v1', 'acp']:
+                with config.open('a') as stream:
+                    stream.write(f"""
+[cli.{driver}]
+executable = "/bin/sh"
+args = []
+task_delivery = "stdin_raw"
+output = "raw"
+verdict = "exit_code"
+[cli.{driver}.session]
+driver = "{driver}"
+""")
             p=start_client()
             discovered=call(p,'backend_list',{})
+            assert 'unsupported_driver' not in json.dumps(discovered),discovered
             assert 'session.runtime_not_implemented' not in json.dumps(discovered),discovered
             assert 'isolate.unsupported' not in json.dumps(discovered),discovered
             assert 'interactive.unknown_driver: unknown-format' in json.dumps(discovered),discovered
             refused_config=temp/'refused.toml'
-            refused_config.write_text(config.read_text().replace('unknown-format', 'cowork-session-v1'))
+            refused_config.write_text(config.read_text().replace('unknown-format', 'mcp'))
             refused_config.chmod(0o600)
             denied=run(['serve','--config',str(refused_config),'--records',str(temp/'refused-records')])
-            assert denied.returncode==78 and b'session.driver.cowork-session-v1' in denied.stderr,denied.stderr
+            assert denied.returncode==78 and b'session.driver.mcp' in denied.stderr,denied.stderr
         elif mode=='history':
             records.mkdir()
             ident='d_12345678-1234-4321-ABCD-123456789ABC'

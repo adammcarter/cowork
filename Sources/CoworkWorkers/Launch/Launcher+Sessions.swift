@@ -1,4 +1,5 @@
 import CoworkConfig
+import Foundation
 
 extension Launcher {
   func sessionDriver(
@@ -7,6 +8,16 @@ extension Launcher {
     plan: LaunchPlan,
   ) -> (any SessionDriving)? {
     guard request.conversation != nil else { return nil }
+    if let journal = plan.journal {
+      return JournalSessionDriver(journal: journal)
+    }
+    if row.session?.protocolName == .acp || row.session?.driver == "acp" {
+      return ACPSessionDriver(
+        task: request.invocation.task,
+        cwd: request.invocation.workspace ?? plan.spec
+          .workingDirectory ?? FileManager.default.currentDirectoryPath,
+      )
+    }
     guard row.session?.driver == "resume-per-turn" else { return RetainedSessionDriver() }
     let invocation = SessionInvocation(
       row: row,

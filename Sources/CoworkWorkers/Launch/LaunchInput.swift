@@ -9,6 +9,11 @@ enum LaunchInput {
     guard request.conversation == .streamJSON, row.session?.driver != "resume-per-turn" else {
       return StdinShaper().shape(request.invocation.task, as: row.taskDelivery)
     }
+    if row.session?.protocolName == .acp || row.session?.driver == "acp" {
+      do { return try ACPSessionDriver.initialize() } catch {
+        throw .invalidChoice("session.acp_initialization")
+      }
+    }
     do { return try ConversationFrame(turn: 1, message: request.invocation.task).bytes() } catch {
       throw .unwritable(
         path: "conversation input",

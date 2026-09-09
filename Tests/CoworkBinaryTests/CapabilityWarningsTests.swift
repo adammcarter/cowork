@@ -18,7 +18,14 @@ struct CapabilityWarningsTests {
     #expect(result.contains("surface2 warnings: green"), "\(result)")
   }
 
-  @Test(arguments: ["retained-stdin", "resume-per-turn", "cowork-session-v1", "unknown-format"])
+  @Test(arguments: [
+    "retained-stdin",
+    "resume-per-turn",
+    "cowork-session-v1",
+    "acp",
+    "mcp",
+    "unknown-format",
+  ])
   func `admission predicate`(_ driver: String) {
     var row = LaunchStage.minimalRow()
     row.session = Session(protocolName: .streamJSON, args: [], driver: driver)
@@ -33,8 +40,11 @@ struct CapabilityWarningsTests {
       }
     }
     #expect(sessionWarnings(row) == expected)
-    if driver == "cowork-session-v1" {
-      #expect(expected == ["interactive.unsupported_driver: cowork-session-v1"])
+    if driver == "cowork-session-v1" || driver == "acp" {
+      #expect(expected.isEmpty)
+    }
+    if driver == "mcp" {
+      #expect(expected == ["interactive.unsupported_driver: mcp"])
     }
     if driver == "resume-per-turn" {
       #expect(expected == ["interactive.resume_unavailable"])

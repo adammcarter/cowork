@@ -23,6 +23,7 @@ actor Run: LaunchHandle, ConversationInput {
   var capture: WorkerCapture
   var savedContinuation: String?
   var continuationFault: RecordStoreFailure?
+  var resultFollower: Task<Void, Never>?
   var follower: Task<Void, Never>?
   var timer: Task<Void, Never>?
   var stopping: Task<Void, Never>?
@@ -63,6 +64,7 @@ actor Run: LaunchHandle, ConversationInput {
       sessionTimers = SessionTimers(selection: session, clock: clock)
       sessionTimers?.start { [weak self] reason in await self?.expire(reason) }
     }
+    followResults()
     follower = Task { await consume() }
     if let timeout {
       timer = Task {
@@ -90,7 +92,12 @@ actor Run: LaunchHandle, ConversationInput {
           to: stream,
         )
         await saveContinuation()
-        if driver?.processPerTurn == false, capture.boundaries > 0 {
+        if stream == .stdout {
+          await receiveResult(data)
+        }
+        if !(driver is any SessionResultReading),
+           driver?.processPerTurn == false, capture.boundaries > 0
+        {
           await reachedTurnBoundary()
         }
       case .exited, .signalled:
@@ -104,6 +111,7 @@ actor Run: LaunchHandle, ConversationInput {
   }
 
   func processExit(_ event: ProcessEvent) async -> Ending? {
+    await pollResult()
     let bytes = capture.finish()
     let ending = Self.ending(event).map { capture.judge($0) }
     if let ending, driver?.processPerTurn != true || ending.state != .succeeded {
@@ -136,6 +144,7 @@ actor Run: LaunchHandle, ConversationInput {
         }
       }
     }
+    resultFollower?.cancel()
     sessionTimers?.cancel()
     await stopping?.value
     if let continuationFault {
@@ -204,6 +213,7 @@ actor Run: LaunchHandle, ConversationInput {
   }
 
   func stop(with ending: Ending) async {
+    resultFollower?.cancel()
     if let stopping {
       await stopping.value
     } else {

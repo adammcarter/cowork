@@ -27,7 +27,7 @@ use_cases:
       - id: conversations.drivers.retained_output_ends_the_turn.bad
         kind: steps
         steps:
-          - "Malformed and stderr frames cannot end a turn"
+          - "Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion"
       - id: conversations.drivers.retained_output_ends_the_turn.edge
         kind: steps
         steps:
@@ -39,7 +39,7 @@ use_cases:
     observable_outcomes:
       - "Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output."
       - "Parsed result marks the current turn awaiting without process exit"
-      - "Malformed and stderr frames cannot end a turn"
+      - "Malformed and stderr frames cannot end a turn; MCP and ACP stdout frames alone never establish completion"
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -126,6 +126,138 @@ use_cases:
     observable_outcomes:
       - "Injected clock enforces turn, input wait and total deadlines"
       - "Only the active phase deadline can end the session"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.drivers.journal_seals_the_turn
+    title: "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.journal_seals_the_turn.golden
+        kind: steps
+        steps:
+          - "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
+      - id: conversations.drivers.journal_seals_the_turn.bad
+        kind: steps
+        steps:
+          - "Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name"
+      - id: conversations.drivers.journal_seals_the_turn.edge
+        kind: steps
+        steps:
+          - "Partial lines wait for LF; stdout result spoofing is inert; final seal is read before exit; journal is 0600; tokens differ and are redacted"
+      - id: conversations.drivers.journal_seals_the_turn.stress
+        kind: steps
+        steps:
+          - "Concurrent real journal workers keep independent tokens, results and deadlines"
+    observable_outcomes:
+      - "Real shell worker receives framed unicode turns and private journal environment; successful seals await input and failed seals settle failed"
+      - "Only the dispatch token sealed sequential journal entry declares the turn independently of stdout"
+      - "Wrong token, invalid outcome, stale or future sequence, boolean turn and malformed entries never complete a turn; oversized journals fail by name"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.drivers.acp_exchanges_correlated_turns
+    title: "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.acp_exchanges_correlated_turns.golden
+        kind: steps
+        steps:
+          - "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
+      - id: conversations.drivers.acp_exchanges_correlated_turns.bad
+        kind: steps
+        steps:
+          - "Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled"
+      - id: conversations.drivers.acp_exchanges_correlated_turns.edge
+        kind: steps
+        steps:
+          - "Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns"
+      - id: conversations.drivers.acp_exchanges_correlated_turns.stress
+        kind: steps
+        steps:
+          - "Concurrent ACP workers keep independent request ids and existing turn input-wait total deadlines"
+    observable_outcomes:
+      - "Real shell worker negotiates initialize then session/new then session/prompt and completes two turns through end_turn"
+      - "ACP v1 initializes, creates a session and exchanges correlated prompt responses"
+      - "Wrong protocol version, RPC error, invalid session and oversized frame fail; unknown ids and notifications never complete prompts; permission requests are cancelled"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.drivers.mcp_requires_a_worker_contract
+    title: "MCP worker selection refuses by name until a turn tool mapping is established"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "Dispatch caller"
+    intent: "MCP worker selection refuses by name until a turn tool mapping is established"
+    preconditions:
+      - "An isolated test configuration and records store."
+    trigger: "Launch or advance an interactive worker."
+    scenarios:
+      - id: conversations.drivers.mcp_requires_a_worker_contract.golden
+        kind: steps
+        steps:
+          - "MCP worker selection refuses by name until a turn tool mapping is established"
+      - id: conversations.drivers.mcp_requires_a_worker_contract.bad
+        kind: steps
+        steps:
+          - "An MCP result-content frame cannot establish a worker session"
+      - id: conversations.drivers.mcp_requires_a_worker_contract.edge
+        kind: steps
+        steps:
+          - "Explicit mcp driver and protocol-only mcp refuse even with retained-stdin alias"
+      - id: conversations.drivers.mcp_requires_a_worker_contract.stress
+        kind: steps
+        steps:
+          - "Repeated refusal never spawns a process"
+    observable_outcomes:
+      - "Explicit mcp driver names refuse at load; protocol-only metadata remains inspectable but admission and discovery refuse MCP execution"
+      - "MCP worker selection refuses by name until a turn tool mapping is established"
+      - "An MCP result-content frame cannot establish a worker session"
     host_applicability:
       - host_surface: claude.cli
         supported: true

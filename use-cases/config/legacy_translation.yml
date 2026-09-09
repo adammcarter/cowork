@@ -23,11 +23,11 @@ use_cases:
       - id: config.parity.legacy_translation.golden
         kind: steps
         steps:
-          - "No schema and omitted output/verdict load; supported driver-only sessions load"
+          - "No schema and omitted output/verdict load; cowork-session-v1 loads with preserved row args in strict and translated input; explicit session args win"
       - id: config.parity.legacy_translation.bad
         kind: steps
         steps:
-          - "Unsupported legacy keys and cowork-session-v1 driver are refused by name in translated and strict input; invalid explicit schema remains refused"
+          - "Unsupported legacy keys and MCP worker sessions are refused by name; invalid explicit schema remains refused"
       - id: config.parity.legacy_translation.edge
         kind: steps
         steps:
@@ -49,3 +49,6 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+
+# Driver debt: strict and translated cowork-session-v1 declarations now load, preserving
+# row args when session args are absent; explicit session args win. MCP remains refused by name.
