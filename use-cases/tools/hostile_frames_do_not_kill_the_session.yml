@@ -32,6 +32,7 @@ use_cases:
         kind: steps
         steps:
           - "Empty padding ignored; oversized unterminated line discarded until newline"
+          - "The in-memory byte pair preserves buffered-before-live input order and drains accepted bytes before EOF during reader startup"
       - id: tools.framing.hostile_frames_do_not_kill_the_session.stress
         kind: steps
         steps:

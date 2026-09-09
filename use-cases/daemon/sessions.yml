@@ -173,6 +173,7 @@ use_cases:
         kind: steps
         steps:
           - "Two connections racing to attach; a session whose work runs while another attaches."
+          - "Join the reserved worker's launch completion before introducing stalls and checking its running record."
     observable_outcomes:
       - "A connection that never says who it is holds up nothing: the next one is served and its worker runs."
       - "A session's worker started before the stall goes on running and settles."

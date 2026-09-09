@@ -38,6 +38,33 @@ struct HostileFramesDoNotKillTheSessionTests {
     await rig.close()
   }
 
+  @Test(.soak) func `buffered input precedes live input and EOF`() async {
+    let channel = MemoryChannel()
+    let buffered = Array(repeating: [
+      UInt8(255),
+      10,
+    ], count: 10000)
+    let live = Array(repeating: Array("ping\n".utf8), count: 10000)
+    for chunk in buffered {
+      channel.arrive(chunk)
+    }
+    let producer = Task {
+      for chunk in live {
+        channel.arrive(chunk)
+        await Task.yield()
+      }
+      channel.hangUp()
+    }
+    var received: [[UInt8]] = []
+    for await chunk in channel.bytes() {
+      received.append(chunk)
+    }
+    await producer.value
+    #expect(received.count == buffered.count + live.count)
+    let ordered = received.elementsEqual(buffered + live)
+    #expect(ordered)
+  }
+
   @Test(.soak) func flood() async {
     let rig = ToolsRig()
     for _ in 0 ..< 1000 {
