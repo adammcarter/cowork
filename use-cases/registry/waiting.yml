@@ -260,19 +260,27 @@ use_cases:
       - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.bad
         kind: steps
         steps:
+          - "A running next turn never returns the previous turn; failed turns and persistence faults never announce awaiting input."
           - "A worker asks its caller a question. Its record still reads running — it holds its process and its context — so nothing about the state says anything is wrong, and a wait that trusted the record alone would sleep until its ceiling ran out on work that was never going to move. That is the deadlock with one extra step."
       - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.golden
         kind: steps
         steps:
+          - "An interactive turn becoming awaiting releases every parked wait with awaitingInput(turn:), after output publication; a wait starting already awaiting answers immediately."
           - "A question is outstanding before the wait begins: the wait returns at once carrying the question."
           - "A question arrives while a wait is parked: the wait is released at once carrying the question."
       - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.edge
         kind: steps
         steps:
+          - "Zero-bound awaiting reads return the current turn; durable completion supersedes awaiting; notification during registration is not lost and other dispatches stay parked."
           - "A dispatch with no question outstanding is unaffected and waits normally."
           - "A question on one dispatch releases no waiter on another."
           - "A dispatch that has already ended answers with its ending, whatever any question watcher says: an ending is final and a question is not."
+      - id: registry.waiting.a_wait_is_released_when_the_worker_asks_its_caller_a_question.stress
+        kind: steps
+        steps:
+          - "Concurrent waiters and repeated resume-per-turn sessions retain independent turn ids and release exactly once."
     observable_outcomes:
+      - "The daemon resume-per-turn shell completes READY then APPLE and releases waits at both boundaries without advancing the wait clock."
       - "The wait returns at once and says a question is waiting, carrying the question itself."
       - "The answer is not an ending: the dispatch is still running and nothing is written."
       - "The question mechanism is reached through a protocol, so this rule holds whatever supplies the questions."

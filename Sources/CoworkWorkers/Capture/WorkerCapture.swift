@@ -15,6 +15,7 @@ struct WorkerCapture: Sendable {
   private var fallback = Data()
   private var rawRedactor: any Redacting
   private var emittedAnswer = false
+  private var publishedAnswer = false
   private var parser: (any StreamParsing)?
   private var finished = false
 
@@ -87,7 +88,20 @@ struct WorkerCapture: Sendable {
   mutating func turnOutput() -> Data {
     guard mode != .raw, !emittedAnswer, let answer = result?.answer else { return Data() }
     emittedAnswer = true
-    return stdout.consume(Data(answer.utf8))
+    return publish(answer)
+  }
+
+  /// Relaunch resets parsers and redactors but keeps the transcript boundary.
+  mutating func beginProcess(using fresh: WorkerCapture) {
+    let published = publishedAnswer
+    self = fresh
+    publishedAnswer = published
+  }
+
+  private mutating func publish(_ answer: String) -> Data {
+    let separator = publishedAnswer ? "\n" : ""
+    publishedAnswer = true
+    return stdout.consume(Data((separator + answer).utf8))
   }
 
   mutating func beginTurn() {
@@ -109,7 +123,7 @@ struct WorkerCapture: Sendable {
               let answer = requiresDeclaration ? declaration?.answer : parser?.answer
     {
       // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
-      out = stdout.consume(Data(answer.utf8))
+      out = publish(answer)
     }
     out.append(stdout.finish())
     return [.stdout: out, .stderr: stderr.finish()]

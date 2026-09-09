@@ -12,6 +12,44 @@ struct ProcessPerTurnResumesTheHandleTests {
   @Test(arguments: [
     false,
     true,
+  ], [
+    OutputMode.raw,
+    .streamJSONResult,
+  ])
+  func `relaunch keeps answer delimiter`(_ codex: Bool, _ mode: OutputMode) async throws {
+    let root = try TemporaryRoot()
+    for turn in 1 ... 2 {
+      try Data().write(to: root.url.appending(path: "release-\(turn)"))
+    }
+    var row = ResumeTurnShell.row(root: root.url.path(), codex: codex)
+    row.output = mode
+    let rig = SessionDriverRig(row: row, spawner: ProcessSpawner())
+    let handle = try await rig.launch()
+    let input = try #require(handle as? any ConversationInput)
+    let service = conversations(records: rig.records)
+    await service.attach(input, to: rig.id)
+    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    let first = await rig.output.read(.stdout, of: rig.id).bytes
+    if mode != .raw {
+      #expect(first == Data("READY".utf8))
+    } else {
+      #expect(String(decoding: first, as: UTF8.self).contains("READY"))
+    }
+    _ = try await service.perform(.reply(expected: 1, text: "next"), for: rig.id)
+    #expect(await eventually { await rig.records.read(rig.id)?.conversation?.phase == .awaiting })
+    let expected = mode == .raw
+      ? first + Data(String(decoding: first, as: UTF8.self)
+        .replacingOccurrences(of: "READY", with: "APPLE").utf8)
+      : Data("READY\nAPPLE".utf8)
+    #expect(await rig.output.read(.stdout, of: rig.id).bytes == expected)
+    _ = try await service.perform(.finish(expected: 2), for: rig.id)
+    #expect(try await handle.settled().state == .succeeded)
+    await service.detach(rig.id)
+  }
+
+  @Test(arguments: [
+    false,
+    true,
   ])
   func `resumes after exit`(_ followUp: Bool) async throws {
     let stage = Self.resumingStage()

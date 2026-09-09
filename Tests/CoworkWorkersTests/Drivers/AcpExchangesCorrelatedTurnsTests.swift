@@ -91,7 +91,7 @@ struct AcpExchangesCorrelatedTurnsTests {
     _ = try await rig.records.converse(rig.id, .finish(expected: 2))
     await input.closeInput()
     #expect(try await handle.settled().state == .succeeded)
-    #expect(try await rig.output.read(.stdout, of: rig.id).bytes == Data("雪雪".utf8))
+    #expect(try await rig.output.read(.stdout, of: rig.id).bytes == Data("雪\n雪".utf8))
   }
 
   @Test(arguments: [

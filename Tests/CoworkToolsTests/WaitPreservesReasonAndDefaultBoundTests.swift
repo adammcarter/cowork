@@ -2,15 +2,34 @@ import CoworkDaemon
 import CoworkRecords
 import CoworkRegistry
 import CoworkToolKit
-
-//: @use-case:tools.waiting.wait_preserves_reason_and_default_bound
 import CoworkTools
 import CoworkTransport
+
+//: @use-case:tools.waiting.wait_preserves_reason_and_default_bound
+import Foundation
 import Testing
 import TestSupport
 
 @Suite("tools.waiting.wait_preserves_reason_and_default_bound")
 struct WaitPreservesReasonAndDefaultBoundTests {
+  @Test func `completed turn carries reply token through wire and tool`() async throws {
+    let bytes = Data(#"{"waited":{"_0":{"awaitingInput":{"turn":2}}}}"#.utf8)
+    let wire = try JSONDecoder().decode(RegistryResult.self, from: bytes)
+    guard case let .waited(outcome) = wire else {
+      Issue.record("Missing wait outcome")
+      return
+    }
+    let daemon = MemoryToolDaemon()
+    await daemon.setWaitResult(outcome)
+    let handler = try #require(readTools(daemon: daemon, session: "session-one")
+      .first { $0.name == "dispatch_wait" })
+    let result = await handler.call(arguments: ["id": .string(ToolsRig.id)])
+    let wait = result.value["structuredContent"]["wait"]
+    #expect(wait["reason"] == "turn_ended")
+    #expect(wait["turn"] == 2)
+    #expect(wait["expected_turn_id"] == 2)
+  }
+
   @Test(arguments: [JSON.null, JSON.integer(0), JSON.number(0.125)])
   func bounds(value: JSON) async {
     let rig = ToolsRig()

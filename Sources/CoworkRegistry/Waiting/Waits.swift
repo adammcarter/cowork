@@ -116,7 +116,15 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
       return .settlementFault(fault?
         .description == message ? fault ?? .persisted(message) : .persisted(message))
     }
-    return faults[record.id].map(Waited.settlementFault)
+    if let fault = faults[record.id] {
+      return .settlementFault(fault)
+    }
+    if record.ending == nil, !persisting.contains(record.id),
+       let journal = record.conversation, journal.phase == .awaiting
+    {
+      return .awaitingInput(turn: journal.turn)
+    }
+    return nil
   }
 
   /// One suspension per dispatch watches settlement by another owner. Local
@@ -172,6 +180,11 @@ public actor Waits: Waiting, SettlementWatching, QuestionNoticing {
     persisting.remove(id)
     ranOut[id] = nil
     releaseAll(id, with: .settlementFault(fault))
+  }
+
+  public func awaitingInput(_ id: DispatchID, turn _: Int) async {
+    // Re-read the authority: a reply or settlement may have overtaken this notification.
+    await refresh(id)
   }
 
   public func asked(_ id: DispatchID, _ question: Question) {

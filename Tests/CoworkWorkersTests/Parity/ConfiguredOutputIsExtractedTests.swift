@@ -9,6 +9,30 @@ import TestSupport
 @Suite("workers.parity.configured_output_is_extracted")
 struct ConfiguredOutputIsExtractedTests {
   @Test(arguments: [
+    "",
+    "雪",
+    "line\n",
+  ])
+  func `capture separates answers only between turns`(_ answer: String) throws {
+    var capture = WorkerCapture(mode: .streamJSONResult, sessionProtocol: .streamJSON)
+    var transcript = Data()
+    for turn in 1 ... 3 {
+      let frame = try JSONSerialization.data(withJSONObject: [
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "result": answer,
+      ]) + Data([10])
+      _ = capture.consume(frame, stream: .stdout)
+      transcript.append(capture.turnOutput())
+      #expect(capture.turnOutput().isEmpty)
+      #expect(transcript ==
+        Data(Array(repeating: answer, count: turn).joined(separator: "\n").utf8))
+      capture.beginTurn()
+    }
+  }
+
+  @Test(arguments: [
     "claude",
     "codex",
     "cursor",

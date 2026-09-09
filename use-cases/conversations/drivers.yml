@@ -23,6 +23,7 @@ use_cases:
       - id: conversations.drivers.retained_output_ends_the_turn.golden
         kind: steps
         steps:
+          - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
           - "Parsed result marks the current turn awaiting without process exit"
       - id: conversations.drivers.retained_output_ends_the_turn.bad
         kind: steps
@@ -31,6 +32,7 @@ use_cases:
       - id: conversations.drivers.retained_output_ends_the_turn.edge
         kind: steps
         steps:
+          - "Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction."
           - "Split frames and repeated results yield one boundary"
       - id: conversations.drivers.retained_output_ends_the_turn.stress
         kind: steps
@@ -67,6 +69,7 @@ use_cases:
       - id: conversations.drivers.process_per_turn_resumes_the_handle.golden
         kind: steps
         steps:
+          - "Structured answers use exactly one inserted LF between answers, with no leading or trailing delimiter: READY then APPLE becomes READY\\nAPPLE. Single-turn PONG remains byte-identical."
           - "Each reply spawns with effective session base args, choices and MCP options, then session resume arguments with the captured continuation"
       - id: conversations.drivers.process_per_turn_resumes_the_handle.bad
         kind: steps
@@ -75,6 +78,7 @@ use_cases:
       - id: conversations.drivers.process_per_turn_resumes_the_handle.edge
         kind: steps
         steps:
+          - "Claude and codex grammars, retained processes and resume-per-turn relaunches obey the same rule, including empty and unicode answers; raw output is unchanged and separators pass through credential redaction."
           - "Unicode tasks and choices survive subsequent turns, including a session initially launched with a prior continuation; no stale continuation or duplicate MCP arguments survive"
       - id: conversations.drivers.process_per_turn_resumes_the_handle.stress
         kind: steps
@@ -205,6 +209,7 @@ use_cases:
       - id: conversations.drivers.acp_exchanges_correlated_turns.edge
         kind: steps
         steps:
+          - "Structured ACP answers follow the shared delimiter rule: exactly one LF between completed answers, no trailing delimiter."
           - "Split UTF-8 JSON lines, unicode prompts, failed stop reasons and stderr result spoofing; no stdin EOF between turns"
       - id: conversations.drivers.acp_exchanges_correlated_turns.stress
         kind: steps
