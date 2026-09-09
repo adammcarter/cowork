@@ -454,3 +454,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused
+    title: "The reader freezes an absolute launch pathname into the snapshot, or refuses the row by name"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, parity, security]
+    actor: "A user writing a backend row, and reading it back later"
+    intent: "Have the row they wrote mean one file, decided once, and be told plainly when it cannot."
+    preconditions:
+      - "A configuration names executables as absolute paths, tilde paths, bare names and relative paths."
+    trigger: "The configuration is loaded."
+    scenarios:
+      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.golden
+        kind: steps
+        steps:
+          - "Load rows naming an absolute path and a tilde path, and read back each accepted backend's launch pathname."
+      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.bad
+        kind: steps
+        steps:
+          - "Load rows naming a bare name, a relative path with a slash, a dot-relative path, and an empty or blank value."
+      - id: config.loading.a_configured_executable_is_frozen_absolute_or_refused.edge
+        kind: steps
+        steps:
+          - "Load a row whose executable is exactly `~`, and one whose path merely contains a tilde inside it."
+    observable_outcomes:
+      - "An absolute pathname is frozen into the snapshot unchanged."
+      - "A tilde form is expanded against the current account's home BEFORE it is admitted, so the snapshot holds an absolute pathname and nothing downstream expands it a second time."
+      - "A bare name is refused, because no reviewed child search path exists for one; a relative path containing a slash is refused, because no stable base exists for it."
+      - "An empty or blank executable is refused and never reaches resolution or spawn."
+      - "The refusal names the row it is about, by its dotted path, so a user with several backends knows which one to fix."
+      - "No accepted backend holds a non-absolute executable afterwards."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

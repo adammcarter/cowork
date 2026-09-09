@@ -42,6 +42,8 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
   public var standingText: String?
   /// Whether the workspace in the invocation request is one cowork provisioned.
   public var workspaceProvisioned: Bool
+  /// The role tool that composed this dispatch, when one did.
+  public var role: RoleProvenance?
 
   public init(
     id: DispatchID,
@@ -68,6 +70,7 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
     predecessorInheritanceProven: Bool? = nil,
     continuationAttempt: ContinuationAttempt? = nil,
     inheritedContinuationWitness: ContinuationWitness? = nil,
+    role: RoleProvenance? = nil,
   ) {
     self.continuationAttempt = continuationAttempt
     self.inheritedContinuationWitness = inheritedContinuationWitness
@@ -93,6 +96,7 @@ public struct LaunchRequest: RequestCopying, Sendable, Codable {
     self.toolServers = toolServers
     self.standingText = standingText
     self.workspaceProvisioned = workspaceProvisioned
+    self.role = role
   }
 }
 

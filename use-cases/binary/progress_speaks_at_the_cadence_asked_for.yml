@@ -1,0 +1,50 @@
+schema_version: 1
+feature:
+  id: binary.monitor
+  name: "monitor"
+  summary: "Watching a dispatch from the command line, to its ending"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: binary.monitor.progress_speaks_at_the_cadence_the_caller_asked_for
+    title: "How often the monitor speaks is the caller's to choose, and a minute is only the default"
+    lifecycle: active
+    value_tier: core
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, monitor, stream]
+    actor: "A program watching a dispatch — a panel, a status bar, a script"
+    intent: "Learn what is happening at the rate the thing being built needs."
+    preconditions:
+      - "A dispatch is running and two monitors watch it, one asking for a short cadence and one taking the default."
+    trigger: "Time passes on the watching clock."
+    scenarios:
+      - id: binary.monitor.progress_speaks_at_the_cadence_the_caller_asked_for.golden
+        kind: steps
+        steps:
+          - "Watch one running dispatch twice over the same records, once at a short cadence and once at the default, turning the same number of ticks on a clock the test owns, and count the progress lines each stream carries."
+      - id: binary.monitor.progress_speaks_at_the_cadence_the_caller_asked_for.edge
+        kind: steps
+        steps:
+          - "Read the header and the running state in both streams."
+      - id: binary.monitor.progress_speaks_at_the_cadence_the_caller_asked_for.bad
+        kind: steps
+        steps:
+          - "Ask for a cadence of zero seconds, and for one without a unit."
+    observable_outcomes:
+      - "The monitor asked for a short cadence states progress several times over the same span."
+      - "The monitor taking the default states progress once — the opening tick — and not again inside that span, so a build that ignored the request cannot pass."
+      - "Both state the header and the running state, because those are not progress."
+      - "A cadence that is not a positive number of seconds is refused before the watch starts."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

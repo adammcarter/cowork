@@ -534,3 +534,44 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter
+    title: "The reserved dispatch token is refused as a workspace filter rather than matching nothing"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, parity, workspace, enumeration]
+    actor: "An orchestrating agent carrying a workspace value from dispatch into list"
+    intent: "Learn that the reserved dispatch token is not a recorded path, rather than receiving a plausible empty page."
+    preconditions:
+      - "Cowork is serving the list and tags workspace filter."
+    trigger: "A listing call passes `provisioned` as the workspace filter."
+    scenarios:
+      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.bad
+        kind: steps
+        steps:
+          - "Filter a listing with workspace `provisioned` and read the response."
+      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.golden
+        kind: steps
+        steps:
+          - "Repeat the three filter shapes that do exist: omitted, null, and an absolute path."
+      - id: registry.ledger.provisioned_is_refused_as_a_stored_path_filter.edge
+        kind: steps
+        steps:
+          - "Filter with a path that merely contains the word, and with the word in a different case."
+    observable_outcomes:
+      - "The reserved token is refused by name, and the refusal says why: a listing filters recorded absolute workspace paths, and `provisioned` is a dispatch selection rather than a stored path."
+      - "No listing is asked of the daemon for the refused call."
+      - "The existing three filter shapes are untouched — omission restricts nothing, null matches an established absent workspace, and a string path compares exactly."
+      - "Only the exact reserved spelling is refused: a path containing the word, or the word in another case, is an ordinary exact filter."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

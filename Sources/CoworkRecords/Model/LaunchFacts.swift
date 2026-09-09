@@ -28,6 +28,8 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
   /// Whether a handle issued HERE may ever be witnessed. Absent on a record
   /// sealed before the witness existed, which reads as `proven`.
   public let continuationWitness: ContinuationWitness?
+  /// Which role composed this dispatch, when one did.
+  public let role: RoleProvenance?
   public init(
     isolatedHome: IsolatedHomeLease? = nil,
     model: String? = nil,
@@ -44,6 +46,7 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
     backendSnapshot: BackendSnapshot? = nil,
     continuationAttempt: ContinuationAttempt? = nil,
     continuationWitness: ContinuationWitness? = nil,
+    role: RoleProvenance? = nil,
   ) {
     self.backendSnapshot = backendSnapshot
     self.continuationAttempt = continuationAttempt
@@ -60,5 +63,6 @@ public struct LaunchFacts: Sendable, Codable, Equatable {
     self.provider = provider
     self.provisionedWorkspace = provisionedWorkspace
     self.teardown = teardown
+    self.role = role
   }
 }

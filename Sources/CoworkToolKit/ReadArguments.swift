@@ -64,6 +64,16 @@ package struct ReadArguments {
     } else if let path = try string("workspace") {
       guard path.utf8.count <= 4096
       else { throw ToolFailure(message: "workspace exceeds 4096 UTF-8 bytes") }
+      // `provisioned` selects how a DISPATCH gets its directory; no record ever
+      // stores it as a path. Accepting it here would answer a plausible empty
+      // page to a caller who carried the value across from start, and an empty
+      // page is indistinguishable from a true absence.
+      guard path != "provisioned" else {
+        throw ToolFailure(
+          message: "workspace filters recorded absolute workspace paths; "
+            + "provisioned is a dispatch selection, not a stored path",
+        )
+      }
       workspace = .exact(path)
     }
     var id: DispatchID?

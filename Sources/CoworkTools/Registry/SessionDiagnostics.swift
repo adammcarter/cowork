@@ -10,6 +10,7 @@ actor SessionDiagnostics: DiagnosticSampling {
   let session: String
   private var observations: [DispatchID: DiagnosticObservation] = [:]
   private var configurationReported = false
+  private var rolesReported = false
   private var scanToken: String?
   private var scanOffset: Int?
 
@@ -29,6 +30,19 @@ actor SessionDiagnostics: DiagnosticSampling {
     {
       configurationReported = true
       events.append(.configurationLoaded(backends: listing.rows.count))
+    }
+    // A role file read and refused is a tool the user cannot find, with nothing
+    // anywhere saying it was meant to be there. Said ONCE for the session: a
+    // reader of a stream of diagnostics should not be told it every tick.
+    if !rolesReported,
+       let result = try? await daemon.call(.sessionRoles(request: UUID().uuidString)),
+       case let .sessionRoles(snapshot) = result
+    {
+      rolesReported = true
+      for warning in snapshot.warnings {
+        let kind = warning.split(separator: ":", maxSplits: 1).first.map(String.init) ?? warning
+        events.append(.roleRefused(kind: kind, note: warning))
+      }
     }
     // One bounded page per sample; continue the snapshot on the next tick.
     guard !Task.isCancelled,

@@ -86,7 +86,11 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
           "event": "fault",
           "fault": "unresolvable-token",
           "token": .string(token),
-          "message": "no dispatch is indexed under this token — it names nothing to watch",
+          // Both causes, side by side: a root the caller got wrong and a
+          // dispatch that has ended look identical from one of them alone.
+          "records": .string(source.recordsRoot),
+          "message": .string("no dispatch is indexed under this token in this records root — "
+            + "it names nothing to watch"),
         ])
         return nil
       }
@@ -111,7 +115,7 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
   }
 
   private func state(_ record: Record, ending: Bool, events: MonitorEvents) async throws {
-    try await events.emit([
+    var fields: [String: JSON] = [
       "event": .string(ending ? "ending" : "state"),
       "id": .string(record.id.value),
       "state": .string(record.state.rawValue),
@@ -119,7 +123,25 @@ public struct RecordMonitor<Time: Clock>: Sendable where Time.Duration == Durati
       "evidence": .string(record.id.isLegacy
         ? (record.ending == nil ? "legacy live, not supervised by next"
           : "legacy terminal, unproven by next") : "native record"),
-    ])
+    ]
+    if ending {
+      // The one thing a reader wants next, named as a call this build SERVES.
+      // Never `cowork <verb>`: the only subcommand of this binary a caller can
+      // run is `monitor`, and a shell command for a tool that exists only over
+      // MCP would send the caller to a program that is not there.
+      fields["reads-output"] = "dispatch_output"
+      fields["reads-output-call"] = .string(Self.call("dispatch_output", arguments: [
+        "id": .string(record.id.value), "source": "stdout",
+      ]))
+    }
+    try await events.emit(.object(fields))
+  }
+
+  /// One served MCP call, in the single-line JSON grammar the status contract
+  /// mints — the same shape the awaiting-input directive already uses.
+  private static func call(_ tool: String, arguments: JSON) -> String {
+    let value: JSON = ["tool": .string(tool), "arguments": arguments]
+    return String(decoding: (try? value.bytes()) ?? [], as: UTF8.self)
   }
 }
 

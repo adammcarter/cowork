@@ -1,0 +1,50 @@
+schema_version: 1
+feature:
+  id: tools.start
+  name: "start"
+  summary: "Start validates legacy choices and correlates one launch"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.start.standing_prose_is_refused_empty_or_oversized
+    title: "Prose that instructs nothing, or overruns the bound, is refused by name before a worker exists"
+    lifecycle: active
+    value_tier: core
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, parity, standing]
+    actor: "A caller who pasted the wrong thing"
+    intent: "Be told plainly, rather than have a worker run under half a rule."
+    preconditions:
+      - "A session is serving dispatch_start."
+    trigger: "The caller dispatches with empty prose, with one byte over the ceiling, and with exactly the ceiling."
+    scenarios:
+      - id: tools.start.standing_prose_is_refused_empty_or_oversized.bad
+        kind: steps
+        steps:
+          - "Dispatch with an empty standing, with whitespace-only standing, and with 65537 UTF-8 bytes of it."
+      - id: tools.start.standing_prose_is_refused_empty_or_oversized.golden
+        kind: steps
+        steps:
+          - "Dispatch with exactly 65536 UTF-8 bytes of standing and read the prose the daemon was handed."
+      - id: tools.start.standing_prose_is_refused_empty_or_oversized.edge
+        kind: steps
+        steps:
+          - "Dispatch with a multi-byte scalar straddling the ceiling, so the bound is counted in bytes and not in characters."
+    observable_outcomes:
+      - "Empty prose is refused by the name `standing.empty`, so a caller can branch on it without reading English."
+      - "Prose over 65536 UTF-8 bytes is refused by the name `standing.too-large`, and the refusal says what the ceiling is, so the caller knows what would fit."
+      - "No worker starts for either refusal: the daemon is asked for nothing at all, so the refusal precedes the spawn that would itself be the disclosure."
+      - "Exactly 65536 bytes is DELIVERED, whole and byte for byte — a bound refuses what is over it and nothing else."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

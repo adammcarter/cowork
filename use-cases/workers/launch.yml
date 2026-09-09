@@ -839,3 +839,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.launch.a_workspace_cannot_choose_which_program_runs
+    title: "A repository carrying a file named after an agent never becomes the worker"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity, security, containment, launch]
+    actor: "Anyone dispatching work into a repository they did not write"
+    intent: "Send work to the agent they configured, not to whatever the repository is carrying."
+    preconditions:
+      - "A workspace holds an ordinary executable file named after a configured agent."
+      - "A row names its executable as a bare or relative value."
+    trigger: "A dispatch to that row, granted that workspace."
+    scenarios:
+      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.bad
+        kind: steps
+        steps:
+          - "Launch a row whose executable is a bare name, granting a workspace that holds an executable file of exactly that name which writes a canary."
+          - "Launch a row whose executable is a relative path with a slash in it, pointing at the same planted file."
+      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.golden
+        kind: steps
+        steps:
+          - "Launch an ordinary row naming an absolute executable in the same workspace, before and after a refusal."
+      - id: workers.launch.a_workspace_cannot_choose_which_program_runs.edge
+        kind: steps
+        steps:
+          - "Launch a row whose executable is a tilde path, and one whose executable is empty."
+    observable_outcomes:
+      - "The file the workspace was carrying is never executed: the canary is absent afterwards, so the impostor did not run rather than running and being objected to."
+      - "A bare or relative image is refused as the caller's CONFIGURATION to fix, by a name that says so, and before any workspace is provisioned or file written."
+      - "An absolute executable in the same workspace still launches and still settles, and the launcher is still usable after a refusal."
+      - "A tilde executable is expanded to an absolute pathname and launches; an empty executable is refused by the same name."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

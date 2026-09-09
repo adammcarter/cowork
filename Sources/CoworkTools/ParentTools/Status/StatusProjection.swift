@@ -41,6 +41,11 @@ enum StatusProjection {
       }
       fields["workspace-semantics"] = .string(facts.workspace == nil ? "unconfined" : "granted")
       fields["current-fingerprint"] = .string(facts.backendFingerprint)
+      if let role = facts.role {
+        fields["role"] = .string(role.name)
+        fields["role-origin"] = role.origin.map(JSON.string) ?? .null
+        fields["role-digest"] = role.digest.map(JSON.string) ?? .null
+      }
     }
     if let report = record.declaredOutcome {
       fields["declared-outcome"] = .string(report.outcome.rawValue)

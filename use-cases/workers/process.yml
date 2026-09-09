@@ -377,3 +377,44 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image
+    title: "The spawn seam refuses a non-absolute process image by name, before the workspace is entered"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, parity, security, containment]
+    actor: "Cowork itself, at its one seam onto the operating system"
+    intent: "Never hand the kernel a name whose meaning the working directory decides."
+    preconditions:
+      - "A working directory holds an executable file named after the image."
+    trigger: "A spec naming that image without a leading slash reaches the spawner."
+    scenarios:
+      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.bad
+        kind: steps
+        steps:
+          - "Spawn a bare name, a relative path with a slash, a dot-relative path and an empty image, each with a working directory that holds a matching executable."
+      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.golden
+        kind: steps
+        steps:
+          - "Spawn the same file by its absolute pathname in the same working directory."
+      - id: workers.process.the_spawn_seam_refuses_a_non_absolute_image.edge
+        kind: steps
+        steps:
+          - "Spawn an absolute pathname that does not exist, and a non-absolute image with a working directory that does not exist."
+    observable_outcomes:
+      - "A non-absolute image is refused by its own name, distinct from the refusal for a missing program, so a reader can tell a configuration fault from an installation one."
+      - "The refusal is stated before the working directory is even checked, so a non-absolute image with a bad directory is still refused as a non-absolute image."
+      - "No child is created for a refused image: the planted file leaves no trace."
+      - "An absolute pathname is unaffected, and a missing absolute program keeps its existing refusal."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

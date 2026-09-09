@@ -301,6 +301,7 @@ private extension RouteResolutionTests {
         handleSent: "sent",
       ),
       inheritedContinuationWitness: .proven,
+      role: RoleProvenance(name: "role_review", origin: "/roles/review.role", digest: "sha256:ab"),
     )
   }
 }

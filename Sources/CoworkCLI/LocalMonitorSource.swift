@@ -3,6 +3,10 @@ import Foundation
 
 struct LocalMonitorSource: MonitorReading {
   let root: URL
+  var recordsRoot: String {
+    root.path
+  }
+
   func tail(
     _ stream: WorkerStream,
     of id: DispatchID,

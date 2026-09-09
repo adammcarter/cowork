@@ -1,4 +1,5 @@
 import CoworkConfig
+import CoworkRecords
 import CoworkToolKit
 
 struct RoleHandler: ToolHandling {
@@ -31,6 +32,7 @@ struct RoleHandler: ToolHandling {
       return try await StartAnswer.call(
         ReadArguments(.object(values), schema: StartSchema.value),
         context: context,
+        role: RoleProvenance(name: role.toolName, origin: role.origin, digest: role.digest),
       )
     }
   }

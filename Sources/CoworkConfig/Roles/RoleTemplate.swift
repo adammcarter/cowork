@@ -6,6 +6,18 @@ public struct RoleTemplate: Codable, Sendable {
   public let slots: [RoleSlot]
   public let template: String
   public let standing: String?
+  /// The file these bytes were read from, and a digest of them. Absent — never
+  /// invented — for a template parsed from text that came from no file.
+  public private(set) var origin: String?
+  public private(set) var digest: String?
+
+  /// The same template, knowing where it came from.
+  public func read(from origin: String, digest: String) -> RoleTemplate {
+    var copy = self
+    copy.origin = origin
+    copy.digest = digest
+    return copy
+  }
 
   public static func parse(_ text: String, project: Bool) throws -> RoleTemplate {
     try RoleParsing.parse(text, project: project)
