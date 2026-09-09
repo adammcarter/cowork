@@ -16,5 +16,8 @@ public enum ConversationFailure: Error, Codable, Equatable, Sendable {
   case predecessorRunning
   case noContinuation
   case launchRefused
+  case unprovenInheritance
+  case predecessorTornDown
+  case backendChanged(BackendTransition)
   case sameDispatch
 }

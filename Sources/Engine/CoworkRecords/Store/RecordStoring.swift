@@ -1,6 +1,8 @@
+import Foundation
+
 /// Where records live. One adopter writes files under a root; a test's adopter
 /// keeps them in memory. Everything above Records depends on this.
-public protocol RecordStoring: ConversationRecording {
+public protocol RecordStoring: ConversationRecording, WorkspaceLocating {
   /// Writes a record that does not yet exist. Refuses one that does.
   func create(_ record: Record) async throws(RecordStoreFailure)
   /// The record by id, or nil only when absent. Unreadable bytes or a failed
@@ -33,6 +35,10 @@ public protocol RecordStoring: ConversationRecording {
 }
 
 public extension RecordStoring {
+  var workspaceRoot: URL? {
+    nil
+  }
+
   func recordProcess(_ pid: Int32, for id: DispatchID) async throws(RecordStoreFailure) {
     try await recordProcess(pid, startedAt: nil, for: id)
   }

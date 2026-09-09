@@ -27,7 +27,7 @@ use_cases:
       - id: tools.start.start_preserves_launch_choices.bad
         kind: steps
         steps:
-          - "Unknown keys, invalid tags and unsupported workers or teardown refuse before launch"
+          - "Unknown keys, invalid tags and malformed workers or teardown refuse before launch"
       - id: tools.start.start_preserves_launch_choices.edge
         kind: steps
         steps:

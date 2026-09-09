@@ -8,6 +8,10 @@ public struct Record: RecordDescribing, Equatable, Codable {
   public let origin: Origin
   public let startedAt: Date
   public var conversation: ConversationJournal?
+  // Missing on fresh/historical records; records whether predecessor choices were proved.
+  // swiftlint:disable:next discouraged_optional_boolean
+  public var predecessorInheritanceProven: Bool?
+  public var launchFacts: LaunchFacts?
   public var tags: [String]?
   public var pid: Int32?
   public var processStartTime: ProcessStartTime?

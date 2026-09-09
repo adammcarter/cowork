@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
 import Foundation
@@ -8,15 +9,6 @@ enum LaunchArguments {
     context: WriteContext,
     resume: Bool,
   ) throws -> LaunchRequest {
-    try WriteArguments.refuse(
-      arguments,
-      keys: [
-        "workers",
-        "teardown",
-        "acknowledge_changed_backend",
-      ],
-    )
-    try tags(arguments)
     let task = try WriteArguments.text(arguments, "task")
     let intent = try WriteArguments.text(arguments, "intent", maximum: 120)
     let standing = try arguments.string("standing")
@@ -27,7 +19,7 @@ enum LaunchArguments {
     let id = DispatchID(minting: &generator, at: UInt64(Date().timeIntervalSince1970 * 1000))
     let backend = try arguments.string("backend") ?? ""
     let parts = backend.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-    let model = parts.count == 2 ? String(parts[1]) : nil
+    let model = parts.count == 2 ? String(parts[1]) : try arguments.string("model")
     if model?.isEmpty == true {
       throw ToolFailure(message: "backend model must not be empty")
     }
@@ -35,7 +27,7 @@ enum LaunchArguments {
     if effort != nil {
       _ = try WriteArguments.text(arguments, "effort")
     }
-    return try LaunchRequest(
+    let request = try LaunchRequest(
       id: id,
       intent: intent,
       origin: Origin(session: context.session),
@@ -43,26 +35,39 @@ enum LaunchArguments {
         task: task,
         model: model,
         effort: effort,
-        workspace: resume ? nil :
-          workspace(arguments),
+        workspace: workspace(arguments, required: !resume),
         hasStandingText: standing != nil,
       ),
       toolServers: servers(arguments),
       standingText: standing,
       conversation: interactive(arguments) ? .streamJSON : nil,
+      tags: tags(arguments),
+      workers: workers(arguments),
+      teardown: teardown(arguments),
+      provisionWorkspace: arguments.values["workspace"] == .string("provisioned"),
+      acknowledgeChangedBackend: acknowledgement(arguments),
+      toolServersSpecified: arguments.values["tool_servers"] != nil,
+      workspaceSpecified: arguments.values["workspace"] != nil,
+      requireProvenInheritance: resume,
     )
+    try request.validateTags()
+    return request
   }
 
-  private static func workspace(_ arguments: ReadArguments) throws -> String? {
+  private static func workspace(_ arguments: ReadArguments, required: Bool) throws -> String? {
     guard let value = arguments.values["workspace"]
-    else { throw ToolFailure(message: "workspace is required") }
-    if value == .null {
+    else {
+      if required {
+        throw ToolFailure(message: "workspace is required")
+      }
+      return nil
+    }
+    if value == .null || value == .string("provisioned") {
       return nil
     }
     guard let path = value.string, path.hasPrefix("/"), !path.contains("\u{0}") else {
       throw ToolFailure(
-        message: "unsupportedWorkspace: supply an absolute path or null; "
-          + "provisioning is unavailable",
+        message: "unsupportedWorkspace: supply an absolute path, provisioned or null",
       )
     }
     return path
@@ -75,14 +80,60 @@ enum LaunchArguments {
     return flag
   }
 
-  private static func tags(_ arguments: ReadArguments) throws {
-    guard let value = arguments.values["tags"] else { return }
-    guard let tags = value.array else { throw ToolFailure(message: "tags must be an array") }
-    // LaunchRequest has no metadata slot. Empty is representable; labels cannot be silently dropped.
-    guard tags.isEmpty
-    else {
-      throw ToolFailure(message: "unsupportedChoice: launch tags are not retained by LaunchRequest")
+  private static func tags(_ arguments: ReadArguments) throws -> [String] {
+    guard let value = arguments.values["tags"] else { return [] }
+    return try strings(value, name: "tags")
+  }
+
+  private static func strings(_ value: JSON, name: String) throws -> [String] {
+    guard let entries = value.array else { throw ToolFailure(message: "\(name) must be an array") }
+    return try entries.map {
+      guard let string = $0.string
+      else { throw ToolFailure(message: "\(name) must contain strings") }
+      return string
     }
+  }
+
+  private static func workers(_ arguments: ReadArguments) throws -> Attachment? {
+    guard let word = try arguments.string("workers") else { return nil }
+    guard let value = Attachment(rawValue: word) else {
+      throw ToolFailure(message: "workers must be attached or detached")
+    }
+    return value
+  }
+
+  private static func teardown(_ arguments: ReadArguments) throws -> TeardownPolicy? {
+    guard let value = arguments.values["teardown"] else { return nil }
+    guard let fields = value.object, Set(fields.keys).isSubset(of: ["command", "on"]),
+          let command = fields["command"] else { throw ToolFailure(message: "invalid teardown") }
+    let policy = try TeardownPolicy(
+      command: strings(command, name: "command"),
+      on: fields["on"].map { try strings($0, name: "on") },
+    )
+    // Resume can inherit a provisioned directory; the engine judges that from the record.
+    if arguments.values["id"] == nil {
+      try policy.validate(provisioned: arguments.values["workspace"] == .string("provisioned"))
+    }
+    return policy
+  }
+
+  private static func acknowledgement(_ arguments: ReadArguments) throws -> BackendTransition? {
+    guard let value = arguments.values["acknowledge_changed_backend"] else { return nil }
+    guard let fields = value.object,
+          Set(fields.keys) == ["predecessor", "predecessor_fingerprint", "current_fingerprint"],
+          let predecessor = fields["predecessor"]?.string.flatMap(DispatchID.init),
+          let before = fields["predecessor_fingerprint"]?.string, !before.isEmpty,
+          let current = fields["current_fingerprint"]?.string, !current.isEmpty
+    else {
+      throw ToolFailure(
+        message: "acknowledge_changed_backend requires the exact predecessor and both fingerprints",
+      )
+    }
+    return BackendTransition(
+      predecessor: predecessor,
+      predecessorFingerprint: before,
+      currentFingerprint: current,
+    )
   }
 
   private static func servers(_ arguments: ReadArguments) throws -> [ToolServerRequest] {

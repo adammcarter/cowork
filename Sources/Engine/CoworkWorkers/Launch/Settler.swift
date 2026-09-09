@@ -7,6 +7,7 @@ actor Settler: Settling {
   private let id: DispatchID
   private let records: any RecordStoring
   private let output: any OutputStoring
+  private let workspaceCleanup: (any WorkspaceCleaning)?
   private let files: any LaunchFileWriting
   /// Whoever else is holding waiters. Marks persistence before it starts and
   /// announces its outcome only after both stores and cleanup have finished.
@@ -23,7 +24,9 @@ actor Settler: Settling {
     output: any OutputStoring,
     files: any LaunchFileWriting,
     watching: (any SettlementWatching)? = nil,
+    workspaceCleanup: (any WorkspaceCleaning)? = nil,
   ) {
+    self.workspaceCleanup = workspaceCleanup
     self.id = id
     self.records = records
     self.output = output
@@ -74,10 +77,15 @@ actor Settler: Settling {
       } catch {
         throw SettlementFault.output(error)
       }
-      let cleanupNotes: [String]
+      var cleanupNotes: [String]
       do { cleanupNotes = try await files.removeAll(for: id) } catch {
         throw SettlementFault.cleanup("\(error)")
       }
+      do {
+        cleanupNotes += try await workspaceCleanup?.clean(
+          id, ending: recorded, processObserved: processObserved,
+        ) ?? []
+      } catch { throw SettlementFault.cleanup("\(error)") }
       do {
         try await records.complete(
           id,

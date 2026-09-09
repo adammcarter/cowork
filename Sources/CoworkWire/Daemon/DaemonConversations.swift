@@ -1,3 +1,4 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkRegistry
 import CoworkWorkers
@@ -6,6 +7,7 @@ extension Daemon {
   func answerConversation(
     _ ask: SessionAsk,
     from hello: SessionHello,
+    source: any ConfigurationDescribing,
     through launcher: any Launching,
     on connection: any SessionConnection,
   ) async {
@@ -19,7 +21,13 @@ extension Daemon {
     }
     let result: RegistryResult
     do {
-      result = try await conversationResult(ask, from: hello, through: launcher, on: connection)
+      result = try await conversationResult(
+        ask,
+        from: hello,
+        source: source,
+        through: launcher,
+        on: connection,
+      )
     } catch { result = .conversationRefused(error) }
     try? await connection.reply(SessionAnswer(request: request, result: result))
   }
@@ -27,6 +35,7 @@ extension Daemon {
   private func conversationResult(
     _ ask: SessionAsk,
     from hello: SessionHello,
+    source: any ConfigurationDescribing,
     through launcher: any Launching,
     on connection: any SessionConnection,
   )
@@ -47,7 +56,12 @@ extension Daemon {
         caller: hello.origin.session,
       ))
     case let .followUp(_, predecessor, launch):
-      let next = try await records.followUp(predecessor, request: launch)
+      let next = try await records.followUp(
+        predecessor,
+        request: launch,
+        configuration: source,
+        allowUnproven: launch.requireProvenInheritance != true,
+      )
       let launchReply = LaunchReplyConnection()
       guard await start(next.request, as: next.row, from: hello, through: launcher, on: launchReply)
       else { throw .launchRefused }

@@ -451,7 +451,7 @@ extension Daemon {
       case .startCorrelated, .cancelCorrelated, .output, .backends, .backendModels, .backendProve:
         await answerToolAsk(ask, from: hello, source: source, launcher: launcher, on: connection)
       case .start, .cancel, .conversation, .conversationStatus, .showed, .followUp:
-        await answer(ask, from: hello, through: launcher, on: connection)
+        await answer(ask, from: hello, source: source, through: launcher, on: connection)
       }
     }
     await pending.close()
@@ -503,6 +503,7 @@ extension Daemon {
   private func answer(
     _ ask: SessionAsk,
     from hello: SessionHello,
+    source: any ConfigurationDescribing,
     through launcher: any Launching,
     on connection: any SessionConnection,
   ) async {
@@ -511,7 +512,7 @@ extension Daemon {
          .status, .list, .tags, .wait:
       break
     case .conversation, .conversationStatus, .showed, .followUp:
-      await answerConversation(ask, from: hello, through: launcher, on: connection)
+      await answerConversation(ask, from: hello, source: source, through: launcher, on: connection)
     case let .start(request, row):
       await start(request, as: row, from: hello, through: launcher, on: connection)
     case let .cancel(id):

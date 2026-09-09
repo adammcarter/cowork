@@ -1,0 +1,131 @@
+import CoworkConfig
+import CoworkRecords
+import CoworkWorkers
+import Foundation
+
+public struct LaunchChoicesStage: Sendable {
+  public let records = MemoryRecordStore()
+  public let workspaces = MemoryWorkspaces()
+  public let spawner: FakeSpawner
+  public let configuration: Configuration
+  public var launcher: any Launching {
+    Launcher(
+      configuration: configuration,
+      records: records,
+      output: MemoryOutputStore(records: records),
+      spawner: spawner,
+      credentials: EnvironmentCredentials([:]),
+      coworkExecutable: "/cowork",
+      files: MemoryLaunchFiles(),
+      workspaces: workspaces,
+    )
+  }
+
+  public init(
+    row: CLI = LaunchChoicesStage.row(),
+    general: Attachment = .attached,
+    script: FakeSpawner.Script = .init(),
+  ) {
+    configuration = Configuration(
+      schemaVersion: 1,
+      general: General(attachment: general),
+      providers: [:],
+      clis: ["c": row],
+      servers: [:],
+    )
+    spawner = FakeSpawner(fallback: script)
+  }
+
+  public static func row() -> CLI {
+    var row = LaunchStage.minimalRow()
+    row.modelArgs = ["--model", "{model}"]
+    row.effortArgs = ["--effort", "{effort}"]
+    row.resumeArgs = ["--resume", "{resume}", "{task}"]
+    row.standingArgs = ["--standing", "{standing}"]
+    row.continuationField = "session"
+    return row
+  }
+
+  public func request(
+    seed: UInt64 = 1,
+    model: String? = nil,
+    effort: String? = nil,
+    workspace: String? = nil,
+    standing: String? = nil,
+    toolServers: [ToolServerRequest]? = nil,
+    acknowledgement: BackendTransition? = nil,
+  ) -> LaunchRequest {
+    LaunchRequest(
+      id: WaitStage.mint(seed: seed),
+      intent: "Work",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(
+        task: "Work",
+        model: model,
+        effort: effort,
+        workspace: workspace,
+      ),
+      toolServers: toolServers ?? [],
+      standingText: standing,
+      acknowledgeChangedBackend: acknowledgement,
+      toolServersSpecified: toolServers != nil,
+    )
+  }
+
+  public func launch(
+    tags: [String] = [],
+    workers: Attachment? = nil,
+    provision: Bool = false,
+    teardown: TeardownPolicy? = nil,
+    conversation: ConversationMode? = nil,
+  ) async throws -> any LaunchHandle {
+    try await launcher.launch(LaunchRequest(
+      id: WaitStage.mint(seed: 1),
+      intent: "Work",
+      origin: Origin(session: "s"),
+      invocation: InvocationRequest(task: "Work"),
+      conversation: conversation,
+      tags: tags,
+      workers: workers,
+      teardown: teardown,
+      provisionWorkspace: provision,
+    ), as: "c")
+  }
+
+  public func predecessor(tornDown: Bool = false) async throws -> Record {
+    var record = Record(
+      id: WaitStage.mint(seed: 1),
+      backend: "c",
+      intent: "Old",
+      origin: Origin(session: "s"),
+      startedAt: Date(),
+      tags: ["Old"],
+      continuation: "handle",
+      ending: Ending(state: .succeeded, at: Date()),
+    )
+    record.launchFacts = try LaunchFacts(
+      model: "m",
+      effort: "deep",
+      workspace: "/prior",
+      toolServers: [StoredToolServer(
+        name: "search",
+        environment: ["A": "B"],
+      )],
+      standingPresent: true,
+      backendFingerprint: backendFingerprinter().fingerprint(
+        "c",
+        in: configuration,
+      ),
+      workers: "attached",
+      provisionedWorkspace: tornDown ? WorkspaceLease(
+        path: "/prior",
+        device: 1,
+        inode: 2,
+      ) : nil,
+      teardown: tornDown ? TeardownPolicy(command: ["/bin/true"]) :
+        nil,
+    )
+    try await records.create(record)
+    return record
+  }
+}

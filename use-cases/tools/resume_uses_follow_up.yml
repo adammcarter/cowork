@@ -27,7 +27,7 @@ use_cases:
       - id: tools.resume.resume_uses_follow_up.bad
         kind: steps
         steps:
-          - "Changed-backend acknowledgement and unretained inheritance are explicitly unsupported"
+          - "Running predecessors refuse before a new dispatch is launched"
       - id: tools.resume.resume_uses_follow_up.edge
         kind: steps
         steps:

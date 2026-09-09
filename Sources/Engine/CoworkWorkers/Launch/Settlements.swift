@@ -4,6 +4,17 @@ package enum Settlements {
   package static func recording(
     _ id: DispatchID, records: any RecordStoring, output: any OutputStoring,
   ) -> any Settling {
-    Settler(id: id, records: records, output: output, files: LaunchFileWriter(records: records))
+    let cleanup = workspaceCleanup(
+      records: records,
+      workspaces: RecordedWorkspaces(),
+      spawner: ProcessSpawner(),
+    )
+    return Settler(
+      id: id,
+      records: records,
+      output: output,
+      files: LaunchFileWriter(records: records),
+      workspaceCleanup: cleanup,
+    )
   }
 }

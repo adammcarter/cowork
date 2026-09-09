@@ -1,19 +1,28 @@
+import CoworkConfig
 import CoworkRecords
 import CoworkWorkers
 
 /// A fresh dispatch routed through the ordinary launcher, never a revived predecessor.
 public struct FollowUp: Sendable {
+  public let inheritanceProven: Bool
   public let row: String
   public let request: LaunchRequest
 
-  public init(row: String, request: LaunchRequest) {
+  public init(row: String, request: LaunchRequest, inheritanceProven: Bool = false) {
+    self.inheritanceProven = inheritanceProven
     self.row = row
     self.request = request
   }
 }
 
 public extension RecordStoring {
-  func followUp(_ predecessor: DispatchID, request: LaunchRequest)
+  func followUp(
+    _ predecessor: DispatchID,
+    request: LaunchRequest,
+    configuration: (any ConfigurationDescribing)? = nil,
+    fingerprints: any BackendFingerprinting = backendFingerprinter(),
+    allowUnproven: Bool = false,
+  )
     async throws(ConversationFailure) -> FollowUp
   {
     guard predecessor != request.id else { throw .sameDispatch }
@@ -34,22 +43,20 @@ public extension RecordStoring {
     guard record.ending != nil else { throw .predecessorRunning }
     guard let handle = record.continuation, !handle.isEmpty,
           !handle.contains("\u{0}") else { throw .noContinuation }
-    return FollowUp(row: record.backend, request: LaunchRequest(
-      id: request.id,
-      intent: request.intent,
-      origin: request.origin,
-      invocation: InvocationRequest(
-        task: request.invocation.task,
-        model: request.invocation.model,
-        effort: request.invocation.effort,
-        workspace: request.invocation.workspace,
-        resume: handle,
-        hasStandingText: request.invocation.hasStandingText,
+    try record.checkInheritance(
+      configuration: configuration,
+      fingerprints: fingerprints,
+      acknowledgement: request.acknowledgeChangedBackend,
+      allowUnproven: allowUnproven,
+    )
+    return FollowUp(
+      row: record.backend,
+      request: request.inheriting(
+        record,
+        handle: handle,
+        proven: record.launchFacts != nil && configuration != nil,
       ),
-      provider: request.provider,
-      toolServers: request.toolServers,
-      standingText: request.standingText,
-      workspaceProvisioned: request.workspaceProvisioned,
-    ))
+      inheritanceProven: record.launchFacts != nil && configuration != nil,
+    )
   }
 }

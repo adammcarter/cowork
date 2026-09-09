@@ -9,4 +9,5 @@ public enum LaunchRefusal: Error, Equatable, Sendable {
   /// A file the launch had to write could not be written.
   case unwritable(path: String, reason: String)
   case noSuchRow(String)
+  case invalidChoice(String)
 }
