@@ -22,8 +22,8 @@ extension V1Loader {
     {
       found.append(.missingKey(at: "\(path).session.driver"))
     }
-    if row["session"]?.table?["driver"]?.string == "cowork-session-v1" {
-      found.append(.unsupported(at: "\(path).session.driver.cowork-session-v1"))
+    if row["session"]?.table?["driver"]?.string == "mcp" {
+      found.append(.unsupported(at: "\(path).session.driver.mcp"))
     }
     found += credentialRefusals(row, at: path)
     found += tokenRefusals(row, at: path)

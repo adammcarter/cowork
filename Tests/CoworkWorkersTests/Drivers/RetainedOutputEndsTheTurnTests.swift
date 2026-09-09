@@ -95,7 +95,7 @@ struct RetainedOutputEndsTheTurnTests {
       _ = capture.consume(bytes.prefix(split), stream: .stdout)
       #expect(capture.boundaries == 0)
       _ = capture.consume(bytes.dropFirst(split), stream: .stdout)
-      #expect(capture.boundaries == 1)
+      #expect(capture.boundaries == (format == .streamJSON ? 1 : 0))
     }
     var capture = WorkerCapture(sessionProtocol: format)
     _ = capture.consume(Data("bad json\n{}\n{\"method\":\"result\"}\n".utf8), stream: .stdout)

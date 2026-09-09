@@ -4,6 +4,8 @@ import Foundation
 
 /// Owned by Run. Raw evidence stays private; every published path passes a redactor.
 struct WorkerCapture: Sendable {
+  private let requiresDeclaration: Bool
+  private var declaration: StreamResult?
   private let mode: OutputMode
   private let verdict: VerdictRule
   private let secrets: Set<String>
@@ -23,7 +25,9 @@ struct WorkerCapture: Sendable {
     secrets: Set<String> = [],
     redactor: (any Redacting)? = nil,
     sessionProtocol: SessionProtocol? = nil,
+    requiresDeclaration: Bool = false,
   ) {
+    self.requiresDeclaration = requiresDeclaration
     self.mode = mode
     self.verdict = verdict
     self.secrets = secrets
@@ -38,6 +42,14 @@ struct WorkerCapture: Sendable {
       )
     }
     initialParser = parser
+  }
+
+  mutating func declare(_ result: SessionTurnResult) {
+    declaration = StreamResult(isError: !result.succeeded, answer: result.answer)
+  }
+
+  private var result: StreamResult? {
+    requiresDeclaration ? declaration : parser?.result
   }
 
   var boundaries: Int {
@@ -73,12 +85,13 @@ struct WorkerCapture: Sendable {
   /// A retained process keeps redactor state across turns; a boundary never exposes
   /// a secret prefix or discards bytes buffered behind it.
   mutating func turnOutput() -> Data {
-    guard mode != .raw, !emittedAnswer, let answer = parser?.result?.answer else { return Data() }
+    guard mode != .raw, !emittedAnswer, let answer = result?.answer else { return Data() }
     emittedAnswer = true
     return stdout.consume(Data(answer.utf8))
   }
 
   mutating func beginTurn() {
+    declaration = nil
     fallback.removeAll(keepingCapacity: true)
     parser = initialParser
     emittedAnswer = false
@@ -92,7 +105,9 @@ struct WorkerCapture: Sendable {
     var out = Data()
     if mode != .raw, !emittedAnswer, needsFallback {
       out = fallback
-    } else if mode != .raw, !emittedAnswer, let answer = parser?.answer {
+    } else if mode != .raw, !emittedAnswer,
+              let answer = requiresDeclaration ? declaration?.answer : parser?.answer
+    {
       // JSON escapes may hide exact bytes on the wire; redact the decoded answer too.
       out = stdout.consume(Data(answer.utf8))
     }
@@ -101,7 +116,11 @@ struct WorkerCapture: Sendable {
   }
 
   private var needsFallback: Bool {
-    parser?.answer == nil || (parser?.diagnostics.contains { $0.contains("oversized") } ?? false)
+    if requiresDeclaration {
+      return declaration == nil
+    }
+    return parser?
+      .answer == nil || (parser?.diagnostics.contains { $0.contains("oversized") } ?? false)
   }
 
   private mutating func retainFallback(_ bytes: Data) {
@@ -109,10 +128,10 @@ struct WorkerCapture: Sendable {
   }
 
   func judge(_ ending: Ending) -> Ending {
-    var reasons = parser?.diagnostics ?? []
+    var reasons = requiresDeclaration ? [] : parser?.diagnostics ?? []
     var state = ending.state
-    if verdict == .declaredResult {
-      if let result = parser?.result {
+    if verdict == .declaredResult || requiresDeclaration {
+      if let result {
         if result.isError {
           state = .failed
         }
@@ -120,7 +139,10 @@ struct WorkerCapture: Sendable {
           reasons.append("stream.result.contradiction")
         }
       } else if !reasons.contains("stream.result.absent") {
-        reasons.append("stream.result.absent")
+        reasons.append(requiresDeclaration ? "session.result.absent" : "stream.result.absent")
+        if requiresDeclaration {
+          state = .failed
+        }
       }
     }
     if let reason = ending.reason {

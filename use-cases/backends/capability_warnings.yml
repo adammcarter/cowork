@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Repeated discovery remains deterministic"
     observable_outcomes:
+      - "Journal and ACP drivers report supported through the admission predicate; MCP reports unsupported by name"
       - "Discovery shares admission capability validation"
     host_applicability:
       - host_surface: claude.cli

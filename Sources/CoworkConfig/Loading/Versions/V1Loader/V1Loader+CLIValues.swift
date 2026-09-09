@@ -39,7 +39,7 @@ extension V1Loader {
     if let session = row["session"]?.table {
       cli.session = Session(
         protocolName: SessionProtocol(rawValue: session["protocol"]?.string ?? "") ?? .streamJSON,
-        args: session["args"]?.strings ?? [],
+        args: session["args"]?.strings ?? row["args"]?.strings ?? [],
         resumeArgs: session["resume_args"]?.strings,
         driver: session["driver"]?.string,
         turnSeconds: session["turn_seconds"]?.integer,

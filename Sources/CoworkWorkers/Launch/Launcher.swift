@@ -154,6 +154,11 @@ private extension Launcher {
   private func preflight(_ row: any CLIDescribing, _ request: LaunchRequest) throws(LaunchRefusal) {
     if request.conversation != nil {
       try SessionSelection.validate(row)
+      if row.session?.protocolName == .acp || row.session?.driver == "acp" {
+        guard request.invocation.resume == nil, request.toolServers.isEmpty else {
+          throw .invalidChoice("interactive.acp_resume_or_tool_servers_unsupported")
+        }
+      }
     }
     do {
       try InvocationBuilder.validateStanding(
@@ -188,6 +193,10 @@ private extension Launcher {
         field: row.continuationField,
         secrets: plan.resolvedSecrets,
         sessionProtocol: request.conversation != nil ? row.session?.protocolName : nil,
+        requiresDeclaration: request.conversation != nil
+          &&
+          (plan.journal != nil || row.session?.protocolName == .acp || row.session?
+            .driver == "acp"),
       ),
       notes: plan.carrierNotes,
       driver: sessionDriver(row, request: request, plan: plan),

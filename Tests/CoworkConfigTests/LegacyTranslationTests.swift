@@ -51,7 +51,10 @@ struct LegacyTranslationTests {
       .contains { $0.path == "cli.worker.\(key)" && $0.message.contains("unsupported") })
   }
 
-  @Test(arguments: [false, true]) func `journal driver refused by name`(_ explicit: Bool) throws {
+  @Test(arguments: [
+    false,
+    true,
+  ]) func `journal driver loads with legacy arguments`(_ explicit: Bool) throws {
     let doc = try TOMLDocumentReader().read("""
     \(explicit ? "schema = 1" : "")
     [cli.worker]
@@ -64,12 +67,29 @@ struct LegacyTranslationTests {
     driver = "cowork-session-v1"
     """)
     let outcome = explicit ? V1Loader().load(doc) : CompatibleLoader().load(doc)
-    guard case let .refused(faults) = outcome else {
-      Issue.record("Unimplemented journal driver accepted")
+    guard case let .loaded(config) = outcome else {
+      Issue.record("Implemented journal driver refused")
       return
     }
-    #expect(faults
-      .contains { $0.path.contains("cowork-session-v1") && $0.message.contains("unsupported") })
+    #expect(config.clis["worker"]?.session?.args == ["--legacy-session"])
+  }
+
+  @Test(arguments: ["[]", "[\"--explicit\"]"])
+  func `explicit session arguments win`(_ args: String) throws {
+    let doc = try TOMLDocumentReader().read("""
+    [cli.worker]
+    executable = "/bin/cat"
+    args = ["--legacy-session"]
+    task_delivery = "stdin_raw"
+    [cli.worker.session]
+    driver = "cowork-session-v1"
+    args = \(args)
+    """)
+    guard case let .loaded(config) = CompatibleLoader().load(doc) else {
+      Issue.record("Journal configuration refused")
+      return
+    }
+    #expect(config.clis["worker"]?.session?.args == (args == "[]" ? [] : ["--explicit"]))
   }
 
   @Test func `owner fixture`() throws {
