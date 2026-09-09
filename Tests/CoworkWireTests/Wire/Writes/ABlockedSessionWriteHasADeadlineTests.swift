@@ -20,14 +20,18 @@ struct ABlockedSessionWriteHasADeadlineTests {
     await session.close()
   }
 
-  @Test(arguments: ["deadline", "eof"])
-  func `a stalled write closes and drops pending frames`(cause: String) async throws {
+  @Test(arguments: [
+    "deadline",
+    "eof",
+  ])
+  func `a stalled write releases while EOF preserves pending frames`(cause: String) async throws {
     let channel = MemoryChannel(room: .none)
     let clock = ManualClock()
     let session = SocketSession(over: channel, clock: clock)
     try channel.arrive(StatedHello.line(StatedHello.says()))
     _ = try await session.hello()
-    channel.arrive(Array("queued\n".utf8))
+    try channel.arrive(WireCoder().encode(SessionAsk.cancel(DaemonStage.id(1)))
+      + [UInt8(ascii: "\n")])
     #expect(await eventually { await session.pendingFrameCount == 1 })
     let done = Observed<Bool>()
     let write = Task { await session.say(.refused(message: "refused", status: 78))
@@ -41,6 +45,19 @@ struct ABlockedSessionWriteHasADeadlineTests {
     }
     await write.value
     #expect(channel.releases == 1)
+    // An outbound greeting after EOF must not discard already accepted input.
+    await session.say(.serving(notes: [], resuming: []))
+    #expect(await session.pendingFrameCount == (cause == "eof" ? 1 : 0))
+    var delivered = 0
+    for await ask in await session.asks() {
+      guard case let .cancel(id) = ask else {
+        Issue.record("Unexpected queued ask")
+        continue
+      }
+      #expect(id == DaemonStage.id(1))
+      delivered += 1
+    }
+    #expect(delivered == (cause == "eof" ? 1 : 0))
     #expect(await session.pendingFrameCount == 0)
     #expect(await done.value == true)
     await session.close()

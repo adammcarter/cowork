@@ -18,6 +18,9 @@ struct RetirementWaitsForTheLastWorkerTests {
     await session.ask(.start(stage.request(1), row: "c"))
     await session.ask(.start(stage.request(2), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 2 })
+    for number in 1 ... 2 {
+      await stage.daemon.attachments.launchComplete(DaemonStage.id(number))
+    }
 
     await stage.daemon.attachments.retire(because: "a newer cowork is installed")
     #expect(await turning(stage.clock, by: .seconds(3600), ticks: 24, until: { false }) == false)
@@ -40,6 +43,7 @@ struct RetirementWaitsForTheLastWorkerTests {
     #expect(await eventually { await session.greeting != nil })
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.finish(0)
     #expect(await eventually { await stage.daemon.attachments.liveCount == 0 })
 

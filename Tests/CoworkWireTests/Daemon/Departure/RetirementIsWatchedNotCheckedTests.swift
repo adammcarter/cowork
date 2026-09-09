@@ -62,6 +62,7 @@ struct RetirementIsWatchedNotCheckedTests {
     #expect(await eventually { await session.greeting != nil })
     await session.ask(.start(stage.request(1), row: "c"))
     #expect(await eventually { await stage.daemon.attachments.liveCount == 1 })
+    await stage.daemon.attachments.launchComplete(DaemonStage.id(1))
     await stage.daemon.attachments.retire(because: "asked to")
 
     #expect(await turning(stage.clock, by: .seconds(3600), ticks: 336, until: { false }) == false)

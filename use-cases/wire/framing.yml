@@ -182,11 +182,11 @@ use_cases:
       - id: wire.framing.an_unparseable_line_is_refused_and_the_connection_survives.edge
         kind: steps
         steps:
-          - "JSON that is not an ask; an ask naming no kind; several bad lines in a row; hostile strings from the shared corpus."
+          - "JSON that is not an ask; an ask naming no kind; several bad lines in a row; hostile strings from the shared corpus; EOF with zero, one, or several complete asks queued behind a blocked refusal reply and an unfinished trailing line."
     observable_outcomes:
       - "The bad line is refused by name and reaches no handler."
       - "The valid ask that follows on the same connection is delivered and acted on."
-      - "Several bad lines in a row cost the connection nothing."
+      - "Several bad lines in a row cost the connection nothing. Complete frames queued before EOF drain in order before the asks stream ends, even while a refusal reply is blocked; an unfinished trailing line is never delivered."
     host_applicability:
       - host_surface: claude.cli
         supported: true
