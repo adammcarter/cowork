@@ -100,9 +100,12 @@ private extension ConfigurationFingerprint {
       fields.append(BackendField(name: "provider.\(name)", value: BackendSnapshot.list([
         provider.kind.rawValue,
         provider.baseURL,
-        provider.chatPath ?? "",
-        provider.modelsPath ?? "",
-        provider.credential?.variable ?? "",
+        // An OMITTED key is spelled `absent`, never as an empty string: a row
+        // that omits a path follows whatever the default becomes; a row spelling
+        // the identical default out does not. They are different snapshots.
+        provider.chatPath ?? "absent",
+        provider.modelsPath ?? "absent",
+        provider.credential?.variable ?? "absent",
       ])))
       fields += committed(provider.credential, prefix: "provider.\(name).credential")
     }

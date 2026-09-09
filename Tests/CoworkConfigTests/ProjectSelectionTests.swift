@@ -58,12 +58,12 @@ struct ProjectSelectionTests {
     await stage.acceptor.hand(SocketSession(over: DescriptorChannel(descriptor: pair.mine)))
     _ = try await client.attach(stage.hello(at: stage.root.url.path))
     let result = try await client.call(.backends(request: "b", backend: nil))
-    guard case let .backends(rows) = result else { Issue.record("No backends")
+    guard case let .backends(listing) = result else { Issue.record("No backends")
       await client.close()
       _ = await stage.stop(running)
       return
     }
-    #expect(rows.map(\.id) == ["visible"])
+    #expect(listing.rows.map(\.id) == ["visible"])
     let refused = try await client.call(.startCorrelated(
       request: "s",
       launch: stage.request(800),

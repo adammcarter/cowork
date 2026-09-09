@@ -10,8 +10,8 @@ enum ProveAnswer {
     guard case let .backendProof(proof) = result else { return WriteResult.refusal(result) }
     var fields: [String: JSON] = [
       "backend": .string(proof.backend),
-      "hands": .string(proof.proven ? "proven" : "not_proven"),
-      "hands-basis": .string(proof.proven ? "written_file" : "dispatch"),
+      "hands": .string(proof.hands),
+      "hands-basis": .string(proof.basis),
       "hands-attempts": .integer(Int64(proof.attempts.count)),
     ]
     for (index, attempt) in proof.attempts.enumerated() {

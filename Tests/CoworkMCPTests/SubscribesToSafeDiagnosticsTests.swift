@@ -61,7 +61,7 @@ struct SubscribesToSafeDiagnosticsTests {
 
   @Test func `configuration and faults carry no private text`() async {
     let rig = ToolsRig()
-    await rig.daemon.setResult(.backends([]))
+    await rig.daemon.setResult(.backends(BackendsListing(rows: [])))
     _ = await rig.request("logging/setLevel", params: ["level": "info"])
     #expect(await eventually {
       rig.messages.contains { $0["params"]["data"]["event"] == "configuration.loaded" }

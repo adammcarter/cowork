@@ -12,7 +12,7 @@ import TestSupport
 struct BackendsDescribeLoadedConfigurationTests {
   @Test func `asks daemon`() async throws {
     let daemon = MemoryToolDaemon()
-    await daemon.setResult(.backends([]))
+    await daemon.setResult(.backends(BackendsListing(rows: [])))
     let tool = try #require(writeTools(daemon: daemon, session: "s")
       .first { $0.name == "backend_list" })
     #expect(await tool.call(arguments: [:]).value["isError"] == false)
