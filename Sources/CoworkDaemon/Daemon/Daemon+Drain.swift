@@ -20,6 +20,13 @@ extension Daemon {
     var failed: [RecordStoreFailure] = []
     var persisted: [HeldDispatch] = []
     for dispatch in holding {
+      if let facts = try? await records.read(dispatch.id)?.launchFacts,
+         facts.workers == "detached", facts.attachmentProvenance == .explicit
+      {
+        await ownership.release(dispatch.id)
+        await attachments.finished(dispatch.id)
+        continue
+      }
       do {
         try await records.end(
           dispatch.id, with: Ending(state: .cancelled, at: now, reason: reason),

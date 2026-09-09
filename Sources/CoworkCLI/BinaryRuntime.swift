@@ -74,6 +74,6 @@ public enum BinaryRuntime {
 
   static func stop(_ options: BinaryOptions) async throws {
     try await stopDaemon(using: LocalDaemonControl(), socket: options.hello().configurationPath)
-    print("cowork: stopped")
+    print("cowork: stopped; explicit detached workers remain running")
   }
 }

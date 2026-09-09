@@ -20,6 +20,9 @@ public struct ProcessSpawner: ProcessSpawning {
       else { throw .noSuchDirectory(directory) }
     }
     do {
+      if let streams = spec.kernelStreams {
+        return try DetachedProcess(spec, streams: streams)
+      }
       return try await RunningProcess(spec)
     } catch {
       throw .failed("\(error)")

@@ -4,7 +4,8 @@ import CoworkWorkers
 import Darwin
 import Foundation
 
-/// A survivor has no pipes to recapture, but it does have an exit and a stop.
+/// A survivor retains kernel-written stream files when explicitly detached.
+/// Its ordinary settlement finalizes those files after observing the ending.
 /// One observation task owns the knote. Cancellation joins it before returning,
 /// and never treats a prewritten cancelled record as proof the process is gone.
 actor AdoptedLaunch: LaunchHandle {

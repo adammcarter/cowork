@@ -21,6 +21,7 @@ struct OutputFile {
       throw POSIXError(.EPERM)
     }
     if writing {
+      guard fchmod(descriptor, 0o600) == 0 else { throw POSIXError(.EPERM) }
       try FilePermissions.stripACL(descriptor)
     }
     return handle
