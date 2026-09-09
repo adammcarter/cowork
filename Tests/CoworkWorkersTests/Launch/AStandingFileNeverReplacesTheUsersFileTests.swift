@@ -16,13 +16,17 @@ struct AStandingFileNeverReplacesTheUsersFileTests {
   ])
   func `an existing name refuses launch and survives settlement`(kind: String) async throws {
     let root = try TemporaryRoot()
-    let target = root.url.appending(path: "指示.md")
+    let stage = LaunchStage()
+    let files = LaunchFileWriter(records: stage.records, scratch: root.url.path)
+    // The carrier's own path, under cowork's records rather than the workspace.
+    let carrier = URL(filePath: files.standingDirectory(for: stage.id))
+    try FileManager.default.createDirectory(at: carrier, withIntermediateDirectories: true)
+    let target = carrier.appending(path: "指示.md")
     let victim = root.url.appending(path: "owner.md")
     try Data("owner text".utf8).write(to: victim)
     try place(kind, at: target, pointingAt: victim)
     let before = try FileManager.default.attributesOfItem(atPath: target.path)
-    let stage = LaunchStage()
-    let launcher = launcher(stage, template: "{workspace}/指示.md")
+    let launcher = launcher(stage, template: "{workspace}/指示.md", files: files)
     var refusal: LaunchRefusal?
     do {
       let handle = try await launcher.launch(
@@ -48,10 +52,9 @@ struct AStandingFileNeverReplacesTheUsersFileTests {
     if kind == "file" {
       #expect(try Data(contentsOf: target) == Data("owner text".utf8))
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).sorted() == [
-      "owner.md",
-      "指示.md",
-    ])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: carrier.path) == ["指示.md"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path)
+      .contains("owner.md"))
   }
 
   @Test func `concurrent creators have one winner and losers cannot clean it up`() async throws {
@@ -67,7 +70,7 @@ struct AStandingFileNeverReplacesTheUsersFileTests {
       for id in ids {
         group.addTask {
           do {
-            try await writer.write(id.value, to: target.path, for: id)
+            try await writer.write(id.value, to: target.path, for: id, role: .standing)
             return id
           } catch { return nil }
         }
@@ -108,7 +111,9 @@ private extension AStandingFileNeverReplacesTheUsersFileTests {
     }
   }
 
-  func launcher(_ stage: LaunchStage, template: String) -> any Launching {
+  func launcher(
+    _ stage: LaunchStage, template: String, files: any LaunchFileWriting,
+  ) -> any Launching {
     var row = LaunchStage.minimalRow()
     row.standingFile = template
     row.standingArgs = ["{standing_file}"]
@@ -123,6 +128,7 @@ private extension AStandingFileNeverReplacesTheUsersFileTests {
       spawner: stage.spawner,
       credentials: EnvironmentCredentials([:]),
       coworkExecutable: "/bin/cowork",
+      files: files,
     )
   }
 }

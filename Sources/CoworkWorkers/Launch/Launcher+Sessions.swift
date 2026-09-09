@@ -21,7 +21,7 @@ extension Launcher {
     guard row.session?.driver == "resume-per-turn" else { return RetainedSessionDriver() }
     let invocation = SessionInvocation(
       row: row,
-      request: request.invocationForLaunch,
+      request: plan.invocation,
       spec: plan.spec,
       extraArguments: plan.extraArguments,
     )

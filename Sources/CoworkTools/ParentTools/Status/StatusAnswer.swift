@@ -47,6 +47,10 @@ enum StatusAnswer {
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
     }
+    // Cowork's own word for the carrier's fate, in a key only cowork writes.
+    if let cleanup = record.completion?.standingCleanup {
+      fields["standing-cleanup"] = .string(cleanup.rawValue)
+    }
     let projected = StatusProjection.fields(record, fullTask: fullTask, preview: preview)
     fields.merge(projected) { _, new in new }
     return fields

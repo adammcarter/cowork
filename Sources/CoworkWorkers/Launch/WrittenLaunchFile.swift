@@ -12,7 +12,7 @@ struct WrittenLaunchFile: Sendable {
 
   private static let attribute = "com.cowork.launch-owner"
 
-  static func plan(at url: URL) throws -> LaunchFile {
+  static func plan(at url: URL, role: LaunchFileRole = .ordinary) throws -> LaunchFile {
     let parent = url.deletingLastPathComponent()
     try FilePermissions.createDirectories(at: parent)
     let descriptor = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -25,6 +25,7 @@ struct WrittenLaunchFile: Sendable {
       token: UUID().uuidString,
       directoryDevice: directory.st_dev,
       directoryInode: directory.st_ino,
+      role: role,
     )
   }
 
@@ -54,33 +55,36 @@ struct WrittenLaunchFile: Sendable {
 
   /// The live writer retains the original directory through a rename. Recovery
   /// uses the same conditional unlink after proving the persisted parent instead.
-  func remove() throws -> [String] {
+  func remove() throws -> Removal {
     let name = URL(fileURLWithPath: plan.path).lastPathComponent
-    let note = try Self.remove(
+    return try Self.remove(
       name, from: directory.fileDescriptor, ownedBy: plan.token, matching: file.fileDescriptor,
-    )
-    return note.map { ["\($0): \(plan.path)"] } ?? []
+    ).naming(plan.path)
   }
 
-  static func remove(_ plan: LaunchFile) throws -> [String] {
+  static func remove(_ plan: LaunchFile) throws -> Removal {
     let directory: Int32
     do { directory = try parent(of: plan) } catch let error as POSIXError {
       if error.code == .ENOENT {
-        return []
+        return .absent
       }
       if [.ESTALE, .ELOOP, .ENOTDIR].contains(error.code) {
-        return ["launch-file parent changed; retained unproven file at \(plan.path)"]
+        return .retained("launch-file parent changed; retained unproven file at \(plan.path)")
       }
       throw error
     }
     defer { close(directory) }
-    var notes: [String] = []
-    for name in [URL(fileURLWithPath: plan.path).lastPathComponent, ".cowork-\(plan.token)"] {
-      if let note = try remove(name, from: directory, ownedBy: plan.token) {
-        notes.append("\(note): \(plan.path)")
-      }
-    }
-    return notes
+    // The final name decides the carrier's word; the temporary is residue from
+    // a writer that died mid-publish and only ever contributes notes.
+    let final = try remove(
+      URL(fileURLWithPath: plan.path).lastPathComponent, from: directory, ownedBy: plan.token,
+    ).naming(plan.path)
+    let temporary = try remove(".cowork-\(plan.token)", from: directory, ownedBy: plan.token)
+      .naming(plan.path)
+    return Removal(
+      notes: final.notes + temporary.notes,
+      alreadyAbsent: final.alreadyAbsent,
+    )
   }
 
   private static func parent(of plan: LaunchFile) throws -> Int32 {
@@ -100,36 +104,39 @@ struct WrittenLaunchFile: Sendable {
     return descriptor
   }
 
+  /// Every outcome that is not an unlink cowork performed leaves the file
+  /// cowork created gone from that name — a replacement is somebody else's
+  /// inode, not this one — so each of them reports `alreadyAbsent`.
   private static func remove(
     _ name: String, from directory: Int32, ownedBy token: String, matching held: Int32? = nil,
-  ) throws -> String? {
+  ) throws -> Removal {
     var current = stat()
     guard fstatat(directory, name, &current, AT_SYMLINK_NOFOLLOW) == 0 else {
       if errno == ENOENT {
-        return nil
+        return .absent
       }
       throw failure()
     }
     guard current.st_mode & S_IFMT == S_IFREG, current.st_uid == geteuid() else {
-      return "retained replacement launch file"
+      return .retained("retained replacement launch file")
     }
     let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
     guard descriptor >= 0 else { throw failure() }
     defer { close(descriptor) }
     guard try owns(descriptor, token: token) else {
-      return "retained launch file with unproven ownership"
+      return .retained("retained launch file with unproven ownership")
     }
     var opened = stat()
     guard fstat(descriptor, &opened) == 0,
           fstatat(directory, name, &current, AT_SYMLINK_NOFOLLOW) == 0 else { throw failure() }
     if let held, try !matches(held, file: opened) {
-      return "retained replacement launch file"
+      return .retained("retained replacement launch file")
     }
     guard current.st_dev == opened.st_dev, current.st_ino == opened.st_ino else {
-      return "retained replacement launch file"
+      return .retained("retained replacement launch file")
     }
     guard unlinkat(directory, name, 0) == 0 else { throw failure() }
-    return nil
+    return .unlinked
   }
 
   private static func matches(_ descriptor: Int32, file: stat) throws -> Bool {

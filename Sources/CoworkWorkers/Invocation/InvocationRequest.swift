@@ -14,6 +14,9 @@ public struct InvocationRequest: RequestCopying, Equatable, Sendable, Codable {
   /// args are used only when there is text to write; declaring them is not
   /// asking for them.
   public var hasStandingText: Bool
+  /// Where this dispatch's carrier goes: cowork's own directory for it, filled
+  /// in by the launcher. Absent means there is nowhere private to write one.
+  public var standingDirectory: String?
 
   public init(
     task: String,
@@ -23,6 +26,7 @@ public struct InvocationRequest: RequestCopying, Equatable, Sendable, Codable {
     resume: String? = nil,
     hasStandingText: Bool = false,
     fallbackWorkingDirectory: String? = nil,
+    standingDirectory: String? = nil,
   ) {
     self.task = task
     self.model = model
@@ -31,5 +35,6 @@ public struct InvocationRequest: RequestCopying, Equatable, Sendable, Codable {
     self.fallbackWorkingDirectory = fallbackWorkingDirectory
     self.resume = resume
     self.hasStandingText = hasStandingText
+    self.standingDirectory = standingDirectory
   }
 }

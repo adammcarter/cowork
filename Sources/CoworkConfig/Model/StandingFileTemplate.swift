@@ -1,5 +1,10 @@
-/// A standing file is a literal relative path beneath the dispatch workspace.
-/// Only the leading workspace token may be substituted.
+/// A standing file names the CARRIER, not a location.
+///
+/// The shipped spelling anchors it with `{workspace}` and that anchor is
+/// syntax: the carrier is written under cowork's own records root, never into
+/// the user's tree. What the template supplies is the relative name beneath the
+/// dispatch's own standing directory, and every spelling that could reach out
+/// of that directory is refused where the line was written.
 public struct StandingFileTemplate: Equatable, Sendable {
   public let relativePath: String
 

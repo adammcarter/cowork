@@ -11,14 +11,20 @@ import TestSupport
 struct StandingArgsAreAppendedOnlyWhenAStandingFileIsWrittenTests {
   @Test func `with standing text the file is named and the args appended`() throws {
     let line = try InvocationBuilder().build(
-      row(), for: InvocationRequest(task: "t", workspace: "/private/var/w", hasStandingText: true),
+      row(),
+      for: InvocationRequest(
+        task: "t",
+        workspace: "/private/var/w",
+        hasStandingText: true,
+        standingDirectory: "/records/standing/d",
+      ),
     )
-    #expect(line.standingFile == "/private/var/w/.cowork-standing.md")
+    #expect(line.standingFile == "/records/standing/d/.cowork-standing.md")
     #expect(line.arguments == [
       "-p",
       "t",
       "--append-system-prompt-file",
-      "/private/var/w/.cowork-standing.md",
+      "/records/standing/d/.cowork-standing.md",
     ])
   }
 

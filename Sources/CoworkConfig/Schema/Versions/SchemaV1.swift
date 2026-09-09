@@ -100,7 +100,8 @@ public struct SchemaV1: SchemaDescribing {
       ),
       Key(
         "standing_file", .path,
-        meaning: "A new file beneath {workspace}/; no dot segments or replacing existing names.",
+        meaning: "The carrier's NAME, written {workspace}/name; no dot segments. "
+          + "Cowork writes it under its own records, never in the workspace.",
       ),
       Key(
         "standing_args", .stringList,

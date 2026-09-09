@@ -14,7 +14,7 @@ struct UnwiredStandingIsRefusedTests {
     text: String,
   ) async throws {
     var row = LaunchStage.minimalRow()
-    row.standingFile = variant == 0 ? nil : (variant == 3 ? "" : "/standing")
+    row.standingFile = variant == 0 ? nil : (variant == 3 ? "" : "{workspace}/standing")
     row.standingArgs = variant == 1 ? nil : (variant == 2 ? [] : ["--standing", "{standing_file}"])
     let stage = LaunchStage(row: row)
     do {
@@ -28,11 +28,12 @@ struct UnwiredStandingIsRefusedTests {
   @Test(arguments: [true, false])
   func `carrier creation is recorded only after a successful write`(refuse: Bool) async throws {
     var row = LaunchStage.minimalRow()
-    row.standingFile = "/standing"
+    row.standingFile = "{workspace}/standing"
     row.standingArgs = ["--standing", "{standing_file}"]
     let stage = LaunchStage(row: row)
+    let carrier = stage.files.standingDirectory(for: stage.id) + "/standing"
     if refuse {
-      stage.files.refusing = ["/standing"]
+      stage.files.refusing = [carrier]
     }
     do {
       _ = try await stage.launch(stage.request(standingText: "policy")).settled()

@@ -52,6 +52,10 @@ public extension RecordStoring {
     nil
   }
 
+  func standingDirectory(for _: DispatchID) -> URL? {
+    nil
+  }
+
   func recordIsolatedHome(
     _ home: IsolatedHomeLease,
     for id: DispatchID,

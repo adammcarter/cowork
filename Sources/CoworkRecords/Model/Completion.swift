@@ -11,16 +11,21 @@ public struct Completion: Equatable, Codable, Sendable {
   /// reads as `unchecked` rather than borrowing `clean`.
   public let containment: Containment?
   public let notes: [String]
+  /// The observed fate of the standing carrier, or nil when the dispatch never
+  /// had one. Never inferred: a dispatch that carried prose always says which.
+  public let standingCleanup: StandingCleanup?
 
   public init(
     at: Date,
     processObserved: Bool,
     containment: Containment? = nil,
     notes: [String] = [],
+    standingCleanup: StandingCleanup? = nil,
   ) {
     self.at = at
     self.processObserved = processObserved
     self.containment = containment
     self.notes = notes
+    self.standingCleanup = standingCleanup
   }
 }

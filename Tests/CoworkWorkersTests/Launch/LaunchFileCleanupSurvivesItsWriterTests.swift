@@ -41,7 +41,7 @@ struct LaunchFileCleanupSurvivesItsWriterTests {
     default: break
     }
     let fresh: any LaunchFileWriting = LaunchFileWriter(records: FileRecordStore(root: root.url))
-    let notes = try await fresh.removeAll(for: id)
+    let notes = try await fresh.removeAll(for: id).notes
     if change == "original" || change == "missing" {
       #expect(notes.isEmpty)
       #expect(!FileManager.default.fileExists(atPath: target.path))

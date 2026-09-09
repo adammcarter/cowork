@@ -39,15 +39,20 @@ struct ArgumentsComeInTheRowsOrderTests {
     row.modelArgs = ["M{model}"]
     row.effortArgs = ["E{effort}"]
     row.workspaceArgs = ["W{workspace}"]
-    row.standingFile = "S"
+    row.standingFile = "{workspace}/S"
     row.standingArgs = ["F{standing_file}"]
     let line = try builder.build(
       row,
       for: InvocationRequest(
-        task: "t", model: "m", effort: "e", workspace: "/w", hasStandingText: true,
+        task: "t",
+        model: "m",
+        effort: "e",
+        workspace: "/w",
+        hasStandingText: true,
+        standingDirectory: "/records/standing/d",
       ),
     )
-    #expect(line.arguments == ["t", "Mm", "Ee", "W/w", "FS"])
+    #expect(line.arguments == ["t", "Mm", "Ee", "W/w", "F/records/standing/d/S"])
   }
 
   @Test func `a token with no value in this dispatch is left visible, never blanked`() throws {

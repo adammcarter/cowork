@@ -333,14 +333,14 @@ use_cases:
     approval_policy:
       mode: none
   - id: config.loading.a_standing_file_stays_beneath_the_workspace
-    title: "Standing files use a workspace-relative template"
+    title: "A standing_file template is a confined name, and the {workspace} anchor is not a location"
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
-    tags: [decided, security]
+    tags: [decided, security, standing, parity]
     actor: "Cowork"
-    intent: "Standing files use a workspace-relative template"
+    intent: "Read a standing_file template as the carrier's NAME, and refuse every name that could escape its directory."
     preconditions:
       - "A configuration and a dispatch."
     trigger: "Load the configuration or launch the dispatch."
@@ -358,7 +358,9 @@ use_cases:
         steps:
           - "Refuse empty paths, empty segments, repeated and trailing slashes."
     observable_outcomes:
-      - "Every unsafe template is refused at cli.c.standing_file; valid workspace-relative names load."
+      - "Every unsafe template is refused at cli.c.standing_file; the shipped {workspace}-anchored names load and keep their exact spelling."
+      - "The template yields a relative name with no leading, trailing or interior escape, which is what the carrier is called under cowork's own standing directory."
+      - "The {workspace} anchor is required syntax and decides nothing about where the carrier goes: workers.standing.the_carrier_lives_in_coworks_own_records_and_never_in_the_users_tree owns the location."
     host_applicability:
       - host_surface: claude.cli
         supported: true

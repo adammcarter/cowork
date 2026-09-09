@@ -5,4 +5,7 @@ struct LaunchPlan: Sendable {
   let resolvedSecrets: Set<String>
   let carrierNotes: [String]
   let extraArguments: [String]
+  /// The request every turn is rebuilt from, carrier directory included, so a
+  /// session's second process is handed the same carrier as its first.
+  let invocation: InvocationRequest
 }
