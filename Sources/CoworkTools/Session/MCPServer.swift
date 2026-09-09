@@ -3,19 +3,23 @@ import CoworkWire
 import Foundation
 
 actor MCPServer: ToolServing {
-  private let acknowledgingRenderedMessages: Bool
-  private let input: any ByteChannel
-  private let output: any ByteChannel
-  private let wire: ConnectionWire
-  private let daemon: any DaemonCalling
-  private let hello: SessionHello
-  private let handlers: [any ToolHandling]
-  private var calls: [RPCID: ActiveCall] = [:]
-  private var batches: [UUID: Task<Void, Never>] = [:]
-  private var introduction: Task<Greeting, any Error>?
-  private var initialized = false
-  private var ran = false
-  private var closed = false
+  let acknowledgingRenderedMessages: Bool
+  let input: any ByteChannel
+  let output: any ByteChannel
+  let wire: ConnectionWire
+  let daemon: any DaemonCalling
+  let hello: SessionHello
+  let handlers: [any ToolHandling]
+  let resources: TranscriptResources
+  let diagnostics: SessionDiagnostics
+  var diagnosticTask: Task<Void, Never>?
+  var logLevel: DiagnosticLevel?
+  var calls: [RPCID: ActiveCall] = [:]
+  var batches: [UUID: Task<Void, Never>] = [:]
+  var introduction: Task<Greeting, any Error>?
+  var initialized = false
+  var ran = false
+  var closed = false
 
   init(
     input: any ByteChannel,
@@ -31,6 +35,8 @@ actor MCPServer: ToolServing {
     wire = ConnectionWire(over: output)
     self.daemon = daemon
     self.hello = hello
+    resources = TranscriptResources(daemon: daemon, session: hello.origin.session)
+    diagnostics = SessionDiagnostics(daemon: daemon, session: hello.origin.session)
     self.handlers = handlers ?? readTools(daemon: daemon, session: hello.origin.session)
   }
 
@@ -53,7 +59,7 @@ actor MCPServer: ToolServing {
     await stop()
   }
 
-  private func receive(_ value: JSON) async {
+  func receive(_ value: JSON) async {
     guard let items = value.array else {
       _ = await admit(value, emit: true)
       return
@@ -84,7 +90,7 @@ actor MCPServer: ToolServing {
     }
   }
 
-  private func admit(_ value: JSON, emit: Bool) async -> Task<JSON?, Never>? {
+  func admit(_ value: JSON, emit: Bool) async -> Task<JSON?, Never>? {
     guard value.object != nil, value["jsonrpc"] == "2.0" else {
       return await immediate(RPCReply.error(-32600, "Invalid request"), emit: emit)
     }
@@ -124,14 +130,14 @@ actor MCPServer: ToolServing {
     return task
   }
 
-  private func immediate(_ value: JSON, emit: Bool) async -> Task<JSON?, Never> {
+  func immediate(_ value: JSON, emit: Bool) async -> Task<JSON?, Never> {
     if emit {
       await send(value)
     }
     return Task { value }
   }
 
-  private func notification(_ method: String, params: JSON) {
+  func notification(_ method: String, params: JSON) {
     guard method == "notifications/cancelled" || method == "$/cancelRequest" else { return }
     let raw = method == "notifications/cancelled" ? params["requestId"] : params["id"]
     guard let id = RPCID(raw), let call = calls[id], call.method != "initialize" else { return }
@@ -139,7 +145,7 @@ actor MCPServer: ToolServing {
     call.task.cancel()
   }
 
-  private func handle(_ method: String, params: JSON, id: RPCID) async -> JSON {
+  func handle(_ method: String, params: JSON, id: RPCID) async -> JSON {
     if method == "initialize" {
       return await initialize(params, id: id)
     }
@@ -149,13 +155,28 @@ actor MCPServer: ToolServing {
     if method == "tools/list" {
       return RPCReply.result(["tools": .array(handlers.map(\.schema))], id: id.json)
     }
+    if method == "logging/setLevel" {
+      return await setLogLevel(params, id: id)
+    }
+    if method == "resources/templates/list" {
+      return RPCReply.result(TranscriptResources.templates, id: id.json)
+    }
+    if method == "resources/list" || method == "resources/read" {
+      do { try await introduce() } catch {
+        return RPCReply.error(-32001, "Daemon introduction failed", id: id.json)
+      }
+      return await method == "resources/list" ? resources.list(params, id: id) : resources.read(
+        params,
+        id: id,
+      )
+    }
     guard method == "tools/call" else {
       return RPCReply.error(-32601, "Method not found: \(Excerpt.of(method))", id: id.json)
     }
     return await call(params, id: id)
   }
 
-  private func introduce() async throws {
+  func introduce() async throws {
     if introduction == nil {
       introduction = Task { try await daemon.attach(hello) }
     }
@@ -164,7 +185,7 @@ actor MCPServer: ToolServing {
     guard case .serving = greeting else { throw ToolFailure(message: greeting.plainWords) }
   }
 
-  private func initialize(_ params: JSON, id: RPCID) async -> JSON {
+  func initialize(_ params: JSON, id: RPCID) async -> JSON {
     guard let version = params["protocolVersion"].string, params["capabilities"].object != nil,
           params["clientInfo"]["name"].string != nil,
           params["clientInfo"]["version"].string != nil
@@ -181,12 +202,12 @@ actor MCPServer: ToolServing {
     let versions = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
     return RPCReply.result([
       "protocolVersion": .string(versions.contains(version) ? version : "2025-11-25"),
-      "capabilities": ["tools": [:]],
+      "capabilities": ["tools": [:], "resources": [:], "logging": [:]],
       "serverInfo": ["name": "cowork", "version": "0.2.0"],
     ], id: id.json)
   }
 
-  private func call(_ params: JSON, id: RPCID) async -> JSON {
+  func call(_ params: JSON, id: RPCID) async -> JSON {
     guard let name = params["name"].string,
           let handler = handlers.first(where: { $0.name == name }),
           params.object?["arguments"] == nil || params["arguments"].object != nil
@@ -208,17 +229,17 @@ actor MCPServer: ToolServing {
     if let token, !Task.isCancelled {
       await progress(token, completed: true)
     }
-    return RPCReply.result(result.value, id: id.json)
+    return await RPCReply.result(withDirectives(result.value, tool: name), id: id.json)
   }
 
-  private func progress(_ token: JSON, completed: Bool) async {
+  func progress(_ token: JSON, completed: Bool) async {
     await send([
       "jsonrpc": "2.0", "method": "notifications/progress",
       "params": ["progressToken": token, "progress": completed ? 1 : 0, "total": 1],
     ])
   }
 
-  private func send(_ value: JSON) async {
+  func send(_ value: JSON) async {
     guard !closed, let bytes = try? value.bytes() else { return }
     do {
       if bytes.count > LineFrames.ceiling {
@@ -234,7 +255,7 @@ actor MCPServer: ToolServing {
     }
   }
 
-  private func acknowledge(_ value: JSON) async {
+  func acknowledge(_ value: JSON) async {
     guard acknowledgingRenderedMessages else { return }
     if let batch = value.array {
       for item in batch {
@@ -249,14 +270,16 @@ actor MCPServer: ToolServing {
     _ = try? await daemon.call(.showed(request: UUID().uuidString, id: id, count: observed))
   }
 
-  private func stop() async {
+  func stop() async {
     closed = true
     let pending = calls.values.map(\.task)
     for task in pending {
       task.cancel()
     }
     introduction?.cancel()
+    diagnosticTask?.cancel()
     await daemon.close()
+    await diagnosticTask?.value
     await output.letGo()
     await input.letGo()
     for task in pending {

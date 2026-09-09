@@ -48,7 +48,11 @@ actor ReadContext {
   private func status(_ arguments: ReadArguments) async throws -> ToolResult {
     let id = try arguments.identifier()
     try arguments.statusDetail()
-    return try await report(id: id, wait: nil)
+    return try await report(
+      id: id,
+      wait: nil,
+      fullTask: arguments.string("detail") == "with_full_task",
+    )
   }
 
   private func wait(_ arguments: ReadArguments) async throws -> ToolResult {
@@ -62,10 +66,14 @@ actor ReadContext {
     return try await report(id: id, wait: waited)
   }
 
-  private func report(id: DispatchID, wait: Waited?) async throws -> ToolResult {
+  private func report(
+    id: DispatchID,
+    wait: Waited?,
+    fullTask: Bool = false,
+  ) async throws -> ToolResult {
     let result = try await ask { .status(request: $0, id: id.value) }
     guard case let .status(record) = result else { return RegistryFailure.result(result) }
-    var fields = StatusAnswer.fields(record)
+    var fields = StatusAnswer.fields(record, fullTask: fullTask)
     let conversation = try await ask { .conversationStatus(request: $0, id: id) }
     switch conversation {
     case let .conversationStatus(view): fields["conversation"] = StatusAnswer.conversation(
@@ -77,6 +85,10 @@ actor ReadContext {
     }
     if let wait {
       fields["wait"] = WaitAnswer.fields(wait)
+    }
+    if fullTask, let task = record.task {
+      fields["task"] = nil
+      return ToolResult(fields: .object(fields), payloadKey: "task", payload: task)
     }
     return ToolResult(fields: .object(fields))
   }

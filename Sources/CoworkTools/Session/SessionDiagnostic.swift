@@ -1,0 +1,35 @@
+import CoworkRecords
+
+/// No free-text payload can enter the diagnostic channel.
+enum SessionDiagnostic: Sendable {
+  case configurationLoaded(backends: Int)
+  case workerSpawned(DispatchID)
+  case workerReaped(DispatchID, DispatchState)
+  case boundExpired(DispatchID)
+  case settlementFaulted(DispatchID)
+
+  var level: DiagnosticLevel {
+    if case .boundExpired = self {
+      return .warning
+    }
+    if case .settlementFaulted = self {
+      return .error
+    }
+    return .info
+  }
+
+  var data: JSON {
+    switch self {
+    case let .configurationLoaded(count):
+      ["event": "configuration.loaded", "backends": .integer(Int64(count))]
+    case let .workerSpawned(id):
+      ["event": "worker.spawned", "dispatch": .string(id.value)]
+    case let .workerReaped(id, state):
+      ["event": "worker.reaped", "dispatch": .string(id.value), "state": .string(state.rawValue)]
+    case let .boundExpired(id):
+      ["event": "bound.expired", "dispatch": .string(id.value)]
+    case let .settlementFaulted(id):
+      ["event": "settlement.faulted", "dispatch": .string(id.value)]
+    }
+  }
+}

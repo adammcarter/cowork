@@ -7,6 +7,14 @@ public struct ToolResult: Sendable {
 
   init(fields: JSON, payloadKey: String?, payload: String?) {
     var bounded = Excerpt.bound(fields)
+    if fields["contract-version"] == "cowork-next/2", var object = bounded.object {
+      for key in StatusProjection.exactFields {
+        if let value = fields.object?[key] {
+          object[key] = value
+        }
+      }
+      bounded = .object(object)
+    }
     if let payloadKey, let payload, var object = bounded.object {
       object[payloadKey] = .string(payload)
       if payloadKey == "bytes" {

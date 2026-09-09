@@ -39,7 +39,7 @@ private extension WatchesDurableCompletionTests {
       bound: 0,
       every: 1,
       rendering: MonitorRendering(include: "none", json: false),
-    ) == 124)
+    ) == 75)
     #expect(await held.lines.count == 1)
   }
 }

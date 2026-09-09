@@ -6,7 +6,7 @@ enum StatusSchema {
         "id": ["type": "string", "description": "A dispatch identifier."],
         "detail": [
           "type": "string",
-          "description": "status_only by default; with_full_task is currently unsupported.",
+          "description": "status_only by default; with_full_task includes the retained brief.",
           "enum": ["status_only", "with_full_task"],
         ],
       ],

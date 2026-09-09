@@ -31,7 +31,7 @@ use_cases:
       - id: tools.status.status_reports_durable_and_conversation_facts.edge
         kind: steps
         steps:
-          - "Default status_only; with_full_task explicitly unsupported because Record lacks task"
+          - "Default status_only; with_full_task returns the retained exact task when available"
       - id: tools.status.status_reports_durable_and_conversation_facts.stress
         kind: steps
         steps:

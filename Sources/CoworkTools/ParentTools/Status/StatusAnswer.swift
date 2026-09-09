@@ -3,7 +3,7 @@ import CoworkRegistry
 import Foundation
 
 enum StatusAnswer {
-  static func fields(_ record: Record) -> [String: JSON] {
+  static func fields(_ record: Record, fullTask: Bool = false) -> [String: JSON] {
     var fields: [String: JSON] = [
       "id": .string(record.id.value), "state": .string(record.state.rawValue),
       "backend": .string(record.backend), "intent": .string(record.intent),
@@ -30,6 +30,7 @@ enum StatusAnswer {
     if let fault = record.settlementFault {
       fields["settlement-fault"] = .string(fault)
     }
+    fields.merge(StatusProjection.fields(record, fullTask: fullTask)) { _, new in new }
     return fields
   }
 

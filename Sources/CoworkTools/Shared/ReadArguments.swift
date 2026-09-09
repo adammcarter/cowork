@@ -81,10 +81,7 @@ struct ReadArguments {
 
   func statusDetail() throws {
     guard let detail = try string("detail") else { return }
-    if detail == "with_full_task" {
-      throw ToolFailure(message: "unsupportedDetail: exact task is not stored by this registry")
-    }
-    guard detail == "status_only"
+    guard detail == "status_only" || detail == "with_full_task"
     else { throw ToolFailure(message: "Unknown detail: " + Excerpt.of(detail)) }
   }
 

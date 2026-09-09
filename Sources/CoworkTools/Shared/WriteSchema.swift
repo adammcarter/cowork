@@ -9,7 +9,8 @@ enum WriteSchema {
         "required": required,
         "additionalProperties": false,
       ],
-      "outputSchema": ["type": "object"],
+      "outputSchema": ["dispatch_start", "dispatch_resume"].contains(name)
+        ? StatusContract.schema : ["type": "object"],
       "annotations": [
         "readOnlyHint": .bool(name == "backend_list" || name == "dispatch_output"),
         "destructiveHint": .bool(name == "dispatch_cancel" || name ==

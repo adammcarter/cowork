@@ -9,7 +9,7 @@ enum ReadSchema {
         "required": required,
         "additionalProperties": false,
       ],
-      "outputSchema": ["type": "object"],
+      "outputSchema": name == "dispatch_status" ? StatusContract.schema : ["type": "object"],
       "annotations": [
         "readOnlyHint": true,
         "destructiveHint": false,
