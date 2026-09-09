@@ -23,6 +23,7 @@ enum RoutedRequest {
       conversation: request.conversation,
       tags: request.tags,
       workers: request.workers,
+      attachmentProvenance: request.attachmentProvenance,
       teardown: request.teardown,
       provisionWorkspace: request.provisionWorkspace,
       acknowledgeChangedBackend: request.acknowledgeChangedBackend,

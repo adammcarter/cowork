@@ -39,6 +39,7 @@ public extension LaunchRequest {
         in: configuration,
         cli: endpoint ? nil : configuration.clis[backend],
       ).rawValue,
+      attachmentProvenance: request.provenance(in: configuration, row: endpoint ? "" : backend),
       provider: endpoint ? backend : request.provider,
       provisionedWorkspace: request.inheritedWorkspace,
       teardown: request.teardown,

@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: config.surface2.duplicate_roles
+  name: "Every duplicate role is refused"
+  summary: "Every duplicate role is refused"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: config.surface2.duplicate_roles
+    title: "Every duplicate role is refused"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A cowork caller"
+    intent: "Every duplicate role is refused"
+    preconditions:
+      - "Isolated synthetic files and execution boundaries"
+    trigger: "Read or invoke the public surface"
+    scenarios:
+      - id: config.surface2.duplicate_roles.golden
+        kind: steps
+        steps:
+          - "Unique roles survive"
+      - id: config.surface2.duplicate_roles.bad
+        kind: steps
+        steps:
+          - "All members of each duplicate name group refuse"
+      - id: config.surface2.duplicate_roles.edge
+        kind: steps
+        steps:
+          - "Filename ordering and three duplicate members do not select a winner"
+      - id: config.surface2.duplicate_roles.stress
+        kind: steps
+        steps:
+          - "Many independent duplicate groups preserve unrelated roles"
+    observable_outcomes:
+      - "Every duplicate role is refused"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

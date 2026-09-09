@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: tools.surface2.serving_directives
+  name: "Directives invoke the serving executable"
+  summary: "Directives invoke the serving executable"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: tools.surface2.serving_directives
+    title: "Directives invoke the serving executable"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A cowork caller"
+    intent: "Directives invoke the serving executable"
+    preconditions:
+      - "Isolated synthetic files and execution boundaries"
+    trigger: "Read or invoke the public surface"
+    scenarios:
+      - id: tools.surface2.serving_directives.golden
+        kind: steps
+        steps:
+          - "Start, resume, status and role answers use the quoted actual executable"
+      - id: tools.surface2.serving_directives.bad
+        kind: steps
+        steps:
+          - "A legacy cowork first on PATH must never execute"
+      - id: tools.surface2.serving_directives.edge
+        kind: steps
+        steps:
+          - "Spaces and apostrophes survive shell execution"
+      - id: tools.surface2.serving_directives.stress
+        kind: steps
+        steps:
+          - "Repeated monitor commands remain bound to next"
+    observable_outcomes:
+      - "Directives invoke the serving executable"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

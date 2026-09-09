@@ -14,7 +14,7 @@ struct TrustedRecordFile {
     self.privateParent = privateParent
   }
 
-  func read() throws -> Data? {
+  func read(maximumBytes: Int? = nil) throws -> Data? {
     let directory = url.deletingLastPathComponent()
     let dispatches = directory.deletingLastPathComponent()
     guard let parent = try opened(dispatches.path, flags: O_DIRECTORY) else { return nil }
@@ -36,7 +36,15 @@ struct TrustedRecordFile {
     ) else { return nil }
     defer { close(file) }
     try trust(file, at: url.path, type: S_IFREG)
-    return try FileHandle(fileDescriptor: file, closeOnDealloc: false).readToEnd() ?? Data()
+    let handle = FileHandle(fileDescriptor: file, closeOnDealloc: false)
+    if let maximumBytes {
+      let bytes = try handle.read(upToCount: maximumBytes + 1) ?? Data()
+      guard bytes.count <= maximumBytes else {
+        throw FileAccessFailure(path: url.path, reason: "legacy read exceeds byte limit")
+      }
+      return bytes
+    }
+    return try handle.readToEnd() ?? Data()
   }
 
   private func opened(

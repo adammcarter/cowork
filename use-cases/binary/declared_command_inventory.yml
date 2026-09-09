@@ -2,20 +2,20 @@ schema_version: 1
 feature:
   id: binary.commands.declared_command_inventory
   name: "declared command inventory"
-  summary: "ArgumentParser declares connect, stdio, serve, worker, monitor and daemon/stop/status controls; unknown commands fail with 64."
+  summary: "ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64."
 metadata:
   owner: cowork
   lifecycle: active
 use_cases:
   - id: binary.commands.declared_command_inventory
-    title: "ArgumentParser declares connect, stdio, serve, worker, monitor and daemon/stop/status controls; unknown commands fail with 64."
+    title: "ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64."
     lifecycle: active
     value_tier: critical
     journey_role: golden
     usage_frequency: common
     tags: [decided, binary]
     actor: "A caller of the cowork executable"
-    intent: "ArgumentParser declares connect, stdio, serve, worker, monitor and daemon/stop/status controls; unknown commands fail with 64."
+    intent: "ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64."
     preconditions:
       - "An isolated config and records root, or protocol fakes."
     trigger: "Invoke the command or its protocol boundary."
@@ -31,9 +31,9 @@ use_cases:
       - id: binary.commands.declared_command_inventory.edge
         kind: steps
         steps:
-          - "Eight root verbs are declared; help and version are handled by ArgumentParser."
+          - "Nine root verbs are declared; help and version are handled by ArgumentParser."
     observable_outcomes:
-      - "ArgumentParser declares connect, stdio, serve, worker, monitor and daemon/stop/status controls; unknown commands fail with 64."
+      - "ArgumentParser declares connect, stdio, serve, worker, monitor, history and daemon/stop/status controls; unknown commands fail with 64."
     host_applicability:
       - host_surface: claude.cli
         supported: true

@@ -44,18 +44,22 @@ enum StatusProjection {
   }
 
   static func directives(
-    _ id: DispatchID, active: Bool, records: String? = nil, session: String? = nil,
+    _ id: DispatchID,
+    active: Bool,
+    records: String? = nil,
+    session: String? = nil,
+    executable: String = ThisProcess().executablePath,
   ) -> [String: JSON] {
     var fields: [String: JSON] = ["next-for": .string(id.value)]
     guard active else { return fields }
     fields["next"] = .string(call("dispatch_wait", arguments: ["id": .string(id.value)]))
     let root = records.map(quote) ?? "\"${COWORK_RECORDS:?set the records root}\""
-    let monitor = "cowork monitor " + quote(id.value) + " --records " + root
+    let monitor = quote(executable) + " monitor " + quote(id.value) + " --records " + root
     fields["monitor"] = .string(monitor)
     fields["monitor-bound"] = .string(monitor + " --for 60s")
     if let session {
       fields["monitor-session"] =
-        .string("cowork monitor --session " + quote(session) + " --records " + root)
+        .string(quote(executable) + " monitor --session " + quote(session) + " --records " + root)
     }
     return fields
   }

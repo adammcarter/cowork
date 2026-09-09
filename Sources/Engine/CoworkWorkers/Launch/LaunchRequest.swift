@@ -16,6 +16,7 @@ public struct LaunchRequest: Sendable, Codable {
   public let workspaceSpecified: Bool?
   public let tags: [String]?
   public let workers: Attachment?
+  public let attachmentProvenance: AttachmentProvenance?
   public let teardown: TeardownPolicy?
   public let provisionWorkspace: Bool?
   public let acknowledgeChangedBackend: BackendTransition?
@@ -47,6 +48,7 @@ public struct LaunchRequest: Sendable, Codable {
     conversation: ConversationMode? = nil,
     tags: [String]? = nil,
     workers: Attachment? = nil,
+    attachmentProvenance: AttachmentProvenance? = nil,
     teardown: TeardownPolicy? = nil,
     provisionWorkspace: Bool? = nil,
     acknowledgeChangedBackend: BackendTransition? = nil,
@@ -63,6 +65,7 @@ public struct LaunchRequest: Sendable, Codable {
     self.workspaceSpecified = workspaceSpecified
     self.tags = tags
     self.workers = workers
+    self.attachmentProvenance = attachmentProvenance
     self.teardown = teardown
     self.provisionWorkspace = provisionWorkspace
     self.acknowledgeChangedBackend = acknowledgeChangedBackend
@@ -102,6 +105,7 @@ extension LaunchRequest {
       conversation: conversation,
       tags: tags,
       workers: workers,
+      attachmentProvenance: attachmentProvenance,
       teardown: teardown,
       provisionWorkspace: provisionWorkspace,
       acknowledgeChangedBackend: acknowledgeChangedBackend,

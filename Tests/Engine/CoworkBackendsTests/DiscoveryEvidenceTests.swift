@@ -1,12 +1,19 @@
 //: @use-case:backends.parity.discovery_evidence
 import CoworkBackends
 import CoworkConfig
+import CoworkWorkers
 import Foundation
 import Testing
 import TestSupport
 
 @Suite("backends.parity.discovery_evidence")
 struct DiscoveryEvidenceTests {
+  @Test func `implemented session is not inert`() {
+    var row = BackendFixtures.cli()
+    row.session = Session(protocolName: .streamJSON, args: [], driver: "retained-stdin")
+    #expect(sessionWarnings(row).isEmpty)
+  }
+
   @Test func `file handover and missing executable`() {
     var row = BackendFixtures.cli()
     row.mcpFile = ".harness/mcp.json"

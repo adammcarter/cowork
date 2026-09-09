@@ -1,0 +1,51 @@
+schema_version: 1
+feature:
+  id: backends.surface2.capability_warnings
+  name: "Discovery shares admission capability validation"
+  summary: "Discovery shares admission capability validation"
+metadata:
+  owner: cowork
+  lifecycle: active
+use_cases:
+  - id: backends.surface2.capability_warnings
+    title: "Discovery shares admission capability validation"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, parity]
+    actor: "A cowork caller"
+    intent: "Discovery shares admission capability validation"
+    preconditions:
+      - "Isolated synthetic files and execution boundaries"
+    trigger: "Read or invoke the public surface"
+    scenarios:
+      - id: backends.surface2.capability_warnings.golden
+        kind: steps
+        steps:
+          - "Isolation and valid retained and resume drivers have no unsupported warning"
+      - id: backends.surface2.capability_warnings.bad
+        kind: steps
+        steps:
+          - "Unsupported driver warnings equal admission refusal"
+      - id: backends.surface2.capability_warnings.edge
+        kind: steps
+        steps:
+          - "Incomplete resume-per-turn declarations warn by admission predicate"
+      - id: backends.surface2.capability_warnings.stress
+        kind: steps
+        steps:
+          - "Repeated discovery remains deterministic"
+    observable_outcomes:
+      - "Discovery shares admission capability validation"
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
