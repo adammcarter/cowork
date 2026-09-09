@@ -7,6 +7,8 @@ enum StreamTurnBoundary {
     switch protocolName {
     case .streamJSON:
       return StreamResult(object) != nil
+        || object["type"] as? String == "turn.completed"
+        || object["type"] as? String == "turn.failed"
     case .mcp:
       guard object["jsonrpc"] as? String == "2.0", object["id"] != nil,
             let result = object["result"] as? [String: Any] else { return false }

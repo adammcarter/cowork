@@ -57,7 +57,7 @@ use_cases:
     usage_frequency: common
     tags: [decided, workers, parity]
     actor: "A caller launching a worker"
-    intent: "Raw output remains exact; stream_json_result returns the last verified result or errors; json_field extracts the result string from one JSON object."
+    intent: "Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
     preconditions:
       - "A configured backend and isolated stores."
     trigger: "Launch and consume the process stream."
@@ -65,7 +65,7 @@ use_cases:
       - id: workers.parity.configured_output_is_extracted.golden
         kind: steps
         steps:
-          - "Raw output remains exact; stream_json_result returns the last verified result or errors; json_field extracts the result string from one JSON object."
+          - "Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
       - id: workers.parity.configured_output_is_extracted.bad
         kind: steps
         steps:
@@ -73,13 +73,13 @@ use_cases:
       - id: workers.parity.configured_output_is_extracted.edge
         kind: steps
         steps:
-          - "Malformed, missing-result and foreign frames retain a credential-redacted raw fallback; discarded oversized frames also select fallback bounded to 64 KiB and name failure. Successful extraction and escaped-credential redaction remain intact."
+          - "Codex thread, reasoning and tool noise never replace the final answer; the exact PONG transcript retains thread_id. Split frames and incomplete turns are covered. Malformed, missing-result and foreign frames retain a credential-redacted raw fallback; discarded oversized frames also select fallback bounded to 64 KiB and name failure. Successful extraction and escaped-credential redaction remain intact."
       - id: workers.parity.configured_output_is_extracted.stress
         kind: steps
         steps:
           - "Repeat boundary cases with bounded memory and independent streams."
     observable_outcomes:
-      - "Raw output remains exact; stream_json_result returns the last verified result or errors; json_field extracts the result string from one JSON object."
+      - "Raw output remains exact; stream_json_result recognises Claude results and the last Codex agent_message before turn.completed, or declared errors; json_field extracts the result string from one JSON object."
     host_applicability:
       - host_surface: claude.cli
         supported: true
@@ -115,7 +115,7 @@ use_cases:
       - id: workers.parity.declared_results_judge_the_exit.edge
         kind: steps
         steps:
-          - "Raw extraction with declared verdict and stream extraction with exit_code remain independent."
+          - "Raw extraction with declared verdict and stream extraction with exit_code remain independent for both grammars. Codex turn.failed, error events and error-ish completed items declare failure, including before turn.completed."
       - id: workers.parity.declared_results_judge_the_exit.stress
         kind: steps
         steps:

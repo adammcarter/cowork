@@ -37,6 +37,7 @@ use_cases:
         steps:
           - "Concurrent independent dispatches retain independent state and cleanup."
     observable_outcomes:
+      - "Codex turn.completed ends a turn; agent_message items do not; each new turn resets pending output."
       - "Parsed result marks the current turn awaiting without process exit"
       - "Malformed and stderr frames cannot end a turn"
     host_applicability:

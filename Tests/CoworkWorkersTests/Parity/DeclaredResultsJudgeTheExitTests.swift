@@ -8,6 +8,44 @@ import TestSupport
 
 @Suite("workers.parity.declared_results_judge_the_exit")
 struct DeclaredResultsJudgeTheExitTests {
+  @Test(arguments: [
+    #"{"type":"turn.failed","error":{"message":"failed"}}"#,
+    #"{"type":"error","message":"failed"}"#,
+    #"{"type":"item.completed","item":{"type":"error","message":"failed"}}"#,
+    #"{"type":"item.completed","item":{"type":"error_notice","message":"failed"}}"#,
+  ], [
+    OutputMode.raw,
+    .streamJSONResult,
+  ])
+  func `codex failure survives turn completion`(frame: String, mode: OutputMode) async throws {
+    var row = LaunchStage.minimalRow()
+    row.output = mode
+    row.verdict = .declaredResult
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data((frame + "\n{\"type\":\"turn.completed\"}\n").utf8)),
+      .exited(0),
+    ])
+    let ending = try await stage.run()
+    #expect(ending.state == .failed)
+    #expect(ending.reason == nil)
+  }
+
+  @Test(arguments: [
+    Int32(0),
+    7,
+  ])
+  func `codex success respects process exit`(status: Int32) async throws {
+    var row = LaunchStage.minimalRow()
+    row.verdict = .declaredResult
+    let stage = try ParityStage(row: row, events: [
+      .output(.stdout, Data("{\"type\":\"turn.completed\"}\n".utf8)),
+      .exited(status),
+    ])
+    let ending = try await stage.run()
+    #expect(ending.state == (status == 0 ? .succeeded : .failed))
+    #expect(status == 0 ? ending.reason == nil : ending.reason?.contains("contradiction") == true)
+  }
+
   @Test(arguments: [OutputMode.raw, .streamJSONResult], [Int32(0), 3])
   func `declared failure beats exit status`(
     mode: OutputMode,

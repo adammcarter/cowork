@@ -9,6 +9,7 @@ struct StreamParser: StreamParsing {
   private let sessionProtocol: SessionProtocol?
   private(set) var boundaries = 0
   private let field: String?
+  private var itemTurn = StreamItemTurn()
   private var pending = Data()
   private var abandoning = false
   private var document = Data()
@@ -90,7 +91,7 @@ struct StreamParser: StreamParsing {
     if let sessionProtocol, StreamTurnBoundary.matches(object, protocolName: sessionProtocol) {
       boundaries += 1
     }
-    if let verified = StreamResult(object) {
+    if let verified = StreamResult(object) ?? itemTurn.consume(object) {
       result = verified
     }
   }
