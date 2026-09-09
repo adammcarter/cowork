@@ -64,6 +64,29 @@ public struct ToolResult: Sendable {
     payload = nil
   }
 
+  /// A refusal whose whole point is what it CARRIES — a field-by-field diff, an
+  /// acknowledgement token nobody could construct from a fragment.
+  ///
+  /// One excerpt over the whole answer would clip it at 256 bytes and leave the
+  /// caller a question they cannot ask. So the bound is per line, and the number
+  /// of lines is bounded too: a refusal is still an answer, not a channel for an
+  /// unbounded configuration to arrive down.
+  package init(failure kind: String = "refused", lines: [String]) {
+    let shown = lines.prefix(Self.refusalLines).map(Excerpt.of)
+    let remainder = lines.count - shown.count
+    let text = (shown + (remainder > 0 ? ["…and \(remainder) further lines"] : []))
+      .joined(separator: "\n")
+    value = [
+      "content": [["type": "text", "text": .string("\(kind): \(text)")]],
+      "isError": true,
+    ]
+    fields = .null
+    payloadKey = nil
+    payload = nil
+  }
+
+  private static let refusalLines = 128
+
   /// The text view of an answer already rendered.
   ///
   /// It escapes NOTHING of its own. A second grammar beside `HostileScalars` is

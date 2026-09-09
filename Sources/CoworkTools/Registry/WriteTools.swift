@@ -19,11 +19,13 @@ public func writeTools(daemon: any DaemonCalling, session: String) -> [any ToolH
 public func childTools(
   daemon: any DaemonCalling,
   environment: [String: String],
+  hangUp: (any HangUpNoticing)? = nil,
 ) -> [any ToolHandling] {
   let context = WriteContext(
     daemon: daemon,
     session: "worker",
     worker: environment["COWORK_DISPATCH_ID"],
+    hangUp: hangUp,
   )
   return [
     TellHandler(context: context),

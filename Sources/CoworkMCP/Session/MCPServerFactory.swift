@@ -6,6 +6,7 @@ package func mcpServer(
   output: any ByteChannel,
   host: any SessionHosting,
   handlers: [any ToolHandling],
+  hangUp: (any HangUpNoticing)? = nil,
 ) -> any ToolServing {
   MCPServer(
     input: input,
@@ -18,5 +19,6 @@ package func mcpServer(
     serverInfo: host.serverInfo,
     logger: host.logger,
     introductionFailure: host.introductionFailure,
+    hangUp: hangUp,
   )
 }

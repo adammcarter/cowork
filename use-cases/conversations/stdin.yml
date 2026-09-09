@@ -50,3 +50,46 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: conversations.stdin.a_report_survives_the_harness_hanging_up
+    title: "A report survives the harness hanging up"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: common
+    tags: [decided, child, conversations]
+    actor: "A worker finishing its work while the harness around it shuts down"
+    intent: "A report survives the harness hanging up"
+    preconditions:
+      - "A worker holding the child MCP surface on real stdio."
+    trigger: "The worker posts a child call and its harness closes the server's stdin at once."
+    scenarios:
+      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.golden
+        kind: steps
+        steps:
+          - "A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0."
+      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.bad
+        kind: steps
+        steps:
+          - "A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone."
+      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.edge
+        kind: steps
+        steps:
+          - "The drain covers every admitted call, not only the last, and a session that answers after hanging up is the worker surface alone."
+      - id: conversations.stdin.a_report_survives_the_harness_hanging_up.stress
+        kind: steps
+        steps:
+          - "A parent session still cancels its in-flight calls on end of input, so no ordinary session is held open by this."
+    observable_outcomes:
+      - "A child call posted before stdin closes still takes effect, its reply still reaches stdout, and the process still exits 0."
+      - "A child call still waiting on a person gives up on the hang-up rather than holding the process open for a reader that has gone."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

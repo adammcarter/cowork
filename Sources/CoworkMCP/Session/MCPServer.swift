@@ -14,6 +14,10 @@ actor MCPServer: ToolServing {
   let handlers: [any ToolHandling]
   let resources: any ResourceServing
   let diagnostics: any DiagnosticSampling
+  /// Present on a session that must ANSWER what it admitted before it leaves.
+  /// Absent on an ordinary one, which cancels its in-flight calls on end of
+  /// input as it always has.
+  let hangUp: (any HangUpNoticing)?
   var diagnosticTask: Task<Void, Never>?
   var logLevel: DiagnosticLevel?
   var calls: [RPCID: ActiveCall] = [:]
@@ -34,7 +38,9 @@ actor MCPServer: ToolServing {
     serverInfo: JSON,
     logger: String,
     introductionFailure: String,
+    hangUp: (any HangUpNoticing)? = nil,
   ) {
+    self.hangUp = hangUp
     self.input = input
     self.output = output
     wire = ConnectionWire(over: output)
@@ -263,6 +269,22 @@ actor MCPServer: ToolServing {
   }
 
   func stop() async {
+    // ANSWER FIRST, LEAVE SECOND. The reply channel outlives the read channel —
+    // stdin's EOF says nothing about stdout — so a call already admitted can
+    // still be finished and still be replied to. `closed` stays false through
+    // the drain, because it is the flag that suppresses the send.
+    if let hangUp {
+      await hangUp.hangUp()
+      for task in calls.values.map(\.task) {
+        _ = await task.value
+      }
+      // A batched call's reply is written by its batch rather than by itself,
+      // so joining the calls alone would finish the work and still lose the
+      // answer — the same "wrote and did not tell you" arm, one layer along.
+      for task in batches.values {
+        await task.value
+      }
+    }
     closed = true
     let pending = calls.values.map(\.task)
     for task in pending {

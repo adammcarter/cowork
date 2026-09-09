@@ -179,3 +179,261 @@ use_cases:
           minimum_count: 1
     approval_policy:
       mode: none
+  - id: conversations.followup.the_witness_is_the_handle_that_came_back
+    title: "The witness is the handle that came back"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: common
+    tags: [decided, continuation, truthfulness]
+    actor: "An orchestrating agent relying on the record to say what happened"
+    intent: "The witness is the handle that came back"
+    preconditions:
+      - "A finished dispatch that recorded a continuation handle, under an unchanged backend."
+    trigger: "A follow-up runs and its worker's handle comes back."
+    scenarios:
+      - id: conversations.followup.the_witness_is_the_handle_that_came_back.golden
+        kind: steps
+        steps:
+          - "The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further."
+      - id: conversations.followup.the_witness_is_the_handle_that_came_back.bad
+        kind: steps
+        steps:
+          - "A different handle is unwitnessed with continuation-handle-returned present; no handle at all is unwitnessed with it absent."
+      - id: conversations.followup.the_witness_is_the_handle_that_came_back.edge
+        kind: steps
+        steps:
+          - "A dispatch that began a chain has no verdict at all, and neither handle is ever published in the status rendering."
+      - id: conversations.followup.the_witness_is_the_handle_that_came_back.stress
+        kind: steps
+        steps:
+          - "The ending and the verdict stay separate fields; a succeeded process never stands in for a witnessed continuation."
+    observable_outcomes:
+      - "The handle that came back equals the one cowork sent, so the verdict is continued; the comparison is mechanical and cowork judges nothing further."
+      - "A different handle is unwitnessed with continuation-handle-returned present; no handle at all is unwitnessed with it absent."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.a_failed_resume_reads_as_no_success
+    title: "A failed resume reads as no success"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, continuation, truthfulness]
+    actor: "A user whose earlier session the backend no longer honours"
+    intent: "A failed resume reads as no success"
+    preconditions:
+      - "A finished dispatch that recorded a handle the backend refuses."
+    trigger: "A follow-up is launched against a dead handle and the resume fails."
+    scenarios:
+      - id: conversations.followup.a_failed_resume_reads_as_no_success.golden
+        kind: steps
+        steps:
+          - "A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed."
+      - id: conversations.followup.a_failed_resume_reads_as_no_success.bad
+        kind: steps
+        steps:
+          - "The failed dispatch issues no handle of its own, so a further follow-up on it is refused for want of a continuation rather than continuing a chain that did not happen."
+      - id: conversations.followup.a_failed_resume_reads_as_no_success.edge
+        kind: steps
+        steps:
+          - "Nothing came back is a different fact from a different handle came back, and neither is stated in bytes."
+      - id: conversations.followup.a_failed_resume_reads_as_no_success.stress
+        kind: steps
+        steps:
+          - "The dispatch ends failed on its own worker's exit and the follow-up itself was never a refusal."
+    observable_outcomes:
+      - "A resume that produced nothing records continuation-handle-sent present and continuation-handle-returned absent, and earns no continuation verdict beyond unwitnessed."
+      - "The failed dispatch issues no handle of its own, so a further follow-up on it is refused for want of a continuation rather than continuing a chain that did not happen."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.the_fingerprint_covers_the_executables_content
+    title: "The fingerprint covers the executable's content"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: occasional
+    tags: [decided, continuation, launch-choices]
+    actor: "A user whose machine changed between two pieces of work"
+    intent: "The fingerprint covers the executable's content"
+    preconditions:
+      - "A finished dispatch that recorded a handle and the fingerprint of what issued it."
+    trigger: "The bytes behind the row's executable move, and a follow-up is asked for."
+    scenarios:
+      - id: conversations.followup.the_fingerprint_covers_the_executables_content.golden
+        kind: steps
+        steps:
+          - "Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field."
+      - id: conversations.followup.the_fingerprint_covers_the_executables_content.bad
+        kind: steps
+        steps:
+          - "Moving exactly one of args, task_delivery, env, model_args, workspace_args, resume_args or continuation_field is refused by name, with everything else byte-identical."
+      - id: conversations.followup.the_fingerprint_covers_the_executables_content.edge
+        kind: steps
+        steps:
+          - "A row whose executable cannot be read is measured as unreadable rather than as absent, and a row that has not moved at all is an exact match that proceeds."
+      - id: conversations.followup.the_fingerprint_covers_the_executables_content.stress
+        kind: steps
+        steps:
+          - "The digest is canonical and length-delimited, so no two different component sets encode alike."
+    observable_outcomes:
+      - "Executable identity is the resolved path AND a digest of its content, so an in-place rewrite at an unchanged path is a different issuer and the refusal names the executable field."
+      - "Moving exactly one of args, task_delivery, env, model_args, workspace_args, resume_args or continuation_field is refused by name, with everything else byte-identical."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.a_credential_is_committed_to_and_never_stored
+    title: "A credential is committed to and never stored"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, continuation, secrets]
+    actor: "A user whose key rotated between two pieces of work"
+    intent: "A credential is committed to and never stored"
+    preconditions:
+      - "A backend row naming a credential, and a finished dispatch that recorded a handle under it."
+    trigger: "The value behind the unchanged name changes, and a follow-up is asked for."
+    scenarios:
+      - id: conversations.followup.a_credential_is_committed_to_and_never_stored.golden
+        kind: steps
+        steps:
+          - "A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is."
+      - id: conversations.followup.a_credential_is_committed_to_and_never_stored.bad
+        kind: steps
+        steps:
+          - "Neither the old value nor the new one appears in the fingerprint, the stored snapshot or the refusal; only the entry's name is named."
+      - id: conversations.followup.a_credential_is_committed_to_and_never_stored.edge
+        kind: steps
+        steps:
+          - "The commitment key is the records root's own ledger secret, so two processes over one root agree; an absent credential commits to absence rather than to an empty value."
+      - id: conversations.followup.a_credential_is_committed_to_and_never_stored.stress
+        kind: steps
+        steps:
+          - "Moving one value from one entry name to another is a change, not two coincidences that cancel out."
+    observable_outcomes:
+      - "A keyed digest of the resolved credential enters the fingerprint, so a rotated value under an unchanged name is surfaced as the change it is."
+      - "Neither the old value nor the new one appears in the fingerprint, the stored snapshot or the refusal; only the entry's name is named."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.a_refusal_carries_the_field_by_field_diff
+    title: "A refusal carries the field-by-field diff"
+    lifecycle: active
+    value_tier: critical
+    journey_role: golden
+    usage_frequency: occasional
+    tags: [decided, continuation, truthfulness]
+    actor: "An orchestrating agent that must ask its user what to do"
+    intent: "A refusal carries the field-by-field diff"
+    preconditions:
+      - "A finished dispatch whose backend has since moved in more than one field."
+    trigger: "A follow-up is asked for and is refused."
+    scenarios:
+      - id: conversations.followup.a_refusal_carries_the_field_by_field_diff.golden
+        kind: steps
+        steps:
+          - "Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published."
+      - id: conversations.followup.a_refusal_carries_the_field_by_field_diff.bad
+        kind: steps
+        steps:
+          - "Nothing in the refusal ranks, excuses or recommends a difference, and no environment or credential value appears in it."
+      - id: conversations.followup.a_refusal_carries_the_field_by_field_diff.edge
+        kind: steps
+        steps:
+          - "A predecessor sealed before snapshots were stored still refuses with both fingerprints and an empty diff rather than inventing one."
+      - id: conversations.followup.a_refusal_carries_the_field_by_field_diff.stress
+        kind: steps
+        steps:
+          - "Two refusals about one change read the same way twice, because the field order is fixed."
+    observable_outcomes:
+      - "Every field that moved is in the diff with both ends of each, and both fingerprints plus the acknowledgement the refusal names are all published."
+      - "Nothing in the refusal ranks, excuses or recommends a difference, and no environment or credential value appears in it."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none
+  - id: conversations.followup.an_acknowledged_change_forfeits_the_witness
+    title: "An acknowledged change forfeits the witness"
+    lifecycle: active
+    value_tier: critical
+    journey_role: edge
+    usage_frequency: rare
+    tags: [decided, continuation, truthfulness]
+    actor: "A user who approved one resume across a backend change"
+    intent: "An acknowledged change forfeits the witness"
+    preconditions:
+      - "An acknowledged follow-up across a real backend change, under a backend that hands the handle straight back."
+    trigger: "The acknowledged dispatch runs, and a further follow-up is asked for on it."
+    scenarios:
+      - id: conversations.followup.an_acknowledged_change_forfeits_the_witness.golden
+        kind: steps
+        steps:
+          - "The acknowledgement buys the launch, and handle equality still refuses continued: the verdict is unwitnessed_after_acknowledged_backend_change."
+      - id: conversations.followup.an_acknowledged_change_forfeits_the_witness.bad
+        kind: steps
+        steps:
+          - "Every descendant inherits the forfeit, so a fingerprint that then sits still cannot restore the witness."
+      - id: conversations.followup.an_acknowledged_change_forfeits_the_witness.edge
+        kind: steps
+        steps:
+          - "The acknowledged transition is on the record whole, so a later reader sees which change was approved rather than merely that something was."
+      - id: conversations.followup.an_acknowledged_change_forfeits_the_witness.stress
+        kind: steps
+        steps:
+          - "The forfeit rides on the launch facts the handle was issued under, not on a comparison recomputed per dispatch."
+    observable_outcomes:
+      - "The acknowledgement buys the launch, and handle equality still refuses continued: the verdict is unwitnessed_after_acknowledged_backend_change."
+      - "Every descendant inherits the forfeit, so a fingerprint that then sits still cannot restore the witness."
+    host_applicability:
+      - host_surface: claude.cli
+        supported: true
+    verification_policy:
+      mode: requirements
+      requirements:
+        - evidence_kind: test_result
+          required_verifiers: [suite]
+          minimum_count: 1
+    approval_policy:
+      mode: none

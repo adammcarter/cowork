@@ -3,7 +3,12 @@ import CoworkRecords
 import CoworkWorkers
 
 extension LaunchRequest {
-  func inheriting(_ record: Record, handle: String, proven: Bool) -> LaunchRequest {
+  func inheriting(
+    _ record: Record,
+    handle: String,
+    proven: Bool,
+    acknowledged: BackendTransition?,
+  ) -> LaunchRequest {
     let facts = record.launchFacts
     let workspace = workspaceSpecified == true ? invocation.workspace : invocation
       .workspace ?? facts?.workspace
@@ -32,6 +37,16 @@ extension LaunchRequest {
       $0.inheritedIsolatedHome = facts?.isolatedHome
       $0.inheritedWorkspace = lease
       $0.predecessorInheritanceProven = proven
+      $0.continuationAttempt = ContinuationAttempt(
+        predecessor: record.id,
+        handleSent: handle,
+        acknowledged: acknowledged,
+      )
+      // The forfeit rides on the handle rather than being recomputed per
+      // dispatch, so a fingerprint that then sits still cannot restore it: a
+      // chain laundered once stays laundered.
+      $0.inheritedContinuationWitness = acknowledged != nil
+        || facts?.continuationWitness == .forfeited ? .forfeited : .proven
     }
   }
 }

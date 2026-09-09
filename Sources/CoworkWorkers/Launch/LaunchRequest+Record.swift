@@ -10,6 +10,8 @@ public extension LaunchRequest {
     endpoint: Bool = false,
   ) throws -> Record {
     try validateChoices(in: configuration, row: endpoint ? "" : backend)
+    let digest = try fingerprints.fingerprint(backend, in: configuration)
+    let snapshot = try fingerprints.snapshot(backend, in: configuration)
     let request = self
     var record = Record(
       id: request.id,
@@ -23,7 +25,7 @@ public extension LaunchRequest {
     record.verdictRule = endpoint ? nil : configuration.clis[backend]?.verdict.rawValue
     record.predecessorInheritanceProven = request.predecessorInheritanceProven
     record.tags = request.tags ?? []
-    record.launchFacts = try LaunchFacts(
+    record.launchFacts = LaunchFacts(
       model: request.invocation.model,
       effort: request.invocation.effort,
       workspace: request.invocation.workspace,
@@ -32,10 +34,7 @@ public extension LaunchRequest {
         environment: $0.environment,
       ) },
       standingPresent: request.standingText != nil || request.inheritedStandingPresence == true,
-      backendFingerprint: fingerprints.fingerprint(
-        backend,
-        in: configuration,
-      ),
+      backendFingerprint: digest,
       workers: request.attachment(
         in: configuration,
         cli: endpoint ? nil : configuration.clis[backend],
@@ -44,6 +43,9 @@ public extension LaunchRequest {
       provider: endpoint ? backend : request.provider,
       provisionedWorkspace: request.inheritedWorkspace,
       teardown: request.teardown,
+      backendSnapshot: snapshot,
+      continuationAttempt: request.continuationAttempt,
+      continuationWitness: request.inheritedContinuationWitness ?? .proven,
     )
     if request.conversation == .streamJSON {
       var journal = ConversationJournal()

@@ -19,6 +19,9 @@ enum RegistryFailure {
         failure: "fault",
         message: String(describing: failure),
       )
+    case let .conversationRefused(.backendChanged(transition, moved)): ToolResult(
+        lines: BackendChangeRefusal.lines(transition, moved),
+      )
     case let .conversationRefused(failure): ToolResult(message: String(describing: failure))
     default: ToolResult(failure: "fault", message: "Unexpected daemon answer")
     }

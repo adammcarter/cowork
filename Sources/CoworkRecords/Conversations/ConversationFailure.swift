@@ -1,3 +1,5 @@
+import CoworkFiles
+
 public enum ConversationFailure: Error, Codable, Equatable, Sendable {
   case declarationConflict
   case unknown
@@ -19,6 +21,9 @@ public enum ConversationFailure: Error, Codable, Equatable, Sendable {
   case launchRefused
   case unprovenInheritance
   case predecessorTornDown
-  case backendChanged(BackendTransition)
+  /// The transition an acknowledgement must name, and every field that moved
+  /// with both ends of each — a refusal is a question the agent can put to
+  /// its user, and half a question sends them looking for the rest.
+  case backendChanged(BackendTransition, [BackendDifference])
   case sameDispatch
 }
